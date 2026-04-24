@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from typing import Optional, List, Dict, Any
 import pandas as pd
 
-from ..core.interface import DataSource
+from ..core.interface import AbstractDataSource
 
 
 class SignalBase(ABC):
@@ -42,7 +42,7 @@ class SignalBase(ABC):
     signal_type: str = ""
     description: str = ""
     
-    def __init__(self, data_source: Optional[DataSource] = None):
+    def __init__(self, data_source: Optional[AbstractDataSource] = None):
         """
         初始化信号
         
@@ -70,7 +70,7 @@ class SignalBase(ABC):
         pass
     
     @property
-    def data_source(self) -> DataSource:
+    def data_source(self) -> AbstractDataSource:
         """获取数据源"""
         if self._data_source is None:
             from ..core.interface import DataSourceContext

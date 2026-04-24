@@ -14,10 +14,10 @@ from datetime import datetime
 import warnings
 import pandas as pd
 
-from ..core.interface import DataSource, FinancialTable, ReportPeriod
+from ..core.interface import AbstractDataSource, FinancialTable, ReportPeriod
 
 
-class Jk2btDataAdapter(DataSource):
+class Jk2btDataAdapter(AbstractDataSource):
     """聚宽风格数据适配器"""
     
     def __init__(self):

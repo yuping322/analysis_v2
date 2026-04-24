@@ -215,16 +215,46 @@ def get_financial(
     period: ReportPeriod = "quarterly",
 ) -> pd.DataFrame:
     """
-    获取财务报表数据
-    
-    用途: 财务因子、质量因子、成长因子
-    
+    获取单只股票的财务报表数据
+
+    用途: 财务因子、质量因子、成长因子、盈利质量分析
+
     Args:
-        table: "income" | "balance" | "cashflow"
-        period: "quarterly" | "annual" | "ttm"
-    
+        symbol: 股票代码，如 "000001.SZ"
+        table: 报表类型
+            - "income": 利润表
+            - "balance": 资产负债表
+            - "cashflow": 现金流量表
+        period: 报告周期
+            - "quarterly": 单季度
+            - "annual": 年度
+            - "ttm": 滚动12个月
+
     Returns:
-        DataFrame，index 为 DatetimeIndex（报告期）
+        DataFrame，index 为 DatetimeIndex（报告期），列因 table 类型而异:
+
+        table="income" 时:
+            - revenue: 营业收入
+            - cost_of_goods: 营业成本
+            - operating_profit: 营业利润
+            - net_profit: 净利润
+            - net_profit_attributable: 归属母公司股东的净利润
+            - eps: 每股收益
+
+        table="balance" 时:
+            - total_assets: 总资产
+            - total_liabilities: 总负债
+            - total_equity: 所有者权益
+            - cash_and_equivalents: 货币资金
+            - accounts_receivable: 应收账款
+            - inventory: 存货
+            - fixed_assets: 固定资产
+
+        table="cashflow" 时:
+            - operating_cash_flow: 经营活动产生的现金流量净额
+            - investing_cash_flow: 投资活动产生的现金流量净额
+            - financing_cash_flow: 筹资活动产生的现金流量净额
+            - free_cash_flow: 自由现金流
     """
     ds = DataSourceContext.get_data_source()
     return ds.get_financial(symbol, table, period)
@@ -236,12 +266,28 @@ def get_finance_indicators(
     end_date: Optional[Union[str, datetime]] = None,
 ) -> pd.DataFrame:
     """
-    获取预计算的财务指标数据
-    
-    用途: 财务因子直接使用，无需自行计算
-    
+    获取单只股票的预计算财务指标数据
+
+    用途: 财务因子直接使用（无需自行从报表计算）、质量因子、成长因子、
+         偿债能力分析、营运能力分析
+
+    Args:
+        symbol: 股票代码，如 "000001.SZ"
+        start_date: 开始日期，格式 "YYYY-MM-DD"
+        end_date: 结束日期，格式 "YYYY-MM-DD"
+
     Returns:
-        DataFrame，包含 roe, roa, gross_profit_margin, net_profit_margin 等
+        DataFrame，index 为 DatetimeIndex，包含:
+            - roe: 净资产收益率
+            - roa: 总资产收益率
+            - gross_profit_margin: 毛利率
+            - net_profit_margin: 净利率
+            - debt_to_asset: 资产负债率
+            - current_ratio: 流动比率
+            - quick_ratio: 速动比率
+            - asset_turnover: 总资产周转率
+            - inventory_turnover: 存货周转率
+            - receivables_turnover: 应收账款周转率
     """
     ds = DataSourceContext.get_data_source()
     start = normalize_date(start_date)
@@ -253,12 +299,21 @@ def get_dividend(
     symbol: str,
 ) -> pd.DataFrame:
     """
-    获取分红送转数据
-    
-    用途: 分红因子、股息率计算
-    
+    获取单只股票的分红送转数据
+
+    用途: 分红因子、股息率计算、红利策略、分红历史分析
+
+    Args:
+        symbol: 股票代码，如 "000001.SZ"
+
     Returns:
-        DataFrame，包含 cash_dividend, stock_dividend, stock_split, ex_date
+        DataFrame，index 为 DatetimeIndex（除权除息日），包含:
+            - cash_dividend: 现金分红（每股税前）
+            - stock_dividend: 股票股利（每股送股数）
+            - stock_split: 转增股本（每股转增数）
+            - ex_date: 除权除息日
+            - record_date: 股权登记日
+            - dividend_yield: 股息率
     """
     ds = DataSourceContext.get_data_source()
     return ds.get_dividend(symbol)
@@ -273,12 +328,26 @@ def get_index_daily(
     count: Optional[int] = None,
 ) -> pd.DataFrame:
     """
-    获取指数日线数据
-    
-    用途: 市场基准收益率、Beta计算、RSRS择时、残差波动率
-    
+    获取指数的日线行情数据
+
+    用途: 市场基准收益率、Beta计算、RSRS择时、残差波动率、
+         市场情绪分析、指数技术分析
+
+    Args:
+        symbol: 指数代码，如 "000300.XSHG"（沪深300）、"000001.XSHG"（上证指数）
+        start_date: 开始日期，格式 "YYYY-MM-DD"
+        end_date: 结束日期，格式 "YYYY-MM-DD"
+        count: 获取最近 count 个交易日的数据，与 start_date/end_date 互斥
+
     Returns:
-        DataFrame，index 为 DatetimeIndex，包含 open, high, low, close, volume, amount
+        DataFrame，index 为 DatetimeIndex，包含:
+            - open: 开盘价
+            - high: 最高价
+            - low: 最低价
+            - close: 收盘价
+            - volume: 成交量
+            - amount: 成交额
+            - change_pct: 涨跌幅
     """
     ds = DataSourceContext.get_data_source()
     start = normalize_date(start_date)
@@ -291,9 +360,16 @@ def get_index_components(
     date: Optional[str] = None,
 ) -> List[str]:
     """
-    获取指数成分股列表
-    
-    用途: 股票池筛选、截面分析
+    获取指数在指定日期的成分股列表
+
+    用途: 股票池筛选、截面分析、指数复制、成分股轮动分析
+
+    Args:
+        index_symbol: 指数代码，如 "000300.XSHG"（沪深300）、"000905.XSHG"（中证500）
+        date: 查询日期，格式 "YYYY-MM-DD"，默认为最新可用日期
+
+    Returns:
+        List[str]，成分股股票代码列表
     """
     ds = DataSourceContext.get_data_source()
     return ds.get_index_components(index_symbol, date)
@@ -305,9 +381,25 @@ def get_industry_daily(
     end_date: Optional[Union[str, datetime]] = None,
 ) -> pd.DataFrame:
     """
-    获取行业指数日线数据
-    
-    用途: GSISI投资者情绪指数、行业轮动分析
+    获取行业指数的日线行情数据
+
+    用途: GSISI投资者情绪指数、行业轮动分析、行业动量/反转因子、
+         行业相对强弱分析
+
+    Args:
+        industry_name: 行业名称，如 "银行"、"电子"、"医药生物"
+        start_date: 开始日期，格式 "YYYY-MM-DD"
+        end_date: 结束日期，格式 "YYYY-MM-DD"
+
+    Returns:
+        DataFrame，index 为 DatetimeIndex，包含:
+            - open: 开盘价
+            - high: 最高价
+            - low: 最低价
+            - close: 收盘价
+            - volume: 成交量
+            - amount: 成交额
+            - change_pct: 涨跌幅
     """
     ds = DataSourceContext.get_data_source()
     start = normalize_date(start_date)
@@ -319,9 +411,18 @@ def get_industry_list(
     level: Literal["sw_l1", "sw_l2", "sw_l3"] = "sw_l1",
 ) -> List[str]:
     """
-    获取行业列表
-    
-    用途: 行业中性化、行业轮动
+    获取行业分类列表
+
+    用途: 行业中性化、行业轮动、行业分组分析、构建行业股票池
+
+    Args:
+        level: 行业分类级别
+            - "sw_l1": 申万一级行业（如 银行、电子、医药生物）
+            - "sw_l2": 申万二级行业
+            - "sw_l3": 申万三级行业
+
+    Returns:
+        List[str]，行业名称列表
     """
     ds = DataSourceContext.get_data_source()
     return ds.get_industry_list(level)
@@ -332,12 +433,24 @@ def get_industry_classification(
     level: Literal["sw_l1", "sw_l2", "sw_l3"] = "sw_l1",
 ) -> pd.DataFrame:
     """
-    获取股票行业分类
-    
-    用途: 行业中性化、行业分组
-    
+    获取股票的行业分类信息
+
+    用途: 行业中性化、行业分组、截面分析时按行业分组统计、
+         构建行业等权/市值加权组合
+
+    Args:
+        symbols: 股票代码列表，如 ["000001.SZ", "000002.SZ"]，
+                 为 None 时返回全部股票的行业分类
+        level: 行业分类级别
+            - "sw_l1": 申万一级行业
+            - "sw_l2": 申万二级行业
+            - "sw_l3": 申万三级行业
+
     Returns:
-        DataFrame，包含 symbol, industry, industry_code
+        DataFrame，包含:
+            - symbol: 股票代码
+            - industry: 行业名称
+            - industry_code: 行业代码
     """
     ds = DataSourceContext.get_data_source()
     return ds.get_industry_classification(symbols, level)
