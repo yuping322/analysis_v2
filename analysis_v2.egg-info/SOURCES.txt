@@ -1,0 +1,6 @@
+pyproject.toml
+analysis_v2.egg-info/PKG-INFO
+analysis_v2.egg-info/SOURCES.txt
+analysis_v2.egg-info/dependency_links.txt
+analysis_v2.egg-info/requires.txt
+analysis_v2.egg-info/top_level.txt

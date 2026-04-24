@@ -12,7 +12,7 @@ Analysis V2 - 股票分析库
 """
 
 from .core.types import OHLCV, IndicatorResult, Signal
-from .core.interface import DataSource, DataSourceContext
+from .core.interface import AbstractDataSource, DataSourceContext
 from .core import indicators
 from .core.utils import safe_divide
 
@@ -21,7 +21,7 @@ __all__ = [
     "OHLCV",
     "IndicatorResult", 
     "Signal",
-    "DataSource",
+    "AbstractDataSource",
     "DataSourceContext",
     "indicators",
     "safe_divide",
