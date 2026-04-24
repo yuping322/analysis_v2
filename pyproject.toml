@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "analysis_v2"
+version = "2.0.0"
+description = "独立、解耦、可测试的股票技术分析库"
+requires-python = ">=3.8"
+dependencies = [
+    "pandas>=1.5.0",
+    "numpy>=1.23.0",
+    "scipy>=1.9.0",
+]
+
+[project.optional-dependencies]
+data = ["jk2bt>=0.1.0"]
+dev = ["pytest>=7.0.0"]
+
+[tool.setuptools.packages.find]
+include = ["analysis_v2*"]
