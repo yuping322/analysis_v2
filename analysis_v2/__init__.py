@@ -46,7 +46,7 @@ from .core.types import (
 )
 
 # 数据源初始化
-from .data.adapter import init_data_source
+from .data.jk2bt_data_adapter import init_data_source
 
 # 便捷数据获取
 from .data.fetcher import (
@@ -86,10 +86,10 @@ from .data.fetcher import (
 )
 
 # 指标计算模块
-from .core import indicators
+from . import indicators
 
 # 常用指标函数
-from .core.indicators import (
+from .indicators import (
     ma,
     ema,
     sma,

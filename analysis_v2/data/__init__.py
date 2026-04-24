@@ -13,7 +13,7 @@ Data 模块 - 数据适配层与便捷获取函数
 """
 
 # 数据源适配器
-from .adapter import (
+from .jk2bt_data_adapter import (
     Jk2btDataAdapter,
     init_data_source,
 )

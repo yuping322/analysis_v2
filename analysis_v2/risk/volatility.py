@@ -5,7 +5,7 @@ from typing import Optional
 import pandas as pd
 import numpy as np
 
-from ..core.indicators import atr
+from ..indicators import atr
 from ..data.fetcher import get_ohlcv
 
 

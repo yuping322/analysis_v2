@@ -1,9 +1,17 @@
 pandas>=1.5.0
 numpy>=1.23.0
 scipy>=1.9.0
+TA-Lib>=0.4.24
+
+[all]
+ta>=0.10.0
+jk2bt>=0.1.0
 
 [data]
 jk2bt>=0.1.0
 
 [dev]
 pytest>=7.0.0
+
+[extra_ta]
+ta>=0.10.0

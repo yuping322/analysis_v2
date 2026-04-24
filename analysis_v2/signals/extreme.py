@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import SignalBase
-from ..core.indicators import kdj, wr, cci
+from ..indicators import kdj, wr, cci
 from ..data.fetcher import get_ohlcv
 
 

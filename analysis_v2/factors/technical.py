@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.indicators import (
+from ..indicators import (
     ma, ema, macd, rsi, kdj, boll, atr, obv,
     bias, roc, momentum, adx, dmi, mfi
 )

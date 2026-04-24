@@ -27,7 +27,7 @@ class SignalBase(ABC):
             
             def detect(self, symbol, end_date=None):
                 from ..data.fetcher import get_ohlcv
-                from ..core.indicators import ma, cross_up, cross_down
+                from ..indicators import ma, cross_up, cross_down
                 
                 df = get_ohlcv(symbol, end_date=end_date, count=self.slow + 10)
                 fast_ma = ma(df['close'], self.fast)

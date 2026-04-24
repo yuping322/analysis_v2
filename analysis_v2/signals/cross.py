@@ -7,7 +7,7 @@ from typing import Optional, Tuple
 import pandas as pd
 
 from .base import SignalBase
-from ..core.indicators import ma, ema, cross_up, cross_down
+from ..indicators import ma, ema, cross_up, cross_down
 from ..data.fetcher import get_ohlcv
 
 

@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import SignalBase
-from ..core.indicators import hhv, llv
+from ..indicators import hhv, llv
 from ..data.fetcher import get_ohlcv
 
 
@@ -103,7 +103,7 @@ class BollingerBreakoutSignal(SignalBase):
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测布林带突破信号"""
-        from ..core.indicators import boll
+        from ..indicators import boll
         
         df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
         

@@ -23,7 +23,7 @@ class FactorBase(ABC):
             
             def compute(self, symbol, end_date=None, **kwargs):
                 from ..data.fetcher import get_ohlcv
-                from ..core.indicators import ma
+                from ..indicators import ma
                 df = get_ohlcv(symbol, end_date=end_date, count=100)
                 return ma(df['close'], 5)
     """
