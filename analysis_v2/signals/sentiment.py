@@ -298,7 +298,7 @@ def compute_graham_index(
     """
     fed_result = compute_fed_model(data_source, date, index_code, bond_rate)
 
-    if fed_result["fed_value"] == 0.0:
+    if "计算失败" in fed_result.get("description", ""):
         return {"graham_index": 0.0, "description": "计算失败"}
 
     pe = fed_result.get("pe", 15)
@@ -402,7 +402,7 @@ def compute_new_high_ratio(
         new_high_count = 0
         total_count = 0
 
-        for symbol in symbols[:100]:
+        for symbol in symbols:  # NOTE: May be slow for large markets
             try:
                 hist_df = data_source.get_stock_daily(
                     symbol=symbol,

@@ -413,6 +413,9 @@ class ExpressionFactor(FactorBase):
     @classmethod
     def register_default_funcs(cls) -> None:
         """注册默认的表达式函数"""
+        from ..indicators import rsi as _rsi, macd as _macd, atr as _atr
+        from ..indicators import obv as _obv, cci as _cci, adx as _adx
+        from ..indicators import kdj as _kdj, wr as _wr, boll as _boll
 
         def SMA(series: pd.Series, timeperiod: int = 30, **kwargs) -> pd.Series:
             return series.rolling(window=timeperiod, min_periods=1).mean()
@@ -576,84 +579,31 @@ class ExpressionFactor(FactorBase):
                 return result
 
         def RSI(series: pd.Series, timeperiod: int = 14) -> pd.Series:
-            delta = series.diff()
-            gain = delta.where(delta > 0, 0).rolling(window=timeperiod).mean()
-            loss = (-delta.where(delta < 0, 0)).rolling(window=timeperiod).mean()
-            with np.errstate(divide='ignore', invalid='ignore'):
-                rs = gain / loss
-                rsi_value = 100 - (100 / (1 + rs))
-                rsi_value = rsi_value.fillna(100)
-                rsi_value = rsi_value.clip(0, 100)
-            return rsi_value
+            return _rsi(series, window=timeperiod)
 
         def MACD(series: pd.Series, fastperiod: int = 12, slowperiod: int = 26, signalperiod: int = 9):
-            ema_fast = series.ewm(span=fastperiod, adjust=False).mean()
-            ema_slow = series.ewm(span=slowperiod, adjust=False).mean()
-            dif = ema_fast - ema_slow
-            dea = dif.ewm(span=signalperiod, adjust=False).mean()
-            macd_hist = (dif - dea) * 2
-            return pd.DataFrame({"dif": dif, "dea": dea, "macd": macd_hist}, index=series.index)
+            return _macd(series, fast=fastperiod, slow=slowperiod, signal=signalperiod)
 
         def ATR(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
-            tr1 = high - low
-            tr2 = abs(high - close.shift(1))
-            tr3 = abs(low - close.shift(1))
-            tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-            return tr.rolling(window=timeperiod, min_periods=1).mean()
+            return _atr(high, low, close, window=timeperiod)
 
         def OBV(close: pd.Series, volume: pd.Series) -> pd.Series:
-            direction = np.sign(close.diff())
-            direction.iloc[0] = 1
-            return (volume * direction).cumsum()
+            return _obv(close, volume)
 
         def BBANDS(series: pd.Series, timeperiod: int = 20, nbdevup: float = 2, nbdevdn: float = 2):
-            mid = series.rolling(window=timeperiod).mean()
-            std = series.rolling(window=timeperiod).std()
-            up = mid + nbdevup * std
-            dn = mid - nbdevdn * std
-            return (up, mid, dn)
+            return _boll(series, window=timeperiod, num_std=nbdevup)
 
         def CCI(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
-            tp = (high + low + close) / 3
-            ma_tp = tp.rolling(window=timeperiod).mean()
-            md = tp.rolling(window=timeperiod).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
-            md_safe = md.replace(0, np.nan)
-            cci_value = (tp - ma_tp) / (0.015 * md_safe)
-            return cci_value
+            return _cci(high, low, close, window=timeperiod)
 
         def ADX(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
-            up_move = high - high.shift(1)
-            down_move = low.shift(1) - low
-            plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0)
-            minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0)
-            tr_val = ATR(high, low, close, 1)
-            smoothed_tr = tr_val.ewm(alpha=1 / timeperiod, adjust=False).mean()
-            smoothed_plus_dm = plus_dm.ewm(alpha=1 / timeperiod, adjust=False).mean()
-            smoothed_minus_dm = minus_dm.ewm(alpha=1 / timeperiod, adjust=False).mean()
-            smoothed_tr_safe = smoothed_tr.replace(0, np.nan)
-            plus_di = 100 * smoothed_plus_dm / smoothed_tr_safe
-            minus_di = 100 * smoothed_minus_dm / smoothed_tr_safe
-            di_sum_safe = (plus_di + minus_di).replace(0, np.nan)
-            dx = 100 * abs(plus_di - minus_di) / di_sum_safe
-            adx_val = dx.rolling(window=timeperiod).mean()
-            return adx_val
+            return _adx(high, low, close, window=timeperiod)
 
         def KDJ(high: pd.Series, low: pd.Series, close: pd.Series, n: int = 9, m1: int = 3, m2: int = 3):
-            low_n = low.rolling(window=n).min()
-            high_n = high.rolling(window=n).max()
-            denom = (high_n - low_n).replace(0, np.nan)
-            rsv = (close - low_n) / denom * 100
-            k = rsv.ewm(alpha=1/m1, adjust=False).mean()
-            d = k.ewm(alpha=1/m2, adjust=False).mean()
-            j = 3 * k - 2 * d
-            return k
+            return _kdj(high, low, close, n=n, m1=m1, m2=m2)
 
         def WR(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
-            high_n = high.rolling(window=timeperiod).max()
-            low_n = low.rolling(window=timeperiod).min()
-            denom = (high_n - low_n).replace(0, np.nan)
-            wr_value = (high_n - close) / denom * -100
-            return wr_value
+            return _wr(high, low, close, window=timeperiod)
 
         cls._expression_funcs = {
             "SMA": SMA,

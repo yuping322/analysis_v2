@@ -13,10 +13,6 @@ def _ttm(series: pd.Series) -> pd.Series:
     """计算TTM值（使用核心工具类的去累计逻辑）。"""
     return calc_ttm(series)
 
-def _calc_ttm(series: pd.Series) -> pd.Series:
-    """计算TTM：过去4个季度滚动求和（使用核心工具类的去累计逻辑）。"""
-    return calc_ttm(series)
-
 def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
     """从 DataFrame 中按候选列名查找并返回 Series。"""
     if df is None or df.empty: return None
@@ -216,7 +212,7 @@ class AccountReceivableTurnoverFactor(FactorBase):
 class AccountsPayableTurnoverDaysFactor(FactorBase):
     name = "accounts_payable_turnover_days"
     category = "financial"
-    description = "应付账款周转天数 = 365 / (营业成本 / 平均应付账款)"
+    description = "应付账款周转天数 = 360 / (营业成本 / 平均应付账款)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -243,7 +239,7 @@ class AccountsPayableTurnoverDaysFactor(FactorBase):
 
         avg_ap = (ap + ap.shift(1)) / 2
         turnover = safe_divide(cost, avg_ap)
-        result = safe_divide(365, turnover)
+        result = safe_divide(360, turnover)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -604,7 +600,7 @@ class CashflowPerShareTTMFactor(FactorBase):
         if net_cashflow is None:
             return pd.Series(dtype=float)
 
-        net_cashflow_ttm = _calc_ttm(net_cashflow)
+        net_cashflow_ttm = _ttm(net_cashflow)
         total_shares = _get_total_shares(income, balance)
         if total_shares is None:
             return pd.Series(dtype=float)
@@ -762,7 +758,7 @@ class EPSTTMFactor(FactorBase):
         if np_parent is None:
             return pd.Series(dtype=float)
 
-        np_parent_ttm = _calc_ttm(np_parent)
+        np_parent_ttm = _ttm(np_parent)
         total_shares = _get_total_shares(income, balance)
         if total_shares is None:
             return pd.Series(dtype=float)
@@ -1038,7 +1034,7 @@ class GrossProfitTTMFactor(FactorBase):
             return pd.Series(dtype=float)
 
         gross_profit = revenue - cost
-        series = _calc_ttm(gross_profit)
+        series = _ttm(gross_profit)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -1257,7 +1253,7 @@ class InterestFreeCurrentLiabilityFactor(FactorBase):
 class InventoryTurnoverFactor(FactorBase):
     name = "inventory_turnover"
     category = "financial"
-    description = "存货周转率 = 营业成本 / 平均存货"
+    description = "存货周转率 = 营业成本 / 平均存货(两期简单平均)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1515,7 +1511,7 @@ class NetFinanceCashFlowTTMFactor(FactorBase):
         if fcf is None:
             return pd.Series(dtype=float)
 
-        series = _calc_ttm(fcf)
+        series = _ttm(fcf)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -1572,7 +1568,7 @@ class NetInvestCashFlowTTMFactor(FactorBase):
         if icf is None:
             return pd.Series(dtype=float)
 
-        series = _calc_ttm(icf)
+        series = _ttm(icf)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -1833,7 +1829,7 @@ class NonOperatingNetProfitTTMFactor(FactorBase):
         if non_op is None:
             return pd.Series(dtype=float)
 
-        series = _calc_ttm(non_op)
+        series = _ttm(non_op)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -1898,7 +1894,7 @@ class NpParentCompanyOwnersTTMFactor(FactorBase):
         if np_parent is None:
             return pd.Series(dtype=float)
 
-        series = _calc_ttm(np_parent)
+        series = _ttm(np_parent)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -2050,7 +2046,7 @@ class OperatingCostTTMFactor(FactorBase):
         if cost is None:
             return pd.Series(dtype=float)
 
-        series = _calc_ttm(cost)
+        series = _ttm(cost)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -2217,7 +2213,7 @@ class OperatingProfitPerShareTTMFactor(FactorBase):
         if op_profit is None:
             return pd.Series(dtype=float)
 
-        op_profit_ttm = _calc_ttm(op_profit)
+        op_profit_ttm = _ttm(op_profit)
         total_shares = _get_total_shares(income, balance)
         if total_shares is None:
             return pd.Series(dtype=float)
@@ -2319,7 +2315,7 @@ class OperatingRevenuePerShareTTMFactor(FactorBase):
         if revenue is None:
             return pd.Series(dtype=float)
 
-        revenue_ttm = _calc_ttm(revenue)
+        revenue_ttm = _ttm(revenue)
         total_shares = _get_total_shares(income, balance)
         if total_shares is None:
             return pd.Series(dtype=float)
@@ -2821,7 +2817,7 @@ class SaleExpenseTTMFactor(FactorBase):
         if expense is None:
             return pd.Series(dtype=float)
 
-        series = _calc_ttm(expense)
+        series = _ttm(expense)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -3106,7 +3102,7 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
         if revenue is None:
             return pd.Series(dtype=float)
 
-        revenue_ttm = _calc_ttm(revenue)
+        revenue_ttm = _ttm(revenue)
         total_shares = _get_total_shares(income, balance)
         if total_shares is None:
             return pd.Series(dtype=float)
@@ -3142,7 +3138,7 @@ class TotalOperatingRevenueTTMFactor(FactorBase):
         if revenue is None:
             return pd.Series(dtype=float)
 
-        series = _calc_ttm(revenue)
+        series = _ttm(revenue)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -3192,7 +3188,7 @@ class TotalProfitTTMFactor(FactorBase):
         if total_profit is None:
             return pd.Series(dtype=float)
 
-        series = _calc_ttm(total_profit)
+        series = _ttm(total_profit)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -3217,7 +3213,7 @@ class ValueChangeProfitTTMFactor(FactorBase):
         if vcp is None:
             return pd.Series(dtype=float)
 
-        series = _calc_ttm(vcp)
+        series = _ttm(vcp)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]

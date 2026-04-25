@@ -250,7 +250,7 @@ class LiquidityBarraFactor(FactorBase):
 
     name = "liquidity_barra"
     category = "barra"
-    description = "流动性因子（基于换手率的对数加权）"
+    description = "流动性因子（换手率对数的加权平均：0.35*月+0.35*季+0.30*年）"
 
     def compute(
         self,

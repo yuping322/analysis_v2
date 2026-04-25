@@ -1,7 +1,8 @@
 """
-Core 模块 - 工具函数、类型定义与接口重导出
+Core 模块 - 工具函数、类型定义、配置与接口重导出
 
 包含:
+- 集中式配置 (config)
 - 接口与类型定义 (重导出自 data.abstract_data_source)
 - 数据结构 (types)
 - 工具函数 (safe_divide, validate_ohlcv, extract_ohlcv, normalize_date)
@@ -10,6 +11,9 @@ Core 模块 - 工具函数、类型定义与接口重导出
 注意: AbstractDataSource 和 DataSourceContext 定义在 data.abstract_data_source 中，
 此处为方便调用而重导出。
 """
+
+# 集中式配置
+from . import config
 
 # 接口与类型 (从 data.abstract_data_source 模块导入)
 from ..data.abstract_data_source import (
@@ -45,6 +49,8 @@ from .utils import (
 )
 
 __all__ = [
+    # 配置模块
+    "config",
     # 接口
     "DataSource",
     "AbstractDataSource",

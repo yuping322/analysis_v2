@@ -204,6 +204,24 @@ def parallel_factor_test(num_workers: int = 10, symbol: str = "000001.XSHE") -> 
     }
 
 
+class TestParallelFactors:
+    """pytest 兼容的并行因子测试类"""
+
+    def test_parallel_factors_basic(self):
+        """测试并行因子计算基本功能（快速验证）"""
+        result = parallel_factor_test(num_workers=4, symbol="000001.XSHE")
+        assert result["total"] > 0, "没有因子被测试"
+        assert result["success_rate"] > 50, f"成功率过低: {result['success_rate']:.1f}%"
+
+    def test_parallel_factors_full(self):
+        """完整并行因子测试（10进程，所有因子）"""
+        result = parallel_factor_test(num_workers=10, symbol="000001.XSHE")
+        assert result["total"] > 0
+        print(f"\n成功率: {result['success_rate']:.1f}%")
+        if result["failed"] > 0:
+            print(f"失败因子: {result['failed']}")
+
+
 def main():
     """主函数"""
     print(f"测试开始时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")

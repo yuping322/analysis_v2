@@ -93,7 +93,7 @@ class VMACDCrossSignal(SignalBase):
     """
     VMACD交叉信号
     
-    VMACD = (VEMA12 - VEMA26) / VEMA12 * 100
+    VMACD = (VEMA12 - VEMA26) / VEMA26 * 100
     VMACD由负转正买入，由正转负卖出
     
     使用示例:
@@ -131,7 +131,7 @@ class VMACDCrossSignal(SignalBase):
         vema_fast = ema(volume, self.fast)
         vema_slow = ema(volume, self.slow)
         
-        vmacd = (vema_fast - vema_slow) / vema_fast * 100
+        vmacd = (vema_fast - vema_slow) / vema_slow * 100
         
         zero_line = pd.Series(0.0, index=vmacd.index)
         buy_signals = cross_up(vmacd, zero_line)

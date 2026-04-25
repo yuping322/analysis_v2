@@ -115,7 +115,7 @@ class ACCAFactor(FactorBase):
 class DEGMFactor(FactorBase):
     name = "DEGM"
     category = "quality"
-    description = "毛利率增长 = (今年毛利率(TTM) / 去年毛利率(TTM)) - 1"
+    description = "毛利率增长率(DEGM) = (今年毛利率(TTM) / 去年毛利率(TTM)) - 1"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -801,34 +801,6 @@ class DebtToAssetRatioQualityFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(
-    "debt_to_assets",
-    aliases=["debt_to_assets", "资产负债率"],
-)
-class DebtToAssetsFactor(FactorBase):
-    name = "debt_to_assets"
-    category = "quality"
-    description = "资产负债率 = 总负债 / 总资产"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        if "total_liabilities" not in df.columns or "total_assets" not in df.columns:
-            return pd.Series(dtype=float)
-
-        ratio = safe_divide(df["total_liabilities"].astype(float), df["total_assets"].astype(float))
-
-        if end_date:
-            ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            ratio = ratio.tail(count)
-
-        return ratio
-
-@FactorRegistry.register(
     "debt_to_equity_ratio",
     aliases=["debt_to_equity_ratio", "产权比率"],
 )
@@ -913,28 +885,6 @@ class EquityToAssetRatioFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
-
-@FactorRegistry.register(
-    "equity_to_asset_ratio",
-    aliases=["equity_to_asset_ratio"],
-)
-class EquityToAssetRatioQualityFactor(FactorBase):
-    name = "equity_to_asset_ratio"
-    category = "quality"
-    description = "股东权益比率 = 股东权益 / 总资产"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        balance = _normalize_balance(balance_raw)
-
-        if balance.empty or "total_equity" not in balance.columns or "total_assets" not in balance.columns:
-            return pd.Series(dtype=float)
-
-        total_equity = balance["total_equity"].astype(float)
-        total_assets = balance["total_assets"].astype(float)
-
-        result = safe_divide(total_equity, total_assets)
-        return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(
     "equity_to_fixed_asset_ratio",
@@ -1036,11 +986,11 @@ class FinancialExpenseRateFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(
-    "financial_liability",
-    aliases=["financial_liability"],
+    "financial_liability_ratio",
+    aliases=["financial_liability_ratio"],
 )
 class FinancialLiabilityFactor(FactorBase):
-    name = "financial_liability"
+    name = "financial_liability_ratio"
     category = "quality"
     description = "财务负债率 = (总负债 - 应付账款) / 总资产"
 
@@ -2543,7 +2493,6 @@ __all__ = [
     "FixedAssetRatioFactor",
     "IntangibleAssetRatioFactor",
     "NonCurrentAssetRatioFactor",
-    "EquityToAssetRatioQualityFactor",
     "DebtToAssetRatioQualityFactor",
     "EquityToFixedAssetRatioFactor",
     "LongDebtToAssetRatioFactor",
@@ -2553,7 +2502,6 @@ __all__ = [
     "MLEVFactor",
     "DebtToEquityRatioFactor",
     "DebtToTangibleEquityRatioFactor",
-    "DebtToAssetsFactor",
     "EquityToAssetRatioFactor",
     "LeverageQualityFactor",
     "SuperQuickRatioFactor",

@@ -12,18 +12,18 @@ from ..indicators import kdj, wr, cci, bias
 from ..data.fetcher import get_ohlcv
 
 
-class BIASExtremSignal(SignalBase):
+class BIASExtremeSignal(SignalBase):
     """
     BIAS极值信号
     
     BIAS <= -5 超卖买入，BIAS >= 5 超买卖出
     
     使用示例:
-        signal = BIASExtremSignal(window=6)
+        signal = BIASExtremeSignal(window=6)
         result = signal.detect("000001.SZ")
     """
     
-    name = "bias_extrem"
+    name = "bias_extreme"
     signal_type = "extreme"
     description = "BIAS极值信号"
     
