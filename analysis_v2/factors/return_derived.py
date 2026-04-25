@@ -117,7 +117,7 @@ class Reversal10Factor(FactorBase):
 class MomentumAccelerationFactor(FactorBase):
     name = "momentum_acceleration"
     category = "return_derived"
-    description = "动量加速度（短期动量与长期动量之差）"
+    description = "短期动量与长期动量之差（5日 vs 20日）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)

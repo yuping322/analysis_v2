@@ -74,6 +74,10 @@ from .factory import (
     create_factor,
     register_all_talib,
 )
+# 预处理模块（对外暴露）
+from .preprocess import Preprocessor
+# 基类（对外暴露）
+from .base import FactorBase, FactorRegistry, FactorCache, cached_compute
 
 __all__ = [
     "FactorAPI",
@@ -82,4 +86,9 @@ __all__ = [
     "register_factor",
     "create_factor",
     "register_all_talib",
+    "Preprocessor",
+    "FactorBase",
+    "FactorRegistry",
+    "FactorCache",
+    "cached_compute",
 ]

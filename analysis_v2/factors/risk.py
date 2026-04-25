@@ -367,37 +367,36 @@ def compute_style_factor_returns_real(
     if daily_returns.empty:
         return pd.DataFrame()
 
-    factor_exposures = _calculate_factor_exposures(
-        stocks, daily_returns.index[-1], factors, data_source
-    )
-
-    if factor_exposures.empty:
-        return pd.DataFrame()
-
-    common_stocks = list(set(daily_returns.columns) & set(factor_exposures.index))
-    if len(common_stocks) < 10:
-        return pd.DataFrame()
-
-    returns_matrix = daily_returns[common_stocks]
-    exposures_matrix = factor_exposures.loc[common_stocks]
-
-    exposures_matrix = (
-        exposures_matrix - exposures_matrix.mean()
-    ) / exposures_matrix.std()
-    exposures_matrix = exposures_matrix.fillna(0)
-
     factor_return_list = []
+    all_dates = list(daily_returns.index)
 
-    for date_idx in range(len(returns_matrix)):
-        date = returns_matrix.index[date_idx]
-        stock_returns = returns_matrix.iloc[date_idx].values
+    for date_idx in range(len(all_dates)):
+        date = all_dates[date_idx]
 
+        factor_exposures = _calculate_factor_exposures(
+            stocks, date, factors, data_source
+        )
+
+        if factor_exposures.empty:
+            continue
+
+        common_stocks = list(set(daily_returns.columns) & set(factor_exposures.index))
+        if len(common_stocks) < 10:
+            continue
+
+        stock_returns = daily_returns.loc[date, common_stocks].values
         valid_mask = ~np.isnan(stock_returns)
         if valid_mask.sum() < 10:
             continue
 
         y = stock_returns[valid_mask]
-        X = exposures_matrix.values[valid_mask]
+        X = factor_exposures.loc[common_stocks].values[valid_mask]
+
+        X_mean = np.nanmean(X, axis=0)
+        X_std = np.nanstd(X, axis=0)
+        X_std = np.where(X_std < 1e-12, 1, X_std)
+        X = (X - X_mean) / X_std
+        X = np.nan_to_num(X, 0)
 
         X_with_const = np.column_stack([np.ones(len(y)), X])
 
@@ -410,7 +409,6 @@ def compute_style_factor_returns_real(
             for i, factor_name in enumerate(factors):
                 factor_returns_row[factor_name] = coeffs[i + 1]
             factor_return_list.append(factor_returns_row)
-
         except np.linalg.LinAlgError:
             continue
 
@@ -524,7 +522,7 @@ def _calculate_beta(
         market_returns = index_prices.pct_change().dropna()
 
         betas = {}
-        for stock in stocks[:50]:
+        for stock in stocks:
             try:
                 stock_df = data_source.get_stock_daily(
                     stock,
@@ -595,7 +593,7 @@ def _calculate_momentum(
         start_str = start_dt.strftime("%Y-%m-%d")
 
         momentums = {}
-        for stock in stocks[:50]:
+        for stock in stocks:
             try:
                 prices_df = data_source.get_stock_daily(
                     stock,
@@ -659,7 +657,7 @@ def _calculate_volatility(
         start_str = start_dt.strftime("%Y-%m-%d")
 
         vols = {}
-        for stock in stocks[:50]:
+        for stock in stocks:
             try:
                 prices_df = data_source.get_stock_daily(
                     stock,
@@ -711,7 +709,7 @@ def _calculate_liquidity(
         start_str = start_dt.strftime("%Y-%m-%d")
 
         liqs = {}
-        for stock in stocks[:50]:
+        for stock in stocks:
             try:
                 prices_df = data_source.get_stock_daily(
                     stock,

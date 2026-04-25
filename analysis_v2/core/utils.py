@@ -154,3 +154,73 @@ def compute_returns(
         return np.log(prices / prices.shift(1))
     else:
         return prices.pct_change()
+
+
+def calc_ttm(series: pd.Series) -> pd.Series:
+    """
+    计算 TTM (Trailing Twelve Months)。
+    专门处理中国财报的累计值逻辑（Q1, Q1+Q2, Q1+Q2+Q3, Q1+Q2+Q3+Q4）。
+    
+    算法：TTM = 当前累计值 + (上年年报值 - 上年同期累计值)
+    
+    Args:
+        series: 原始财务报表序列（通常按季度报告期索引，如 03-31, 06-30...）
+    
+    Returns:
+        TTM 序列
+    """
+    if series is None or series.empty:
+        return series
+    
+    # 确保索引是日期
+    series = series.copy()
+    series.index = pd.to_datetime(series.index)
+    series = series.sort_index()
+    
+    # 计算去累计值（每个季度的独立值）
+    # 如果是 Q1 (month=3)，独立值 = 累计值
+    # 否则，独立值 = 当前累计值 - 前一期累计值
+    is_q1 = series.index.month == 3
+    discrete = series.diff()
+    discrete[is_q1] = series[is_q1]
+    
+    # TTM 是最近 4 个独立季度的和
+    return discrete.rolling(window=4, min_periods=4).sum()
+
+
+def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    对截面数据进行排名（百分比排名）
+    
+    委托给 factors.preprocess 模块的统一实现。
+    
+    Args:
+        df: 因子矩阵 (index=Date, columns=Symbols)
+        
+    Returns:
+        百分比排名矩阵 [0, 1]
+    """
+    from ..factors.preprocess import cross_sectional_rank as _csr
+    return _csr(df)
+
+
+def neutralize(
+    factor_df: pd.DataFrame, 
+    industry_series: pd.Series, 
+    size_df: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    因子的截面中性化（行业 + 市值对冲）
+    
+    委托给 factors.preprocess 模块的统一实现。
+    
+    Args:
+        factor_df: 待中性化的因子矩阵 (index=Date, columns=Symbols)
+        industry_series: 股票所属行业序列 (index=Symbols, values=IndustryName)
+        size_df: 市值矩阵 (index=Date, columns=Symbols)
+        
+    Returns:
+        中性化后的因子矩阵
+    """
+    from ..factors.preprocess import neutralize_cross_section
+    return neutralize_cross_section(factor_df, industry_series, size_df)

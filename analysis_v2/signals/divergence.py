@@ -14,7 +14,7 @@ from ..data.fetcher import get_ohlcv
 
 def _find_local_extrema(series: pd.Series, window: int = 5) -> Tuple[pd.Series, pd.Series]:
     """
-    找局部极值点
+    找局部极值点（向量化实现）
     
     Args:
         series: 数据序列
@@ -23,19 +23,16 @@ def _find_local_extrema(series: pd.Series, window: int = 5) -> Tuple[pd.Series, 
     Returns:
         (局部高点, 局部低点) 布尔序列
     """
-    local_high = pd.Series(False, index=series.index)
-    local_low = pd.Series(False, index=series.index)
+    rolling_max = series.rolling(window=window, min_periods=window, center=True).max()
+    rolling_min = series.rolling(window=window, min_periods=window, center=True).min()
     
-    for i in range(window, len(series) - window):
-        # 局部高点：比前后window个点都高
-        if series.iloc[i] >= series.iloc[i-window:i].max() and \
-           series.iloc[i] >= series.iloc[i+1:i+window+1].max():
-            local_high.iloc[i] = True
-        
-        # 局部低点：比前后window个点都低
-        if series.iloc[i] <= series.iloc[i-window:i].min() and \
-           series.iloc[i] <= series.iloc[i+1:i+window+1].min():
-            local_low.iloc[i] = True
+    local_high = (series == rolling_max) & (series >= series.shift(1)) & (series >= series.shift(-1))
+    local_low = (series == rolling_min) & (series <= series.shift(1)) & (series <= series.shift(-1))
+    
+    local_high.iloc[:window] = False
+    local_high.iloc[-window:] = False
+    local_low.iloc[:window] = False
+    local_low.iloc[-window:] = False
     
     return local_high, local_low
 

@@ -38,7 +38,9 @@ class CMF20Factor(FactorBase):
         mfm = ((df['close'] - df['low']) - (df['high'] - df['close'])) / hl
         mfv = mfm * df['volume']
         
-        cmf = mfv.rolling(window=20).sum() / df['volume'].rolling(window=20).sum()
+        vol_sum = df['volume'].rolling(window=20).sum()
+        vol_sum_safe = vol_sum.replace(0, np.nan)
+        cmf = mfv.rolling(window=20).sum() / vol_sum_safe
         return _trim_result(cmf, count)
 
 

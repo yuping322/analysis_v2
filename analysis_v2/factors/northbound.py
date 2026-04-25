@@ -27,6 +27,8 @@ class NorthNetInflowFactor(FactorBase):
             if df.empty or "hold_shares" not in df.columns:
                 return pd.Series(dtype=float)
             
+            # NOTE: This diff-based approach cannot distinguish between actual flows
+            # and corporate actions (stock splits, bonus shares, etc.).
             result = df["hold_shares"].astype(float).diff()
             if end_date:
                 result = result[result.index <= pd.Timestamp(end_date)]
@@ -59,7 +61,8 @@ class NorthFlowRatioFactor(FactorBase):
                 
                 close = ohlcv_df["close"].reindex(north_df.index)
                 net_buy_estimate = hold_shares.diff() * close
-                denominator = hold_amount + net_buy_estimate.abs()
+                denominator = hold_amount.abs() + net_buy_estimate.abs()
+                denominator = denominator.replace(0, np.nan)
                 result = net_buy_estimate / denominator.replace(0, np.nan)
             else:
                 result = pd.Series(np.nan, index=north_df.index)

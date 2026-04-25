@@ -6,13 +6,12 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide
+from ..core.utils import safe_divide, calc_ttm
 
 
-def _calc_ttm(series: pd.Series, window: int = 4) -> pd.Series:
-    """计算TTM：过去4个季度求和"""
-    if series is None or series.empty: return series
-    return series.rolling(window=window, min_periods=window).sum()
+def _calc_ttm(series: pd.Series) -> pd.Series:
+    """计算TTM：使用核心工具类的去累计逻辑"""
+    return calc_ttm(series)
 
 def _calc_avg_q(series: pd.Series, window: int = 4) -> pd.Series:
     """计算AvgQ：过去4个季度平均"""
@@ -1173,13 +1172,13 @@ class GoodsServiceCashToOperatingRevenueTTMFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(
-    "gross_income_ratio",
-    aliases=["gross_income_ratio", "销售毛利率"],
+    "gross_income_ratio_ttm",
+    aliases=["gross_income_ratio_ttm", "销售毛利率TTM"],
 )
-class GrossIncomeRatioQualityFactor(FactorBase):
-    name = "gross_income_ratio"
+class GrossIncomeRatioTTMQualityFactor(FactorBase):
+    name = "gross_income_ratio_ttm"
     category = "quality"
-    description = "销售毛利率 = (营业收入(TTM) - 营业成本(TTM)) / 营业收入(TTM)"
+    description = "销售毛利率TTM = (营业收入(TTM) - 营业成本(TTM)) / 营业收入(TTM)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1311,11 +1310,11 @@ class InvestIncomeAssociatesToTotalProfitFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(
-    "leverage",
-    aliases=["leverage", "杠杆率"],
+    "leverage_quality",
+    aliases=["leverage_quality", "杠杆率"],
 )
-class LeverageFactor(FactorBase):
-    name = "leverage"
+class LeverageQualityFactor(FactorBase):
+    name = "leverage_quality"
     category = "quality"
     description = "杠杆率 = 总资产 / 净资产"
 
@@ -1530,83 +1529,6 @@ class MaximumMarginFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 
-__all__ = [
-    # 周转率类
-    "AccountsPayableTurnoverDaysFactor",
-    "AccountReceivableTurnoverDaysFactor",
-    "InventoryTurnoverDaysFactor",
-    "InventoryTurnoverRateFactor",
-    "AccountReceivableTurnoverRateFactor",
-    "AccountsPayableTurnoverRateFactor",
-    "OperatingCycleFactor",
-    "TotalAssetTurnoverRateFactor",
-    "CurrentAssetTurnoverRateFactor",
-    "FixedAssetsTurnoverRateFactor",
-    "EquityTurnoverRateFactor",
-    # 利润率类
-    "NetProfitRatioQualityFactor",
-    "GrossIncomeRatioQualityFactor",
-    "OperatingProfitRatioFactor",
-    "OperatingProfitToOperatingRevenueFactor",
-    "SaleExpenseToOperatingRevenueFactor",
-    "AdminExpenseRateFactor",
-    "FinancialExpenseRateFactor",
-    "OperatingTaxToOperatingRevenueRatioTTMFactor",
-    "OperatingCostToOperatingRevenueRatioFactor",
-    "DEGMFactor",
-    "ProfitMarginTTMFactor",
-    # 回报率类
-    "ROATTMQualityFactor",
-    "ROETTMQualityFactor",
-    "ROICTTMQualityFactor",
-    "RNOATTMQualityFactor",
-    "ROAEBITTTMFactor",
-    # 现金流类
-    "CFOToEVFactor",
-    "NetOperateCashFlowToOperateIncomeFactor",
-    "NetOperatingCashFlowCoverageFactor",
-    "NetOperateCashFlowToNetDebtFactor",
-    "NetOperateCashFlowToAssetFactor",
-    "NetOperateCashFlowToTotalLiabilityFactor",
-    "NetOperateCashFlowToTotalCurrentLiabilityFactor",
-    "CashRateOfSalesFactor",
-    "ACCAFactor",
-    # 资产结构类
-    "FixedAssetRatioFactor",
-    "IntangibleAssetRatioFactor",
-    "NonCurrentAssetRatioFactor",
-    "EquityToAssetRatioQualityFactor",
-    "DebtToAssetRatioQualityFactor",
-    "EquityToFixedAssetRatioFactor",
-    "LongDebtToAssetRatioFactor",
-    "LongTermDebtToAssetRatioQualityFactor",
-    "LongDebtToWorkingCapitalRatioFactor",
-    # 杠杆类
-    "MLEVFactor",
-    "DebtToEquityRatioFactor",
-    "DebtToTangibleEquityRatioFactor",
-    # 其他质量指标
-    "NetNonOperatingIncomeToTotalProfitFactor",
-    "OperatingProfitToTotalProfitFactor",
-    "AdjustedProfitToTotalProfitFactor",
-    "TotalProfitToCostRatioFactor",
-    "GoodsServiceCashToOperatingRevenueTTMFactor",
-    "CashToCurrentLiabilityFactor",
-    "InvestIncomeAssociatesToTotalProfitFactor",
-    "OperatingProfitGrowthRateFactor",
-    "NetAssetGrowthRateFactor",
-    "LVGIFactor",
-    "SGIFactor",
-    "GMIFactor",
-    "DSRIFactor",
-    "SGAIFactor",
-    "ROETTM8YFactor",
-    "ROATTM8YFactor",
-    "DEGM8YFactor",
-    "MarginStabilityFactor",
-    "MaximumMarginFactor",
-]
-
 @FactorRegistry.register(
     "mlev",
     aliases=["MLEV", "mlev", "市场杠杆"],
@@ -1650,20 +1572,6 @@ class MLEVFactor(FactorBase):
 
         return result
 
-
-__all__ = [
-    "DebtToAssetsFactor",
-    "EquityToAssetRatioFactor",
-    "LeverageFactor",
-    "SuperQuickRatioFactor",
-    "CurrentRatioFactor",
-    "LiquidityFactor",
-    "LongTermDebtRatioFactor",
-    "FinancialLiabilityFactor",
-    "QuickRatioFactor",
-    "DebtToEquityRatioFactor",
-    "MLEVFactor",
-]
 
 @FactorRegistry.register(
     "net_asset_growth_rate",
@@ -2589,3 +2497,89 @@ class TotalProfitToCostRatioFactor(FactorBase):
         result = safe_divide(total_profit, total_cost)
         return _apply_filter(result, end_date, **kwargs)
 
+
+__all__ = [
+    # 周转率类
+    "AccountsPayableTurnoverDaysFactor",
+    "AccountReceivableTurnoverDaysFactor",
+    "InventoryTurnoverDaysFactor",
+    "InventoryTurnoverRateFactor",
+    "AccountReceivableTurnoverRateFactor",
+    "AccountsPayableTurnoverRateFactor",
+    "OperatingCycleFactor",
+    "TotalAssetTurnoverRateFactor",
+    "CurrentAssetTurnoverRateFactor",
+    "FixedAssetsTurnoverRateFactor",
+    "EquityTurnoverRateFactor",
+    # 利润率类
+    "NetProfitRatioQualityFactor",
+    "GrossIncomeRatioTTMQualityFactor",
+    "OperatingProfitRatioFactor",
+    "OperatingProfitToOperatingRevenueFactor",
+    "SaleExpenseToOperatingRevenueFactor",
+    "AdminExpenseRateFactor",
+    "FinancialExpenseRateFactor",
+    "OperatingTaxToOperatingRevenueRatioTTMFactor",
+    "OperatingCostToOperatingRevenueRatioFactor",
+    "DEGMFactor",
+    "ProfitMarginTTMFactor",
+    # 回报率类
+    "ROATTMQualityFactor",
+    "ROETTMQualityFactor",
+    "ROICTTMQualityFactor",
+    "RNOATTMQualityFactor",
+    "ROAEBITTTMFactor",
+    # 现金流类
+    "CFOToEVFactor",
+    "NetOperateCashFlowToOperateIncomeFactor",
+    "NetOperatingCashFlowCoverageFactor",
+    "NetOperateCashFlowToNetDebtFactor",
+    "NetOperateCashFlowToAssetFactor",
+    "NetOperateCashFlowToTotalLiabilityFactor",
+    "NetOperateCashFlowToTotalCurrentLiabilityFactor",
+    "CashRateOfSalesFactor",
+    "ACCAFactor",
+    # 资产结构类
+    "FixedAssetRatioFactor",
+    "IntangibleAssetRatioFactor",
+    "NonCurrentAssetRatioFactor",
+    "EquityToAssetRatioQualityFactor",
+    "DebtToAssetRatioQualityFactor",
+    "EquityToFixedAssetRatioFactor",
+    "LongDebtToAssetRatioFactor",
+    "LongTermDebtToAssetRatioQualityFactor",
+    "LongDebtToWorkingCapitalRatioFactor",
+    # 杠杆类
+    "MLEVFactor",
+    "DebtToEquityRatioFactor",
+    "DebtToTangibleEquityRatioFactor",
+    "DebtToAssetsFactor",
+    "EquityToAssetRatioFactor",
+    "LeverageQualityFactor",
+    "SuperQuickRatioFactor",
+    "CurrentRatioFactor",
+    "LiquidityFactor",
+    "LongTermDebtRatioFactor",
+    "FinancialLiabilityFactor",
+    "QuickRatioFactor",
+    # 其他质量指标
+    "NetNonOperatingIncomeToTotalProfitFactor",
+    "OperatingProfitToTotalProfitFactor",
+    "AdjustedProfitToTotalProfitFactor",
+    "TotalProfitToCostRatioFactor",
+    "GoodsServiceCashToOperatingRevenueTTMFactor",
+    "CashToCurrentLiabilityFactor",
+    "InvestIncomeAssociatesToTotalProfitFactor",
+    "OperatingProfitGrowthRateFactor",
+    "NetAssetGrowthRateFactor",
+    "LVGIFactor",
+    "SGIFactor",
+    "GMIFactor",
+    "DSRIFactor",
+    "SGAIFactor",
+    "ROETTM8YFactor",
+    "ROATTM8YFactor",
+    "DEGM8YFactor",
+    "MarginStabilityFactor",
+    "MaximumMarginFactor",
+]

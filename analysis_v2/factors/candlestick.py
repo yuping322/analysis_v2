@@ -35,7 +35,7 @@ class BodyRatioFactor(FactorBase):
         
         body = df['close'] - df['open']
         amplitude = df['high'] - df['low']
-        amplitude = amplitude.replace(0, np.nan)
+        amplitude = amplitude.where(amplitude > 0, np.nan)
         result = body / amplitude
         return _trim_result(result, count)
 
@@ -53,7 +53,7 @@ class UpperShadowRatioFactor(FactorBase):
         
         upper_shadow = df['high'] - df[['open', 'close']].max(axis=1)
         amplitude = df['high'] - df['low']
-        amplitude = amplitude.replace(0, np.nan)
+        amplitude = amplitude.where(amplitude > 0, np.nan)
         result = upper_shadow / amplitude
         return _trim_result(result, count)
 
@@ -71,7 +71,7 @@ class LowerShadowRatioFactor(FactorBase):
         
         lower_shadow = df[['open', 'close']].min(axis=1) - df['low']
         amplitude = df['high'] - df['low']
-        amplitude = amplitude.replace(0, np.nan)
+        amplitude = amplitude.where(amplitude > 0, np.nan)
         result = lower_shadow / amplitude
         return _trim_result(result, count)
 
@@ -88,7 +88,7 @@ class CloseLocationValueFactor(FactorBase):
             return pd.Series(dtype=float)
         
         amplitude = df['high'] - df['low']
-        amplitude = amplitude.replace(0, np.nan)
+        amplitude = amplitude.where(amplitude > 0, np.nan)
         result = (df['close'] - df['low']) / amplitude
         return _trim_result(result, count)
 

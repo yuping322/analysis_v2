@@ -32,6 +32,7 @@ def _safe_ema(series, span):
 def _safe_divide(numerator, denominator, default=np.nan):
     """Safe division avoiding divide by zero."""
     result = numerator / denominator.replace(0, np.nan)
+    result = result.replace([np.inf, -np.inf], default)
     return result
 
 
@@ -39,9 +40,9 @@ def _safe_divide(numerator, denominator, default=np.nan):
 # Aroon指标
 # =============================================================================
 
-@FactorRegistry.register("arron_up_25", aliases=["ARRON_UP_25", "aroon_up_25"])
-class ArronUp25Factor(FactorBase):
-    name = "arron_up_25"
+@FactorRegistry.register("aroon_up_25", aliases=["AROON_UP_25", "aroon_up_25"])
+class AroonUp25Factor(FactorBase):
+    name = "aroon_up_25"
     category = "momentum"
     description = "Aroon指标上轨，N=25"
 
@@ -51,13 +52,13 @@ class ArronUp25Factor(FactorBase):
             return pd.Series(dtype=float)
         window = 25
         rolling_high = df['high'].rolling(window=window)
-        result = (window - rolling_high.apply(lambda x: x[::-1].argmax(), raw=False)) / window * 100
+        result = (window - rolling_high.apply(lambda x: (window - 1) - np.argmax(x), raw=True)) / window * 100
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("arron_down_25", aliases=["ARRON_DOWN_25", "aroon_down_25"])
-class ArronDown25Factor(FactorBase):
-    name = "arron_down_25"
+@FactorRegistry.register("aroon_down_25", aliases=["AROON_DOWN_25", "aroon_down_25"])
+class AroonDown25Factor(FactorBase):
+    name = "aroon_down_25"
     category = "momentum"
     description = "Aroon指标下轨，N=25"
 
@@ -67,7 +68,7 @@ class ArronDown25Factor(FactorBase):
             return pd.Series(dtype=float)
         window = 25
         rolling_low = df['low'].rolling(window=window)
-        result = (window - rolling_low.apply(lambda x: x[::-1].argmin(), raw=False)) / window * 100
+        result = (window - rolling_low.apply(lambda x: (window - 1) - np.argmin(x), raw=True)) / window * 100
         return _trim_result(result, count)
 
 
@@ -200,8 +201,9 @@ def _cci(high, low, close, window):
     """CCI = (TYP - MA(TYP, N)) / (0.015 * AVEDEV(TYP, N))"""
     tp = (high + low + close) / 3
     tp_mean = tp.rolling(window=window).mean()
-    tp_mad = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=False)
-    return (tp - tp_mean) / (0.015 * tp_mad)
+    tp_mad = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
+    tp_mad_safe = tp_mad.replace(0, np.nan)
+    return (tp - tp_mean) / (0.015 * tp_mad_safe)
 
 
 @FactorRegistry.register("cci_10", aliases=["CCI10"])
@@ -300,11 +302,11 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
         def _percentile_rank(x):
             if len(x) < 2:
                 return np.nan
-            current = x.iloc[-1]
-            past = x.iloc[:-1]
+            current = x[-1]
+            past = x[:-1]
             return (past <= current).sum() / len(past) * 100
 
-        result = df['close'].rolling(window=250).apply(_percentile_rank, raw=False)
+        result = df['close'].rolling(window=250).apply(_percentile_rank, raw=True)
         return _trim_result(result, count)
 
 
@@ -343,7 +345,7 @@ def _plrc(close_series, window):
         t = np.arange(len(y))
         coeffs = np.polyfit(t, y, 1)
         return coeffs[0]
-    return close_series.rolling(window=window).apply(_slope, raw=False)
+    return close_series.rolling(window=window).apply(_slope, raw=True)
 
 
 @FactorRegistry.register("plrc_6", aliases=["PLRC6"])
@@ -457,11 +459,11 @@ class Rank1mFactor(FactorBase):
         def _rank_percentile(x):
             if len(x) < 2:
                 return np.nan
-            current = x.iloc[-1]
+            current = x[-1]
             rank = (x <= current).sum()
             return 1 - rank / len(x)
 
-        result = returns.rolling(window=window).apply(_rank_percentile, raw=False)
+        result = returns.rolling(window=window).apply(_rank_percentile, raw=True)
         return _trim_result(result, count)
 
 
@@ -646,8 +648,8 @@ class Volume1mFactor(FactorBase):
 
 
 __all__ = [
-    "ArronUp25Factor",
-    "ArronDown25Factor",
+    "AroonUp25Factor",
+    "AroonDown25Factor",
     "BBICFactor",
     "BearPowerFactor",
     "BullPowerFactor",

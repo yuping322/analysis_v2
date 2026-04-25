@@ -9,11 +9,6 @@ from .factory import register_factor
 from ..indicators import gs_quant as gs
 
 
-def _returns_from_close(close: pd.Series) -> pd.Series:
-    """从收盘价计算收益率"""
-    return close.pct_change().dropna()
-
-
 def gs_sharpe_wrapper(close: pd.Series, risk_free_rate: float = 0.02,
                       annualization_factor: int = 252) -> float:
     return gs.gs_sharpe_ratio(close.pct_change().dropna(), risk_free_rate, annualization_factor)

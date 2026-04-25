@@ -39,25 +39,24 @@ def _compute_rolling_beta(
     Returns:
         beta斜率序列，索引与high对齐（前window个值为NaN）
     """
-    betas = []
+    h = high.values.astype(float)
+    l = low.values.astype(float)
+    n = len(h)
+    if n < window:
+        return pd.Series(dtype=float)
 
-    for i in range(window, len(high)):
-        low_window = low.iloc[i - window : i].values
-        high_window = high.iloc[i - window : i].values
+    h_win = np.lib.stride_tricks.sliding_window_view(h, window)
+    l_win = np.lib.stride_tricks.sliding_window_view(l, window)
 
-        try:
-            n = len(low_window)
-            sum_x = np.sum(low_window)
-            sum_y = np.sum(high_window)
-            sum_xy = np.sum(low_window * high_window)
-            sum_xx = np.sum(low_window * low_window)
+    sum_x = l_win.sum(axis=1)
+    sum_y = h_win.sum(axis=1)
+    sum_xy = (l_win * h_win).sum(axis=1)
+    sum_xx = (l_win * l_win).sum(axis=1)
 
-            beta = (n * sum_xy - sum_x * sum_y) / (n * sum_xx - sum_x * sum_x)
-            betas.append(beta)
-        except Exception:
-            betas.append(np.nan)
+    denom = window * sum_xx - sum_x * sum_x
+    beta = np.where(denom != 0, (window * sum_xy - sum_x * sum_y) / denom, np.nan)
 
-    return pd.Series(betas, index=high.index[window:])
+    return pd.Series(beta, index=high.index[window - 1:])
 
 
 @FactorRegistry.register("zscore", aliases=["zscore", "ZSCORE", "RSRS_Z"])
@@ -213,10 +212,8 @@ class ScoreFactor(FactorBase):
             mean_vals = mean_vals.fillna(rolling_mean)
             std_vals = std_vals.fillna(rolling_std)
 
-            if std_vals.min() > 0:
-                normalized = (factor_series - mean_vals) / std_vals
-            else:
-                normalized = factor_series - mean_vals
+            std_vals_safe = std_vals.replace(0, np.nan)
+            normalized = (factor_series - mean_vals) / std_vals_safe
 
             if factor_name in self._valuation_factors:
                 normalized = -normalized

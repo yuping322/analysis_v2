@@ -32,7 +32,6 @@ from typing import Optional, List, Dict, Any, Callable, Union
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
-from ..data.fetcher import get_ohlcv
 
 # ── 列提取映射 ──────────────────────────────────────────────────
 
@@ -78,7 +77,7 @@ class IndicatorFactor(FactorBase):
         count: Optional[int] = None,
         **kwargs,
     ) -> Union[pd.Series, pd.DataFrame]:
-        df = get_ohlcv(symbol, end_date=end_date, count=count or self._default_count)
+        df = self.fetch_ohlcv(symbol, end_date=end_date, count=count or self._default_count)
         if df.empty:
             return (
                 pd.Series(dtype=float)
@@ -151,10 +150,7 @@ def register_factor(
         description=description,
         default_count=default_count,
     )
-    FactorRegistry._factors[name] = factor
-    if aliases:
-        for a in aliases:
-            FactorRegistry._aliases[a.lower()] = name
+    FactorRegistry.register_instance(name, factor, aliases=aliases)
     return factor
 
 
@@ -282,9 +278,7 @@ def _create_custom_factor(
     n = len(sig.parameters)
 
     if n == 1:
-        # func(ohlcv_df) → 自动加载数据后调用
-        def wrapper(symbol, end_date=None, count=None, **kw):
-            df = get_ohlcv(symbol, end_date=end_date, count=count or default_count)
+        def wrapper(df, **kw):
             return func(df, **kw)
 
         return IndicatorFactor(

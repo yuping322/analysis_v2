@@ -1,25 +1,49 @@
 """
-factors/preprocess.py
-因子预处理函数：winsorize_med, standardlize, neutralize
+统一的因子预处理模块
 
-用于因子数据的去极值、标准化和中性化处理。
+整合了之前分散在 preprocess.py、processors.py、core/utils.py 中的重复逻辑。
+提供 Series 级别和 DataFrame（截面）级别的统一预处理接口。
 """
 
-from typing import Optional, List, Union
-import warnings
+from __future__ import annotations
 
+from typing import Optional, List, Union
+import logging
 import numpy as np
 import pandas as pd
 
+logger = logging.getLogger(__name__)
 
-def winsorize_med(
+
+# ── 底层工具函数 ──────────────────────────────────────────────────
+
+def _safe_array(arr: np.ndarray) -> np.ndarray:
+    """将 inf/-inf 替换为 nan"""
+    return np.where(np.isfinite(arr), arr, np.nan)
+
+
+def _mad_stats(s: pd.Series) -> tuple[float, float]:
+    """计算中位数和 MAD"""
+    valid = s.dropna()
+    if len(valid) == 0:
+        return 0.0, 0.0
+    med = valid.median()
+    mad = (valid - med).abs().median()
+    if np.isclose(mad, 0):
+        mad = valid.std() / 1.4826
+        if np.isclose(mad, 0):
+            return float(med), 0.0
+    return float(med), float(mad)
+
+
+# ── Series 级别预处理（单只股票/单截面） ─────────────────────────
+
+def winsorize_series(
     series: pd.Series,
     n: float = 3.0,
-    fill_value: Optional[float] = None,
 ) -> pd.Series:
     """
-    MAD-based winsorization.
-    Clips values beyond n * MAD from median.
+    MAD-based winsorization on a single series.
 
     Parameters
     ----------
@@ -27,8 +51,6 @@ def winsorize_med(
         Input factor values.
     n : float, default 3.0
         Number of MADs beyond which values are clipped.
-    fill_value : float, optional
-        Unused; kept for API compatibility.
 
     Returns
     -------
@@ -38,88 +60,81 @@ def winsorize_med(
     s = series.copy()
     s = s.replace([np.inf, -np.inf], np.nan)
 
-    valid = s.dropna()
-    if len(valid) == 0:
+    med, mad = _mad_stats(s)
+    if mad == 0:
         return s
 
-    med = valid.median()
-    mad = (valid - med).abs().median()
-
-    if mad == 0:
-        mad = valid.std() / 1.4826
-        if mad == 0:
-            return s
-
-    upper = med + n * mad * 1.4826
-    lower = med - n * mad * 1.4826
-
+    scale = mad * 1.4826
+    upper = med + n * scale
+    lower = med - n * scale
     return s.clip(lower=lower, upper=upper)
 
 
-def standardlize(
+def standardize_series(
     series: pd.Series,
     winsorize: bool = True,
     winsorize_n: float = 3.0,
+    method: str = "zscore",
 ) -> pd.Series:
     """
-    Z-Score standardization.
-    Optionally winsorizes first.
+    Standardization on a single series.
 
     Parameters
     ----------
     series : pd.Series
         Input factor values.
     winsorize : bool, default True
-        Whether to apply winsorization before standardization.
+        Whether to apply winsorization first.
     winsorize_n : float, default 3.0
         MAD multiplier for winsorization.
+    method : str, default "zscore"
+        "zscore" or "minmax".
 
     Returns
     -------
     pd.Series
-        Standardized series with mean=0, std=1.
+        Standardized series.
     """
-    s = series.copy()
-    s = s.replace([np.inf, -np.inf], np.nan)
+    s = series.copy().replace([np.inf, -np.inf], np.nan)
 
     if winsorize:
-        s = winsorize_med(s, n=winsorize_n)
+        s = winsorize_series(s, n=winsorize_n)
 
-    mean = s.mean()
-    std = s.std()
+    if method == "minmax":
+        min_val, max_val = s.min(), s.max()
+        if min_val == max_val:
+            return s
+        return (s - min_val) / (max_val - min_val)
 
-    if std == 0 or np.isnan(std):
+    mean, std = s.mean(), s.std()
+    if np.isclose(std, 0) or np.isnan(std):
         return s
-
     return (s - mean) / std
 
 
-def neutralize(
+def neutralize_series(
     series: pd.Series,
     market_cap: Optional[pd.Series] = None,
     industry_dummies: Optional[pd.DataFrame] = None,
 ) -> pd.Series:
     """
-    Neutralize factor values against market cap and/or industry.
-    Uses OLS regression and returns residuals.
+    Neutralize factor values against market cap and/or industry using OLS.
 
     Parameters
     ----------
     series : pd.Series
-        Factor values to neutralize. Index should align with
-        market_cap / industry_dummies.
+        Factor values to neutralize.
     market_cap : pd.Series, optional
-        Market cap values (raw, will be log-transformed internally).
+        Market cap values (raw, will be log-transformed).
     industry_dummies : pd.DataFrame, optional
         Industry dummy matrix (one-hot encoded).
 
     Returns
     -------
     pd.Series
-        Residuals from OLS regression (neutralized factor).
+        Residuals from OLS regression.
     """
     securities = series.index.tolist()
-
     X_parts: List[np.ndarray] = []
 
     if market_cap is not None:
@@ -135,12 +150,10 @@ def neutralize(
 
     X = np.column_stack(X_parts)
     X = np.column_stack([np.ones(X.shape[0]), X])
-
     y = series.values
     valid_mask = ~(np.isnan(y) | np.any(np.isnan(X), axis=1))
 
     result = series.copy()
-
     if valid_mask.sum() > X.shape[1]:
         X_valid = X[valid_mask]
         y_valid = y[valid_mask]
@@ -154,8 +167,230 @@ def neutralize(
     return result
 
 
+# ── DataFrame 级别截面预处理（index=Date, columns=Symbols） ──────
+
+def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
+    """截面排名百分比化"""
+    return df.rank(axis=1, pct=True)
+
+
+def winsorize_cross_section(
+    df: pd.DataFrame,
+    n: float = 3.0,
+    axis: int = 1,
+) -> pd.DataFrame:
+    """
+    截面去极值（MAD 方法）
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Factor matrix (index=Date, columns=Symbols).
+    n : float, default 3.0
+        MAD multiplier.
+    axis : int, default 1
+        1=per row (cross-sectional), 0=per column.
+
+    Returns
+    -------
+    pd.DataFrame
+        Winsorized matrix.
+    """
+    def _winsorize(s: pd.Series) -> pd.Series:
+        return winsorize_series(s, n=n)
+
+    return df.apply(_winsorize, axis=axis)
+
+
+def standardize_cross_section(
+    df: pd.DataFrame,
+    method: str = "zscore",
+    winsorize: bool = True,
+    winsorize_n: float = 3.0,
+    axis: int = 1,
+) -> pd.DataFrame:
+    """
+    截面标准化
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Factor matrix.
+    method : str, default "zscore"
+        "zscore" or "minmax".
+    winsorize : bool, default True
+        Apply winsorization first.
+    winsorize_n : float, default 3.0
+        MAD multiplier.
+    axis : int, default 1
+        1=per row (cross-sectional), 0=per column.
+
+    Returns
+    -------
+    pd.DataFrame
+        Standardized matrix.
+    """
+    def _standardize(s: pd.Series) -> pd.Series:
+        return standardize_series(s, winsorize=winsorize, winsorize_n=winsorize_n, method=method)
+
+    return df.apply(_standardize, axis=axis)
+
+
+def neutralize_cross_section(
+    factor_df: pd.DataFrame,
+    industry_series: pd.Series,
+    size_df: pd.DataFrame,
+) -> pd.DataFrame:
+    """
+    截面中性化（行业 + 市值）
+
+    Parameters
+    ----------
+    factor_df : pd.DataFrame
+        Factor matrix (index=Date, columns=Symbols).
+    industry_series : pd.Series
+        Industry classification (index=Symbols).
+    size_df : pd.DataFrame
+        Market cap matrix (index=Date, columns=Symbols).
+
+    Returns
+    -------
+    pd.DataFrame
+        Neutralized factor matrix.
+    """
+    result_df = pd.DataFrame(index=factor_df.index, columns=factor_df.columns, dtype=float)
+
+    for date in factor_df.index:
+        y = factor_df.loc[date].dropna()
+        if y.empty:
+            continue
+
+        common_symbols = y.index
+        if date in size_df.index:
+            s = np.log(size_df.loc[date].reindex(common_symbols).dropna())
+            common_symbols = s.index
+            y = y.reindex(common_symbols)
+        else:
+            s = pd.Series(0.0, index=common_symbols)
+
+        ind = industry_series.reindex(common_symbols).fillna("Unknown")
+
+        X = pd.get_dummies(ind, prefix="ind")
+        X["size"] = s
+        X = X.astype(float)
+
+        try:
+            from sklearn.linear_model import LinearRegression
+            model = LinearRegression()
+            model.fit(X, y)
+            resid = y - model.predict(X)
+            result_df.loc[date, common_symbols] = resid
+        except Exception:
+            result_df.loc[date, common_symbols] = y - y.mean()
+
+    return result_df
+
+
+# ── 统一 Preprocessor 类 ─────────────────────────────────────────
+
+class Preprocessor:
+    """
+    统一的因子预处理器。
+
+    提供 Series 级别和 DataFrame（截面）级别的预处理方法，
+    消除之前分散在多个模块中的重复逻辑。
+
+    使用示例:
+        # Series 级别
+        proc = Preprocessor()
+        s = proc.winsorize(series, n=3.0)
+        s = proc.standardize(series)
+        s = proc.neutralize(series, market_cap=mc, industry_dummies=dummies)
+
+        # DataFrame 截面级别
+        df = proc.winsorize_cs(df, n=3.0)
+        df = proc.standardize_cs(df)
+        df = proc.neutralize_cs(df, industry, size)
+        df = proc.rank_cs(df)
+    """
+
+    @staticmethod
+    def winsorize(series: pd.Series, n: float = 3.0) -> pd.Series:
+        """MAD winsorization on a series"""
+        return winsorize_series(series, n=n)
+
+    @staticmethod
+    def standardize(
+        series: pd.Series,
+        winsorize_first: bool = True,
+        winsorize_n: float = 3.0,
+        method: str = "zscore",
+    ) -> pd.Series:
+        """Standardization on a series"""
+        return standardize_series(
+            series, winsorize=winsorize_first, winsorize_n=winsorize_n, method=method
+        )
+
+    @staticmethod
+    def neutralize(
+        series: pd.Series,
+        market_cap: Optional[pd.Series] = None,
+        industry_dummies: Optional[pd.DataFrame] = None,
+    ) -> pd.Series:
+        """OLS neutralization on a series"""
+        return neutralize_series(series, market_cap=market_cap, industry_dummies=industry_dummies)
+
+    @staticmethod
+    def winsorize_cs(
+        df: pd.DataFrame,
+        n: float = 3.0,
+        axis: int = 1,
+    ) -> pd.DataFrame:
+        """Cross-sectional winsorization"""
+        return winsorize_cross_section(df, n=n, axis=axis)
+
+    @staticmethod
+    def standardize_cs(
+        df: pd.DataFrame,
+        method: str = "zscore",
+        winsorize_first: bool = True,
+        winsorize_n: float = 3.0,
+        axis: int = 1,
+    ) -> pd.DataFrame:
+        """Cross-sectional standardization"""
+        return standardize_cross_section(
+            df, method=method, winsorize=winsorize_first, winsorize_n=winsorize_n, axis=axis
+        )
+
+    @staticmethod
+    def neutralize_cs(
+        factor_df: pd.DataFrame,
+        industry_series: pd.Series,
+        size_df: pd.DataFrame,
+    ) -> pd.DataFrame:
+        """Cross-sectional neutralization"""
+        return neutralize_cross_section(factor_df, industry_series, size_df)
+
+    @staticmethod
+    def rank_cs(df: pd.DataFrame) -> pd.DataFrame:
+        """Cross-sectional rank"""
+        return cross_sectional_rank(df)
+
+
+# ── 向后兼容的别名 ────────────────────────────────────────────────
+
+winsorize_med = winsorize_series
+standardlize = standardize_series
+
 __all__ = [
+    "Preprocessor",
+    "winsorize_series",
+    "standardize_series",
+    "neutralize_series",
+    "winsorize_cross_section",
+    "standardize_cross_section",
+    "neutralize_cross_section",
+    "cross_sectional_rank",
     "winsorize_med",
     "standardlize",
-    "neutralize",
 ]

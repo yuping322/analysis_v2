@@ -35,8 +35,8 @@ class RealizedVolatilityFactor(FactorBase):
         df = df.sort_index()
         intraday_returns = df["close"].pct_change().dropna()
         
-        # RV = sqrt(sum(r^2))
-        rv = np.sqrt(np.sum(intraday_returns**2))
+        # RV = sqrt(sum(r^2)), annualized for ~48 bars per day
+        rv = np.sqrt(np.sum(intraday_returns**2)) * np.sqrt(252 * 48)
         
         return pd.Series([rv], index=[pd.Timestamp(date_str)])
 

@@ -39,7 +39,11 @@ class AnalystEpsGrowthFactor(FactorBase):
         eps1 = y1["eps_mean"].iloc[0]
         eps2 = y2["eps_mean"].iloc[0]
 
-        growth = (eps2 - eps1) / np.abs(eps1) if eps1 != 0 else np.nan
+        eps1_abs = np.abs(eps1)
+        if eps1_abs < 1e-6:
+            growth = np.nan
+        else:
+            growth = (eps2 - eps1) / eps1_abs
         
         # 返回一个带日期索引的 Series
         ref_date_norm = pd.Timestamp(end_date).normalize() if end_date else pd.Timestamp.now().normalize()

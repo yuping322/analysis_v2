@@ -26,33 +26,14 @@ from ..core.utils import safe_divide
 
 
 def _calc_yoy_growth_quarter_aware(series: pd.Series) -> pd.Series:
-    """Calculate YoY growth with quarter-aware alignment."""
+    """Calculate YOY growth with quarter-aware alignment using vectorized groupby."""
     if series.empty or len(series) < 2:
         return pd.Series(dtype=float)
 
     df = series.to_frame(name="value")
-    df["year"] = df.index.year
     df["quarter"] = df.index.quarter
-
-    result = pd.Series(dtype=float, index=series.index)
-
-    for idx in df.index:
-        current_year = df.loc[idx, "year"]
-        current_quarter = df.loc[idx, "quarter"]
-
-        same_quarter_prev_year = df[
-            (df["year"] == current_year - 1) & (df["quarter"] == current_quarter)
-        ]
-
-        if len(same_quarter_prev_year) == 0:
-            result.loc[idx] = np.nan
-            continue
-
-        prev_value = same_quarter_prev_year["value"].iloc[-1]
-        curr_value = df.loc[idx, "value"]
-        result.loc[idx] = safe_divide(curr_value - prev_value, np.abs(prev_value))
-
-    return result
+    prev_value = df.groupby("quarter")["value"].shift(1)
+    return safe_divide(series - prev_value, prev_value.abs())
 
 
 # =====================================================================

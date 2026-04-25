@@ -11,7 +11,8 @@ import pandas as pd
 import warnings
 
 from ..base import FactorRegistry
-from ..preprocess import winsorize_med, standardlize, neutralize
+from ..engine import FactorBatchEngine
+from ..preprocess import Preprocessor
 from .result import FactorResult
 
 
@@ -28,6 +29,7 @@ class QueryBuilder:
     因子查询构建器
 
     使用链式调用构建因子查询，支持预处理和过滤。
+    内部使用 FactorBatchEngine 进行批量计算以提升性能。
 
     使用示例:
         result = (
@@ -35,7 +37,7 @@ class QueryBuilder:
             .securities("000001.XSHE", "000002.XSHE")
             .factors("pe_ratio", "rsi_14")
             .date_range("2024-01-01", "2024-06-30")
-            .winsorize(scale=3.0)
+            .winsorize()
             .standardize()
             .run()
         )
@@ -54,6 +56,7 @@ class QueryBuilder:
         self._count: Optional[int] = None
         self._preprocess_steps: List[PreprocessStep] = []
         self._force_update: bool = False
+        self._use_batch_engine: bool = True
 
     def securities(self, *codes: str) -> QueryBuilder:
         """
@@ -239,6 +242,8 @@ class QueryBuilder:
         """
         计算因子值
 
+        优先使用 FactorBatchEngine 进行批量计算，提升性能。
+
         Args:
             securities: 证券列表
             factors: 因子列表
@@ -246,6 +251,41 @@ class QueryBuilder:
         Returns:
             {因子名: DataFrame(index=日期, columns=证券)}
         """
+        if self._use_batch_engine and len(securities) > 1:
+            return self._compute_factors_batch(securities, factors)
+        return self._compute_factors_sequential(securities, factors)
+
+    def _compute_factors_batch(
+        self,
+        securities: List[str],
+        factors: List[str],
+    ) -> Dict[str, pd.DataFrame]:
+        """使用 FactorBatchEngine 批量计算"""
+        from ..engine import FactorBatchEngine
+        from ...core.interface import DataSourceContext
+
+        data_source = DataSourceContext.get_data_source()
+        engine = FactorBatchEngine(data_source=data_source)
+
+        is_neutralize = any(s.name == "neutralize" for s in self._preprocess_steps)
+        is_rank = any(s.name == "rank" for s in self._preprocess_steps)
+        is_standardize = any(s.name == "standardize" for s in self._preprocess_steps)
+
+        return engine.compute(
+            names=factors,
+            symbols=securities,
+            end_date=self._end_date,
+            is_neutralize=is_neutralize,
+            is_rank=is_rank,
+            is_standardize=is_standardize,
+        )
+
+    def _compute_factors_sequential(
+        self,
+        securities: List[str],
+        factors: List[str],
+    ) -> Dict[str, pd.DataFrame]:
+        """逐证券计算（兼容单股票场景）"""
         from ...core.interface import DataSourceContext
 
         data_source = DataSourceContext.get_data_source()
@@ -321,13 +361,13 @@ class QueryBuilder:
         for step in self._preprocess_steps:
             if step.name == "winsorize":
                 result = {
-                    k: winsorize_med(v, scale=step.kwargs.get("scale", 3.0), axis=step.kwargs.get("axis", 0))
+                    k: Preprocessor.winsorize_cs(v, n=step.kwargs.get("scale", 3.0))
                     for k, v in result.items()
                 }
             elif step.name == "standardize":
                 method = step.kwargs.get("method", "zscore")
                 result = {
-                    k: standardlize(v, method=method)
+                    k: Preprocessor.standardize_cs(v, method=method)
                     for k, v in result.items()
                 }
             elif step.name == "neutralize":

@@ -28,36 +28,16 @@ def _find_column(df: pd.DataFrame, candidates: list[str]) -> Optional[str]:
 
 def _calc_yoy_growth(series: pd.Series) -> pd.Series:
     """
-    计算同比增长率，基于日期索引的年份对齐而非简单 shift(4)。
-    如果某季度缺失，shift(4) 会导致错位比较（如 Q3 对比去年 Q2）。
-    此函数通过提取年份和季度信息，确保严格对比同一季度。
+    计算同比增长率，基于季度分组对齐而非简单 shift(4)。
+    使用 groupby + shift 向量化实现，避免逐行循环。
     """
     if series.empty or len(series) < 2:
         return pd.Series(dtype=float)
 
     df = series.to_frame(name="value")
-    df["year"] = df.index.year
     df["quarter"] = df.index.quarter
-
-    result = pd.Series(dtype=float, index=series.index)
-
-    for idx in df.index:
-        current_year = df.loc[idx, "year"]
-        current_quarter = df.loc[idx, "quarter"]
-
-        same_quarter_prev_year = df[
-            (df["year"] == current_year - 1) & (df["quarter"] == current_quarter)
-        ]
-
-        if len(same_quarter_prev_year) == 0:
-            result.loc[idx] = np.nan
-            continue
-
-        prev_value = same_quarter_prev_year["value"].iloc[-1]
-        curr_value = df.loc[idx, "value"]
-        result.loc[idx] = safe_divide(curr_value - prev_value, np.abs(prev_value))
-
-    return result
+    prev_value = df.groupby("quarter")["value"].shift(1)
+    return safe_divide(series - prev_value, prev_value.abs())
 
 
 @FactorRegistry.register(

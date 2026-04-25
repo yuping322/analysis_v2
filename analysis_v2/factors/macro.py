@@ -41,15 +41,7 @@ class ShiborBetaFactor(FactorBase):
         if len(df) < window:
             return pd.Series(dtype=float)
 
-        # 滚动回归计算 Beta
-        def calc_beta(s):
-            if len(s) < window: return np.nan
-            y = s["stock"]
-            x = s["macro"]
-            if x.std() == 0: return 0
-            return np.cov(y, x)[0, 1] / np.var(x)
-
-        # 简化版：直接使用滚动窗口协方差/方差
+        # 滚动回归计算 Beta：直接使用滚动窗口协方差/方差
         cov = df["stock"].rolling(window).cov(df["macro"])
         var = df["macro"].rolling(window).var()
         beta = cov / var

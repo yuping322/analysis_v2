@@ -28,6 +28,18 @@ def _trim_result(result, count):
     return result
 
 
+def _plrc_slope(close_series, window):
+    """Normalized linear regression slope: (close / mean(close)) = beta * t + alpha"""
+    def _slope(x):
+        if len(x) < 2:
+            return np.nan
+        y = x / np.mean(x)
+        t = np.arange(len(y))
+        coeffs = np.polyfit(t, y, 1)
+        return coeffs[0]
+    return close_series.rolling(window=window).apply(_slope, raw=True)
+
+
 @FactorRegistry.register("ma_5", aliases=["MA5", "ma5"])
 class MA5Factor(FactorBase):
     name = "ma_5"
@@ -550,20 +562,7 @@ class PLRC6Factor(FactorBase):
         df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        def _slope(series):
-            clean = series.dropna()
-            if len(clean) < 2:
-                return np.nan
-            x = np.arange(len(clean))
-            try:
-                coeffs = np.polyfit(x, clean.values, 1)
-                mean_val = np.mean(clean.values)
-                if abs(mean_val) < 1e-12:
-                    return np.nan
-                return coeffs[0] / mean_val
-            except Exception:
-                return np.nan
-        result = df['close'].rolling(window=6).apply(_slope, raw=False)
+        result = _plrc_slope(df['close'], 6)
         return _trim_result(result, count)
 
 
@@ -577,20 +576,7 @@ class PLRC12Factor(FactorBase):
         df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        def _slope(series):
-            clean = series.dropna()
-            if len(clean) < 2:
-                return np.nan
-            x = np.arange(len(clean))
-            try:
-                coeffs = np.polyfit(x, clean.values, 1)
-                mean_val = np.mean(clean.values)
-                if abs(mean_val) < 1e-12:
-                    return np.nan
-                return coeffs[0] / mean_val
-            except Exception:
-                return np.nan
-        result = df['close'].rolling(window=12).apply(_slope, raw=False)
+        result = _plrc_slope(df['close'], 12)
         return _trim_result(result, count)
 
 
@@ -604,20 +590,7 @@ class PLRC24Factor(FactorBase):
         df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        def _slope(series):
-            clean = series.dropna()
-            if len(clean) < 2:
-                return np.nan
-            x = np.arange(len(clean))
-            try:
-                coeffs = np.polyfit(x, clean.values, 1)
-                mean_val = np.mean(clean.values)
-                if abs(mean_val) < 1e-12:
-                    return np.nan
-                return coeffs[0] / mean_val
-            except Exception:
-                return np.nan
-        result = df['close'].rolling(window=24).apply(_slope, raw=False)
+        result = _plrc_slope(df['close'], 24)
         return _trim_result(result, count)
 
 
@@ -633,7 +606,7 @@ class AroonUpFactor(FactorBase):
             return pd.Series(dtype=float)
         window = 25
         rolling_high = df['high'].rolling(window=window)
-        result = (window - rolling_high.apply(lambda x: x[::-1].argmax(), raw=False)) / window * 100
+        result = (window - rolling_high.apply(lambda x: (window - 1) - np.argmax(x), raw=True)) / window * 100
         return _trim_result(result, count)
 
 
@@ -649,7 +622,7 @@ class AroonDownFactor(FactorBase):
             return pd.Series(dtype=float)
         window = 25
         rolling_low = df['low'].rolling(window=window)
-        result = (window - rolling_low.apply(lambda x: x[::-1].argmin(), raw=False)) / window * 100
+        result = (window - rolling_low.apply(lambda x: (window - 1) - np.argmin(x), raw=True)) / window * 100
         return _trim_result(result, count)
 
 
@@ -711,11 +684,11 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
         def _percentile_rank(x):
             if len(x) < 2:
                 return np.nan
-            current = x.iloc[-1]
-            past = x.iloc[:-1]
+            current = x[-1]
+            past = x[:-1]
             return (past <= current).sum() / len(past) * 100
 
-        result = df['close'].rolling(window=250).apply(_percentile_rank, raw=False)
+        result = df['close'].rolling(window=250).apply(_percentile_rank, raw=True)
         return _trim_result(result, count)
 
 
@@ -770,8 +743,8 @@ class BBICFactor(FactorBase):
 def _cci(high, low, close, window):
     tp = (high + low + close) / 3
     tp_mean = tp.rolling(window=window).mean()
-    tp_mad = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=False)
-    return (tp - tp_mean) / (0.015 * tp_mad)
+    tp_mad = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
+    return (tp - tp_mean) / (0.015 * tp_mad.replace(0, np.nan))
 
 
 @FactorRegistry.register("cci_10", aliases=["CCI10", "cci10"])
@@ -1173,10 +1146,11 @@ class SharpeRatio20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
-        rf = 0.03
+        rf = kwargs.get("risk_free_rate", 0.03)
         ann_mean = returns.rolling(window=20).mean() * 252
         ann_std = returns.rolling(window=20).std() * np.sqrt(252)
-        result = (ann_mean - rf) / ann_std
+        ann_std_safe = ann_std.replace(0, np.nan)
+        result = (ann_mean - rf) / ann_std_safe
         return _trim_result(result, count)
 
 
@@ -1191,10 +1165,11 @@ class SharpeRatio60Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
-        rf = 0.03
+        rf = kwargs.get("risk_free_rate", 0.03)
         ann_mean = returns.rolling(window=60).mean() * 252
         ann_std = returns.rolling(window=60).std() * np.sqrt(252)
-        result = (ann_mean - rf) / ann_std
+        ann_std_safe = ann_std.replace(0, np.nan)
+        result = (ann_mean - rf) / ann_std_safe
         return _trim_result(result, count)
 
 
@@ -1209,10 +1184,11 @@ class SharpeRatio120Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
-        rf = 0.03
+        rf = kwargs.get("risk_free_rate", 0.03)
         ann_mean = returns.rolling(window=120).mean() * 252
         ann_std = returns.rolling(window=120).std() * np.sqrt(252)
-        result = (ann_mean - rf) / ann_std
+        ann_std_safe = ann_std.replace(0, np.nan)
+        result = (ann_mean - rf) / ann_std_safe
         return _trim_result(result, count)
 
 

@@ -62,7 +62,9 @@ class DividendYieldTrailingFactor(FactorBase):
 
         # 计算滚动分红额
         cash_div = div_df["cash_dividend"]
-        trailing_div = cash_div.rolling(window="365D").sum()
+        # Forward-fill the dividend series to handle sparse data, then compute rolling
+        cash_div_daily = cash_div.reindex(pd.date_range(cash_div.index.min(), cash_div.index.max(), freq='B')).fillna(0)
+        trailing_div = cash_div_daily.rolling(window="365D").sum()
 
         # 对齐市值日期
         common_idx = trailing_div.index.intersection(val_df.index)

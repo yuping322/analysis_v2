@@ -5,7 +5,7 @@ Implements a representative subset of Alpha101 and Alpha191 factors
 using the FactorRegistry pattern and AbstractDataSource.
 """
 
-from typing import Optional
+from typing import Optional, Union
 import warnings
 import pandas as pd
 import numpy as np
@@ -52,13 +52,27 @@ def ts_min(series: pd.Series, window: int) -> pd.Series:
 
 
 def ts_argmax(series: pd.Series, window: int) -> pd.Series:
-    """Rolling index of max value (0-based within window)."""
-    return series.rolling(window).apply(np.argmax, raw=True)
+    """Rolling index of max value (0-based within window), NaN-safe."""
+    def _argmax_safe(x):
+        valid = ~np.isnan(x)
+        if not valid.any():
+            return np.nan
+        valid_x = x[valid]
+        valid_idx = np.where(valid)[0]
+        return valid_idx[np.argmax(valid_x)]
+    return series.rolling(window).apply(_argmax_safe, raw=True)
 
 
 def ts_argmin(series: pd.Series, window: int) -> pd.Series:
-    """Rolling index of min value (0-based within window)."""
-    return series.rolling(window).apply(np.argmin, raw=True)
+    """Rolling index of min value (0-based within window), NaN-safe."""
+    def _argmin_safe(x):
+        valid = ~np.isnan(x)
+        if not valid.any():
+            return np.nan
+        valid_x = x[valid]
+        valid_idx = np.where(valid)[0]
+        return valid_idx[np.argmin(valid_x)]
+    return series.rolling(window).apply(_argmin_safe, raw=True)
 
 
 def delay(series: pd.Series, days: int) -> pd.Series:
@@ -71,10 +85,15 @@ def delta(series: pd.Series, period: int = 1) -> pd.Series:
     return series.diff(period)
 
 
-def rank(series: pd.Series) -> pd.Series:
-    """Cross-sectional rank is not applicable for single-stock series;
-    use rolling percentile rank instead."""
-    return series.rank(pct=True)
+def rank(data: Union[pd.Series, pd.DataFrame]) -> Union[pd.Series, pd.DataFrame]:
+    """
+    排名算子。
+    如果是 Series，执行时间序列排名（rolling rank 的简化版，对所有历史数据排名）。
+    如果是 DataFrame，执行截面排名（标准 Alpha101 定义）。
+    """
+    if isinstance(data, pd.DataFrame):
+        return data.rank(axis=1, pct=True)
+    return data.rank(pct=True)
 
 
 def signed_power(series: pd.Series, exp: float) -> pd.Series:

@@ -6,17 +6,16 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide
+from ..core.utils import safe_divide, calc_ttm
 
 
-def _ttm(series: pd.Series, window: int = 4) -> pd.Series:
-    """计算TTM值（最近4个季度求和）。"""
-    if series is None or series.empty: return series
-    return series.rolling(window=window, min_periods=window).sum()
+def _ttm(series: pd.Series) -> pd.Series:
+    """计算TTM值（使用核心工具类的去累计逻辑）。"""
+    return calc_ttm(series)
 
 def _calc_ttm(series: pd.Series) -> pd.Series:
-    """计算TTM：过去4个季度滚动求和。"""
-    return _ttm(series, 4)
+    """计算TTM：过去4个季度滚动求和（使用核心工具类的去累计逻辑）。"""
+    return calc_ttm(series)
 
 def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
     """从 DataFrame 中按候选列名查找并返回 Series。"""
@@ -135,7 +134,7 @@ class PEGFactor(FactorBase):
         if np_parent_ttm_factor is None:
             return pd.Series(dtype=float)
 
-        np_parent_ttm = np_parent_ttm_factor.compute(symbol, end_date=None, **kwargs)
+        np_parent_ttm = np_parent_ttm_factor.compute(symbol, end_date=end_date, **kwargs)
         if np_parent_ttm.empty:
             return pd.Series(dtype=float)
 
@@ -198,7 +197,7 @@ class AccountReceivableTurnoverFactor(FactorBase):
         revenue = revenue.loc[common_idx]
         ar = ar.loc[common_idx]
 
-        avg_ar = (ar + ar.shift(1)) / 2
+        avg_ar = ar.rolling(window=4, min_periods=1).mean()
         result = safe_divide(revenue, avg_ar)
 
         if end_date:

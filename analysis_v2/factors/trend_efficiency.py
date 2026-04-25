@@ -6,6 +6,7 @@
 from typing import Optional
 import pandas as pd
 import numpy as np
+from numba import njit
 
 from .base import FactorBase, FactorRegistry
 
@@ -80,23 +81,33 @@ class MAMultiAlignFactor(FactorBase):
         return _trim_result(result, count)
 
 
-def _kama(close: pd.Series, period: int = 20) -> pd.Series:
-    """
-    Kaufman Adaptive Moving Average
-    """
-    change = (close - close.shift(period)).abs()
-    volatility = close.diff().abs().rolling(window=period).sum()
-    efficiency_ratio = change / (volatility + 1e-12)
+@njit
+def _kama_numba(close_arr: np.ndarray, period: int) -> np.ndarray:
+    n = len(close_arr)
+    kama = np.full(n, np.nan)
     
-    fast_sc = 2 / (2 + 1)
-    slow_sc = 2 / (30 + 1)
-    smoothing = efficiency_ratio * (fast_sc - slow_sc) + slow_sc
-    smoothing_sq = smoothing ** 2
+    change = np.abs(close_arr[period:] - close_arr[:n-period])
     
-    kama = pd.Series(np.nan, index=close.index)
-    kama.iloc[period - 1] = close.iloc[period - 1]
+    volatility = np.zeros(n)
+    for i in range(1, n):
+        volatility[i] = volatility[i-1] + np.abs(close_arr[i] - close_arr[i-1])
+    vol_diff = volatility[period:] - volatility[:n-period]
     
-    for i in range(period, len(close)):
-        kama.iloc[i] = kama.iloc[i - 1] + smoothing_sq.iloc[i] * (close.iloc[i] - kama.iloc[i - 1])
+    er = change / (vol_diff + 1e-12)
+    fast_sc = 2.0 / 3.0
+    slow_sc = 2.0 / 31.0
+    smoothing = er * (fast_sc - slow_sc) + slow_sc
+    smoothing_sq = smoothing * smoothing
+    
+    kama[period - 1] = close_arr[period - 1]
+    for i in range(period, n):
+        kama[i] = kama[i-1] + smoothing_sq[i-period] * (close_arr[i] - kama[i-1])
     
     return kama
+
+
+def _kama(close: pd.Series, period: int = 20) -> pd.Series:
+    """
+    Kaufman Adaptive Moving Average (numba accelerated)
+    """
+    return pd.Series(_kama_numba(close.values.astype(float), period), index=close.index)

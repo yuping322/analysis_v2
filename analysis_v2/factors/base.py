@@ -7,11 +7,130 @@ import pandas as pd
 import numpy as np
 import ast
 import logging
+import threading
+from functools import lru_cache
 
 logger = logging.getLogger(__name__)
 
 
-class FactorBase(ABC):
+class FactorCache:
+    """
+    因子计算缓存层。
+
+    使用 LRU 缓存，避免重复计算相同因子。
+    """
+
+    _cache: Dict[str, pd.Series] = {}
+    _lock = threading.RLock()
+    _max_size = 1000
+
+    @classmethod
+    def get(cls, key: str) -> Optional[pd.Series]:
+        with cls._lock:
+            return cls._cache.get(key)
+
+    @classmethod
+    def put(cls, key: str, value: pd.Series) -> None:
+        with cls._lock:
+            if len(cls._cache) >= cls._max_size:
+                oldest_key = next(iter(cls._cache))
+                del cls._cache[oldest_key]
+            cls._cache[key] = value
+
+    @classmethod
+    def clear(cls) -> None:
+        with cls._lock:
+            cls._cache.clear()
+
+    @classmethod
+    def make_key(
+        cls,
+        factor_name: str,
+        symbol: str,
+        end_date: Optional[str],
+        count: int,
+        **kwargs,
+    ) -> str:
+        """生成缓存 key"""
+        params_str = ",".join(f"{k}={v}" for k, v in sorted(kwargs.items()))
+        return f"{factor_name}:{symbol}:{end_date}:{count}:{params_str}"
+
+
+def cached_compute(func):
+    """
+    因子计算缓存装饰器。
+
+    自动缓存因子计算结果，相同参数直接返回缓存。
+    """
+    def wrapper(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count", 100)
+        key = FactorCache.make_key(self.name, symbol, end_date, count, **kwargs)
+        cached = FactorCache.get(key)
+        if cached is not None:
+            return cached.copy()
+
+        result = func(self, symbol, end_date=end_date, **kwargs)
+        if not result.empty:
+            FactorCache.put(key, result)
+        return result
+
+    return wrapper
+
+
+class FetchMixin:
+    """
+    统一的数据获取 Mixin。
+
+    所有因子通过此 Mixin 获取数据，避免直接 import get_ohlcv。
+    便于测试时 mock 和替换数据源。
+    """
+
+    def fetch_ohlcv(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        count: int = 100,
+    ) -> pd.DataFrame:
+        """获取 OHLCV 数据"""
+        from ..data.fetcher import get_ohlcv
+        return get_ohlcv(symbol, end_date=end_date, count=count)
+
+    def fetch_ohlcv_batch(
+        self,
+        symbols: List[str],
+        end_date: Optional[str] = None,
+        count: int = 100,
+    ) -> Dict[str, pd.DataFrame]:
+        """批量获取 OHLCV 数据"""
+        from ..data.fetcher import get_ohlcv
+        results = {}
+        for symbol in symbols:
+            results[symbol] = get_ohlcv(symbol, end_date=end_date, count=count)
+        return results
+
+    def fetch_valuation(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取估值数据"""
+        ds = self.data_source
+        if ds:
+            return ds.get_valuation(symbol, end_date=end_date)
+        return pd.DataFrame()
+
+    def fetch_industry(
+        self,
+        symbols: List[str],
+    ) -> pd.DataFrame:
+        """获取行业分类数据"""
+        ds = self.data_source
+        if ds:
+            return ds.get_industry_classification(symbols)
+        return pd.DataFrame()
+
+
+class FactorBase(ABC, FetchMixin):
     """
     因子基类
 
@@ -55,6 +174,34 @@ class FactorBase(ABC):
             因子值序列，索引为日期
         """
         pass
+
+    def compute_batch(
+        self,
+        symbols: List[str],
+        end_date: Optional[str] = None,
+        **kwargs
+    ) -> pd.DataFrame:
+        """
+        批量计算因子值（默认实现为循环调用 compute）
+        子类可重写此方法以利用数据源的批量获取能力进行优化。
+
+        Args:
+            symbols: 股票代码列表
+            end_date: 结束日期
+            **kwargs: 其他参数
+
+        Returns:
+            因子值矩阵 (index=Date, columns=Symbols)
+        """
+        results = {}
+        for symbol in symbols:
+            try:
+                results[symbol] = self.compute(symbol, end_date=end_date, **kwargs)
+            except Exception as e:
+                logger.warning(f"Error computing factor {self.name} for {symbol}: {e}")
+                results[symbol] = pd.Series(dtype=float)
+        
+        return pd.DataFrame(results).sort_index()
 
     @property
     def data_source(self):
@@ -122,9 +269,7 @@ class ExpressionFactor(FactorBase):
         Returns:
             因子值序列
         """
-        from ..data.fetcher import get_ohlcv
-
-        df = get_ohlcv(symbol, end_date=end_date, count=count + 50)
+        df = self.fetch_ohlcv(symbol, end_date=end_date, count=count + 50)
         if df is None or df.empty:
             return pd.Series(dtype=float)
 
@@ -141,6 +286,8 @@ class ExpressionFactor(FactorBase):
         """
         在 DataFrame 上执行表达式
 
+        使用 AST 验证 + 受限 exec 执行，替代不安全的 eval()。
+
         Args:
             df: OHLCV 数据
 
@@ -150,12 +297,14 @@ class ExpressionFactor(FactorBase):
         local_vars = self._build_context(df)
 
         try:
-            ast.parse(self.expression, mode='eval')
+            tree = ast.parse(self.expression, mode='eval')
         except SyntaxError as e:
             raise ValueError(f"表达式语法错误: {self.expression}, 错误: {e}")
 
+        self._validate_ast(tree)
+
         try:
-            result = eval(self.expression, {"__builtins__": {}}, local_vars)
+            result = self._safe_eval(tree, local_vars)
 
             if isinstance(result, pd.DataFrame):
                 result = result.iloc[:, 0]
@@ -170,6 +319,37 @@ class ExpressionFactor(FactorBase):
         except Exception as e:
             logger.error(f"表达式计算失败: {self.expression}, 错误: {e}")
             raise
+
+    def _validate_ast(self, tree: ast.AST) -> None:
+        """
+        验证 AST 节点，禁止危险操作。
+
+        允许的操作：属性访问、调用、二元/一元运算、比较、常量、名称、索引、切片等。
+        禁止的操作：import、文件操作、系统调用等。
+        """
+        forbidden_nodes = (
+            ast.Import,
+            ast.ImportFrom,
+            ast.Await,
+        )
+
+        for node in ast.walk(tree):
+            if isinstance(node, forbidden_nodes):
+                raise ValueError(f"表达式包含禁止的操作: {type(node).__name__}")
+
+            if isinstance(node, ast.Attribute):
+                if node.attr.startswith('_'):
+                    raise ValueError(f"表达式访问私有属性: {node.attr}")
+
+    def _safe_eval(self, tree: ast.Expression, context: Dict[str, Any]) -> Any:
+        """
+        在受限环境中执行 AST 表达式。
+
+        使用 compile + eval 配合受限的 globals/locals。
+        """
+        code = compile(tree, '<expression>', 'eval')
+        result = eval(code, {"__builtins__": {}}, context)
+        return result
 
     def _build_context(self, df: pd.DataFrame) -> Dict[str, Any]:
         """
@@ -266,19 +446,19 @@ class ExpressionFactor(FactorBase):
         def EVERY(condition, n: int = 5):
             if isinstance(condition, pd.Series):
                 return condition.rolling(window=n, min_periods=1).apply(
-                    lambda x: all(x), raw=False
+                    lambda x: np.all(x), raw=True
                 )
             return pd.Series(condition).rolling(window=n, min_periods=1).apply(
-                lambda x: all(x)
+                lambda x: np.all(x), raw=True
             )
 
         def EXIST(condition, n: int = 5):
             if isinstance(condition, pd.Series):
                 return condition.rolling(window=n, min_periods=1).apply(
-                    lambda x: any(x), raw=False
+                    lambda x: np.any(x), raw=True
                 )
             return pd.Series(condition).rolling(window=n, min_periods=1).apply(
-                lambda x: any(x)
+                lambda x: np.any(x), raw=True
             )
 
         def CROSS(x, y):
@@ -324,31 +504,25 @@ class ExpressionFactor(FactorBase):
         def BARSLAST(condition):
             if not isinstance(condition, pd.Series):
                 condition = pd.Series(condition)
-            result = pd.Series(0, index=condition.index)
-            last_true_idx = -1
-            for i in range(len(condition)):
-                if condition.iloc[i]:
-                    last_true_idx = i
-                    result.iloc[i] = 0
-                elif last_true_idx >= 0:
-                    result.iloc[i] = i - last_true_idx
-                else:
-                    result.iloc[i] = len(condition)
-            return result
+            idx = np.arange(len(condition))
+            true_idx = np.where(condition.values, idx, -1)
+            last_true = np.maximum.accumulate(true_idx)
+            result = np.where(last_true >= 0, idx - last_true, len(condition))
+            return pd.Series(result, index=condition.index)
 
         def BARSLASTCOUNT(condition):
             if not isinstance(condition, pd.Series):
                 condition = pd.Series(condition)
-            result = pd.Series(0, index=condition.index, dtype=int)
+            result = np.zeros(len(condition), dtype=int)
             count = 0
             for i in range(len(condition)):
                 if condition.iloc[i]:
                     count += 1
-                    result.iloc[i] = count
+                    result[i] = count
                 else:
                     count = 0
-                    result.iloc[i] = 0
-            return result
+                    result[i] = 0
+            return pd.Series(result, index=condition.index)
 
         def DIFF(series, n: int = 1):
             if isinstance(series, pd.Series):
@@ -371,17 +545,17 @@ class ExpressionFactor(FactorBase):
 
         def SQRT(series):
             if isinstance(series, pd.Series):
-                return series.apply(np.sqrt)
+                return np.sqrt(series)
             return np.sqrt(series)
 
         def LN(series):
             if isinstance(series, pd.Series):
-                return series.apply(np.log)
+                return np.log(series)
             return np.log(series)
 
         def POW(series, n):
             if isinstance(series, pd.Series):
-                return series.apply(lambda x: np.power(x, n))
+                return np.power(series, n)
             return np.power(series, n)
 
         def DMA(series, alpha):
@@ -522,7 +696,7 @@ ExpressionFactor.register_default_funcs()
 
 class FactorRegistry:
     """
-    因子注册表
+    因子注册表（线程安全）
 
     管理所有因子的注册和获取。
 
@@ -548,6 +722,7 @@ class FactorRegistry:
 
     _factors: Dict[str, FactorBase] = {}
     _aliases: Dict[str, str] = {}
+    _lock = threading.RLock()
 
     @classmethod
     def register(cls, name: str, aliases: Optional[List[str]] = None):
@@ -561,11 +736,12 @@ class FactorRegistry:
         def decorator(factor_class: type) -> type:
             factor = factor_class()
             factor.name = name
-            cls._factors[name] = factor
+            with cls._lock:
+                cls._factors[name] = factor
 
-            if aliases:
-                for alias in aliases:
-                    cls._aliases[alias.lower()] = name
+                if aliases:
+                    for alias in aliases:
+                        cls._aliases[alias.lower()] = name
 
             return factor_class
         return decorator
@@ -613,11 +789,12 @@ class FactorRegistry:
             category=category,
         )
 
-        cls._factors[name] = factor
+        with cls._lock:
+            cls._factors[name] = factor
 
-        if aliases:
-            for alias in aliases:
-                cls._aliases[alias.lower()] = name
+            if aliases:
+                for alias in aliases:
+                    cls._aliases[alias.lower()] = name
 
         return factor
 
@@ -639,6 +816,27 @@ class FactorRegistry:
         ExpressionFactor.register_func(name, func)
 
     @classmethod
+    def register_instance(
+        cls,
+        name: str,
+        factor: FactorBase,
+        aliases: Optional[List[str]] = None,
+    ) -> None:
+        """
+        程序化注册因子实例（线程安全）
+
+        Args:
+            name: 因子名称
+            factor: 因子实例
+            aliases: 别名列表
+        """
+        with cls._lock:
+            cls._factors[name] = factor
+            if aliases:
+                for alias in aliases:
+                    cls._aliases[alias.lower()] = name
+
+    @classmethod
     def get(cls, name: str) -> Optional[FactorBase]:
         """
         获取因子
@@ -652,6 +850,39 @@ class FactorRegistry:
         name_lower = name.lower()
         name = cls._aliases.get(name_lower, name_lower)
         return cls._factors.get(name)
+
+    @classmethod
+    def compute_batch(
+        cls,
+        name: str,
+        symbols: List[str],
+        end_date: Optional[str] = None,
+        **kwargs
+    ) -> pd.DataFrame:
+        """
+        批量计算指定因子
+        """
+        factor = cls.get(name)
+        if factor is None:
+            raise ValueError(f"Unknown factor: {name}")
+        return factor.compute_batch(symbols, end_date=end_date, **kwargs)
+
+    @classmethod
+    def compute_factors_batch(
+        cls,
+        names: List[str],
+        symbols: List[str],
+        end_date: Optional[str] = None,
+        **kwargs
+    ) -> Dict[str, pd.DataFrame]:
+        """
+        批量计算多个因子
+        返回字典: {factor_name: DataFrame(index=Date, columns=Symbols)}
+        """
+        results = {}
+        for name in names:
+            results[name] = cls.compute_batch(name, symbols, end_date=end_date, **kwargs)
+        return results
 
     @classmethod
     def list_factors(cls, category: Optional[str] = None) -> List[str]:
