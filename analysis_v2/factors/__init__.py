@@ -60,6 +60,11 @@ from . import price_position
 from . import volume_extended
 from . import trend_efficiency
 from . import return_derived
+from . import analyst
+from . import events
+from . import macro
+from . import neutral
+from . import intraday
 # 工厂模块（对外暴露）
 from .factory import (
     IndicatorFactor,

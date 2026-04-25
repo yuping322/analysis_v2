@@ -1205,6 +1205,124 @@ class AKShareDataSource(AbstractDataSource):
             logger.error(f"get_margin_trading failed for {symbol}: {e}")
             return pd.DataFrame()
 
+    def get_analyst_forecast(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取分析师盈利预测数据（一致预期）"""
+        self._require_available()
+        try:
+            norm_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_profit_forecast_ths(symbol=norm_symbol)
+
+            if df is None or df.empty:
+                return pd.DataFrame()
+
+            col_map = {
+                "年度": "year",
+                "预测机构数": "num_analysts",
+                "均值": "eps_mean",
+                "最小值": "eps_min",
+                "最大值": "eps_max",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            # THS 返回的是年度预测列表。为了符合时间序列要求，
+            # 我们将预测发布时间设为今天（通常用于最新的横截面分析）
+            df["date"] = pd.Timestamp.today().normalize()
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["year", "num_analysts", "eps_mean", "eps_min", "eps_max"])
+            return df
+        except Exception as e:
+            logger.error(f"get_analyst_forecast failed for {symbol}: {e}")
+            return pd.DataFrame()
+
+    def get_shareholder_data(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取股东人数及户均持股数据"""
+        self._require_available()
+        try:
+            norm_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_zh_a_gdhs(symbol=norm_symbol)
+
+            if df is None or df.empty:
+                return pd.DataFrame()
+
+            col_map = {
+                "数据日期": "date",
+                "股东人数": "num_shareholders",
+                "股东人数-较上期变化": "num_shareholders_change",
+                "户均持股数": "avg_hold_shares",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            df = self._set_datetime_index(df, "date")
+
+            if "num_shareholders_change" in df.columns:
+                df["num_shareholders_change"] = (
+                    df["num_shareholders_change"]
+                    .astype(str)
+                    .str.replace("%", "")
+                    .replace("nan", "0")
+                )
+
+            df = self._to_numeric_cols(
+                df, ["num_shareholders", "num_shareholders_change", "avg_hold_shares"]
+            )
+
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+
+            return df.sort_index()
+        except Exception as e:
+            logger.error(f"get_shareholder_data failed for {symbol}: {e}")
+            return pd.DataFrame()
+
+    def get_macro_indicator(
+        self,
+        indicator_type: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取宏观经济指标数据"""
+        self._require_available()
+        try:
+            if indicator_type.lower() == "shibor":
+                df = ak.macro_china_shibor_all()
+                date_col = "日期"
+                val_col = "隔夜"  # 默认取隔夜利率
+            elif indicator_type.lower() == "cpi":
+                df = ak.macro_china_cpi()
+                date_col = "月份"
+                val_col = "当前值"
+            else:
+                logger.warning(f"Unsupported macro indicator: {indicator_type}")
+                return pd.DataFrame()
+
+            if df is None or df.empty:
+                return pd.DataFrame()
+
+            df = df.rename(columns={date_col: "date", val_col: indicator_type})
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, [indicator_type])
+
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+
+            return df.sort_index()
+        except Exception as e:
+            logger.error(f"get_macro_indicator failed for {indicator_type}: {e}")
+            return pd.DataFrame()
+
+
 
 def init_akshare_data_source() -> None:
     """初始化 AKShare 数据源"""

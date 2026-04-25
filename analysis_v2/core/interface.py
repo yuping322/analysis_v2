@@ -21,7 +21,7 @@ class AbstractDataSource(ABC):
     """数据源抽象基类
 
     定义所有指标计算所需的数据接口。
-    子类必须实现全部 22 个抽象方法。
+    子类必须实现全部 25 个抽象方法。
     """
 
     # =========================================================================
@@ -472,6 +472,71 @@ class AbstractDataSource(ABC):
                 - hold_shares: 持股数量
                 - hold_ratio: 持股比例（占总股本）
                 - hold_amount: 持股市值
+        """
+        ...
+
+    @abstractmethod
+    def get_analyst_forecast(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取分析师盈利预测数据（一致预期）
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期，格式 "YYYY-MM-DD"
+            end_date: 结束日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，index 为 DatetimeIndex，列包括:
+                - year: 预测年度 (int)
+                - num_analysts: 预测机构数
+                - eps_mean: 每股收益均值
+                - eps_min: 每股收益最小值
+                - eps_max: 每股收益最大值
+        """
+        ...
+
+    @abstractmethod
+    def get_shareholder_data(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取股东人数及户均持股数据
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期，格式 "YYYY-MM-DD"
+            end_date: 结束日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，index 为 DatetimeIndex，列包括:
+                - num_shareholders: 股东人数
+                - num_shareholders_change: 股东人数变化比例
+                - avg_hold_shares: 户均持股数
+        """
+        ...
+
+    @abstractmethod
+    def get_macro_indicator(
+        self,
+        indicator_type: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取宏观经济指标数据
+
+        Args:
+            indicator_type: 指标类型，如 "shibor", "cpi", "ppi", "pmi"
+            start_date: 开始日期，格式 "YYYY-MM-DD"
+            end_date: 结束日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，index 为 DatetimeIndex，列为对应指标值。
         """
         ...
 
