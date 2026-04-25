@@ -22,16 +22,10 @@ from analysis_v2.core.utils import safe_divide
 
 
 CNE6_STYLE_FACTORS = [
-    "size",
     "beta",
     "momentum",
     "volatility",
     "liquidity",
-    "growth",
-    "leverage",
-    "earnings_yield",
-    "book_to_price",
-    "profitability",
 ]
 
 INDEX_MAP = {
@@ -447,13 +441,6 @@ def _calculate_factor_exposures(
 
     exposures = pd.DataFrame(index=stocks)
 
-    # TODO: Implement proper factor exposure calculations
-    # Currently only beta, momentum, volatility, and liquidity are computed
-    # size, growth, leverage, earnings_yield, book_to_price, profitability need implementation
-
-    if "size" in factors:
-        exposures["size"] = 0.0
-
     if "beta" in factors:
         exposures["beta"] = _calculate_beta(stocks, date_str, data_source)
 
@@ -465,22 +452,6 @@ def _calculate_factor_exposures(
 
     if "liquidity" in factors:
         exposures["liquidity"] = _calculate_liquidity(stocks, date_str, data_source)
-
-    if "growth" in factors:
-        exposures["growth"] = 0.0
-
-    if "leverage" in factors:
-        exposures["leverage"] = 0.0
-
-    if "earnings_yield" in factors:
-        exposures["earnings_yield"] = 0.0
-
-    if "book_to_price" in factors or "book_to_market" in factors:
-        col_name = "book_to_price" if "book_to_price" in factors else "book_to_market"
-        exposures[col_name] = 0.0
-
-    if "profitability" in factors:
-        exposures["profitability"] = 0.0
 
     exposures = exposures.fillna(0)
     exposures = exposures.replace([np.inf, -np.inf], 0)

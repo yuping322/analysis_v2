@@ -65,7 +65,7 @@ from . import qlib_factors
 from . import analyst
 from . import events
 from . import macro
-from . import neutral
+
 from . import intraday
 from . import intraday_volatility
 from . import intraday_distribution
@@ -75,7 +75,6 @@ from . import intraday_price_volume
 # 工厂模块（对外暴露）
 from .factory import (
     IndicatorFactor,
-    register_factor,
     create_factor,
     register_all_talib,
 )
@@ -92,7 +91,6 @@ __all__ = [
     "CachedFactorAPI",
     "CachedQueryBuilder",
     "IndicatorFactor",
-    "register_factor",
     "create_factor",
     "register_all_talib",
     "Preprocessor",

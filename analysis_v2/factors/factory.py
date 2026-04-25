@@ -79,11 +79,7 @@ class IndicatorFactor(FactorBase):
     ) -> Union[pd.Series, pd.DataFrame]:
         df = self.fetch_ohlcv(symbol, end_date=end_date, count=count or self._default_count)
         if df.empty:
-            return (
-                pd.Series(dtype=float)
-                if len(self._output_names) == 1
-                else pd.DataFrame()
-            )
+            return pd.Series(dtype=float)
 
         # 合并固定参数 + 运行时参数（运行时优先）
         params = {**self._params, **kwargs}
@@ -92,22 +88,18 @@ class IndicatorFactor(FactorBase):
         args = [_COLS[c](df) for c in self._inputs]
         result = self._func(*args, **params)
 
-        # 单输出
-        if len(self._output_names) == 1:
-            return (
-                result
-                if isinstance(result, pd.Series)
-                else pd.Series(result, index=df.index, name=self._output_names[0])
-            )
-
-        # 多输出 (tuple / dict)
+        if isinstance(result, pd.Series):
+            return result
+        if isinstance(result, pd.DataFrame):
+            return result
         if isinstance(result, tuple):
-            return pd.DataFrame(dict(zip(self._output_names, result)))
+            return pd.DataFrame(dict(zip(self._output_names, result)), index=df.index)
         if isinstance(result, dict):
             return pd.DataFrame(
-                {self._output_names[i]: v for i, v in enumerate(result.values())}
+                {self._output_names[i]: v for i, v in enumerate(result.values())},
+                index=df.index,
             )
-        return result
+        return pd.Series(result, index=df.index, name=self._output_names[0])
 
 
 # ── 注册装饰器 / 函数 ──────────────────────────────────────────

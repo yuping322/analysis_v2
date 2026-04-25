@@ -13,6 +13,12 @@ def _ttm(series: pd.Series) -> pd.Series:
     """计算TTM值（使用核心工具类的去累计逻辑）。"""
     return calc_ttm(series)
 
+
+def _calc_ttm(series: pd.Series) -> pd.Series:
+    """计算TTM：使用核心工具类的去累计逻辑"""
+    return calc_ttm(series)
+
+
 def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
     """从 DataFrame 中按候选列名查找并返回 Series。"""
     if df is None or df.empty: return None

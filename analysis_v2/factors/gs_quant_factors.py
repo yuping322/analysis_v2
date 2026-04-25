@@ -5,7 +5,7 @@ GS-Quant 风格因子注册
 """
 
 import pandas as pd
-from .factory import register_factor
+from .factory import FactorRegistry
 from ..indicators import gs_quant as gs
 
 
@@ -65,93 +65,93 @@ def gs_partial_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Se
 
 # ── 风险度量 ────────────────────────────────────────────────────
 
-register_factor("gs_sharpe_ratio", gs_sharpe_wrapper, inputs=["close"],
+FactorRegistry.register("gs_sharpe_ratio", gs_sharpe_wrapper, inputs=["close"],
                 category="gs_quant", description="夏普比率")
 
-register_factor("gs_sortino_ratio", gs_sortino_wrapper, inputs=["close"],
+FactorRegistry.register("gs_sortino_ratio", gs_sortino_wrapper, inputs=["close"],
                 category="gs_quant", description="索提诺比率")
 
-register_factor("gs_calmar_ratio", gs.gs_calmar_ratio, inputs=["close"],
+FactorRegistry.register("gs_calmar_ratio", gs.gs_calmar_ratio, inputs=["close"],
                 category="gs_quant", description="Calmar 比率")
 
-register_factor("gs_mar_ratio", gs.gs_mar_ratio, inputs=["close"],
+FactorRegistry.register("gs_mar_ratio", gs.gs_mar_ratio, inputs=["close"],
                 category="gs_quant", description="MAR 比率")
 
-register_factor("gs_omega_ratio", gs_omega_wrapper, inputs=["close"],
+FactorRegistry.register("gs_omega_ratio", gs_omega_wrapper, inputs=["close"],
                 category="gs_quant", description="Omega 比率")
 
-register_factor("gs_max_drawdown", gs.gs_max_drawdown, inputs=["close"],
+FactorRegistry.register("gs_max_drawdown", gs.gs_max_drawdown, inputs=["close"],
                 category="gs_quant", description="最大回撤")
 
-register_factor("gs_cagr", gs.gs_cagr, inputs=["close"],
+FactorRegistry.register("gs_cagr", gs.gs_cagr, inputs=["close"],
                 category="gs_quant", description="复合年化增长率")
 
 # ── VaR / ES ────────────────────────────────────────────────────
 
-register_factor("gs_var_historical", gs_var_wrapper, inputs=["close"],
+FactorRegistry.register("gs_var_historical", gs_var_wrapper, inputs=["close"],
                 category="gs_quant", description="历史法 VaR")
 
-register_factor("gs_es_historical", gs_es_wrapper, inputs=["close"],
+FactorRegistry.register("gs_es_historical", gs_es_wrapper, inputs=["close"],
                 category="gs_quant", description="历史法 Expected Shortfall")
 
 # ── 波动率 ──────────────────────────────────────────────────────
 
-register_factor("gs_volatility", gs.gs_volatility, inputs=["close"],
+FactorRegistry.register("gs_volatility", gs.gs_volatility, inputs=["close"],
                 params={"window": 20}, category="gs_quant", description="波动率序列")
 
 def gs_downside_deviation_wrapper(close: pd.Series, threshold: float = 0.0,
                                    window: int = 20) -> pd.Series:
     return gs.gs_downside_deviation(close.pct_change().dropna(), threshold, window)
 
-register_factor("gs_downside_deviation", gs_downside_deviation_wrapper, inputs=["close"],
+FactorRegistry.register("gs_downside_deviation", gs_downside_deviation_wrapper, inputs=["close"],
                 params={"window": 20}, category="gs_quant", description="下行偏差序列")
 
 # ── 时序滚动指标 ────────────────────────────────────────────────
 
-register_factor("gs_rolling_sharpe", gs_rolling_sharpe_wrapper, inputs=["close"],
+FactorRegistry.register("gs_rolling_sharpe", gs_rolling_sharpe_wrapper, inputs=["close"],
                 params={"window": 60}, category="gs_quant", description="滚动 Sharpe")
 
-register_factor("gs_rolling_sortino", gs_rolling_sortino_wrapper, inputs=["close"],
+FactorRegistry.register("gs_rolling_sortino", gs_rolling_sortino_wrapper, inputs=["close"],
                 params={"window": 60}, category="gs_quant", description="滚动 Sortino")
 
 # ── 回撤分析 ────────────────────────────────────────────────────
 
-register_factor("gs_drawdown_series", gs.gs_drawdown_series, inputs=["close"],
+FactorRegistry.register("gs_drawdown_series", gs.gs_drawdown_series, inputs=["close"],
                 category="gs_quant", description="回撤序列")
 
-register_factor("gs_drawdown_duration", gs.gs_drawdown_duration, inputs=["close"],
+FactorRegistry.register("gs_drawdown_duration", gs.gs_drawdown_duration, inputs=["close"],
                 category="gs_quant", description="最长回撤时长")
 
-register_factor("gs_average_drawdown", gs.gs_average_drawdown, inputs=["close"],
+FactorRegistry.register("gs_average_drawdown", gs.gs_average_drawdown, inputs=["close"],
                 category="gs_quant", description="平均回撤深度")
 
-register_factor("gs_average_recovery_time", gs.gs_average_recovery_time, inputs=["close"],
+FactorRegistry.register("gs_average_recovery_time", gs.gs_average_recovery_time, inputs=["close"],
                 category="gs_quant", description="平均恢复时间")
 
 # ── 统计分析 ────────────────────────────────────────────────────
 
-register_factor("gs_skewness", gs_skewness_wrapper, inputs=["close"],
+FactorRegistry.register("gs_skewness", gs_skewness_wrapper, inputs=["close"],
                 category="gs_quant", description="偏度")
 
-register_factor("gs_kurtosis", gs_kurtosis_wrapper, inputs=["close"],
+FactorRegistry.register("gs_kurtosis", gs_kurtosis_wrapper, inputs=["close"],
                 category="gs_quant", description="峰度")
 
-register_factor("gs_excess_kurtosis", gs_excess_kurtosis_wrapper, inputs=["close"],
+FactorRegistry.register("gs_excess_kurtosis", gs_excess_kurtosis_wrapper, inputs=["close"],
                 category="gs_quant", description="超额峰度")
 
-register_factor("gs_autocorrelation", gs_autocorrelation_wrapper, inputs=["close"],
+FactorRegistry.register("gs_autocorrelation", gs_autocorrelation_wrapper, inputs=["close"],
                 params={"lags": 5}, category="gs_quant", description="自相关")
 
-register_factor("gs_partial_autocorrelation", gs_partial_autocorrelation_wrapper, inputs=["close"],
+FactorRegistry.register("gs_partial_autocorrelation", gs_partial_autocorrelation_wrapper, inputs=["close"],
                 params={"lags": 5}, category="gs_quant", description="偏自相关")
 
 # ── 收益序列 ────────────────────────────────────────────────────
 
-register_factor("gs_cumulative_returns", gs.gs_cumulative_returns, inputs=["close"],
+FactorRegistry.register("gs_cumulative_returns", gs.gs_cumulative_returns, inputs=["close"],
                 category="gs_quant", description="累计收益率")
 
-register_factor("gs_rolling_returns", gs.gs_rolling_returns, inputs=["close"],
+FactorRegistry.register("gs_rolling_returns", gs.gs_rolling_returns, inputs=["close"],
                 params={"window": 20}, category="gs_quant", description="滚动收益率")
 
-register_factor("gs_rolling_volatility", gs.gs_rolling_volatility, inputs=["close"],
+FactorRegistry.register("gs_rolling_volatility", gs.gs_rolling_volatility, inputs=["close"],
                 params={"window": 20}, category="gs_quant", description="滚动波动率")

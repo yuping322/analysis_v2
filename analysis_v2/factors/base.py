@@ -705,6 +705,7 @@ class FactorRegistry:
             factor.name = name
             with cls._lock:
                 cls._factors[name] = factor
+                cls._aliases[name.lower()] = name
                 if aliases:
                     for alias in aliases:
                         cls._aliases[alias.lower()] = name
@@ -735,6 +736,7 @@ class FactorRegistry:
 
         with cls._lock:
             cls._factors[name] = instance
+            cls._aliases[name.lower()] = name
             if aliases:
                 for alias in aliases:
                     cls._aliases[alias.lower()] = name
@@ -785,6 +787,7 @@ class FactorRegistry:
 
         with cls._lock:
             cls._factors[name] = factor
+            cls._aliases[name.lower()] = name
 
             if aliases:
                 for alias in aliases:
@@ -808,19 +811,6 @@ class FactorRegistry:
             FactorRegistry.register_expression_func("CUSTOM", custom_func)
         """
         ExpressionFactor.register_func(name, func)
-
-    @classmethod
-    def register_instance(
-        cls,
-        name: str,
-        factor: FactorBase,
-        aliases: Optional[List[str]] = None,
-    ) -> None:
-        """
-        @deprecated: 使用 FactorRegistry.register(name, factor) 替代
-        程序化注册因子实例（线程安全）
-        """
-        cls.register(name, factor, aliases=aliases)
 
     @classmethod
     def get(cls, name: str) -> Optional[FactorBase]:
