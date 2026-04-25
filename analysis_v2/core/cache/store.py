@@ -120,6 +120,11 @@ class FactorStore:
         self.duckdb_memory = duckdb_memory
         self._local = threading.local()
 
+    def _date_dir(self, date: str) -> Path:
+        """获取日期对应的目录（按年份分层：base_dir/YYYY/YYYY-MM-DD）"""
+        year = date[:4]
+        return self.base_dir / year / date
+
     # ── 多进程写入 ──────────────────────────────────────────────
 
     def write_temp(
@@ -130,7 +135,7 @@ class FactorStore:
             logger.warning("Empty data for date=%s category=%s, skipping", date, category)
             return Path("")
 
-        date_dir = self.base_dir / date
+        date_dir = self._date_dir(date)
         date_dir.mkdir(parents=True, exist_ok=True)
 
         pid = pid or os.getpid()
@@ -150,7 +155,7 @@ class FactorStore:
         self, date: str, category: str, pids: list[int] | None = None
     ) -> Path:
         """合并临时文件为最终 parquet 文件（主进程调用，加文件锁）"""
-        date_dir = self.base_dir / date
+        date_dir = self._date_dir(date)
         if not date_dir.exists():
             raise FileNotFoundError(f"Date directory not found: {date_dir}")
 
@@ -243,7 +248,7 @@ class FactorStore:
         Returns:
             写入的文件路径
         """
-        date_dir = self.base_dir / date
+        date_dir = self._date_dir(date)
         date_dir.mkdir(parents=True, exist_ok=True)
 
         target = date_dir / "factors.parquet"
@@ -282,7 +287,7 @@ class FactorStore:
         self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None
     ) -> Path:
         """直接写入（不经过临时文件，适用于单进程场景）"""
-        date_dir = self.base_dir / date
+        date_dir = self._date_dir(date)
         date_dir.mkdir(parents=True, exist_ok=True)
 
         target_path = date_dir / f"{category}.parquet"
@@ -305,7 +310,7 @@ class FactorStore:
         factors: list[str] | None = None,
     ) -> pd.DataFrame:
         """读取因子数据（DuckDB 只读查询）"""
-        parquet_path = self.base_dir / date / f"{category}.parquet"
+        parquet_path = self._date_dir(date) / f"{category}.parquet"
         if not parquet_path.exists():
             return pd.DataFrame()
 
@@ -336,11 +341,13 @@ class FactorStore:
         if not self.base_dir.exists():
             return pd.DataFrame()
 
-        date_dirs = sorted(
-            d
-            for d in self.base_dir.iterdir()
-            if d.is_dir() and start <= d.name <= end
-        )
+        date_dirs = []
+        for year_dir in self.base_dir.iterdir():
+            if year_dir.is_dir() and year_dir.name.isdigit() and len(year_dir.name) == 4:
+                for d in year_dir.iterdir():
+                    if d.is_dir() and start <= d.name <= end:
+                        date_dirs.append(d)
+        date_dirs.sort(key=lambda d: d.name)
 
         if not date_dirs:
             return pd.DataFrame()
@@ -371,7 +378,7 @@ class FactorStore:
     # ── 存在性检查 ──────────────────────────────────────────────
 
     def exists(self, date: str, category: str = "factors") -> bool:
-        return (self.base_dir / date / f"{category}.parquet").exists()
+        return (self._date_dir(date) / f"{category}.parquet").exists()
 
     def is_complete(self, date: str, categories: list[str]) -> bool:
         return all(self.exists(date, cat) for cat in categories)
@@ -388,7 +395,7 @@ class FactorStore:
     # ── 元数据 ──────────────────────────────────────────────────
 
     def write_meta(self, date: str, meta: dict) -> Path:
-        date_dir = self.base_dir / date
+        date_dir = self._date_dir(date)
         date_dir.mkdir(parents=True, exist_ok=True)
         meta_path = date_dir / "_meta.json"
 
@@ -400,7 +407,7 @@ class FactorStore:
         return meta_path
 
     def read_meta(self, date: str) -> dict | None:
-        meta_path = self.base_dir / date / "_meta.json"
+        meta_path = self._date_dir(date) / "_meta.json"
         if not meta_path.exists():
             return None
         with open(meta_path) as f:
@@ -411,14 +418,16 @@ class FactorStore:
     def list_dates(self) -> list[str]:
         if not self.base_dir.exists():
             return []
-        return sorted(
-            d.name
-            for d in self.base_dir.iterdir()
-            if d.is_dir() and d.name[0].isdigit()
-        )
+        dates = []
+        for year_dir in self.base_dir.iterdir():
+            if year_dir.is_dir() and year_dir.name.isdigit() and len(year_dir.name) == 4:
+                for d in year_dir.iterdir():
+                    if d.is_dir() and d.name[0].isdigit():
+                        dates.append(d.name)
+        return sorted(dates)
 
     def list_categories(self, date: str) -> list[str]:
-        date_dir = self.base_dir / date
+        date_dir = self._date_dir(date)
         if not date_dir.exists():
             return []
         return sorted(
@@ -427,11 +436,15 @@ class FactorStore:
 
     def cleanup_temps(self, date: str | None = None) -> int:
         """清理残留的临时文件"""
-        dirs = (
-            [self.base_dir / date]
-            if date
-            else [d for d in self.base_dir.iterdir() if d.is_dir()]
-        )
+        if date:
+            dirs = [self._date_dir(date)]
+        else:
+            dirs = []
+            for year_dir in self.base_dir.iterdir():
+                if year_dir.is_dir() and year_dir.name.isdigit() and len(year_dir.name) == 4:
+                    for d in year_dir.iterdir():
+                        if d.is_dir():
+                            dirs.append(d)
         count = 0
         for d in dirs:
             for f in d.glob("_tmp_*"):
@@ -452,7 +465,7 @@ class FactorStore:
 
     def delete(self, date: str) -> bool:
         """删除指定日期的缓存"""
-        date_dir = self.base_dir / date
+        date_dir = self._date_dir(date)
         if not date_dir.exists():
             return False
         import shutil
@@ -463,7 +476,7 @@ class FactorStore:
 
     def invalidate(self, date: str, category: str | None = None) -> int:
         """删除指定日期/类别的缓存"""
-        date_dir = self.base_dir / date
+        date_dir = self._date_dir(date)
         if not date_dir.exists():
             return 0
 

@@ -18,19 +18,13 @@ sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 
 from analysis_v2.factors import FactorAPI
 from analysis_v2.factors.base import FactorRegistry
-from analysis_v2.data.akshare_adapter import AKShareDataSource
+from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.data.abstract_data_source import DataSourceContext
-
-USE_MOCK = os.environ.get("USE_MOCK_DATA", "false").lower() == "true"
 
 
 def setup_data_source():
-    """设置数据源（默认真实数据，USE_MOCK_DATA=true 时用 mock）"""
-    if USE_MOCK:
-        from analysis_v2.data.mock_adapter import MockDataSource
-        DataSourceContext.set_data_source(MockDataSource(seed=42))
-    else:
-        DataSourceContext.set_data_source(AKShareDataSource())
+    """设置mock数据源"""
+    DataSourceContext.set_data_source(MockDataSource(seed=42))
 
 
 def get_all_factors() -> List[str]:

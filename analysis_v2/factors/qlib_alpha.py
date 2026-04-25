@@ -2931,7 +2931,7 @@ ALPHA191_EXPR = {
     "alpha162": "MAX(SUMAC(Close-MEAN(Close,48)))-MIN(SUMAC(Close-MEAN(Close,48)))/STD(Close,48)",
     "alpha163": "-20*(20-1)**1.5*SUM(Close/Delay(Close,1)-1-MEAN(Close/Delay(Close,1)-1,20),20)/((20-1)*(20-2)*(SUM((Close/Delay(Close,1),20)^2,20))**1.5)",
     "alpha164": "SUM((Close-Delay(Close,1)>0?Close-Delay(Close,1):0),12)",
-    "alpha165": "Not implemented",
+    "alpha165": "MEAN(MAX(MAX((HIGH-LOW),ABS(DELAY(CLOSE,1)-HIGH)),ABS(DELAY(CLOSE,1)-LOW)),20)",
     "alpha166": "(-1*Volume/MEAN(Volume,20))",
     "alpha167": "SMA(MEAN(Delay(SMA(Close-Delay(Close,1),9,1),1),12)-MEAN(Delay(SMA(Close-Delay(Close,1),9,1),1),26),10,1)",
     "alpha168": "((((Rank((1/Close))*Volume)/MEAN(Volume,20))*((High*Rank((High-Close)))/(SUM(High,5)/5)))-Rank((VWAP-Delay(VWAP,5))))",
@@ -2949,7 +2949,7 @@ ALPHA191_EXPR = {
     "alpha180": "Count((Close>Open&BanchmarkIndexClose>BanchmarkIndexOpen)OR(Close<Open&BanchmarkIndexClose<BanchmarkIndexOpen),20)/20",
     "alpha181": "MAX(SUMAC(Close-MEAN(Close,24)))-MIN(SUMAC(Close-MEAN(Close,24)))/STD(Close,24)",
     "alpha182": "(Rank(Corr(Delay((Open-Close),1),Close,200))+Rank((Open-Close)))",
-    "alpha183": "Not implemented",
+    "alpha183": "COUNT((CLOSE>DELAY(CLOSE,1)?CLOSE-DELAY(CLOSE,1):0)/SUM(CLOSE>DELAY(CLOSE,1)?CLOSE-DELAY(CLOSE,1):0,20)>0.5,20)/20",
     "alpha184": "Rank((-1*((1-(Open/Close))^2)))",
     "alpha185": "MEAN(ABS(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)-SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))/(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)+SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))*100,6)+Delay(MEAN(ABS(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)-SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))/(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)+SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))*100,6),6))/2",
     "alpha186": "SUM((Open<=Delay(Open,1)?0:MAX((High-Open),(Open-Delay(Open,1)))),20)",
@@ -7831,10 +7831,10 @@ class Alpha191_164(FactorBase):
 
 @FactorRegistry.register("alpha191_165", aliases=["alpha191_165"])
 class Alpha191_165(FactorBase):
-    """Alpha191 #165: Not yet implemented."""
+    """Alpha191 #165: MEAN(MAX(MAX((HIGH-LOW),ABS(DELAY(CLOSE,1)-HIGH)),ABS(DELAY(CLOSE,1)-LOW)),20)"""
     name = "alpha191_165"
     category = "alpha191"
-    description = "Alpha191 factor 165 (not implemented)"
+    description = "Alpha191 factor 165"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 250)
@@ -7842,7 +7842,21 @@ class Alpha191_165(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        return pd.Series(0.0, index=df.index)
+
+        close = df["close"].astype(float)
+        high = df["high"].astype(float)
+        low = df["low"].astype(float)
+
+        prev_close = delay(close, 1)
+        hl = high - low
+        abs_ph = abs_val(prev_close - high)
+        abs_pl = abs_val(prev_close - low)
+        max_val = pd.concat([hl, abs_ph, abs_pl], axis=1).max(axis=1)
+        result = ts_mean(max_val, 20)
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        return result.tail(count)
 
 
 
@@ -8358,10 +8372,10 @@ class Alpha191_182(FactorBase):
 
 @FactorRegistry.register("alpha191_183", aliases=["alpha191_183"])
 class Alpha191_183(FactorBase):
-    """Alpha191 #183: Not yet implemented."""
+    """Alpha191 #183: COUNT((CLOSE>DELAY(CLOSE,1)?CLOSE-DELAY(CLOSE,1):0)/SUM(CLOSE>DELAY(CLOSE,1)?CLOSE-DELAY(CLOSE,1):0,20)>0.5,20)/20"""
     name = "alpha191_183"
     category = "alpha191"
-    description = "Alpha191 factor 183 (not implemented)"
+    description = "Alpha191 factor 183"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 250)
@@ -8369,7 +8383,18 @@ class Alpha191_183(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        return pd.Series(0.0, index=df.index)
+
+        close = df["close"].astype(float)
+        diff = close - delay(close, 1)
+        up_move = diff.where(diff > 0, 0)
+        sum_up = ts_sum(up_move, 20)
+        ratio = safe_divide(up_move, sum_up)
+        cond = ratio > 0.5
+        result = safe_divide(ts_sum(cond.astype(float), 20), 20)
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        return result.tail(count)
 
 
 

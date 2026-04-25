@@ -17,10 +17,46 @@ import argparse
 import json
 import logging
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any, List, Optional
 
 import pandas as pd
+
+
+def _display_width(s: str) -> int:
+    """计算字符串在终端中的显示宽度（CJK字符算2格）"""
+    width = 0
+    for ch in s:
+        if unicodedata.east_asian_width(ch) in ("F", "W", "A"):
+            width += 2
+        else:
+            width += 1
+    return width
+
+
+def _print_table(df: pd.DataFrame) -> None:
+    """打印对齐的表格（正确处理CJK字符宽度）"""
+    cols = list(df.columns)
+    col_widths = [_display_width(c) for c in cols]
+    rows = [[str(v) for v in row] for row in df.values]
+    for row in rows:
+        for i, cell in enumerate(row):
+            w = _display_width(cell)
+            if w > col_widths[i]:
+                col_widths[i] = w
+
+    header = "  ".join(c.ljust(col_widths[i] + _display_width(c) - len(c) if _display_width(c) != len(c) else col_widths[i]) for i, c in enumerate(cols))
+    # Simpler approach: pad with spaces accounting for CJK
+    def _pad(s: str, width: int) -> str:
+        dw = _display_width(s)
+        return s + " " * max(0, width - dw)
+
+    header = "  ".join(_pad(cols[i], col_widths[i]) for i in range(len(cols)))
+    print(header)
+    print("  ".join("-" * col_widths[i] for i in range(len(cols))))
+    for row in rows:
+        print("  ".join(_pad(row[i], col_widths[i]) for i in range(len(cols))))
 
 logging.basicConfig(
     level=logging.INFO,
@@ -204,10 +240,12 @@ def cmd_list(args: argparse.Namespace) -> int:
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
             print(f"\nFactor categories ({len(cats)}):")
+            max_w = max(_display_width(c) for c in cats) if cats else 20
             for c in cats:
                 from analysis_v2.factors import FactorRegistry
                 n = len(FactorRegistry.list_factors(category=c))
-                print(f"  {c:<20} {n} factors")
+                padding = max(0, max_w - _display_width(c))
+                print(f"  {c}{' ' * padding}  {n} factors")
         return 0
 
     df = list_available_factors(category=args.category)
@@ -218,7 +256,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         print(df.to_json(orient="records", indent=2, force_ascii=False))
     else:
         print(f"\nAvailable factors ({len(df)}):")
-        print(df[["factor", "factor_intro", "category"]].to_string(index=False))
+        _print_table(df[["factor", "factor_intro", "category"]])
     return 0
 
 
