@@ -155,7 +155,9 @@ class MomentumFactor(FactorBase):
 
         momentum = lagged.ewm(halflife=halflife).mean()
 
-        momentum = momentum.iloc[window + lag - 1 :]
+        # Only trim if we have enough data
+        if len(momentum) > window + lag - 1:
+            momentum = momentum.iloc[window + lag - 1 :]
 
         if count is not None and count > 0:
             momentum = momentum.tail(count)
@@ -230,7 +232,7 @@ class ResidualVolatilityFactor(FactorBase):
         cumulative_range = (high_aligned - low_aligned) / close_aligned.shift(1)
         cumulative_range = cumulative_range.rolling(window).mean()
 
-        historical_sigma = excess_returns.rolling(window).std()
+        historical_sigma = returns.rolling(window).std()
 
         residual_vol = (
             0.74 * daily_std + 0.16 * cumulative_range + 0.10 * historical_sigma
@@ -289,7 +291,8 @@ class LiquidityBarraFactor(FactorBase):
             0.35 * monthly_log + 0.35 * quarterly_log + 0.30 * annual_log
         )
 
-        liquidity = liquidity.iloc[251:]
+        if len(liquidity) > 251:
+            liquidity = liquidity.iloc[251:]
 
         if count is not None and count > 0:
             liquidity = liquidity.tail(count)
@@ -343,8 +346,11 @@ class EarningsYieldFactor(FactorBase):
         net_profit = net_profit.loc[common_idx]
         market_cap = market_cap.loc[common_idx]
 
-        # Annualize quarterly net profit for earnings yield
-        annualized_profit = net_profit * 4
+        # Use TTM (trailing 4 quarters) if available, otherwise annualize single quarter
+        if len(net_profit) >= 4:
+            annualized_profit = net_profit.rolling(window=4, min_periods=1).sum()
+        else:
+            annualized_profit = net_profit * 4
         earnings_yield = safe_divide(annualized_profit, market_cap)
 
         if end_date:
@@ -592,10 +598,16 @@ class GrowthFactor(FactorBase):
         fin_df = self.data_source.get_financial(
             symbol, table="income", period="quarterly"
         )
-        if fin_df.empty or "revenue" not in fin_df.columns:
+        if fin_df.empty:
             return pd.Series(dtype=float)
 
-        revenue = fin_df["revenue"].astype(float)
+        revenue = None
+        for col in ["operating_revenue", "revenue", "营业收入", "营业总收入", "total_revenue"]:
+            if col in fin_df.columns:
+                revenue = fin_df[col].astype(float)
+                break
+        if revenue is None:
+            return pd.Series(dtype=float)
 
         growth = _calc_yoy_growth_quarter_aware(revenue)
 

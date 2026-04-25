@@ -60,6 +60,8 @@ from . import price_position
 from . import volume_extended
 from . import trend_efficiency
 from . import return_derived
+from . import gs_quant_factors
+from . import qlib_factors
 from . import analyst
 from . import events
 from . import macro

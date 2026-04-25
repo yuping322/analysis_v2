@@ -46,6 +46,12 @@ from . import talib_wrapper as _talib_wrapper
 for _name in _talib_wrapper.__all__:
     globals()[_name] = getattr(_talib_wrapper, _name)
 
+# GS-Quant 风格因子
+from . import gs_quant as _gs_quant
+
+# Qlib Alpha 因子提取器
+from . import qlib as _qlib
+
 __all__ = [
     # 移动平均
     "ma",

@@ -76,81 +76,22 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
     return df.sort_index()
 
+def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> Optional[pd.Series]:
+    """Get total shares from income or balance sheet."""
+    col = _get_col(income, ["total_shares", "总股本", "期末总股本"])
+    if col is not None:
+        return col
+    col = _get_col(balance, ["total_shares", "总股本", "期末总股本"])
+    if col is not None:
+        return col
+    return None
 
-@FactorRegistry.register("EBIT", aliases=["息税前利润"])
-class EBITFactor(FactorBase):
-    name = "EBIT"
-    category = "financial"
-    description = "息税前利润 = 净利润 + 所得税 + 财务费用"
+def _calc_yoy_growth(series: pd.Series) -> pd.Series:
+    """Calculate year-over-year growth rate for quarterly data."""
+    if series is None or series.empty:
+        return pd.Series(dtype=float)
+    return safe_divide(series - series.shift(4), series.shift(4).abs())
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        net_profit = _get_col(income, ["net_profit", "净利润"])
-        income_tax = _get_col(income, ["income_tax", "所得税费用"])
-        financial_expense = _get_col(income, ["financial_expense", "财务费用"])
-
-        if net_profit is None:
-            return pd.Series(dtype=float)
-
-        series = net_profit.copy()
-        if income_tax is not None:
-            series = series + income_tax
-        if financial_expense is not None:
-            series = series + financial_expense
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-@FactorRegistry.register("EBITDA", aliases=["息税折旧摊销前利润"])
-class EBITDAFactor(FactorBase):
-    name = "EBITDA"
-    category = "financial"
-    description = "息税折旧摊销前利润 = 净利润 + 所得税 + 财务费用 + 折旧 + 摊销"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        net_profit = _get_col(income, ["net_profit", "净利润"])
-        income_tax = _get_col(income, ["income_tax", "所得税费用"])
-        financial_expense = _get_col(income, ["financial_expense", "财务费用"])
-
-        if net_profit is None:
-            return pd.Series(dtype=float)
-
-        eb = net_profit.copy()
-        if income_tax is not None:
-            eb = eb + income_tax
-        if financial_expense is not None:
-            eb = eb + financial_expense
-
-        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        if not cashflow.empty:
-            depreciation = _get_col(cashflow, ["固定资产折旧", "fixed_assets_depreciation", "折旧"])
-            amortization = _get_col(cashflow, ["无形资产摊销", "intangible_assets_amortization", "摊销"])
-            if depreciation is not None:
-                eb = eb + depreciation
-            if amortization is not None:
-                eb = eb + amortization
-
-        series = eb
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 @FactorRegistry.register("OperateNetIncome", aliases=["经营活动净收益"])
 class OperateNetIncomeFactor(FactorBase):
@@ -505,7 +446,7 @@ __all__ = [
     "NpParentCompanyOwnersTTMFactor",
     "OperatingCostTTMFactor",
     "NonRecurringGainLossFactor",
-    "GoodsSaleServiceRenderCashTTMFactor",
+    "GoodsSaleCashTTMFactor",
     # 资产负债类
     "InterestFreeCurrentLiabilityFactor",
     "InterestCarryCurrentLiabilityFactor",
@@ -526,6 +467,11 @@ __all__ = [
     "FinancingCashGrowthRateFactor",
     "NetAssetGrowthRateFactor",
     "PEGFactor",
+    "IncNetProfitYOYFactor",
+    "IncOpProfitYOYFactor",
+    "IncReturnFactor",
+    "IncRevenueYOYFactor",
+    "IncTotalRevenueYOYFactor",
     # 每股因子扩展
     "TotalOperatingRevenuePerShareTTMFactor",
     "CashAndEquivalentsPerShareFactor",
@@ -540,6 +486,38 @@ __all__ = [
     "CashflowPerShareTTMFactor",
     "OperatingProfitPerShareFactor",
     "CapitalReserveFundPerShareFactor",
+    "AdjustedProfitFactor",
+    "AdjustedProfitPerShareFactor",
+    "NetOperateCashFlowPerShareFactor",
+    "OperatingRevenuePerShareFactor",
+    "TotalOperatingCostPerShareFactor",
+    "NetAssetsPerShareFactor",
+    "RetainedEarningsPerShareFactor",
+    # 周转率类
+    "AccountReceivableTurnoverFactor",
+    "AccountsPayableTurnoverDaysFactor",
+    "InventoryTurnoverFactor",
+    "InventoryTurnoverDaysFactor",
+    "TotalAssetTurnoverFactor",
+    "OperatingCycleFactor",
+    # 利润率类
+    "GrossIncomeRatioFactor",
+    "GrossProfitMarginPctFactor",
+    "NetProfitMarginPctFactor",
+    "NetProfitRatioFactor",
+    # ROE/ROA/ROIC
+    "ROEFactor",
+    "ROEPctFactor",
+    "ROATTMFactor",
+    "ROAPctFactor",
+    "ROAEBITTTMFactor",
+    "ROICTTMFactor",
+    "RNOATTMFactor",
+    # 现金流比率
+    "OCFTOOpProfitFactor",
+    "OCFTORevenueFactor",
+    # EPS
+    "EPSFactor",
 ]
 
 @FactorRegistry.register("cash_and_equivalents_per_share", aliases=["每股现金及现金等价物余额"])
@@ -729,21 +707,6 @@ class EBITDAFactor(FactorBase):
             result = result.tail(count)
 
         return result
-
-
-__all__ = [
-    "NetProfitTTMFactor",
-    "OperatingProfitTTMFactor",
-    "OperatingRevenueTTMFactor",
-    "TotalOperatingCostTTMFactor",
-    "AdministrationExpenseTTMFactor",
-    "FinancialExpenseTTMFactor",
-    "AssetImpairmentLossTTMFactor",
-    "GoodsSaleCashTTMFactor",
-    "NetOperateCashFlowTTMFactor",
-    "EBITFactor",
-    "EBITDAFactor",
-]
 
 @FactorRegistry.register("eps", aliases=["EPS", "每股收益"])
 class EPSFactor(FactorBase):
@@ -1266,7 +1229,7 @@ class InterestFreeCurrentLiabilityFactor(FactorBase):
         for candidates in [
             ["notes_payable", "应付票据"],
             ["accounts_payable", "应付账款"],
-            ["advance_pe received", "预收账款", "contract_liability", "合同负债"],
+            ["advance_payments_received", "预收账款", "contract_liability", "合同负债"],
             ["taxes_payable", "应交税费"],
             ["interest_payable", "应付利息"],
             ["other_payable", "其他应付款"],
@@ -3060,13 +3023,6 @@ class TotalOperatingCostPerShareFactor(FactorBase):
 
         return series
 
-
-__all__ = [
-    "AdjustedProfitPerShareFactor",
-    "NetOperateCashFlowPerShareFactor",
-    "OperatingRevenuePerShareFactor",
-    "TotalOperatingCostPerShareFactor",
-]
 
 @FactorRegistry.register(
     "total_operating_cost_ttm",

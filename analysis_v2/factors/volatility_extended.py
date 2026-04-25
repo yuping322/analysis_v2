@@ -50,7 +50,9 @@ class ParkinsonVol20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        log_hl = np.log(df['high'] / df['low']) ** 2
+        hl_ratio = df['high'] / df['low']
+        hl_ratio = hl_ratio.replace(0, np.nan)
+        log_hl = np.log(hl_ratio) ** 2
         result = np.sqrt(log_hl.rolling(window=20).mean() / (4 * np.log(2))) * np.sqrt(252)
         return _trim_result(result, count)
 
@@ -66,10 +68,16 @@ class GarmanKlassVol20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        log_hl = np.log(df['high'] / df['low']) ** 2
-        log_co = np.log(df['close'] / df['open']) ** 2
+        hl_ratio = df['high'] / df['low']
+        co_ratio = df['close'] / df['open']
+        hl_ratio = hl_ratio.replace(0, np.nan)
+        co_ratio = co_ratio.replace(0, np.nan)
+        log_hl = np.log(hl_ratio) ** 2
+        log_co = np.log(co_ratio) ** 2
         gk = 0.5 * log_hl - (2 * np.log(2) - 1) * log_co
-        result = np.sqrt(gk.rolling(window=20).mean()) * np.sqrt(252)
+        gk_mean = gk.rolling(window=20).mean()
+        gk_mean = gk_mean.clip(lower=0)
+        result = np.sqrt(gk_mean) * np.sqrt(252)
         return _trim_result(result, count)
 
 
@@ -85,8 +93,13 @@ class DownsideRiskFactor(FactorBase):
             return pd.Series(dtype=float)
         
         returns = np.log(df['close'] / df['close'].shift(1))
-        downside_returns = returns.clip(upper=0)
-        result = downside_returns.rolling(window=20).std() * np.sqrt(252)
+        def _downside_std(x):
+            negative = x[x < 0]
+            if len(negative) < 2:
+                return np.nan
+            return negative.std()
+
+        result = returns.rolling(window=20).apply(_downside_std, raw=False) * np.sqrt(252)
         return _trim_result(result, count)
 
 

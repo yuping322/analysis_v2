@@ -551,9 +551,18 @@ class PLRC6Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         def _slope(series):
-            x = np.arange(len(series))
-            coeffs = np.polyfit(x, series.values, 1)
-            return coeffs[0] / np.mean(series.values)
+            clean = series.dropna()
+            if len(clean) < 2:
+                return np.nan
+            x = np.arange(len(clean))
+            try:
+                coeffs = np.polyfit(x, clean.values, 1)
+                mean_val = np.mean(clean.values)
+                if abs(mean_val) < 1e-12:
+                    return np.nan
+                return coeffs[0] / mean_val
+            except Exception:
+                return np.nan
         result = df['close'].rolling(window=6).apply(_slope, raw=False)
         return _trim_result(result, count)
 
@@ -569,9 +578,18 @@ class PLRC12Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         def _slope(series):
-            x = np.arange(len(series))
-            coeffs = np.polyfit(x, series.values, 1)
-            return coeffs[0] / np.mean(series.values)
+            clean = series.dropna()
+            if len(clean) < 2:
+                return np.nan
+            x = np.arange(len(clean))
+            try:
+                coeffs = np.polyfit(x, clean.values, 1)
+                mean_val = np.mean(clean.values)
+                if abs(mean_val) < 1e-12:
+                    return np.nan
+                return coeffs[0] / mean_val
+            except Exception:
+                return np.nan
         result = df['close'].rolling(window=12).apply(_slope, raw=False)
         return _trim_result(result, count)
 
@@ -587,9 +605,18 @@ class PLRC24Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         def _slope(series):
-            x = np.arange(len(series))
-            coeffs = np.polyfit(x, series.values, 1)
-            return coeffs[0] / np.mean(series.values)
+            clean = series.dropna()
+            if len(clean) < 2:
+                return np.nan
+            x = np.arange(len(clean))
+            try:
+                coeffs = np.polyfit(x, clean.values, 1)
+                mean_val = np.mean(clean.values)
+                if abs(mean_val) < 1e-12:
+                    return np.nan
+                return coeffs[0] / mean_val
+            except Exception:
+                return np.nan
         result = df['close'].rolling(window=24).apply(_slope, raw=False)
         return _trim_result(result, count)
 
@@ -681,7 +708,14 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
         df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        result = df['close'].rolling(window=250).apply(lambda x: (x[:-1] > x.iloc[-1]).sum(), raw=False)
+        def _percentile_rank(x):
+            if len(x) < 2:
+                return np.nan
+            current = x.iloc[-1]
+            past = x.iloc[:-1]
+            return (past <= current).sum() / len(past) * 100
+
+        result = df['close'].rolling(window=250).apply(_percentile_rank, raw=False)
         return _trim_result(result, count)
 
 
@@ -794,8 +828,10 @@ class ARFactor(FactorBase):
             return pd.Series(dtype=float)
         window = 26
         ho = df['high'] - df['open']
-        ol = np.maximum(df['open'] - df['low'], 0.0001)
-        result = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
+        ol = df['open'] - df['low']
+        ol_sum = ol.rolling(window=window).sum()
+        ol_sum = ol_sum.replace(0, 1e-12)
+        result = ho.rolling(window=window).sum() / ol_sum * 100
         return _trim_result(result, count)
 
 
@@ -829,8 +865,10 @@ class ARBRFactor(FactorBase):
             return pd.Series(dtype=float)
         window = 26
         ho = df['high'] - df['open']
-        ol = np.maximum(df['open'] - df['low'], 0.0001)
-        ar = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
+        ol = df['open'] - df['low']
+        ol_sum = ol.rolling(window=window).sum()
+        ol_sum = ol_sum.replace(0, 1e-12)
+        ar = ho.rolling(window=window).sum() / ol_sum * 100
         prev_close = df['close'].shift(1)
         hc = np.maximum(df['high'] - prev_close, 0)
         cl = np.maximum(prev_close - df['low'], 0)

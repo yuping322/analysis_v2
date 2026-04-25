@@ -282,8 +282,8 @@ class VOSCFactor(FactorBase):
             return pd.Series(dtype=float)
         vema12 = ema(df['volume'], 12)
         vema26 = ema(df['volume'], 26)
-        vema12_safe = vema12.replace(0, np.nan)
-        result = (vema12 - vema26) / vema12_safe * 100
+        vema26_safe = vema26.replace(0, np.nan)
+        result = (vema12 - vema26) / vema26_safe * 100
         return _trim_result(result, count)
 
 

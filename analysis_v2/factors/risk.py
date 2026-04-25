@@ -168,17 +168,12 @@ def _ewma_cov(
     n = len(factors)
     cov_matrix = np.zeros((n, n))
 
-    returns_centered = returns - returns.ewm(halflife=halflife).mean()
-
     for i, fi in enumerate(factors):
         for j, fj in enumerate(factors):
-            cov_ij = (
-                (returns_centered[fi] * returns_centered[fj])
-                .ewm(halflife=halflife)
-                .mean()
-                .iloc[-1]
-            )
-            cov_matrix[i, j] = cov_ij
+            ewm_mean_i = returns[fi].ewm(halflife=halflife).mean().iloc[-1]
+            ewm_mean_j = returns[fj].ewm(halflife=halflife).mean().iloc[-1]
+            ewm_mean_ij = (returns[fi] * returns[fj]).ewm(halflife=halflife).mean().iloc[-1]
+            cov_matrix[i, j] = ewm_mean_ij - ewm_mean_i * ewm_mean_j
 
     return pd.DataFrame(cov_matrix, index=factors, columns=factors)
 
@@ -249,11 +244,13 @@ def factor_risk_analysis(
         cov = get_factor_cov(factor_returns)
         portfolio_var = portfolio_weights @ cov.values @ portfolio_weights
 
-        mcr = cov.values @ portfolio_weights / np.sqrt(portfolio_var)
-        cr = portfolio_weights * mcr / np.sqrt(portfolio_var) * 100
+        portfolio_vol = np.sqrt(portfolio_var)
+        mcr = cov.values @ portfolio_weights / portfolio_vol
+        cr = portfolio_weights * mcr
+        cr_pct = cr / portfolio_vol * 100
 
         result["marginal_contribution"] = mcr
-        result["risk_contribution_pct"] = cr
+        result["risk_contribution_pct"] = cr_pct
 
     return result
 
@@ -262,14 +259,14 @@ def compute_factor_covariance(
     factor_returns: pd.DataFrame,
     window: int = 252,
 ) -> pd.DataFrame:
-    """Compute rolling factor covariance matrix.
+    """Compute factor covariance matrix over the most recent window.
 
     Args:
         factor_returns: Factor returns time series.
-        window: Rolling window size (trading days).
+        window: Window size (trading days).
 
     Returns:
-        Factor covariance matrix.
+        Factor covariance matrix for the most recent window.
     """
     if factor_returns.empty or len(factor_returns) < 2:
         return pd.DataFrame()
@@ -330,8 +327,8 @@ def compute_style_factor_returns_real(
     max_stocks = 100
     if len(stocks) > max_stocks:
         import random
-        random.seed(42)
-        stocks = random.sample(stocks, max_stocks)
+        rng = random.Random(42)
+        stocks = rng.sample(stocks, max_stocks)
 
     try:
         price_data = data_source.get_stock_daily_batch(
@@ -449,6 +446,10 @@ def _calculate_factor_exposures(
     date_str = str(date)[:10] if isinstance(date, pd.Timestamp) else str(date)[:10]
 
     exposures = pd.DataFrame(index=stocks)
+
+    # TODO: Implement proper factor exposure calculations
+    # Currently only beta, momentum, volatility, and liquidity are computed
+    # size, growth, leverage, earnings_yield, book_to_price, profitability need implementation
 
     if "size" in factors:
         exposures["size"] = 0.0
@@ -784,15 +785,15 @@ def rolling_factor_cov(
     window: int = 60,
     method: Literal["sample", "shrinkage", "ewma"] = "sample",
 ) -> pd.DataFrame:
-    """Rolling factor covariance matrix.
+    """Compute factor covariance matrix over the most recent window.
 
     Args:
         factor_returns: Factor returns data.
-        window: Rolling window size.
+        window: Window size.
         method: Covariance estimation method.
 
     Returns:
-        Rolling covariance matrix (last time point only).
+        Factor covariance matrix for the most recent window.
     """
     if len(factor_returns) < window:
         return get_factor_cov(factor_returns, method)

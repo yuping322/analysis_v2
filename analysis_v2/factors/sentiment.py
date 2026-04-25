@@ -8,6 +8,28 @@ import numpy as np
 from .base import FactorBase, FactorRegistry
 from ..core.utils import safe_divide
 
+
+def _fetch_ohlcv(self, symbol, end_date, kwargs):
+    """Fetch OHLCV data respecting kwargs count with warmup buffer."""
+    count = kwargs.get("count")
+    fetch_count = max(count + 50, 100) if count else 100
+    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
+
+
+def _fetch_turnover(self, symbol, end_date, kwargs):
+    """Fetch turnover data (uses get_stock_daily which includes turnover_rate)."""
+    count = kwargs.get("count")
+    fetch_count = max(count + 50, 100) if count else 100
+    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
+
+
+def _trim_result(result, count):
+    """Trim result to requested count."""
+    if count is not None and count > 0:
+        return result.tail(count)
+    return result
+
+
 @FactorRegistry.register("ar", aliases=["AR", "ar_indicator"])
 class ARFactor(FactorBase):
     name = "ar"
@@ -41,7 +63,7 @@ class ARBRFactor(FactorBase):
         prev_close = df['close'].shift(1)
         hc = np.maximum(df['high'] - prev_close, 0)
         cl = np.maximum(prev_close - df['low'], 0)
-        cl_safe = cl.replace(0, np.nan)
+        cl_safe = cl.replace(0, 1e-12)
         br = hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
         result = ar - br
         return _trim_result(result, count)
@@ -105,7 +127,7 @@ class BRFactor(FactorBase):
         prev_close = df['close'].shift(1)
         hc = np.maximum(df['high'] - prev_close, 0)
         cl = np.maximum(prev_close - df['low'], 0)
-        cl_safe = cl.replace(0, np.nan)
+        cl_safe = cl.replace(0, 1e-12)
         result = hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
         return _trim_result(result, count)
 
@@ -224,41 +246,12 @@ class SharpeRatio120RiskFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
-        rf = 0.04
+        rf = 0.03
         ann_mean = returns.rolling(window=120).mean() * 252
         ann_std = returns.rolling(window=120).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
         result = (ann_mean - rf) / ann_std_safe
         return _trim_result(result, count)
-
-
-__all__ = [
-    # Sentiment factors
-    "VRFactor",
-    "BRFactor",
-    "ARFactor",
-    "ARBRFactor",
-    "PSYFactor",
-    "WVADFactor",
-    "MAWVADFactor",
-    "TurnoverVolatilityFactor",
-    "VMACDFactor",
-    "VDIFFFactor",
-    "VDEAFactor",
-    # Risk factors
-    "Variance20RiskFactor",
-    "Variance60RiskFactor",
-    "Variance120RiskFactor",
-    "Skewness20RiskFactor",
-    "Skewness60RiskFactor",
-    "Skewness120RiskFactor",
-    "Kurtosis20RiskFactor",
-    "Kurtosis60RiskFactor",
-    "Kurtosis120RiskFactor",
-    "SharpeRatio20RiskFactor",
-    "SharpeRatio60RiskFactor",
-    "SharpeRatio120RiskFactor",
-]
 
 @FactorRegistry.register("sharpe_ratio_20", aliases=["SHARPE_RATIO_20"])
 class SharpeRatio20RiskFactor(FactorBase):
@@ -271,7 +264,7 @@ class SharpeRatio20RiskFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
-        rf = 0.04
+        rf = 0.03
         ann_mean = returns.rolling(window=20).mean() * 252
         ann_std = returns.rolling(window=20).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
@@ -289,7 +282,7 @@ class SharpeRatio60RiskFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
-        rf = 0.04
+        rf = 0.03
         ann_mean = returns.rolling(window=60).mean() * 252
         ann_std = returns.rolling(window=60).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
@@ -484,4 +477,38 @@ class WVADFactor(FactorBase):
         co_vol = (df['close'] - df['open']) / hl_safe * df['volume']
         result = co_vol.rolling(window=window).sum()
         return _trim_result(result, count)
+
+
+__all__ = [
+    # Sentiment factors
+    "ARFactor",
+    "ARBRFactor",
+    "AverageTurnover120dFactor",
+    "AverageTurnover20dFactor",
+    "AverageTurnover60dFactor",
+    "BRFactor",
+    "MAWVADFactor",
+    "PSYFactor",
+    "ShareTurnover20dFactor",
+    "ShareTurnover60dFactor",
+    "TurnoverVolatilityFactor",
+    "VDEAFactor",
+    "VDIFFFactor",
+    "VMACDFactor",
+    "VRFactor",
+    "WVADFactor",
+    # Risk factors
+    "Kurtosis20RiskFactor",
+    "Kurtosis60RiskFactor",
+    "Kurtosis120RiskFactor",
+    "SharpeRatio20RiskFactor",
+    "SharpeRatio60RiskFactor",
+    "SharpeRatio120RiskFactor",
+    "Skewness20RiskFactor",
+    "Skewness60RiskFactor",
+    "Skewness120RiskFactor",
+    "Variance20RiskFactor",
+    "Variance60RiskFactor",
+    "Variance120RiskFactor",
+]
 

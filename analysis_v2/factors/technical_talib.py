@@ -13,6 +13,7 @@ TA-Lib 因子注册
 
 from ..indicators import (
     talib_RSI, talib_SMA, talib_EMA, talib_WMA, talib_DEMA, talib_TEMA,
+    talib_TRIMA,
     talib_MACD, talib_MACDEXT, talib_MACDFIX,
     talib_BBANDS, talib_ATR, talib_NATR,
     talib_STOCH, talib_STOCHF, talib_STOCHRSI,
@@ -34,6 +35,7 @@ from ..indicators import (
     talib_BETA, talib_CORREL,
     talib_KAMA, talib_MAMA, talib_T3,
     talib_PPO, talib_APO,
+    talib_TRANGE, talib_IMI, talib_ACCBANDS,
 )
 
 from .factory import register_factor
@@ -168,3 +170,138 @@ register_factor("talib_MEDPRICE", talib_MEDPRICE, inputs=["high", "low"])
 register_factor("talib_TYPPRICE", talib_TYPPRICE, inputs=["high", "low", "close"])
 register_factor("talib_WCLPRICE", talib_WCLPRICE, inputs=["high", "low", "close"])
 register_factor("talib_AVGPRICE", talib_AVGPRICE, inputs=["open", "high", "low", "close"])
+
+# ── 扩展移动平均 ────────────────────────────────────────────────
+
+for _p in [5, 10, 14, 20, 21, 26, 30, 50, 60]:
+    register_factor(f"talib_DEMA_{_p}", talib_DEMA, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_TEMA_{_p}", talib_TEMA, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_TRIMA_{_p}", talib_TRIMA, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_KAMA_{_p}", talib_KAMA, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_T3_{_p}", talib_T3, inputs=["close"],
+                    params={"timeperiod": _p, "vfactor": 0.7}, category="talib")
+
+register_factor("talib_MAMA", talib_MAMA, inputs=["close"],
+                params={"fastlimit": 0.5, "slowlimit": 0.05}, category="talib")
+
+# ── 扩展动量 ────────────────────────────────────────────────────
+
+for _p in [5, 10, 14, 20, 21, 26, 30, 50, 60]:
+    register_factor(f"talib_CMO_{_p}", talib_CMO, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_ROCP_{_p}", talib_ROCP, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_ROCR_{_p}", talib_ROCR, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_ROCR100_{_p}", talib_ROCR100, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_TRIX_{_p}", talib_TRIX, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+
+# ── MACD 变体 ──────────────────────────────────────────────────
+
+register_factor("talib_MACDEXT", talib_MACDEXT, inputs=["close"],
+                params={"fastperiod": 12, "slowperiod": 26, "signalperiod": 9,
+                        "fastmatype": 0, "slowmatype": 0, "signalmatype": 0},
+                output_names=["macd", "signal", "hist"], category="talib")
+
+register_factor("talib_MACDFIX", talib_MACDFIX, inputs=["close"],
+                params={"signalperiod": 9},
+                output_names=["macd", "signal", "hist"], category="talib")
+
+# ── 随机指标扩展 ────────────────────────────────────────────────
+
+register_factor("talib_STOCHRSI", talib_STOCHRSI, inputs=["close"],
+                params={"timeperiod": 14, "fastk_period": 14, "fastd_period": 3, "fastd_matype": 0},
+                output_names=["k", "d"], category="talib")
+
+# ── 波动率扩展 ──────────────────────────────────────────────────
+
+register_factor("talib_NATR_14", talib_NATR, inputs=["high", "low", "close"],
+                params={"timeperiod": 14}, category="talib")
+register_factor("talib_NATR_21", talib_NATR, inputs=["high", "low", "close"],
+                params={"timeperiod": 21}, category="talib")
+
+register_factor("talib_TRANGE", talib_TRANGE, inputs=["high", "low", "close"],
+                category="talib")
+
+# ── 趋向指标扩展 ────────────────────────────────────────────────
+
+for _p in [14, 21]:
+    register_factor(f"talib_ADXR_{_p}", talib_ADXR, inputs=["high", "low", "close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_DX_{_p}", talib_DX, inputs=["high", "low", "close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_PLUS_DM_{_p}", talib_PLUS_DM, inputs=["high", "low"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_MINUS_DM_{_p}", talib_MINUS_DM, inputs=["high", "low"],
+                    params={"timeperiod": _p}, category="talib")
+
+# ── MACD 衍生 ──────────────────────────────────────────────────
+
+register_factor("talib_PPO", talib_PPO, inputs=["close"],
+                params={"fastperiod": 12, "slowperiod": 26, "matype": 0},
+                category="talib")
+
+register_factor("talib_APO", talib_APO, inputs=["close"],
+                params={"fastperiod": 12, "slowperiod": 26, "matype": 0},
+                category="talib")
+
+# ── Hilbert 变换 ────────────────────────────────────────────────
+
+register_factor("talib_HT_DCPERIOD", talib_HT_DCPERIOD, inputs=["close"],
+                category="talib")
+
+register_factor("talib_HT_DCPHASE", talib_HT_DCPHASE, inputs=["close"],
+                category="talib")
+
+register_factor("talib_HT_PHASOR", talib_HT_PHASOR, inputs=["close"],
+                output_names=["inphase", "quadrature"], category="talib")
+
+register_factor("talib_HT_SINE", talib_HT_SINE, inputs=["close"],
+                output_names=["sine", "leadsine"], category="talib")
+
+register_factor("talib_HT_TRENDMODE", talib_HT_TRENDMODE, inputs=["close"],
+                category="talib")
+
+# ── 线性回归扩展 ────────────────────────────────────────────────
+
+register_factor("talib_LINEARREG_ANGLE_14", talib_LINEARREG_ANGLE, inputs=["close"],
+                params={"timeperiod": 14}, category="talib")
+
+register_factor("talib_LINEARREG_INTERCEPT_14", talib_LINEARREG_INTERCEPT, inputs=["close"],
+                params={"timeperiod": 14}, category="talib")
+
+# ── 统计扩展 ────────────────────────────────────────────────────
+
+for _p in [5, 10, 20]:
+    register_factor(f"talib_BETA_{_p}", talib_BETA, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_CORREL_{_p}", talib_CORREL, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+
+# ── 价格变换扩展 ────────────────────────────────────────────────
+
+for _p in [14, 20, 30]:
+    register_factor(f"talib_MIDPOINT_{_p}", talib_MIDPOINT, inputs=["close"],
+                    params={"timeperiod": _p}, category="talib")
+    register_factor(f"talib_MIDPRICE_{_p}", talib_MIDPRICE, inputs=["high", "low"],
+                    params={"timeperiod": _p}, category="talib")
+
+# ── 成交量扩展 ──────────────────────────────────────────────────
+
+register_factor("talib_ADOSC", talib_ADOSC, inputs=["high", "low", "close", "volume"],
+                params={"fastperiod": 3, "slowperiod": 10}, category="talib")
+
+# ── 其他 ────────────────────────────────────────────────────────
+
+register_factor("talib_IMI_14", talib_IMI, inputs=["open", "close"],
+                params={"timeperiod": 14}, category="talib")
+
+register_factor("talib_ACCBANDS_20", talib_ACCBANDS, inputs=["high", "low", "close"],
+                params={"timeperiod": 20},
+                output_names=["upper", "mid", "lower"], category="talib")

@@ -28,7 +28,8 @@ class AnalystEpsGrowthFactor(FactorBase):
             return pd.Series(dtype=float)
 
         # 获取未来两年的预测
-        current_year = pd.Timestamp.today().year
+        ref_date = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+        current_year = ref_date.year
         y1 = df[df["year"] == current_year]
         y2 = df[df["year"] == current_year + 1]
 
@@ -41,7 +42,8 @@ class AnalystEpsGrowthFactor(FactorBase):
         growth = (eps2 - eps1) / np.abs(eps1) if eps1 != 0 else np.nan
         
         # 返回一个带日期索引的 Series
-        return pd.Series([growth], index=[pd.Timestamp.today().normalize()])
+        ref_date_norm = pd.Timestamp(end_date).normalize() if end_date else pd.Timestamp.now().normalize()
+        return pd.Series([growth], index=[ref_date_norm])
 
 
 @FactorRegistry.register("analyst_consensus_strength", aliases=["analyst_consensus_strength", "预期一致度"])
@@ -62,7 +64,8 @@ class AnalystConsensusStrengthFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
-        current_year = pd.Timestamp.today().year
+        ref_date = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+        current_year = ref_date.year
         y = df[df["year"] == current_year]
         if y.empty:
             y = df.iloc[0:1] # 取第一个
@@ -73,4 +76,5 @@ class AnalystConsensusStrengthFactor(FactorBase):
             return pd.Series(dtype=float)
 
         strength = 1 - (row["eps_max"] - row["eps_min"]) / np.abs(mean_val)
-        return pd.Series([strength], index=[pd.Timestamp.today().normalize()])
+        ref_date_norm = pd.Timestamp(end_date).normalize() if end_date else pd.Timestamp.now().normalize()
+        return pd.Series([strength], index=[ref_date_norm])
