@@ -80,7 +80,7 @@ FactorRegistry.register("talib_RSI_21", talib_RSI, inputs=["close"],
 # ── 布林带 ──────────────────────────────────────────────────────
 
 FactorRegistry.register("talib_BBANDS_20", talib_BBANDS, inputs=["close"],
-                params={"timeperiod": 20, "nbdevup": 2, "nbdevdn": 2},
+                params={"timeperiod": 20, "nbdevup": 2.0, "nbdevdn": 2.0},
                 output_names=["upper", "mid", "lower"], aliases=["BBANDS_TALIB"])
 
 # ── ATR ─────────────────────────────────────────────────────────
@@ -149,11 +149,11 @@ FactorRegistry.register("talib_AROONOSC_14", talib_AROONOSC, inputs=["high", "lo
 # ── 统计 ────────────────────────────────────────────────────────
 
 FactorRegistry.register("talib_STDDEV_20", talib_STDDEV, inputs=["close"],
-                params={"timeperiod": 20, "nbdev": 1},
+                params={"timeperiod": 20, "nbdev": 1.0},
                 aliases=["STDDEV_TALIB"])
 
 FactorRegistry.register("talib_VAR_20", talib_VAR, inputs=["close"],
-                params={"timeperiod": 20, "nbdev": 1})
+                params={"timeperiod": 20, "nbdev": 1.0})
 
 FactorRegistry.register("talib_LINEARREG_14", talib_LINEARREG, inputs=["close"],
                 params={"timeperiod": 14})

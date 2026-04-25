@@ -60,7 +60,7 @@ _DEFAULT_CACHE_DIR = None
 def _get_default_cache_dir():
     global _DEFAULT_CACHE_DIR
     if _DEFAULT_CACHE_DIR is None:
-        from ...daily_job.config import FACTOR_CACHE_DIR
+        from ...core.config import FACTOR_CACHE_DIR
         _DEFAULT_CACHE_DIR = FACTOR_CACHE_DIR
     return _DEFAULT_CACHE_DIR
 

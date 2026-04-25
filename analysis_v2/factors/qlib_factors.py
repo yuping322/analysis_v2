@@ -62,11 +62,14 @@ class QlibAlphaFactor(FactorBase):
             return pd.Series(dtype=float)
 
         raw_name = self._extract_raw_name(self.name)
-        return qlib_ind.QlibFactorExtractor.extract(
-            ohlcv=df,
-            factor_name=raw_name,
-            factor_set=self.factor_set,
-        )
+        try:
+            return qlib_ind.QlibFactorExtractor.extract(
+                ohlcv=df,
+                factor_name=raw_name,
+                factor_set=self.factor_set,
+            )
+        except ImportError:
+            return pd.Series(dtype=float)
 
     @staticmethod
     def _extract_raw_name(full_name: str) -> str:

@@ -84,9 +84,13 @@ class IndicatorFactor(FactorBase):
         # 合并固定参数 + 运行时参数（运行时优先）
         params = {**self._params, **kwargs}
 
-        # 按 inputs 提取列作为位置参数
-        args = [_COLS[c](df) for c in self._inputs]
-        result = self._func(*args, **params)
+        # 检测 talib 包装器: 其签名为 wrapper(data, **kwargs)，需要传入完整 DataFrame
+        # 注意: wraps 会复制原始函数签名，所以检查函数名是否以 talib_ 开头
+        if self._func.__name__.startswith('talib_'):
+            result = self._func(df, **params)
+        else:
+            args = [_COLS[c](df) for c in self._inputs]
+            result = self._func(*args, **params)
 
         if isinstance(result, pd.Series):
             return result

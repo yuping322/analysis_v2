@@ -37,15 +37,13 @@ TECHNICAL_FACTORS = [
     "kdj",  # DataFrame → 展开为 kdj_k, kdj_d, kdj_j
     "boll",  # DataFrame → 展开为 boll_up, boll, boll_down, boll_width
     "atr_14", "atr_6",
-    "adx_14",  # DataFrame → 展开为 adx_14, plus_di_14, minus_di_14
-    "volatility_20", "volatility_60",
-    "momentum_10",
-    "bias_6", "bias_12", "bias_24",
-    "obv", "vwap",
-    "mfi_14",
-    "emac_10", "emac_20", "emac_60",
     "mac_60", "mac_120",
     "vol_ratio", "amount_ratio",
+    "vwap",
+    "roc_6", "roc_10", "roc_12", "roc_20", "roc_60", "roc_120",
+    "aroon_down",
+    "boll_up", "boll_down", "boll_width",
+    "share_turnover_monthly", "average_share_turnover_annual",
 ]
 
 VALUATION_FACTORS = [

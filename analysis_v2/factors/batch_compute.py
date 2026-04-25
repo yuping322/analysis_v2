@@ -18,6 +18,29 @@ from ..indicators.indicators import (
 )
 
 
+def _apply_per_symbol(grouped, func):
+    """对每个 symbol 分组应用函数，返回对齐原始索引的 DataFrame。
+
+    使用 pd.concat 而非 grouped.apply，避免单 symbol 时 pandas 返回 DataFrame 而非 Series 的问题。
+    """
+    # Handle empty input
+    if hasattr(grouped, 'obj') and grouped.obj.empty:
+        obj = grouped.obj
+        # Return empty DataFrame/Series with same structure
+        sample = func(obj.iloc[:0]) if len(obj) == 0 else func(obj.iloc[:1])
+        if isinstance(sample, pd.DataFrame):
+            return pd.DataFrame(columns=sample.columns)
+        else:
+            return pd.Series(dtype=float)
+
+    parts = []
+    for name, group in grouped:
+        result = func(group)
+        result.index = group.index
+        parts.append(result)
+    return pd.concat(parts).reindex(grouped.obj.index)
+
+
 def compute_ma(df: pd.DataFrame, window: int, price_col: str = "close") -> pd.DataFrame:
     """计算移动平均"""
     result = df[["date", "symbol"]].copy()
@@ -54,25 +77,16 @@ def compute_macd(
 ) -> pd.DataFrame:
     """计算MACD"""
     result = df[["date", "symbol"]].copy()
-    grouped = df.groupby("symbol")[price_col]
+    grouped = df.groupby("symbol")
 
-    def _macd_compute(x):
-        macd_result = macd(x, fast, slow, signal)
-        if isinstance(macd_result, pd.DataFrame):
-            return pd.Series({"dif": macd_result["dif"].iloc[-1], "dea": macd_result["dea"].iloc[-1], "hist": macd_result["macd"].iloc[-1]})
-        else:
-            ema_fast = x.ewm(span=fast, adjust=False).mean()
-            ema_slow = x.ewm(span=slow, adjust=False).mean()
-            dif = ema_fast - ema_slow
-            dea = dif.ewm(span=signal, adjust=False).mean()
-            hist = 2 * (dif - dea)
-            return pd.Series({"dif": dif.iloc[-1], "dea": dea.iloc[-1], "hist": hist.iloc[-1]})
+    def _macd_group(g):
+        dif, dea, macd_vals = macd(g[price_col], fast, slow, signal)
+        return pd.DataFrame({"macd_dif": dif, "macd_dea": dea, "macd_hist": macd_vals})
 
-    macd_results = grouped.apply(_macd_compute)
-
-    result["macd_dif"] = macd_results["dif"].values
-    result["macd_dea"] = macd_results["dea"].values
-    result["macd_hist"] = macd_results["hist"].values
+    macd_df = _apply_per_symbol(grouped, _macd_group)
+    result["macd_dif"] = macd_df["macd_dif"].values
+    result["macd_dea"] = macd_df["macd_dea"].values
+    result["macd_hist"] = macd_df["macd_hist"].values
     return result
 
 
@@ -127,7 +141,7 @@ def compute_atr(
     def _atr_group(g):
         return atr(g["high"], g["low"], g["close"], window)
 
-    result[f"atr_{window}"] = grouped.apply(_atr_group, include_groups=False).reset_index(level=0, drop=True)
+    result[f"atr_{window}"] = _apply_per_symbol(grouped, _atr_group)
     return result
 
 
@@ -145,7 +159,7 @@ def compute_boll(
         upper, mid, lower = boll(g[price_col], window, num_std)
         return pd.DataFrame({"boll_up": upper, "boll": mid, "boll_down": lower, "boll_width": upper - lower})
 
-    boll_df = grouped.apply(_boll_group, include_groups=False).reset_index(level=0, drop=True)
+    boll_df = _apply_per_symbol(grouped, _boll_group)
     result["boll_up"] = boll_df["boll_up"].values
     result["boll"] = boll_df["boll"].values
     result["boll_down"] = boll_df["boll_down"].values
@@ -167,7 +181,7 @@ def compute_kdj(
         k, d, j = kdj(g["high"], g["low"], g["close"], n, m1, m2)
         return pd.DataFrame({"kdj_k": k, "kdj_d": d, "kdj_j": j})
 
-    kdj_df = grouped.apply(_kdj_group, include_groups=False).reset_index(level=0, drop=True)
+    kdj_df = _apply_per_symbol(grouped, _kdj_group)
     result["kdj_k"] = kdj_df["kdj_k"].values
     result["kdj_d"] = kdj_df["kdj_d"].values
     result["kdj_j"] = kdj_df["kdj_j"].values
@@ -185,7 +199,7 @@ def compute_cci(
     def _cci_group(g):
         return cci(g["high"], g["low"], g["close"], window)
 
-    result[f"cci_{window}"] = grouped.apply(_cci_group, include_groups=False).reset_index(level=0, drop=True)
+    result[f"cci_{window}"] = _apply_per_symbol(grouped, _cci_group)
     return result
 
 
@@ -197,7 +211,7 @@ def compute_obv(df: pd.DataFrame) -> pd.DataFrame:
     def _obv_group(g):
         return obv(g["close"], g["volume"])
 
-    result["obv"] = grouped.apply(_obv_group, include_groups=False).reset_index(level=0, drop=True)
+    result["obv"] = _apply_per_symbol(grouped, _obv_group)
     return result
 
 
@@ -226,7 +240,7 @@ def compute_adx(
         adx_val, plus_di_val, minus_di_val = adx(g["high"], g["low"], g["close"], window)
         return pd.DataFrame({f"adx_{window}": adx_val, f"plus_di_{window}": plus_di_val, f"minus_di_{window}": minus_di_val})
 
-    adx_df = grouped.apply(_adx_group, include_groups=False).reset_index(level=0, drop=True)
+    adx_df = _apply_per_symbol(grouped, _adx_group)
     result[f"adx_{window}"] = adx_df[f"adx_{window}"].values
     result[f"plus_di_{window}"] = adx_df[f"plus_di_{window}"].values
     result[f"minus_di_{window}"] = adx_df[f"minus_di_{window}"].values
@@ -257,7 +271,7 @@ def compute_vwap(
     def _vwap_group(g):
         return vwma(g["close"], g["volume"], window)
 
-    result[f"vwap_{window}"] = grouped.apply(_vwap_group, include_groups=False).reset_index(level=0, drop=True)
+    result[f"vwap_{window}"] = _apply_per_symbol(grouped, _vwap_group)
     return result
 
 

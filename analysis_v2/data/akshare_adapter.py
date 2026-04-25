@@ -1296,7 +1296,7 @@ class AKShareDataSource(AbstractDataSource):
             if indicator_type.lower() == "shibor":
                 df = ak.macro_china_shibor_all()
                 date_col = "日期"
-                val_col = "隔夜"  # 默认取隔夜利率
+                val_col = "O/N-定价"  # 隔夜利率定价
             elif indicator_type.lower() == "cpi":
                 df = ak.macro_china_cpi()
                 date_col = "月份"
