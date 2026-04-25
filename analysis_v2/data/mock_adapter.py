@@ -3,14 +3,35 @@ Mock 数据源适配器
 
 用于测试和开发环境，生成符合真实数据分布的随机数据。
 所有方法都继承自 AbstractDataSource 并实现全部抽象方法。
+
+数据特点:
+- 同一股票代码每次调用返回相同数据（确定性）
+- 不同股票有不同的价格区间、波动率、估值水平
+- 财务数据与估值数据之间保持基本逻辑一致性
+- 行情数据包含合理的涨跌停、量能变化
 """
-from typing import List, Optional, Dict, Literal
+from typing import List, Optional, Dict
 from datetime import datetime, timedelta
 import hashlib
 import numpy as np
 import pandas as pd
 
-from ..core.interface import AbstractDataSource, FinancialTable, ReportPeriod
+from ..core.interface import (
+    AbstractDataSource,
+    FinancialTable,
+    ReportPeriod,
+    AdjustType,
+    MinuteFreq,
+    IndustryLevel,
+)
+
+# 中国A股交易日历（简化版，仅排除周末，实际应排除节假日）
+CHINA_TRADING_HOURS = {
+    "morning_start": "09:30",
+    "morning_end": "11:30",
+    "afternoon_start": "13:00",
+    "afternoon_end": "15:00",
+}
 
 # 申万行业分类
 SW_L1_INDUSTRIES = [
@@ -42,48 +63,232 @@ SW_L3_INDUSTRIES = [
     "装修工程", "光伏组件", "锂电池",
 ]
 
+# 股票代码 -> 真实名称映射（覆盖主要A股）
+STOCK_NAME_MAP = {
+    "000001": "平安银行", "000002": "万科A", "000063": "中兴通讯",
+    "000100": "TCL科技", "000157": "中联重科", "000333": "美的集团",
+    "000338": "潍柴动力", "000425": "徐工机械", "000538": "云南白药",
+    "000568": "泸州老窖", "000596": "古井贡酒", "000625": "长安汽车",
+    "000651": "格力电器", "000661": "长春高新", "000725": "京东方A",
+    "000768": "中航西飞", "000776": "广发证券", "000783": "长江证券",
+    "000792": "盐湖股份", "000799": "酒鬼酒", "000858": "五粮液",
+    "000895": "双汇发展", "000938": "紫光股份", "000963": "华东医药",
+    "000977": "浪潮信息", "000983": "山西焦煤", "000999": "华润三九",
+    "001979": "招商蛇口", "002001": "新和成", "002007": "华兰生物",
+    "002008": "大族激光", "002027": "分众传媒", "002028": "思源电气",
+    "002032": "苏泊尔", "002044": "美年健康", "002049": "紫光国微",
+    "002050": "三花智控", "002074": "国轩高科", "002078": "太阳纸业",
+    "002129": "TCL中环", "002142": "宁波银行", "002156": "通富微电",
+    "002179": "中航光电", "002185": "华天科技", "002230": "科大讯飞",
+    "002236": "大华股份", "002241": "歌尔股份", "002252": "上海莱士",
+    "002271": "东方雨虹", "002273": "水晶光电", "002304": "洋河股份",
+    "002311": "海大集团", "002352": "顺丰控股", "002353": "杰瑞股份",
+    "002371": "北方华创", "002384": "东山精密", "002405": "四维图新",
+    "002407": "多氟多", "002410": "广联达", "002415": "海康威视",
+    "002422": "科伦药业", "002456": "欧菲光", "002460": "赣锋锂业",
+    "002463": "沪电股份", "002466": "天齐锂业", "002475": "立讯精密",
+    "002493": "荣盛石化", "002507": "涪陵榨菜", "002508": "老板电器",
+    "002555": "三七互娱", "002557": "洽洽食品", "002558": "巨人网络",
+    "002594": "比亚迪", "002601": "龙佰集团", "002603": "以岭药业",
+    "002624": "完美世界", "002648": "卫星化学", "002714": "牧原股份",
+    "002709": "天赐材料", "002747": "埃斯顿", "002812": "恩捷股份",
+    "002821": "凯莱英", "002841": "视源股份", "002847": "盐津铺子",
+    "002916": "深南电路", "002920": "德赛西威", "002938": "鹏鼎控股",
+    "002945": "华林证券", "002946": "新乳业",
+    "300014": "亿纬锂能", "300015": "爱尔眼科", "300033": "同花顺",
+    "300059": "东方财富", "300122": "智飞生物", "300124": "汇川技术",
+    "300142": "沃森生物", "300274": "阳光电源", "300347": "泰格医药",
+    "300498": "温氏股份", "300750": "宁德时代", "300760": "迈瑞医疗",
+    "600000": "浦发银行", "600009": "上海机场", "600010": "包钢股份",
+    "600011": "华能国际", "600015": "华夏银行", "600016": "民生银行",
+    "600018": "上港集团", "600019": "宝钢股份", "600025": "华能水电",
+    "600027": "华电国际", "600028": "中国石化", "600029": "南方航空",
+    "600030": "中信证券", "600031": "三一重工", "600036": "招商银行",
+    "600038": "中直股份", "600039": "川投能源", "600048": "保利发展",
+    "600050": "中国联通", "600056": "中国医药", "600061": "国投资本",
+    "600066": "宇通客车", "600085": "同仁堂", "600089": "特变电工",
+    "600104": "上汽集团", "600111": "北方稀土", "600115": "中国东航",
+    "600150": "中国船舶", "600161": "天坛生物", "600176": "中国巨石",
+    "600183": "生益科技", "600188": "兖矿能源", "600196": "复星医药",
+    "600219": "南山铝业", "600233": "圆通速递", "600276": "恒瑞医药",
+    "600309": "万华化学", "600332": "白云山", "600346": "恒力石化",
+    "600362": "江西铜业", "600372": "中航机载", "600406": "国电南瑞",
+    "600415": "小商品城", "600436": "片仔癀", "600438": "通威股份",
+    "600489": "中金黄金", "600515": "海南机场", "600519": "贵州茅台",
+    "600547": "山东黄金", "600570": "恒生电子", "600584": "长电科技",
+    "600585": "海螺水泥", "600588": "用友网络", "600600": "青岛啤酒",
+    "600660": "福耀玻璃", "600674": "川投能源", "600690": "海尔智家",
+    "600741": "华域汽车", "600745": "闻泰科技", "600760": "中航沈飞",
+    "600809": "山西汾酒", "600837": "海通证券", "600845": "宝信软件",
+    "600887": "伊利股份", "600893": "航发动力", "600900": "长江电力",
+    "600905": "三峡能源", "600918": "中泰证券", "600919": "江苏银行",
+    "600958": "东方证券", "600989": "宝丰能源", "600999": "招商证券",
+    "601006": "大秦铁路", "601012": "隆基绿能", "601066": "中信建投",
+    "601088": "中国神华", "601100": "恒立液压", "601111": "中国国航",
+    "601117": "中国化学", "601138": "工业富联", "601166": "兴业银行",
+    "601186": "中国铁建", "601211": "国泰君安", "601225": "陕西煤业",
+    "601229": "上海银行", "601288": "农业银行", "601318": "中国平安",
+    "601319": "中国人保", "601328": "交通银行", "601336": "新华保险",
+    "601360": "三六零", "601377": "兴业证券", "601390": "中国中铁",
+    "601398": "工商银行", "601600": "中国铝业", "601601": "中国太保",
+    "601607": "上海医药", "601618": "中国中冶", "601628": "中国人寿",
+    "601633": "长城汽车", "601658": "邮储银行", "601668": "中国建筑",
+    "601669": "中国电建", "601688": "华泰证券", "601689": "拓普集团",
+    "601698": "中国卫通", "601699": "潞安环能", "601727": "上海电气",
+    "601766": "中国中车", "601788": "光大证券", "601799": "星宇股份",
+    "601800": "中国交建", "601808": "中海油服", "601816": "京沪高铁",
+    "601818": "光大银行", "601838": "成都银行", "601857": "中国石油",
+    "601865": "福莱特", "601872": "招商轮船", "601877": "正泰电器",
+    "601878": "浙商证券", "601881": "中国银河", "601888": "中国中免",
+    "601898": "中煤能源", "601899": "紫金矿业", "601901": "方正证券",
+    "601916": "浙商银行", "601919": "中远海控", "601939": "建设银行",
+    "601985": "中国核电", "601988": "中国银行", "601989": "中国重工",
+    "601995": "中金公司", "601998": "中信银行",
+    "603019": "中科曙光", "603195": "公牛集团", "603259": "药明康德",
+    "603260": "合盛硅业", "603288": "海天味业", "603296": "华勤技术",
+    "603345": "安井食品", "603392": "万泰生物", "603501": "韦尔股份",
+    "603658": "安图生物", "603799": "华友钴业", "603806": "福斯特",
+    "603833": "欧派家居", "603899": "晨光股份", "603986": "兆易创新",
+    "603993": "洛阳钼业", "605117": "德业股份", "605499": "东鹏饮料",
+    "688001": "华兴源创", "688012": "中微公司", "688036": "传音控股",
+    "688111": "金山办公", "688126": "沪硅产业", "688169": "石头科技",
+    "688180": "君实生物", "688185": "康希诺", "688187": "时代电气",
+    "688256": "寒武纪", "688396": "华润微", "688599": "天合光能",
+    "688981": "中芯国际",
+}
+
+# 指数代码 -> 名称映射
+INDEX_NAME_MAP = {
+    "000001": "上证指数", "000016": "上证50", "000300": "沪深300",
+    "000852": "中证1000", "000905": "中证500", "399001": "深证成指",
+    "399006": "创业板指", "399673": "创业板50",
+}
+
+# 行业典型估值水平
+INDUSTRY_VALUATION = {
+    "银行": {"pe": 5.5, "pb": 0.6},
+    "房地产": {"pe": 8.0, "pb": 0.8},
+    "钢铁": {"pe": 10.0, "pb": 0.9},
+    "煤炭": {"pe": 7.0, "pb": 1.0},
+    "石油石化": {"pe": 9.0, "pb": 0.9},
+    "建筑材料": {"pe": 12.0, "pb": 1.5},
+    "建筑装饰": {"pe": 11.0, "pb": 1.0},
+    "家用电器": {"pe": 14.0, "pb": 3.0},
+    "汽车": {"pe": 18.0, "pb": 2.0},
+    "食品饮料": {"pe": 30.0, "pb": 8.0},
+    "医药生物": {"pe": 35.0, "pb": 5.0},
+    "电子": {"pe": 30.0, "pb": 4.0},
+    "计算机": {"pe": 45.0, "pb": 5.0},
+    "传媒": {"pe": 25.0, "pb": 3.0},
+    "通信": {"pe": 22.0, "pb": 2.5},
+    "电力设备": {"pe": 25.0, "pb": 3.5},
+    "国防军工": {"pe": 50.0, "pb": 4.0},
+    "机械设备": {"pe": 22.0, "pb": 2.5},
+    "公用事业": {"pe": 18.0, "pb": 1.5},
+    "交通运输": {"pe": 15.0, "pb": 1.5},
+    "非银金融": {"pe": 16.0, "pb": 1.3},
+    "农林牧渔": {"pe": 20.0, "pb": 3.0},
+    "基础化工": {"pe": 15.0, "pb": 2.0},
+    "有色金属": {"pe": 18.0, "pb": 2.5},
+    "纺织服饰": {"pe": 18.0, "pb": 2.0},
+    "轻工制造": {"pe": 20.0, "pb": 2.5},
+    "商贸零售": {"pe": 22.0, "pb": 2.0},
+    "社会服务": {"pe": 35.0, "pb": 4.0},
+    "综合": {"pe": 25.0, "pb": 2.0},
+    "环保": {"pe": 22.0, "pb": 2.0},
+    "美容护理": {"pe": 35.0, "pb": 6.0},
+    "石油": {"pe": 9.0, "pb": 0.9},
+}
+
 
 class MockDataSource(AbstractDataSource):
-    """Mock 数据源，生成随机但合理的数据用于测试"""
+    """Mock 数据源，生成随机但合理的数据用于测试
 
-    STOCK_NAMES = [
-        "平安银行", "万科A", "国农科技", "世纪星源", "深振业A", "全新好",
-        "神州高铁", "中国宝安", "深物业A", "南玻A", "国投资本", "小天鹅A",
-        "五粮液", "泸州老窖", "古井贡酒", "顺鑫农业", "索菲亚", "洋河股份",
-        "立讯精密", "歌尔股份", "蓝思科技", "比亚迪", "长安汽车", "长城汽车",
-        "上汽集团", "广汽集团", "北汽蓝谷", "江淮汽车", "一汽解放", "东风汽车",
-        "工商银行", "建设银行", "农业银行", "中国银行", "交通银行", "招商银行",
-        "中信银行", "民生银行", "兴业银行", "浦发银行", "光大银行", "华夏银行",
-        "中国石油", "中国石化", "中国神华", "中煤能源", "陕西煤业", "兖州煤业",
-        "贵州茅台", "伊利股份", "海天味业", "青岛啤酒", "重庆啤酒", "绝味食品",
-        "恒瑞医药", "复星医药", "药明康德", "迈瑞医疗", "智飞生物", "长春高新",
-        "万科B", "格力电器", "美的集团", "海尔智家", "老板电器", "苏泊尔",
-        "中兴通讯", "海康威视", "大华股份", "科大讯飞", "京东方A", "TCL科技",
-        "三一重工", "中联重科", "徐工机械", "柳工", "中国中车", "中铁工业",
-        "中国建筑", "中国铁建", "中国中铁", "中国交建", "中国电建", "中国能建",
-        "中信证券", "海通证券", "广发证券", "申万宏源", "华泰证券", "招商证券",
-        "中国平安", "中国人寿", "中国太保", "新华保险", "中国人保", "天茂集团",
-        "长江电力", "华能国际", "国电电力", "大唐发电", "华电国际", "国投电力",
-        "保利发展", "招商蛇口", "金地集团", "华侨城A", "金融街", "首开股份",
-    ]
+    核心设计原则:
+    1. 每个股票有独立的 RNG 种子，保证同一股票每次返回相同数据
+    2. 股票特征（价格、波动率、估值）由代码决定，具有持续性
+    3. 行情、估值、财务数据之间保持基本逻辑一致性
+    4. 数据分布符合A股真实特征
+    """
 
     def __init__(self, seed: int = 42):
-        self._rng = np.random.RandomState(seed)
+        self._global_seed = seed
+        self._global_rng = np.random.RandomState(seed)
 
     def _hash_to_int(self, key: str) -> int:
         """将字符串哈希为正整数，保证确定性"""
         return int(hashlib.md5(key.encode()).hexdigest(), 16) % (2**31)
 
+    def _get_symbol_rng(self, symbol: str, suffix: str = "") -> np.random.RandomState:
+        """为指定股票生成独立的 RNG，保证同一股票每次使用相同的随机序列"""
+        seed = self._hash_to_int(f"{symbol}_{suffix}_{self._global_seed}")
+        return np.random.RandomState(seed)
+
+    def _normalize_symbol(self, symbol: str) -> str:
+        """标准化股票代码：去掉交易所后缀"""
+        if "." in symbol:
+            return symbol.split(".")[0]
+        return symbol
+
     def is_available(self) -> bool:
         return True
 
     def _get_trading_dates(self, start_date: Optional[str], end_date: Optional[str]) -> pd.DatetimeIndex:
-        if start_date is None:
-            start_date = "2020-01-01"
-        if end_date is None:
-            end_date = "2026-12-31"
-        all_dates = pd.bdate_range(start=start_date, end=end_date)
+        """获取交易日序列（排除周末，简化处理）"""
+        # 如果指定了日期范围，检查是否有交集
+        if start_date is not None and end_date is not None:
+            all_dates = pd.bdate_range(start=start_date, end=end_date)
+            return pd.DatetimeIndex(all_dates)
+        # 部分指定时，使用默认范围并过滤
+        default_start = "2020-01-01" if start_date is None else start_date
+        default_end = "2026-12-31" if end_date is None else end_date
+        all_dates = pd.bdate_range(start=default_start, end=default_end)
         return pd.DatetimeIndex(all_dates)
+
+    def _get_stock_characteristics(self, symbol: str) -> Dict:
+        """获取股票的基本特征（价格区间、波动率、市值等）"""
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "characteristics")
+
+        # 根据代码前缀判断板块
+        is_star = code.startswith(("688", "689"))  # 科创板
+        is_gem = code.startswith(("300", "301"))  # 创业板
+        is_main = not is_star and not is_gem  # 主板
+
+        # 价格区间（不同板块有不同特征）
+        if is_star:
+            base_price = rng.uniform(20, 200)
+            volatility = rng.uniform(0.025, 0.045)
+        elif is_gem:
+            base_price = rng.uniform(10, 150)
+            volatility = rng.uniform(0.022, 0.040)
+        else:
+            base_price = rng.uniform(5, 100)
+            volatility = rng.uniform(0.015, 0.035)
+
+        # 市值（亿元）
+        market_cap = rng.uniform(20, 5000) * 1e8
+
+        # 流通比例
+        float_ratio = rng.uniform(0.4, 1.0)
+
+        # 日均成交量（股）
+        avg_volume = rng.uniform(1e6, 5e7)
+
+        # 年化收益率漂移
+        annual_drift = rng.uniform(-0.05, 0.20)
+
+        return {
+            "base_price": base_price,
+            "volatility": volatility,
+            "market_cap": market_cap,
+            "float_ratio": float_ratio,
+            "avg_volume": avg_volume,
+            "annual_drift": annual_drift,
+            "is_star": is_star,
+            "is_gem": is_gem,
+            "is_main": is_main,
+        }
 
     # ==================== 1. 行情数据 ====================
 
@@ -93,33 +298,76 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
-        adjust: Literal["qfq", "hfq", "none"] = "qfq",
+        adjust: AdjustType = "qfq",
     ) -> pd.DataFrame:
+        """获取单只股票的日线行情数据（Mock）
+
+        模拟真实的股价走势:
+        - 使用几何布朗运动生成价格序列
+        - 包含趋势、波动和均值回归特征
+        - 成交量与价格变动相关
+        - 换手率与市值相关
+        """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
 
-        base_price = self._rng.uniform(10, 100)
-        returns = self._rng.normal(0.0003, 0.02, n)
-        prices = base_price * np.exp(np.cumsum(returns))
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "daily")
+        chars = self._get_stock_characteristics(symbol)
 
-        open_prices = prices * (1 + self._rng.normal(0, 0.005, n))
-        high_prices = np.maximum(open_prices, prices) * (1 + self._rng.uniform(0, 0.02, n))
-        low_prices = np.minimum(open_prices, prices) * (1 - self._rng.uniform(0, 0.02, n))
-        volume = self._rng.uniform(1e5, 1e7, n).astype(int)
-        amount = volume * prices
-        turnover_rate = self._rng.uniform(0.005, 0.15, n)
+        base_price = chars["base_price"]
+        volatility = chars["volatility"]
+        annual_drift = chars["annual_drift"]
+        daily_drift = annual_drift / 252
+
+        # 生成对数收益率（包含一定的均值回归）
+        returns = np.zeros(n)
+        mean_price = base_price
+        for i in range(n):
+            # 均值回归项
+            mean_reversion = -0.01 * (base_price - mean_price) / base_price if i > 0 else 0
+            returns[i] = daily_drift + mean_reversion + rng.normal(0, volatility / np.sqrt(252))
+
+        # 生成价格序列
+        log_prices = np.log(base_price) + np.cumsum(returns)
+        closes = np.exp(log_prices)
+        closes = np.clip(closes, base_price * 0.3, base_price * 3.0)
+
+        # 生成 OHLC 数据
+        daily_range = rng.uniform(0.01, 0.04, n)
+        open_prices = closes * (1 + rng.normal(0, 0.005, n))
+        high_prices = np.maximum(open_prices, closes) * (1 + rng.uniform(0, daily_range, n))
+        low_prices = np.minimum(open_prices, closes) * (1 - rng.uniform(0, daily_range, n))
+
+        # 成交量：与价格波动正相关，包含一定的趋势
+        base_volume = chars["avg_volume"]
+        volume_noise = rng.lognormal(0, 0.5, n)
+        volume_trend = 1 + 0.5 * np.abs(returns) / volatility  # 波动大时成交量放大
+        volume = (base_volume * volume_noise * volume_trend).astype(int)
+        volume = np.clip(volume, int(base_volume * 0.1), int(base_volume * 10))
+
+        # 成交额
+        amount = volume * closes
+
+        # 换手率：与流通市值相关
+        float_cap = chars["market_cap"] * chars["float_ratio"]
+        base_turnover = base_volume * base_price / float_cap if float_cap > 0 else 0.02
+        turnover_rate = base_turnover * volume_noise * rng.uniform(0.8, 1.2, n)
+        turnover_rate = np.clip(turnover_rate, 0.001, 0.30)
 
         df = pd.DataFrame({
-            "open": open_prices,
-            "high": high_prices,
-            "low": low_prices,
-            "close": prices,
+            "open": np.round(open_prices, 2),
+            "high": np.round(high_prices, 2),
+            "low": np.round(low_prices, 2),
+            "close": np.round(closes, 2),
             "volume": volume,
-            "amount": amount,
-            "turnover_rate": turnover_rate,
+            "amount": np.round(amount, 2),
+            "turnover_rate": np.round(turnover_rate, 4),
         }, index=dates)
+
+        df.index.name = "date"
 
         if count is not None:
             df = df.tail(count)
@@ -132,46 +380,103 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
-        adjust: Literal["qfq", "hfq", "none"] = "qfq",
+        adjust: AdjustType = "qfq",
     ) -> Dict[str, pd.DataFrame]:
+        """批量获取多只股票的日线行情数据"""
         return {s: self.get_stock_daily(s, start_date, end_date, count, adjust) for s in symbols}
 
     def get_stock_minute(
         self,
         symbol: str,
         date: str,
-        freq: Literal["1min", "5min", "15min", "30min", "60min"] = "1min",
+        freq: MinuteFreq = "5min",
     ) -> pd.DataFrame:
-        base_time = pd.Timestamp(date) + pd.Timedelta(hours=9, minutes=30)
+        """获取单只股票的分时行情数据（Mock）
+
+        模拟真实的日内走势:
+        - 开盘和收盘时段成交量较大（U型）
+        - 价格连续变动，不会跳跃太大
+        - 不同频率对应不同的K线数量
+        """
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, f"minute_{date}")
+        chars = self._get_stock_characteristics(symbol)
+
+        # 确定时间段和K线数量
         if freq == "1min":
             n = 240
-            delta = timedelta(minutes=1)
+            times = []
+            for i in range(240):
+                if i < 120:
+                    total_minutes = 9 * 60 + 30 + i
+                else:
+                    total_minutes = 13 * 60 + (i - 120)
+                h, m = divmod(total_minutes, 60)
+                times.append(pd.Timestamp(f"{date} {h:02d}:{m:02d}:00"))
         elif freq == "5min":
             n = 48
-            delta = timedelta(minutes=5)
+            times = []
+            for i in range(48):
+                if i < 24:
+                    total_minutes = 9 * 60 + 30 + i * 5
+                else:
+                    total_minutes = 13 * 60 + (i - 24) * 5
+                h, m = divmod(total_minutes, 60)
+                times.append(pd.Timestamp(f"{date} {h:02d}:{m:02d}:00"))
         elif freq == "15min":
             n = 16
-            delta = timedelta(minutes=15)
+            times = []
+            for i in range(16):
+                if i < 8:
+                    total_minutes = 9 * 60 + 30 + i * 15
+                else:
+                    total_minutes = 13 * 60 + (i - 8) * 15
+                h, m = divmod(total_minutes, 60)
+                times.append(pd.Timestamp(f"{date} {h:02d}:{m:02d}:00"))
         elif freq == "30min":
             n = 8
-            delta = timedelta(minutes=30)
-        else:
+            times = [
+                pd.Timestamp(f"{date} 09:30:00"), pd.Timestamp(f"{date} 10:00:00"),
+                pd.Timestamp(f"{date} 10:30:00"), pd.Timestamp(f"{date} 11:00:00"),
+                pd.Timestamp(f"{date} 13:00:00"), pd.Timestamp(f"{date} 13:30:00"),
+                pd.Timestamp(f"{date} 14:00:00"), pd.Timestamp(f"{date} 14:30:00"),
+            ]
+        else:  # 60min
             n = 4
-            delta = timedelta(minutes=60)
+            times = [
+                pd.Timestamp(f"{date} 10:30:00"), pd.Timestamp(f"{date} 11:30:00"),
+                pd.Timestamp(f"{date} 14:00:00"), pd.Timestamp(f"{date} 15:00:00"),
+            ]
 
-        times = [base_time + i * delta for i in range(n)]
-        base_price = self._rng.uniform(10, 100)
-        prices = base_price + np.cumsum(self._rng.normal(0, 0.1, n))
-        volume = self._rng.uniform(1e3, 1e5, n).astype(int)
-        amount = volume * prices
+        # 生成价格序列（日内随机游走）
+        base_price = chars["base_price"]
+        intraday_vol = chars["volatility"] / np.sqrt(252) * 0.3
+        price_changes = rng.normal(0, intraday_vol, n)
+        closes = base_price + np.cumsum(price_changes)
+        closes = np.clip(closes, base_price * 0.95, base_price * 1.05)
+
+        # OHLC
+        opens = closes + rng.normal(0, intraday_vol * 0.3, n)
+        highs = np.maximum(opens, closes) + rng.uniform(0, intraday_vol, n)
+        lows = np.minimum(opens, closes) - rng.uniform(0, intraday_vol, n)
+
+        # 成交量：U型分布（开盘和收盘时段成交量大）
+        u_shape = np.ones(n)
+        for i in range(n):
+            t = i / max(n - 1, 1)
+            u_shape[i] = 1.5 + 2.0 * (t - 0.5) ** 2  # U型
+        base_volume = int(chars["avg_volume"] / n)
+        volume = (base_volume * u_shape * rng.lognormal(0, 0.3, n)).astype(int)
+        volume = np.clip(volume, 100, int(chars["avg_volume"] * 0.1))
+        amount = volume * closes
 
         return pd.DataFrame({
-            "open": prices,
-            "high": prices + self._rng.uniform(0, 0.5, n),
-            "low": prices - self._rng.uniform(0, 0.5, n),
-            "close": prices,
+            "open": np.round(opens, 2),
+            "high": np.round(highs, 2),
+            "low": np.round(lows, 2),
+            "close": np.round(closes, 2),
             "volume": volume,
-            "amount": amount,
+            "amount": np.round(amount, 2),
         }, index=pd.DatetimeIndex(times))
 
     def get_call_auction(
@@ -179,15 +484,42 @@ class MockDataSource(AbstractDataSource):
         symbol: str,
         date: str,
     ) -> pd.DataFrame:
-        times = pd.date_range(f"{date} 09:15:00", periods=30, freq="30s")
-        price = self._rng.uniform(10, 100)
-        prices = price + np.cumsum(self._rng.normal(0, 0.05, 30))
+        """获取单只股票的集合竞价数据（Mock）
+
+        集合竞价时间: 09:15-09:25
+        模拟真实的竞价过程:
+        - 价格逐渐收敛
+        - 成交量逐渐放大
+        """
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, f"auction_{date}")
+        chars = self._get_stock_characteristics(symbol)
+
+        # 生成 09:15:00 到 09:25:00 的时间序列（每30秒一个点）
+        times = pd.date_range(f"{date} 09:15:00", periods=21, freq="30s")
+        n = len(times)
+
+        base_price = chars["base_price"]
+
+        # 价格：初期波动大，后期收敛
+        initial_spread = base_price * 0.02
+        prices = base_price + initial_spread * (1 - np.arange(n) / n) * rng.normal(0, 1, n)
+        prices = np.clip(prices, base_price * 0.95, base_price * 1.05)
+
+        # 成交量：后期放大
+        volume = (rng.uniform(100, 1000, n) * (1 + np.arange(n) / n * 5)).astype(int)
+        amount = volume * prices
+
+        # 买卖盘量
+        bid_volume = (volume * rng.uniform(0.8, 1.2, n)).astype(int)
+        ask_volume = (volume * rng.uniform(0.8, 1.2, n)).astype(int)
+
         return pd.DataFrame({
-            "price": prices,
-            "volume": self._rng.uniform(1e3, 1e5, 30).astype(int),
-            "amount": self._rng.uniform(1e5, 1e7, 30),
-            "bid_volume": self._rng.uniform(1e3, 1e5, 30).astype(int),
-            "ask_volume": self._rng.uniform(1e3, 1e5, 30).astype(int),
+            "price": np.round(prices, 2),
+            "volume": volume,
+            "amount": np.round(amount, 2),
+            "bid_volume": bid_volume,
+            "ask_volume": ask_volume,
         }, index=times)
 
     # ==================== 2. 估值数据 ====================
@@ -198,25 +530,64 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
+        """获取单只股票的估值数据（Mock）
+
+        估值特征:
+        - PE/PB/PS/PCF 之间保持合理比例关系
+        - 市值有趋势性变化
+        - 估值水平与行业特征相关
+        """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
 
-        market_cap = self._rng.uniform(1e9, 5e11, n)
-        pe = self._rng.uniform(5, 80, n)
-        pb = self._rng.uniform(0.5, 10, n)
-        ps = self._rng.uniform(0.5, 15, n)
-        pcf = self._rng.uniform(5, 50, n)
-        circulating_cap = market_cap * self._rng.uniform(0.3, 1.0, n)
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "valuation")
+        chars = self._get_stock_characteristics(symbol)
+
+        # 获取行业信息确定估值中枢
+        info = self.get_stock_info(symbol)
+        industry = info.get("industry", "")
+        industry_val = INDUSTRY_VALUATION.get(industry, {"pe": 25.0, "pb": 3.0})
+
+        # PE: 围绕行业中枢波动，有均值回归
+        target_pe = industry_val["pe"]
+        pe_shock = rng.normal(0, 0.02, n)
+        pe = np.zeros(n)
+        pe[0] = target_pe * rng.uniform(0.8, 1.2)
+        for i in range(1, n):
+            pe[i] = pe[i - 1] + 0.02 * (target_pe - pe[i - 1]) + target_pe * pe_shock[i]
+        pe = np.clip(pe, 3, 150)
+
+        # PB: 与 PE 相关（PB = PE * ROE），假设 ROE 在 5%-25% 之间
+        roe = rng.uniform(0.05, 0.25)
+        pb = pe * roe * rng.uniform(0.9, 1.1, n)
+        pb = np.clip(pb, 0.3, 20)
+
+        # PS: 与 PE 相关（PS = PE * 净利率），假设净利率 3%-25%
+        net_margin = rng.uniform(0.03, 0.25)
+        ps = pe * net_margin * rng.uniform(0.9, 1.1, n)
+        ps = np.clip(ps, 0.2, 30)
+
+        # PCF: 与 PE 相关（通常 PCF < PE，因为折旧）
+        pcf = pe * rng.uniform(0.6, 0.9, n)
+        pcf = np.clip(pcf, 3, 100)
+
+        # 市值：有趋势性变化
+        market_cap = chars["market_cap"] * np.exp(np.cumsum(rng.normal(0.0003, 0.015, n)))
+        market_cap = np.clip(market_cap, 1e9, 1e12)
+
+        # 流通市值
+        circulating_cap = market_cap * chars["float_ratio"] * rng.uniform(0.98, 1.02, n)
 
         return pd.DataFrame({
-            "pe_ratio": pe,
-            "pb_ratio": pb,
-            "ps_ratio": ps,
-            "pcf_ratio": pcf,
-            "market_cap": market_cap,
-            "circulating_market_cap": circulating_cap,
+            "pe_ratio": np.round(pe, 2),
+            "pb_ratio": np.round(pb, 2),
+            "ps_ratio": np.round(ps, 2),
+            "pcf_ratio": np.round(pcf, 2),
+            "market_cap": np.round(market_cap, 2),
+            "circulating_market_cap": np.round(circulating_cap, 2),
         }, index=pd.DatetimeIndex(dates))
 
     def get_index_valuation(
@@ -225,140 +596,48 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        dates = self._get_trading_dates(start_date, end_date)
-        n = len(dates)
-        if n == 0:
-            return pd.DataFrame()
+        """获取指数的估值数据（Mock）
 
-        pe = self._rng.uniform(8, 30, n)
-        pb = self._rng.uniform(0.8, 5, n)
-
-        return pd.DataFrame({"pe": pe, "pb": pb}, index=pd.DatetimeIndex(dates))
-
-    # ==================== 3. 财务数据 ====================
-
-    def get_financial(
-        self,
-        symbol: str,
-        table: FinancialTable,
-        period: ReportPeriod = "quarterly",
-    ) -> pd.DataFrame:
-        n = 20
-        dates = pd.date_range("2021-01-01", periods=n, freq="QE")
-
-        if table == "income":
-            return pd.DataFrame({
-                "revenue": self._rng.uniform(1e8, 1e11, n),
-                "cost_of_goods": self._rng.uniform(5e7, 5e10, n),
-                "operating_profit": self._rng.uniform(1e7, 1e10, n),
-                "net_profit": self._rng.uniform(5e6, 5e9, n),
-                "net_profit_attributable": self._rng.uniform(5e6, 5e9, n),
-                "eps": self._rng.uniform(0.1, 5, n),
-            }, index=dates)
-        elif table == "balance":
-            return pd.DataFrame({
-                "total_assets": self._rng.uniform(1e9, 1e12, n),
-                "total_liabilities": self._rng.uniform(5e8, 5e11, n),
-                "total_equity": self._rng.uniform(5e8, 5e11, n),
-                "cash_and_equivalents": self._rng.uniform(1e7, 1e10, n),
-                "accounts_receivable": self._rng.uniform(1e7, 1e10, n),
-                "inventory": self._rng.uniform(1e7, 1e10, n),
-                "fixed_assets": self._rng.uniform(1e8, 1e11, n),
-            }, index=dates)
-        else:
-            return pd.DataFrame({
-                "operating_cash_flow": self._rng.uniform(1e7, 1e10, n),
-                "investing_cash_flow": self._rng.uniform(-1e10, 1e9, n),
-                "financing_cash_flow": self._rng.uniform(-1e9, 1e10, n),
-                "free_cash_flow": self._rng.uniform(1e7, 1e10, n),
-            }, index=dates)
-
-    def get_finance_indicators(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="QE")
-        elif start_date:
-            dates = pd.date_range(start=start_date, periods=20, freq="QE")
-        elif end_date:
-            dates = pd.date_range(end=end_date, periods=20, freq="QE")
-        else:
-            dates = pd.date_range(end=pd.Timestamp.now(), periods=20, freq="QE")
-
-        n = len(dates)
-        return pd.DataFrame({
-            "roe": self._rng.uniform(5, 30, n),
-            "roa": self._rng.uniform(3, 15, n),
-            "gross_profit_margin": self._rng.uniform(10, 80, n),
-            "net_profit_margin": self._rng.uniform(5, 50, n),
-            "debt_to_asset": self._rng.uniform(20, 80, n),
-            "current_ratio": self._rng.uniform(0.8, 3.0, n),
-            "quick_ratio": self._rng.uniform(0.5, 2.0, n),
-            "asset_turnover": self._rng.uniform(0.3, 2.0, n),
-            "inventory_turnover": self._rng.uniform(3, 15, n),
-            "receivables_turnover": self._rng.uniform(4, 20, n),
-        }, index=pd.DatetimeIndex(dates))
-
-    def get_dividend(
-        self,
-        symbol: str,
-    ) -> pd.DataFrame:
-        n = 10
-        dates = pd.date_range("2016-01-01", periods=n, freq="YE")
-        return pd.DataFrame({
-            "cash_dividend": self._rng.uniform(0.05, 2.0, n),
-            "stock_dividend": self._rng.uniform(0, 0.5, n),
-            "stock_split": self._rng.uniform(0, 1.0, n),
-            "dividend_yield": self._rng.uniform(0.005, 0.08, n),
-        }, index=dates)
-
-    def get_index_daily(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
-    ) -> pd.DataFrame:
-        """获取指数的日线行情数据（Mock）
-
-        指数点位 2000-6000，成交量 10亿-100亿
+        指数估值特征:
+        - PE 在 8-30 之间
+        - PB 在 0.8-5 之间
+        - 有均值回归特征
         """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
 
-        # 使用 symbol 作为种子，保证同一指数每次返回相同数据
-        seed = self._hash_to_int(symbol + "index_daily")
-        rng = np.random.RandomState(seed)
-        base = rng.uniform(3000, 4500)
-        returns = rng.normal(0.0002, 0.012, n)
-        closes = base * np.exp(np.cumsum(returns))
-        closes = np.clip(closes, 2000, 6000)
+        code = self._normalize_symbol(index_symbol)
+        rng = self._get_symbol_rng(code, "index_valuation")
 
-        opens = closes * (1 + rng.normal(0, 0.003, n))
-        highs = np.maximum(opens, closes) * (1 + rng.uniform(0, 0.01, n))
-        lows = np.minimum(opens, closes) * (1 - rng.uniform(0, 0.01, n))
-        # 成交量 10亿-100亿
-        volume = rng.uniform(1e9, 1e10, n).astype(int)
-        amount = volume * closes
+        # 不同指数有不同的估值中枢
+        index_pe_map = {
+            "000300": (12.0, 1.4),  # 沪深300
+            "000016": (10.0, 1.2),  # 上证50
+            "000905": (22.0, 2.2),  # 中证500
+            "000852": (28.0, 2.8),  # 中证1000
+            "399006": (35.0, 4.5),  # 创业板指
+            "000001": (13.0, 1.3),  # 上证指数
+        }
+        target_pe, target_pb = index_pe_map.get(code, (18.0, 2.0))
 
-        df = pd.DataFrame({
-            "open": opens,
-            "high": highs,
-            "low": lows,
-            "close": closes,
-            "volume": volume,
-            "amount": amount,
-        }, index=dates)
+        # PE: 均值回归
+        pe_shock = rng.normal(0, 0.015, n)
+        pe = np.zeros(n)
+        pe[0] = target_pe * rng.uniform(0.9, 1.1)
+        for i in range(1, n):
+            pe[i] = pe[i - 1] + 0.03 * (target_pe - pe[i - 1]) + target_pe * pe_shock[i]
+        pe = np.clip(pe, 5, 60)
 
-        if count is not None:
-            df = df.tail(count)
+        # PB: 与 PE 相关
+        pb = pe * (target_pb / target_pe) * rng.uniform(0.95, 1.05, n)
+        pb = np.clip(pb, 0.5, 8)
 
-        return df
+        return pd.DataFrame({
+            "pe": np.round(pe, 2),
+            "pb": np.round(pb, 2),
+        }, index=pd.DatetimeIndex(dates))
 
     # ==================== 3. 财务数据 ====================
 
@@ -368,74 +647,133 @@ class MockDataSource(AbstractDataSource):
         table: FinancialTable,
         period: ReportPeriod = "quarterly",
     ) -> pd.DataFrame:
-        """获取单只股票的财务报表数据（Mock）"""
+        """获取单只股票的财务报表数据（Mock）
+
+        财务数据特征:
+        - 有季节性（季度数据）
+        - 收入有增长趋势
+        - 各项指标之间保持勾稽关系
+        - 使用中文列名（与 AKShare 返回一致）
+        """
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "financial")
+        chars = self._get_stock_characteristics(symbol)
+
+        # 确定报告期
         if period == "quarterly":
             n = 20
             dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="QE")
-        else:
+        elif period == "annual":
             n = 10
             dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="YE")
+        else:  # ttm
+            n = 20
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="QE")
 
-        seed = self._hash_to_int(symbol + "financial")
-        rng = np.random.RandomState(seed)
+        # 基础营收（根据市值反推，市值 = PE * 净利润，净利润 = 营收 * 净利率）
+        info = self.get_stock_info(symbol)
+        industry = info.get("industry", "")
+        industry_val = INDUSTRY_VALUATION.get(industry, {"pe": 25.0, "pb": 3.0})
 
-        base_revenue = rng.uniform(1e8, 5e10)
-        revenue_growth = rng.uniform(-0.05, 0.25, n)
-        revenues = base_revenue * np.cumprod(1 + revenue_growth)
+        target_pe = industry_val["pe"]
+        net_margin = rng.uniform(0.05, 0.20)
+        base_net_profit = chars["market_cap"] / target_pe
+        base_revenue = base_net_profit / net_margin
+
+        # 营收增长（有趋势）
+        revenue_growth = rng.uniform(-0.05, 0.25)
+        revenues = base_revenue * np.exp(np.arange(n) * revenue_growth / n)
+        revenues = revenues * rng.uniform(0.95, 1.05, n)
 
         if table == "income":
-            cost_ratio = rng.uniform(0.55, 0.80)
-            costs = revenues * cost_ratio
-            operating_profit = revenues * rng.uniform(0.08, 0.25, n)
-            total_profit = operating_profit * rng.uniform(0.95, 1.05, n)
-            net_profit = total_profit * rng.uniform(0.75, 0.85, n)
-            shares = rng.uniform(1e8, 5e9)
-            eps = net_profit / shares
+            # 利润表
+            cost_ratio = rng.uniform(0.55, 0.85)
+            costs = revenues * cost_ratio * rng.uniform(0.98, 1.02, n)
+
+            # 营业利润 = 营收 - 成本 - 费用
+            expense_ratio = rng.uniform(0.05, 0.15)
+            operating_profit = revenues * (1 - cost_ratio - expense_ratio) * rng.uniform(0.95, 1.05, n)
+            operating_profit = np.maximum(operating_profit, revenues * 0.01)
+
+            # 利润总额
+            total_profit = operating_profit * rng.uniform(0.95, 1.02, n)
+
+            # 净利润（所得税率约 15%-25%）
+            tax_rate = rng.uniform(0.15, 0.25)
+            net_profit = total_profit * (1 - tax_rate)
+
+            # 归母净利润（少数股东损益占 0%-10%）
+            minority_ratio = rng.uniform(0, 0.10)
+            net_profit_attributable = net_profit * (1 - minority_ratio)
+
+            # EPS（总股本）
+            shares = chars["market_cap"] / (base_price if (base_price := chars["base_price"]) > 0 else 10)
+            eps = net_profit_attributable / shares
 
             return pd.DataFrame({
-                "营业收入": revenues,
-                "营业成本": costs,
-                "营业利润": operating_profit,
-                "利润总额": total_profit,
-                "净利润": net_profit,
-                "每股收益": eps,
+                "营业收入": np.round(revenues, 2),
+                "营业成本": np.round(costs, 2),
+                "营业利润": np.round(operating_profit, 2),
+                "利润总额": np.round(total_profit, 2),
+                "净利润": np.round(net_profit, 2),
+                "净利润(归属母公司股东的净利润)": np.round(net_profit_attributable, 2),
+                "每股收益": np.round(eps, 4),
             }, index=pd.DatetimeIndex(dates))
 
         elif table == "balance":
-            total_assets = revenues * rng.uniform(1.5, 4.0, n)
-            current_asset_ratio = rng.uniform(0.4, 0.7, n)
+            # 资产负债表
+            # 总资产 = 营收 * 资产周转率倒数
+            asset_turnover = rng.uniform(0.3, 1.5)
+            total_assets = revenues / asset_turnover * rng.uniform(0.95, 1.05, n)
+
+            # 流动资产占比
+            current_asset_ratio = rng.uniform(0.35, 0.70)
             current_assets = total_assets * current_asset_ratio
             non_current_assets = total_assets - current_assets
-            debt_ratio = rng.uniform(0.3, 0.7, n)
-            total_debt = total_assets * debt_ratio
-            current_debt_ratio = rng.uniform(0.5, 0.8, n)
-            current_debt = total_debt * current_debt_ratio
-            equity = total_assets - total_debt
+
+            # 负债（资产负债率）
+            debt_ratio = rng.uniform(0.25, 0.70)
+            total_liabilities = total_assets * debt_ratio
+
+            # 流动负债
+            current_debt_ratio = rng.uniform(0.50, 0.85)
+            current_liabilities = total_liabilities * current_debt_ratio
+
+            # 股东权益
+            total_equity = total_assets - total_liabilities
 
             return pd.DataFrame({
-                "资产总计": total_assets,
-                "流动资产": current_assets,
-                "非流动资产": non_current_assets,
-                "负债总计": total_debt,
-                "流动负债": current_debt,
-                "股东权益": equity,
+                "资产总计": np.round(total_assets, 2),
+                "流动资产": np.round(current_assets, 2),
+                "非流动资产": np.round(non_current_assets, 2),
+                "负债合计": np.round(total_liabilities, 2),
+                "流动负债": np.round(current_liabilities, 2),
+                "股东权益合计": np.round(total_equity, 2),
             }, index=pd.DatetimeIndex(dates))
 
-        elif table == "cashflow":
-            operating_cf = revenues * rng.uniform(0.05, 0.20, n)
-            investing_cf = -revenues * rng.uniform(0.02, 0.15, n)
-            financing_cf = rng.uniform(-1e8, 1e8, n)
-            net_cf = operating_cf + investing_cf + financing_cf
+        else:  # cashflow
+            # 现金流量表
+            # 经营现金流 = 净利润 * 经营现金转化率（通常 0.8-1.5）
+            cash_conversion = rng.uniform(0.8, 1.5)
+            net_profit_base = revenues * rng.uniform(0.05, 0.20)
+            operating_cash_flow = net_profit_base * cash_conversion
+
+            # 投资现金流（通常为负，表示资本支出）
+            capex_ratio = rng.uniform(0.03, 0.15)
+            investing_cash_flow = -revenues * capex_ratio * rng.uniform(0.8, 1.2, n)
+
+            # 筹资现金流
+            financing_cash_flow = rng.uniform(-1e8, 1e8, n)
+
+            # 现金净增加额
+            net_cash_flow = operating_cash_flow + investing_cash_flow + financing_cash_flow
 
             return pd.DataFrame({
-                "经营活动现金流": operating_cf,
-                "投资活动现金流": investing_cf,
-                "筹资活动现金流": financing_cf,
-                "现金流净增加额": net_cf,
+                "经营活动产生的现金流量净额": np.round(operating_cash_flow, 2),
+                "投资活动产生的现金流量净额": np.round(investing_cash_flow, 2),
+                "筹资活动产生的现金流量净额": np.round(financing_cash_flow, 2),
+                "现金及现金等价物净增加额": np.round(net_cash_flow, 2),
             }, index=pd.DatetimeIndex(dates))
-
-        else:
-            raise ValueError(f"Unknown financial table: {table}")
 
     def get_finance_indicators(
         self,
@@ -443,7 +781,13 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        """获取单只股票的财务指标数据（Mock）"""
+        """获取单只股票的财务指标数据（Mock）
+
+        财务指标特征:
+        - ROE/ROA 有持续性（好公司持续好）
+        - 毛利率、净利率相对稳定
+        - 各行业有不同的指标中枢
+        """
         if start_date and end_date:
             dates = pd.date_range(start=start_date, end=end_date, freq="QE")
         elif start_date:
@@ -454,71 +798,245 @@ class MockDataSource(AbstractDataSource):
             dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="QE")
 
         n = len(dates)
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "indicators")
+
+        # 获取行业确定指标中枢
+        info = self.get_stock_info(symbol)
+        industry = info.get("industry", "")
+
+        # ROE: 好公司 15%-25%，一般公司 5%-15%
+        target_roe = rng.uniform(5, 25)
+        roe = np.zeros(n)
+        roe[0] = target_roe * rng.uniform(0.8, 1.2)
+        for i in range(1, n):
+            roe[i] = roe[i - 1] + 0.1 * (target_roe - roe[i - 1]) + rng.normal(0, 1.5)
+        roe = np.clip(roe, -10, 40)
+
+        # ROA: 通常为 ROE 的 30%-60%
+        roa = roe * rng.uniform(0.3, 0.6) * rng.uniform(0.95, 1.05, n)
+        roa = np.clip(roa, -5, 20)
+
+        # 毛利率：不同行业差异大
+        target_gross = rng.uniform(15, 70)
+        gross_profit_margin = target_gross + rng.normal(0, 2, n)
+        gross_profit_margin = np.clip(gross_profit_margin, 5, 90)
+
+        # 净利率：通常为毛利率的 20%-60%
+        net_profit_margin = gross_profit_margin * rng.uniform(0.2, 0.6) * rng.uniform(0.95, 1.05, n)
+        net_profit_margin = np.clip(net_profit_margin, -10, 50)
+
+        # 资产负债率
+        target_debt = rng.uniform(30, 70)
+        debt_to_asset = target_debt + rng.normal(0, 3, n)
+        debt_to_asset = np.clip(debt_to_asset, 10, 90)
+
+        # 流动比率
+        current_ratio = rng.uniform(0.8, 3.0) + rng.normal(0, 0.15, n)
+        current_ratio = np.clip(current_ratio, 0.3, 5.0)
+
+        # 速动比率：通常比流动比率低 0.3-0.8
+        quick_ratio = current_ratio - rng.uniform(0.3, 0.8)
+        quick_ratio = np.clip(quick_ratio, 0.2, 4.0)
+
+        # 总资产周转率
+        asset_turnover = rng.uniform(0.3, 2.0) + rng.normal(0, 0.1, n)
+        asset_turnover = np.clip(asset_turnover, 0.1, 4.0)
+
+        # 存货周转率
+        inventory_turnover = rng.uniform(3, 15) + rng.normal(0, 1, n)
+        inventory_turnover = np.clip(inventory_turnover, 1, 30)
+
+        # 应收账款周转率
+        receivables_turnover = rng.uniform(4, 20) + rng.normal(0, 1.5, n)
+        receivables_turnover = np.clip(receivables_turnover, 2, 40)
 
         return pd.DataFrame({
-            "roe": self._rng.uniform(5, 30, n),
-            "roa": self._rng.uniform(3, 15, n),
-            "gross_profit_margin": self._rng.uniform(10, 80, n),
-            "net_profit_margin": self._rng.uniform(5, 50, n),
-            "debt_to_asset": self._rng.uniform(20, 80, n),
-            "current_ratio": self._rng.uniform(0.8, 3.0, n),
-            "quick_ratio": self._rng.uniform(0.5, 2.0, n),
-            "asset_turnover": self._rng.uniform(0.3, 2.0, n),
-            "inventory_turnover": self._rng.uniform(3, 15, n),
-            "receivables_turnover": self._rng.uniform(4, 20, n),
+            "roe": np.round(roe, 2),
+            "roa": np.round(roa, 2),
+            "gross_profit_margin": np.round(gross_profit_margin, 2),
+            "net_profit_margin": np.round(net_profit_margin, 2),
+            "debt_to_asset": np.round(debt_to_asset, 2),
+            "current_ratio": np.round(current_ratio, 2),
+            "quick_ratio": np.round(quick_ratio, 2),
+            "asset_turnover": np.round(asset_turnover, 2),
+            "inventory_turnover": np.round(inventory_turnover, 2),
+            "receivables_turnover": np.round(receivables_turnover, 2),
         }, index=pd.DatetimeIndex(dates))
 
     def get_dividend(
         self,
         symbol: str,
     ) -> pd.DataFrame:
-        """获取单只股票的分红送转数据（Mock）"""
+        """获取单只股票的分红送转数据（Mock）
+
+        分红特征:
+        - 银行、煤炭等高股息行业分红多
+        - 成长型公司分红少或不分红
+        - 分红金额有逐年增长趋势
+        """
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "dividend")
+
+        # 生成除权除息日（一般在每年 5-7 月）
         dates = []
-        mid_year_options = [(6, 15), (6, 20), (6, 25), (7, 5), (7, 10)]
-        end_year_options = [(12, 10), (12, 15), (12, 20)]
-        for year in range(2015, 2026):
-            idx = self._rng.randint(0, len(mid_year_options))
-            m, d = mid_year_options[idx]
-            dates.append(pd.Timestamp(year, m, d))
-            if self._rng.random() > 0.5:
-                idx2 = self._rng.randint(0, len(end_year_options))
-                m2, d2 = end_year_options[idx2]
-                dates.append(pd.Timestamp(year, m2, d2))
+        ex_date_options = [
+            (5, 15), (5, 20), (5, 25), (5, 30),
+            (6, 5), (6, 10), (6, 15), (6, 20), (6, 25), (6, 30),
+            (7, 5), (7, 10), (7, 15),
+        ]
+        for year in range(2016, 2026):
+            # 不是每年都分红（约 80% 概率）
+            if rng.random() < 0.80:
+                idx = rng.randint(0, len(ex_date_options))
+                m, d = ex_date_options[idx]
+                dates.append(pd.Timestamp(year, m, d))
+
+        if not dates:
+            return pd.DataFrame()
 
         dates = sorted(dates)
         n = len(dates)
 
-        stock_div_choices = np.array([0.0, 0.0, 0.0, 0.0, 0.1, 0.2, 0.5])
-        split_choices = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 0.5])
+        # 获取行业信息确定分红水平
+        info = self.get_stock_info(symbol)
+        industry = info.get("industry", "")
+        high_dividend_industries = ["银行", "煤炭", "钢铁", "房地产", "交通运输", "公用事业"]
+        is_high_dividend = industry in high_dividend_industries
+
+        # 现金分红（每股）
+        if is_high_dividend:
+            base_cash = rng.uniform(0.3, 1.5)
+        else:
+            base_cash = rng.uniform(0.05, 0.8)
+
+        # 分红有增长趋势
+        growth = rng.uniform(0, 0.10)
+        cash_dividend = base_cash * (1 + growth) ** np.arange(n) * rng.uniform(0.9, 1.1, n)
+        cash_dividend = np.round(np.clip(cash_dividend, 0, 5.0), 2)
+
+        # 送股（较少见，多数为 0）
+        stock_div_choices = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.2, 0.3, 0.5])
+        stock_dividend = stock_div_choices[rng.randint(0, len(stock_div_choices), n)]
+
+        # 转增（也较少见）
+        split_choices = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.3, 0.4, 0.5, 0.8, 1.0])
+        stock_split = split_choices[rng.randint(0, len(split_choices), n)]
 
         return pd.DataFrame({
-            "cash_dividend": self._rng.uniform(0.1, 2.0, n),
-            "stock_dividend": stock_div_choices[self._rng.randint(0, len(stock_div_choices), n)],
-            "stock_split": split_choices[self._rng.randint(0, len(split_choices), n)],
+            "cash_dividend": cash_dividend,
+            "stock_dividend": stock_dividend,
+            "stock_split": stock_split,
         }, index=pd.DatetimeIndex(dates))
+
+    # ==================== 4. 指数与行业数据 ====================
+
+    def get_index_daily(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        count: Optional[int] = None,
+    ) -> pd.DataFrame:
+        """获取指数的日线行情数据（Mock）
+
+        指数特征:
+        - 不同指数有不同的点位区间
+        - 波动率低于个股
+        - 成交量更大
+        """
+        dates = self._get_trading_dates(start_date, end_date)
+        n = len(dates)
+        if n == 0:
+            return pd.DataFrame()
+
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "index_daily")
+
+        # 不同指数有不同的点位区间
+        index_level_map = {
+            "000300": (3500, 5500),  # 沪深300
+            "000016": (2200, 3200),  # 上证50
+            "000905": (5000, 7500),  # 中证500
+            "000852": (5500, 8000),  # 中证1000
+            "399006": (1800, 3200),  # 创业板指
+            "000001": (2800, 3800),  # 上证指数
+            "399001": (9000, 13000),  # 深证成指
+        }
+        low, high = index_level_map.get(code, (3000, 5000))
+        base = rng.uniform(low, high)
+
+        # 指数波动率低于个股
+        volatility = rng.uniform(0.010, 0.018)
+        daily_drift = rng.uniform(-0.0001, 0.0005)
+
+        returns = daily_drift + rng.normal(0, volatility / np.sqrt(252), n)
+        closes = base * np.exp(np.cumsum(returns))
+        closes = np.clip(closes, low * 0.7, high * 1.3)
+
+        opens = closes * (1 + rng.normal(0, 0.002, n))
+        highs = np.maximum(opens, closes) * (1 + rng.uniform(0, 0.008, n))
+        lows = np.minimum(opens, closes) * (1 - rng.uniform(0, 0.008, n))
+
+        # 成交量：指数对应的成交量更大（亿元级别）
+        volume = rng.uniform(5e9, 5e10, n).astype(int)
+        amount = volume * closes
+
+        df = pd.DataFrame({
+            "open": np.round(opens, 2),
+            "high": np.round(highs, 2),
+            "low": np.round(lows, 2),
+            "close": np.round(closes, 2),
+            "volume": volume,
+            "amount": np.round(amount, 2),
+        }, index=dates)
+
+        df.index.name = "date"
+
+        if count is not None:
+            df = df.tail(count)
+
+        return df
 
     def get_index_components(
         self,
         index_symbol: str,
-        date: Optional[str] = None,
+        date: str,
     ) -> List[str]:
         """获取指数在指定日期的成分股列表（Mock）
 
         根据 index_symbol 生成 30-300 只股票
         000/600/601/603/605 开头为 XSHG，002/300 开头为 XSHE
         """
-        if date is None:
-            date = datetime.now().strftime("%Y-%m-%d")
-        seed = self._hash_to_int(index_symbol + date + "components")
+        code = self._normalize_symbol(index_symbol)
+        seed = self._hash_to_int(f"{code}_{date}_components")
         rng = np.random.RandomState(seed)
-        n = rng.randint(30, 301)
+
+        # 不同指数的成分股数量不同
+        component_count_map = {
+            "000300": 300,  # 沪深300
+            "000016": 50,   # 上证50
+            "000905": 500,  # 中证500
+            "000852": 1000,  # 中证1000
+            "399006": 100,  # 创业板指
+            "000001": 1800,  # 上证指数（全部上交所）
+        }
+        n = min(component_count_map.get(code, rng.randint(30, 301)), 500)  # 限制最多500只
 
         xshg_prefixes = ["000", "600", "601", "603", "605"]
         xshe_prefixes = ["002", "300"]
 
         codes = []
         for _ in range(n):
-            if rng.random() < 0.6:
+            if code == "000001":
+                # 上证指数只包含上交所股票
+                prefix = xshg_prefixes[rng.randint(0, len(xshg_prefixes))]
+                exchange = "XSHG"
+            elif code == "399006":
+                # 创业板指只包含创业板
+                prefix = "300"
+                exchange = "XSHE"
+            elif rng.random() < 0.6:
                 prefix = xshg_prefixes[rng.randint(0, len(xshg_prefixes))]
                 exchange = "XSHG"
             else:
@@ -537,53 +1055,59 @@ class MockDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         """获取行业指数的日线行情数据（Mock）
 
-        点位 800-3000，包含 change_pct 列
+        行业指数特征:
+        - 点位 800-3000
+        - 波动率低于个股
+        - 包含 change_pct 列
         """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
 
-        seed = self._hash_to_int(industry_name + "industry_daily")
+        seed = self._hash_to_int(f"{industry_name}_industry_daily")
         rng = np.random.RandomState(seed)
         base = rng.uniform(1200, 2200)
-        returns = rng.normal(0.0002, 0.015, n)
+
+        # 行业波动率
+        volatility = rng.uniform(0.012, 0.022)
+        daily_drift = rng.uniform(-0.0001, 0.0005)
+
+        returns = daily_drift + rng.normal(0, volatility / np.sqrt(252), n)
         closes = base * np.exp(np.cumsum(returns))
         closes = np.clip(closes, 800, 3000)
 
-        opens = closes * (1 + rng.normal(0, 0.003, n))
-        highs = np.maximum(opens, closes) * (1 + rng.uniform(0, 0.01, n))
-        lows = np.minimum(opens, closes) * (1 - rng.uniform(0, 0.01, n))
+        opens = closes * (1 + rng.normal(0, 0.002, n))
+        highs = np.maximum(opens, closes) * (1 + rng.uniform(0, 0.008, n))
+        lows = np.minimum(opens, closes) * (1 - rng.uniform(0, 0.008, n))
+
         volume = rng.uniform(1e7, 1e9, n).astype(int)
         amount = volume * closes
 
-        # 计算涨跌幅
+        # 计算涨跌幅（百分比）
         change_pct = np.zeros(n)
         for i in range(1, n):
             change_pct[i] = (closes[i] - closes[i - 1]) / closes[i - 1] * 100
 
         df = pd.DataFrame({
-            "open": opens,
-            "high": highs,
-            "low": lows,
-            "close": closes,
+            "open": np.round(opens, 2),
+            "high": np.round(highs, 2),
+            "low": np.round(lows, 2),
+            "close": np.round(closes, 2),
             "volume": volume,
-            "amount": amount,
-            "change_pct": change_pct,
+            "amount": np.round(amount, 2),
+            "change_pct": np.round(change_pct, 2),
         }, index=dates)
+
+        df.index.name = "date"
 
         return df
 
     def get_industry_list(
         self,
-        level: Literal["sw_l1", "sw_l2", "sw_l3"] = "sw_l1",
+        level: IndustryLevel = "sw_l1",
     ) -> List[str]:
-        """获取行业分类列表（Mock）
-
-        sw_l1: 32 个一级行业
-        sw_l2: 40 个二级行业
-        sw_l3: 30 个三级行业
-        """
+        """获取行业分类列表（Mock）"""
         if level == "sw_l1":
             return list(SW_L1_INDUSTRIES)
         elif level == "sw_l2":
@@ -593,8 +1117,8 @@ class MockDataSource(AbstractDataSource):
 
     def get_industry_classification(
         self,
-        symbols: Optional[List[str]] = None,
-        level: Literal["sw_l1", "sw_l2", "sw_l3"] = "sw_l1",
+        symbols: List[str],
+        level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         """获取股票的行业分类信息（Mock）
 
@@ -604,23 +1128,11 @@ class MockDataSource(AbstractDataSource):
         industries = self.get_industry_list(level)
         industry_codes = [f"801{(i + 1):03d}" for i in range(len(industries))]
 
-        if symbols is None:
-            seed = self._hash_to_int("default_symbols" + level)
-            rng = np.random.RandomState(seed)
-            symbols = []
-            for _ in range(100):
-                if rng.random() < 0.6:
-                    prefix = rng.choice(["000", "600", "601", "603", "605"])
-                    exchange = "XSHG"
-                else:
-                    prefix = rng.choice(["002", "300"])
-                    exchange = "XSHE"
-                symbols.append(f"{prefix}{rng.randint(0, 1000):03d}.{exchange}")
-
         data = []
         for symbol in symbols:
+            code = self._normalize_symbol(symbol)
             # 使用 symbol + level 作为种子，保证同一股票返回相同行业
-            seed = self._hash_to_int(symbol + level)
+            seed = self._hash_to_int(f"{code}_{level}")
             idx = seed % len(industries)
             data.append({
                 "symbol": symbol,
@@ -637,30 +1149,40 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
+        """获取国债收益率曲线数据（Mock）
+
+        国债收益率特征:
+        - 收益率曲线通常向上倾斜
+        - 变化缓慢，有趋势性
+        - 1Y: 1.5-3.0%, 5Y: 2.0-3.5%, 10Y: 2.5-4.0%, 30Y: 3.0-4.5%
+        """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
 
-        base_1y = self._rng.uniform(1.8, 2.5)
-        base_5y = base_1y + self._rng.uniform(0.5, 1.0)
-        base_10y = base_5y + self._rng.uniform(0.3, 0.7)
-        base_30y = base_10y + self._rng.uniform(0.3, 0.6)
+        rng = self._get_symbol_rng("bond_yield", "global")
 
-        def random_walk(base, n, volatility=0.002):
-            shocks = self._rng.normal(0, volatility, n)
-            return base + np.cumsum(shocks)
+        # 初始水平（接近当前真实水平）
+        base_1y = rng.uniform(1.6, 2.0)
+        base_5y = base_1y + rng.uniform(0.4, 0.8)
+        base_10y = base_5y + rng.uniform(0.2, 0.5)
+        base_30y = base_10y + rng.uniform(0.2, 0.4)
 
-        yield_1y = random_walk(base_1y, n)
-        yield_5y = random_walk(base_5y, n)
-        yield_10y = random_walk(base_10y, n)
-        yield_30y = random_walk(base_30y, n)
+        def random_walk(base: float, n: int, volatility: float, mean: float, speed: float) -> np.ndarray:
+            """均值回归随机游走"""
+            values = np.zeros(n)
+            values[0] = base
+            for i in range(1, n):
+                values[i] = values[i - 1] + speed * (mean - values[i - 1]) + rng.normal(0, volatility)
+            return values
 
-        yield_1y = np.clip(yield_1y, 1.5, 3.0)
-        yield_5y = np.clip(yield_5y, 2.0, 3.5)
-        yield_10y = np.clip(yield_10y, 2.5, 4.0)
-        yield_30y = np.clip(yield_30y, 3.0, 4.5)
+        yield_1y = random_walk(base_1y, n, 0.003, 2.0, 0.01)
+        yield_5y = random_walk(base_5y, n, 0.004, 2.5, 0.01)
+        yield_10y = random_walk(base_10y, n, 0.005, 2.8, 0.01)
+        yield_30y = random_walk(base_30y, n, 0.006, 3.0, 0.01)
 
+        # 确保收益率曲线向上倾斜
         for i in range(n):
             if yield_5y[i] <= yield_1y[i]:
                 yield_5y[i] = yield_1y[i] + 0.1
@@ -669,40 +1191,102 @@ class MockDataSource(AbstractDataSource):
             if yield_30y[i] <= yield_10y[i]:
                 yield_30y[i] = yield_10y[i] + 0.1
 
+        yield_1y = np.clip(yield_1y, 1.0, 3.5)
+        yield_5y = np.clip(yield_5y, 1.5, 4.0)
+        yield_10y = np.clip(yield_10y, 2.0, 4.5)
+        yield_30y = np.clip(yield_30y, 2.5, 5.0)
+
         return pd.DataFrame({
-            "yield_1y": yield_1y,
-            "yield_5y": yield_5y,
-            "yield_10y": yield_10y,
-            "yield_30y": yield_30y,
+            "yield_1y": np.round(yield_1y, 4),
+            "yield_5y": np.round(yield_5y, 4),
+            "yield_10y": np.round(yield_10y, 4),
+            "yield_30y": np.round(yield_30y, 4),
         }, index=pd.DatetimeIndex(dates))
 
     def get_market_spot(
         self,
-        date: Optional[str] = None,
+        date: str,
     ) -> pd.DataFrame:
-        n = 100
-        symbols = [f"{self._rng.integers(100000, 999999)}.{self._rng.choice(['XSHE', 'XSHG'])}" for _ in range(n)]
-        names = list(self._rng.choice(self.STOCK_NAMES, n, replace=True))
+        """获取指定日期的全市场行情快照（Mock）
 
-        close = self._rng.uniform(3, 200, n)
-        change_pct = self._rng.uniform(-0.10, 0.10, n)
-        volume = self._rng.uniform(1e4, 5e7, n).astype(int)
+        模拟真实的市场快照:
+        - 包含 5000+ 只股票（这里简化为 200 只）
+        - 涨跌幅分布符合真实特征（涨停/跌停约 2-5%）
+        - 市值分布符合真实特征（幂律分布）
+        """
+        rng = self._get_symbol_rng(f"market_spot_{date}", "global")
+        n = 200  # 简化版，实际应为 5000+
+
+        # 生成股票代码
+        symbols = []
+        for _ in range(n):
+            if rng.random() < 0.55:
+                prefix = rng.choice(["600", "601", "603", "605", "000"])
+                exchange = "XSHG"
+            else:
+                prefix = rng.choice(["000", "002", "300"])
+                exchange = "XSHE"
+            code_num = rng.randint(0, 1000)
+            symbols.append(f"{prefix}{code_num:03d}.{exchange}")
+
+        # 股票名称
+        names = []
+        for s in symbols:
+            code = self._normalize_symbol(s)
+            if code in STOCK_NAME_MAP:
+                names.append(STOCK_NAME_MAP[code])
+            else:
+                names.append(f"模拟股票{code}")
+
+        # 收盘价：幂律分布，多数股票价格较低
+        close = rng.lognormal(2.5, 0.8, n)
+        close = np.clip(close, 1.5, 500)
+
+        # 涨跌幅：接近正态分布，但有肥尾
+        change_pct = rng.normal(0, 2.0, n)
+        # 加入一些极端涨跌停
+        limit_mask = rng.random(n) < 0.05
+        change_pct[limit_mask] = rng.choice([-10.0, -9.9, 9.9, 10.0], size=limit_mask.sum())
+        # 创业板/科创板 20% 涨跌停
+        gem_star_mask = rng.random(n) < 0.02
+        change_pct[gem_star_mask] = rng.choice([-20.0, -19.9, 19.9, 20.0], size=gem_star_mask.sum())
+        change_pct = np.clip(change_pct, -20.0, 20.0)
+
+        # 成交量：幂律分布
+        volume = rng.lognormal(14, 2.0, n).astype(int)
+        volume = np.clip(volume, 100, int(5e8))
         amount = volume * close
-        market_cap = self._rng.uniform(1e9, 5e11, n)
-        pe_ratio = self._rng.uniform(5, 100, n)
-        pb_ratio = self._rng.uniform(0.5, 15, n)
-        turnover_rate = self._rng.uniform(0.001, 0.15, n)
+
+        # 市值：幂律分布（少数大公司，多数小公司）
+        market_cap = rng.lognormal(22, 2.0, n)
+        market_cap = np.clip(market_cap, 1e9, 3e12)
+
+        # PE: 多数在 10-50 之间，有负值（亏损）
+        pe_ratio = rng.lognormal(3.0, 0.8, n)
+        neg_mask = rng.random(n) < 0.08
+        neg_count = neg_mask.sum()
+        if neg_count > 0:
+            pe_ratio[neg_mask] = -rng.uniform(1, 50, size=neg_count)
+        pe_ratio = np.clip(pe_ratio, -100, 500)
+
+        # PB: 多数在 1-5 之间
+        pb_ratio = rng.lognormal(0.5, 0.6, n)
+        pb_ratio = np.clip(pb_ratio, 0.2, 20)
+
+        # 换手率：多数在 1%-5% 之间
+        turnover_rate = rng.lognormal(-2.5, 1.0, n)
+        turnover_rate = np.clip(turnover_rate, 0.0001, 0.30)
 
         return pd.DataFrame({
             "name": names,
-            "close": close,
-            "change_pct": change_pct,
+            "close": np.round(close, 2),
+            "change_pct": np.round(change_pct, 2),
             "volume": volume,
-            "amount": amount,
-            "market_cap": market_cap,
-            "pe_ratio": pe_ratio,
-            "pb_ratio": pb_ratio,
-            "turnover_rate": turnover_rate,
+            "amount": np.round(amount, 2),
+            "market_cap": np.round(market_cap, 2),
+            "pe_ratio": np.round(pe_ratio, 2),
+            "pb_ratio": np.round(pb_ratio, 2),
+            "turnover_rate": np.round(turnover_rate, 4),
         }, index=symbols)
 
     def get_money_flow(
@@ -711,28 +1295,61 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
+        """获取单只股票的资金流向数据（Mock）
+
+        资金流向特征:
+        - 净流入与股价涨跌相关
+        - 超大单/大单通常与机构行为相关
+        - 小单通常与散户行为相关
+        """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
 
-        net_inflow = self._rng.uniform(-1e9, 1e9, n)
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "money_flow")
+        chars = self._get_stock_characteristics(symbol)
 
-        weights = self._rng.dirichlet([1, 1, 1, 1], size=n)
-        weights = weights - 0.25
-        weights = weights / np.sum(np.abs(weights), axis=1, keepdims=True) * 0.5 + 0.25
+        # 净流入总额：与市值相关，有正有负
+        base_flow = chars["market_cap"] * 0.001  # 约为市值的 0.1%
+        net_inflow = rng.normal(0, base_flow, n)
 
-        net_inflow_small = net_inflow * weights[:, 0]
-        net_inflow_medium = net_inflow * weights[:, 1]
-        net_inflow_large = net_inflow * weights[:, 2]
-        net_inflow_super = net_inflow - net_inflow_small - net_inflow_medium - net_inflow_large
+        # 资金分配（超大单、大单、中单、小单）
+        # 通常机构资金（超大+大）与散户资金（小）方向相反
+        for i in range(n):
+            total = net_inflow[i]
+            # 超大单占比 10-30%
+            super_ratio = rng.uniform(0.10, 0.30)
+            # 大单占比 20-40%
+            large_ratio = rng.uniform(0.20, 0.40)
+            # 中单占比 15-30%
+            medium_ratio = rng.uniform(0.15, 0.30)
+            # 小单占比剩余
+            small_ratio = 1 - super_ratio - large_ratio - medium_ratio
+
+            net_inflow_super = total * super_ratio
+            net_inflow_large = total * large_ratio
+            net_inflow_medium = total * medium_ratio
+            net_inflow_small = total * small_ratio
+
+            if i == 0:
+                all_super = [net_inflow_super]
+                all_large = [net_inflow_large]
+                all_medium = [net_inflow_medium]
+                all_small = [net_inflow_small]
+            else:
+                all_super.append(net_inflow_super)
+                all_large.append(net_inflow_large)
+                all_medium.append(net_inflow_medium)
+                all_small.append(net_inflow_small)
 
         return pd.DataFrame({
-            "net_inflow": net_inflow,
-            "net_inflow_small": net_inflow_small,
-            "net_inflow_medium": net_inflow_medium,
-            "net_inflow_large": net_inflow_large,
-            "net_inflow_super": net_inflow_super,
+            "net_inflow": np.round(net_inflow, 2),
+            "net_inflow_small": np.round(all_small, 2),
+            "net_inflow_medium": np.round(all_medium, 2),
+            "net_inflow_large": np.round(all_large, 2),
+            "net_inflow_super": np.round(all_super, 2),
         }, index=pd.DatetimeIndex(dates))
 
     def get_north_money(
@@ -740,21 +1357,42 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
+        """获取北向资金的每日净流入数据（Mock）
+
+        北向资金特征:
+        - 日均净流入在 -100亿 到 +100亿 之间
+        - 买入/卖出金额通常在 300-600 亿
+        - 有趋势性（持续流入或流出）
+        """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
 
-        net_inflow = self._rng.uniform(-1e9, 1e9, n)
-        buy_amount = self._rng.uniform(2e9, 8e9, n)
+        rng = self._get_symbol_rng("north_money", "global")
+
+        # 净流入：均值回归，有趋势性
+        net_inflow = np.zeros(n)
+        net_inflow[0] = rng.normal(0, 5e9)
+        for i in range(1, n):
+            # 均值回归到 0
+            net_inflow[i] = 0.95 * net_inflow[i - 1] + rng.normal(0, 3e9)
+        net_inflow = np.clip(net_inflow, -2e10, 2e10)
+
+        # 买入金额：300-600 亿
+        buy_amount = rng.uniform(3e10, 6e10, n)
+
+        # 卖出金额 = 买入金额 - 净流入
         sell_amount = buy_amount - net_inflow
-        sell_amount = np.clip(sell_amount, 2e9, 8e9)
+        sell_amount = np.clip(sell_amount, 2e10, 7e10)
+
+        # 重新计算净流入（确保勾稽关系）
         net_inflow = buy_amount - sell_amount
 
         return pd.DataFrame({
-            "net_inflow": net_inflow,
-            "buy_amount": buy_amount,
-            "sell_amount": sell_amount,
+            "net_inflow": np.round(net_inflow, 2),
+            "buy_amount": np.round(buy_amount, 2),
+            "sell_amount": np.round(sell_amount, 2),
         }, index=pd.DatetimeIndex(dates))
 
     def get_north_money_holdings(
@@ -763,19 +1401,42 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
+        """获取北向资金对单只股票的持仓数据（Mock）
+
+        北向持仓特征:
+        - 持仓量有趋势性（持续增加或减少）
+        - 持股比例通常在 0.5%-10% 之间
+        - 持股市值与持仓量和股价相关
+        """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
 
-        hold_shares = self._rng.uniform(1e6, 5e8, n)
-        hold_ratio = self._rng.uniform(0.001, 0.15, n)
-        hold_amount = self._rng.uniform(1e8, 5e10, n)
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "north_holdings")
+        chars = self._get_stock_characteristics(symbol)
+
+        # 北向持股比例：0.5%-10%
+        target_ratio = rng.uniform(0.005, 0.10)
+        hold_ratio = np.zeros(n)
+        hold_ratio[0] = target_ratio * rng.uniform(0.8, 1.2)
+        for i in range(1, n):
+            hold_ratio[i] = hold_ratio[i - 1] + 0.05 * (target_ratio - hold_ratio[i - 1]) + rng.normal(0, 0.002)
+        hold_ratio = np.clip(hold_ratio, 0.001, 0.15)
+
+        # 持股数量 = 总股本 * 持股比例
+        total_shares = chars["market_cap"] / chars["base_price"] if chars["base_price"] > 0 else 1e10
+        hold_shares = total_shares * hold_ratio
+
+        # 持股市值 = 持股数量 * 股价
+        price_trend = np.exp(np.cumsum(rng.normal(0.0002, 0.015, n)))
+        hold_amount = hold_shares * chars["base_price"] * price_trend
 
         return pd.DataFrame({
-            "hold_shares": hold_shares,
-            "hold_ratio": hold_ratio,
-            "hold_amount": hold_amount,
+            "hold_shares": np.round(hold_shares, 0).astype(int),
+            "hold_ratio": np.round(hold_ratio, 4),
+            "hold_amount": np.round(hold_amount, 2),
         }, index=pd.DatetimeIndex(dates))
 
     # ==================== 6. 辅助数据 ====================
@@ -785,122 +1446,58 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DatetimeIndex:
+        """获取交易日历"""
         return self._get_trading_dates(start_date, end_date)
 
     def get_stock_info(
         self,
         symbol: str,
     ) -> Dict:
-        # 根据 symbol 生成对应的名称
-        symbol_code = symbol.split(".")[0] if "." in symbol else symbol
-        symbol_code = symbol_code[:6].zfill(6)
+        """获取单只股票的基本信息（Mock）
 
-        stock_name_map = {
-            "000001": "平安银行", "000002": "万科A", "000016": "深康佳A",
-            "000063": "中兴通讯", "000100": "TCL科技", "000157": "中联重科",
-            "000333": "美的集团", "000338": "潍柴动力", "000425": "徐工机械",
-            "000538": "云南白药", "000568": "泸州老窖", "000596": "古井贡酒",
-            "000625": "长安汽车", "000651": "格力电器", "000661": "长春高新",
-            "000725": "京东方A", "000768": "中航西飞", "000776": "广发证券",
-            "000783": "长江证券", "000792": "盐湖股份", "000799": "酒鬼酒",
-            "000858": "五粮液", "000895": "双汇发展", "000938": "紫光股份",
-            "000963": "华东医药", "000977": "浪潮信息", "000983": "山西焦煤",
-            "000999": "华润三九", "001979": "招商蛇口", "002001": "新和成",
-            "002007": "华兰生物", "002008": "大族激光", "002027": "分众传媒",
-            "002028": "思源电气", "002032": "苏泊尔", "002044": "美年健康",
-            "002049": "紫光国微", "002050": "三花智控", "002074": "国轩高科",
-            "002078": "太阳纸业", "002129": "TCL中环", "002142": "宁波银行",
-            "002156": "通富微电", "002179": "中航光电", "002185": "华天科技",
-            "002230": "科大讯飞", "002236": "大华股份", "002241": "歌尔股份",
-            "002252": "上海莱士", "002271": "东方雨虹", "002273": "水晶光电",
-            "002304": "洋河股份", "002311": "海大集团", "002352": "顺丰控股",
-            "002353": "杰瑞股份", "002371": "北方华创", "002384": "东山精密",
-            "002405": "四维图新", "002407": "多氟多", "002410": "广联达",
-            "002415": "海康威视", "002422": "科伦药业", "002456": "欧菲光",
-            "002460": "赣锋锂业", "002463": "沪电股份", "002466": "天齐锂业",
-            "002475": "立讯精密", "002493": "荣盛石化", "002507": "涪陵榨菜",
-            "002508": "老板电器", "002555": "三七互娱", "002557": "洽洽食品",
-            "002558": "巨人网络", "002594": "比亚迪", "002601": "龙佰集团",
-            "002603": "以岭药业", "002624": "完美世界", "002648": "卫星化学",
-            "002714": "牧原股份", "002709": "天赐材料", "002747": "埃斯顿",
-            "002812": "恩捷股份", "002821": "凯莱英", "002841": "视源股份",
-            "002847": "盐津铺子", "002916": "深南电路", "002920": "德赛西威",
-            "002938": "鹏鼎控股", "002945": "华林证券", "002946": "新乳业",
-            "600000": "浦发银行", "600009": "上海机场", "600010": "包钢股份",
-            "600011": "华能国际", "600015": "华夏银行", "600016": "民生银行",
-            "600018": "上港集团", "600019": "宝钢股份", "600025": "华能水电",
-            "600027": "华电国际", "600028": "中国石化", "600029": "南方航空",
-            "600030": "中信证券", "600031": "三一重工", "600036": "招商银行",
-            "600038": "中直股份", "600039": "川投能源", "600048": "保利发展",
-            "600050": "中国联通", "600056": "中国医药", "600061": "国投资本",
-            "600066": "宇通客车", "600085": "同仁堂", "600089": "特变电工",
-            "600104": "上汽集团", "600111": "北方稀土", "600115": "中国东航",
-            "600150": "中国船舶", "600161": "天坛生物", "600176": "中国巨石",
-            "600183": "生益科技", "600188": "兖矿能源", "600196": "复星医药",
-            "600219": "南山铝业", "600233": "圆通速递", "600276": "恒瑞医药",
-            "600309": "万华化学", "600332": "白云山", "600346": "恒力石化",
-            "600362": "江西铜业", "600372": "中航机载", "600406": "国电南瑞",
-            "600415": "小商品城", "600436": "片仔癀", "600438": "通威股份",
-            "600489": "中金黄金", "600515": "海南机场", "600519": "贵州茅台",
-            "600547": "山东黄金", "600570": "恒生电子", "600584": "长电科技",
-            "600585": "海螺水泥", "600588": "用友网络", "600600": "青岛啤酒",
-            "600660": "福耀玻璃", "600674": "川投能源", "600690": "海尔智家",
-            "600741": "华域汽车", "600745": "闻泰科技", "600760": "中航沈飞",
-            "600809": "山西汾酒", "600837": "海通证券", "600845": "宝信软件",
-            "600887": "伊利股份", "600893": "航发动力", "600900": "长江电力",
-            "600905": "三峡能源", "600918": "中泰证券", "600919": "江苏银行",
-            "600958": "东方证券", "600989": "宝丰能源", "600999": "招商证券",
-            "601006": "大秦铁路", "601012": "隆基绿能", "601066": "中信建投",
-            "601088": "中国神华", "601100": "恒立液压", "601111": "中国国航",
-            "601117": "中国化学", "601138": "工业富联", "601166": "兴业银行",
-            "601186": "中国铁建", "601211": "国泰君安", "601225": "陕西煤业",
-            "601229": "上海银行", "601288": "农业银行", "601318": "中国平安",
-            "601319": "中国人保", "601328": "交通银行", "601336": "新华保险",
-            "601360": "三六零", "601377": "兴业证券", "601390": "中国中铁",
-            "601398": "工商银行", "601600": "中国铝业", "601601": "中国太保",
-            "601607": "上海医药", "601618": "中国中冶", "601628": "中国人寿",
-            "601633": "长城汽车", "601658": "邮储银行", "601668": "中国建筑",
-            "601669": "中国电建", "601688": "华泰证券", "601689": "拓普集团",
-            "601698": "中国卫通", "601699": "潞安环能", "601727": "上海电气",
-            "601766": "中国中车", "601788": "光大证券", "601799": "星宇股份",
-            "601800": "中国交建", "601808": "中海油服", "601816": "京沪高铁",
-            "601818": "光大银行", "601838": "成都银行", "601857": "中国石油",
-            "601865": "福莱特", "601872": "招商轮船", "601877": "正泰电器",
-            "601878": "浙商证券", "601881": "中国银河", "601888": "中国中免",
-            "601898": "中煤能源", "601899": "紫金矿业", "601901": "方正证券",
-            "601916": "浙商银行", "601919": "中远海控", "601939": "建设银行",
-            "601985": "中国核电", "601988": "中国银行", "601989": "中国重工",
-            "601995": "中金公司", "601998": "中信银行", "603019": "中科曙光",
-            "603195": "公牛集团", "603259": "药明康德", "603260": "合盛硅业",
-            "603288": "海天味业", "603296": "华勤技术", "603345": "安井食品",
-            "603392": "万泰生物", "603501": "韦尔股份", "603658": "安图生物",
-            "603799": "华友钴业", "603806": "福斯特", "603833": "欧派家居",
-            "603899": "晨光股份", "603986": "兆易创新", "603993": "洛阳钼业",
-            "605117": "德业股份", "605499": "东鹏饮料",
-        }
+        返回真实感强的股票信息:
+        - 名称从真实映射表中获取
+        - 行业与股票代码相关
+        - 上市日期合理
+        """
+        code = self._normalize_symbol(symbol)
+        code6 = code[:6].zfill(6)
 
-        if symbol_code in stock_name_map:
-            name = stock_name_map[symbol_code]
+        # 名称
+        if code6 in STOCK_NAME_MAP:
+            name = STOCK_NAME_MAP[code6]
         else:
-            seed = self._hash_to_int(symbol_code + "_name")
-            rng = np.random.RandomState(seed)
-            name = rng.choice(self.STOCK_NAMES)
+            rng = self._get_symbol_rng(code, "name")
+            name = f"模拟股票{code6}"
 
-        # 行业从申万一级行业中根据 symbol 确定
-        industry_seed = self._hash_to_int(symbol_code + "_industry")
+        # 行业：根据代码前缀和行业映射
+        industry_seed = self._hash_to_int(f"{code6}_industry")
         industry_rng = np.random.RandomState(industry_seed)
         industry = industry_rng.choice(SW_L1_INDUSTRIES)
 
-        # 上市日期 2000-2023 年随机
-        list_seed = self._hash_to_int(symbol_code + "_list")
-        list_rng = np.random.RandomState(list_seed)
-        list_year = list_rng.randint(2000, 2024)
-        list_month = list_rng.randint(1, 13)
-        list_day = list_rng.randint(1, 29)
+        # 上市日期：根据代码前缀判断
+        if code6.startswith(("688", "689")):
+            # 科创板：2019年之后
+            list_year = industry_rng.randint(2019, 2025)
+        elif code6.startswith("300"):
+            # 创业板：2009年之后
+            list_year = industry_rng.randint(2009, 2025)
+        elif code6.startswith(("600", "000")):
+            # 早期上市
+            list_year = industry_rng.randint(1990, 2010)
+        elif code6.startswith(("601", "002")):
+            list_year = industry_rng.randint(2000, 2015)
+        elif code6.startswith(("603", "605")):
+            list_year = industry_rng.randint(2010, 2024)
+        else:
+            list_year = industry_rng.randint(1995, 2020)
+
+        list_month = industry_rng.randint(1, 13)
+        list_day = industry_rng.randint(1, 29)
         list_date = f"{list_year:04d}-{list_month:02d}-{list_day:02d}"
 
-        # special_name 一般为 None，少数为 "ST" 或 "*ST"
-        special_seed = self._hash_to_int(symbol_code + "_special")
+        # ST 标记（少数股票）
+        special_seed = self._hash_to_int(f"{code6}_special")
         special_rng = np.random.RandomState(special_seed)
         special_val = special_rng.random()
         if special_val < 0.02:
@@ -910,36 +1507,22 @@ class MockDataSource(AbstractDataSource):
         else:
             special_name = None
 
+        # 退市（极少数）
+        delist_seed = self._hash_to_int(f"{code6}_delist")
+        delist_rng = np.random.RandomState(delist_seed)
+        if delist_rng.random() < 0.01 and list_year < 2020:
+            delist_year = list_year + delist_rng.randint(5, 20)
+            delist_date = f"{delist_year:04d}-{list_month:02d}-{list_day:02d}"
+        else:
+            delist_date = None
+
         return {
-            "name": str(name),
-            "industry": str(industry),
+            "name": name,
+            "industry": industry,
             "list_date": list_date,
-            "delist_date": None,
+            "delist_date": delist_date,
             "special_name": special_name,
         }
-
-    def get_ah_premium(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        dates = self._get_trading_dates(start_date, end_date)
-        n = len(dates)
-        if n == 0:
-            return pd.DataFrame()
-
-        a_price = self._rng.uniform(10, 100, n)
-        h_price = a_price / self._rng.uniform(1.1, 1.5, n)
-        exchange_rate = self._rng.uniform(0.85, 0.95, n)
-        premium_rate = (a_price - h_price * exchange_rate) / (h_price * exchange_rate)
-
-        return pd.DataFrame({
-            "a_price": a_price,
-            "h_price": h_price,
-            "exchange_rate": exchange_rate,
-            "premium_rate": premium_rate,
-        }, index=pd.DatetimeIndex(dates))
 
     def get_margin_trading(
         self,
@@ -947,81 +1530,50 @@ class MockDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
+        """获取单只股票的融资融券数据（Mock）
+
+        融资融券特征:
+        - 融资余额有连续性
+        - 与市值和流动性相关
+        - 融券量通常远小于融资量
+        """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
 
-        seed = self._hash_to_int(symbol + "margin")
-        rng = np.random.RandomState(seed)
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "margin")
+        chars = self._get_stock_characteristics(symbol)
 
-        # 融资余额: 1亿-100亿，有连续性
-        base_margin = rng.uniform(1e8, 1e10)
-        margin_buy = rng.uniform(1e7, 1e9, n)
-        margin_repay = rng.uniform(1e7, 1e9, n)
+        # 融资余额基数（与市值相关，通常为市值的 1%-5%）
+        base_margin_balance = chars["market_cap"] * rng.uniform(0.01, 0.05)
 
-        # 融资余额有连续性: balance[i] = balance[i-1] + buy[i] - repay[i] + noise
+        # 融资买入/偿还（每日约为余额的 5%-15%）
+        daily_turnover = base_margin_balance * rng.uniform(0.05, 0.15)
+        margin_buy = daily_turnover * rng.uniform(0.8, 1.2, n)
+        margin_repay = daily_turnover * rng.uniform(0.8, 1.2, n)
+
+        # 融资余额有连续性
         margin_balance = np.zeros(n)
-        margin_balance[0] = base_margin
+        margin_balance[0] = base_margin_balance
         for i in range(1, n):
-            margin_balance[i] = margin_balance[i - 1] + margin_buy[i] - margin_repay[i] + rng.normal(0, 1e7)
-            # 确保在合理范围内
-            margin_balance[i] = np.clip(margin_balance[i], 1e8, 1e10)
+            margin_balance[i] = margin_balance[i - 1] + margin_buy[i] - margin_repay[i] + rng.normal(0, base_margin_balance * 0.01)
+            margin_balance[i] = np.clip(margin_balance[i], base_margin_balance * 0.3, base_margin_balance * 3.0)
 
-        # 融券余量: 100万-5000万
-        short_balance = rng.uniform(1e6, 5e7, n)
-        # 融券卖出: 100万-5000万
-        short_sell = rng.uniform(1e6, 5e7, n)
+        # 融券余量：通常远小于融资（约为融资的 1%-10%）
+        short_ratio = rng.uniform(0.01, 0.10)
+        short_balance = margin_balance * short_ratio * rng.uniform(0.9, 1.1, n)
 
-        return pd.DataFrame({
-            "margin_balance": margin_balance,
-            "margin_buy": margin_buy,
-            "margin_repay": margin_repay,
-            "short_balance": short_balance,
-            "short_sell": short_sell,
-        }, index=pd.DatetimeIndex(dates))
-
-    def get_limit_list(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        dates = self._get_trading_dates(start_date, end_date)
-        n = len(dates)
-        if n == 0:
-            return pd.DataFrame()
-
-        seed = self._hash_to_int(symbol + "limit")
-        rng = np.random.RandomState(seed)
-
-        # 生成模拟收盘价用于计算涨跌停价格
-        base_price = rng.uniform(10, 100)
-        returns = rng.normal(0.0003, 0.02, n)
-        closes = base_price * np.exp(np.cumsum(returns))
-
-        # 判断是否为创业板/科创板（300/688 开头涨跌幅 20%，其他 10%）
-        symbol_code = symbol.split(".")[0] if "." in symbol else symbol
-        is_20pct = symbol_code.startswith(("300", "301", "688", "689"))
-        limit_pct = 0.20 if is_20pct else 0.10
-
-        # 计算涨跌停价格
-        prev_closes = np.roll(closes, 1)
-        prev_closes[0] = base_price
-        limit_up_price = np.round(prev_closes * (1 + limit_pct), 2)
-        limit_down_price = np.round(prev_closes * (1 - limit_pct), 2)
-
-        # is_limit_up / is_limit_down 布尔值，概率约 5%
-        is_limit_up = rng.random(n) < 0.025
-        is_limit_down = rng.random(n) < 0.025
-        # 确保不会同时涨停和跌停
-        is_limit_down = is_limit_down & ~is_limit_up
+        # 融券卖出：每日约为余量的 5%-20%
+        short_sell = short_balance * rng.uniform(0.05, 0.20, n)
 
         return pd.DataFrame({
-            "limit_up_price": limit_up_price,
-            "limit_down_price": limit_down_price,
-            "is_limit_up": is_limit_up,
-            "is_limit_down": is_limit_down,
+            "margin_balance": np.round(margin_balance, 2),
+            "margin_buy": np.round(margin_buy, 2),
+            "margin_repay": np.round(margin_repay, 2),
+            "short_balance": np.round(short_balance, 2),
+            "short_sell": np.round(short_sell, 2),
         }, index=pd.DatetimeIndex(dates))
 
 

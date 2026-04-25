@@ -192,8 +192,11 @@ def rsi(close: pd.Series, window: int = 14) -> pd.Series:
     delta = close.diff()
     gain = delta.where(delta > 0, 0).rolling(window=window).mean()
     loss = (-delta.where(delta < 0, 0)).rolling(window=window).mean()
-    rs = gain / loss
-    rsi_value = 100 - (100 / (1 + rs))
+    with np.errstate(divide='ignore', invalid='ignore'):
+        rs = gain / loss
+        rsi_value = 100 - (100 / (1 + rs))
+        rsi_value = rsi_value.fillna(100)
+        rsi_value = rsi_value.clip(0, 100)
     return rsi_value
 
 
@@ -529,10 +532,14 @@ def adx(
     minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0)
     
     tr_val = atr(high, low, close, 1) * 1  # TR = ATR with window=1
-    tr_sum = tr_val.rolling(window=window).sum()
-    
-    plus_di = 100 * plus_dm.rolling(window=window).sum() / tr_sum
-    minus_di = 100 * minus_dm.rolling(window=window).sum() / tr_sum
+
+    # Wilder smoothing: ewm(alpha=1/window) is equivalent to Wilder's moving average
+    smoothed_tr = tr_val.ewm(alpha=1 / window, adjust=False).mean()
+    smoothed_plus_dm = plus_dm.ewm(alpha=1 / window, adjust=False).mean()
+    smoothed_minus_dm = minus_dm.ewm(alpha=1 / window, adjust=False).mean()
+
+    plus_di = 100 * smoothed_plus_dm / smoothed_tr
+    minus_di = 100 * smoothed_minus_dm / smoothed_tr
     
     dx = 100 * abs(plus_di - minus_di) / (plus_di + minus_di)
     adx_val = ma(dx, window)

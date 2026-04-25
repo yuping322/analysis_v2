@@ -1,0 +1,563 @@
+"""
+财务指标因子模块
+
+实现聚宽 indicator.* 系列财务指标因子：
+- eps                          每股收益
+- net_assets_per_share         每股净资产
+- roe_pct                      净资产收益率%
+- roa_pct                      总资产收益率%
+- net_profit_margin_pct        净利润率%
+- gross_profit_margin_pct      销售毛利率%
+- inc_net_profit_yoy           净利润同比增长%
+- inc_revenue_yoy              营业收入同比增长%
+- inc_total_revenue_yoy        营业总收入同比增长%
+- inc_op_profit_yoy            营业利润同比增长%
+- inc_return                   ROE变化
+- ocf_to_op_profit             经营现金流/营业利润
+- ocf_to_revenue               经营现金流/营业收入
+- adjusted_profit              扣非净利润
+
+数据通过 AbstractDataSource 抽象接口获取：
+- get_financial(table="income")    → 利润表
+- get_financial(table="balance")   → 资产负债表
+- get_financial(table="cashflow")  → 现金流量表
+- get_finance_indicators()         → 预计算财务指标
+"""
+
+from typing import Optional
+import pandas as pd
+import numpy as np
+
+from .base import FactorBase, FactorRegistry
+from ..core.utils import safe_divide
+
+
+def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
+    """从 DataFrame 中按候选列名查找并返回 Series。"""
+    for col in candidates:
+        if col in df.columns:
+            return df[col].astype(float)
+    return None
+
+
+@FactorRegistry.register("eps", aliases=["EPS", "每股收益"])
+class EPSFactor(FactorBase):
+    name = "eps"
+    category = "financial"
+    description = "每股收益（净利润 / 总股本）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
+        if not indicators.empty and "eps" in indicators.columns:
+            series = indicators["eps"].astype(float)
+            if end_date:
+                series = series[series.index <= pd.Timestamp(end_date)]
+            count = kwargs.get("count")
+            if count is not None and count > 0:
+                series = series.tail(count)
+            return series
+
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        net_profit = _get_col(income, ["net_profit", "净利润"])
+        total_shares = _get_col(income, ["total_shares", "总股本", "期末总股本"])
+
+        if net_profit is None or total_shares is None:
+            return pd.Series(dtype=float)
+
+        series = safe_divide(net_profit, total_shares)
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("net_assets_per_share", aliases=["net_assets", "每股净资产"])
+class NetAssetsPerShareFactor(FactorBase):
+    name = "net_assets_per_share"
+    category = "financial"
+    description = "每股净资产（净资产 / 总股本）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if balance.empty:
+            return pd.Series(dtype=float)
+
+        nav = _get_col(balance, ["net_assets_per_share", "每股净资产"])
+        if nav is not None:
+            if end_date:
+                nav = nav[nav.index <= pd.Timestamp(end_date)]
+            count = kwargs.get("count")
+            if count is not None and count > 0:
+                nav = nav.tail(count)
+            return nav
+
+        total_equity = _get_col(balance, ["total_equity", "股东权益合计", "净资产"])
+        total_shares = _get_col(balance, ["total_shares", "总股本", "期末总股本"])
+
+        if total_equity is None or total_shares is None:
+            return pd.Series(dtype=float)
+
+        # Note: Assumes total_equity and total_shares are in consistent units.
+        # If total_equity is in 亿元 and total_shares is in 亿股, the result is in 元/股.
+        series = safe_divide(total_equity, total_shares)
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("roe_pct", aliases=["roe_percentage", "ROE%", "净资产收益率%"])
+class ROEPctFactor(FactorBase):
+    name = "roe_pct"
+    category = "financial"
+    description = "净资产收益率%（净利润 / 净资产 * 100）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
+        if not indicators.empty and "roe" in indicators.columns:
+            series = indicators["roe"].astype(float) * 100
+            if end_date:
+                series = series[series.index <= pd.Timestamp(end_date)]
+            count = kwargs.get("count")
+            if count is not None and count > 0:
+                series = series.tail(count)
+            return series
+
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        net_profit = _get_col(income, ["net_profit", "净利润"])
+        total_equity = _get_col(balance, ["total_equity", "股东权益合计", "净资产"])
+
+        if net_profit is None or total_equity is None:
+            return pd.Series(dtype=float)
+
+        common_idx = net_profit.index.intersection(total_equity.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        avg_equity = (total_equity.loc[common_idx] + total_equity.loc[common_idx].shift(1)) / 2
+        series = safe_divide(net_profit.loc[common_idx], avg_equity) * 100
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("roa_pct", aliases=["roa_percentage", "ROA%", "总资产收益率%"])
+class ROAPctFactor(FactorBase):
+    name = "roa_pct"
+    category = "financial"
+    description = "总资产收益率%（净利润 / 总资产 * 100）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
+        if not indicators.empty and "roa" in indicators.columns:
+            series = indicators["roa"].astype(float) * 100
+            if end_date:
+                series = series[series.index <= pd.Timestamp(end_date)]
+            count = kwargs.get("count")
+            if count is not None and count > 0:
+                series = series.tail(count)
+            return series
+
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        net_profit = _get_col(income, ["net_profit", "净利润"])
+        total_assets = _get_col(balance, ["total_assets", "资产总计", "总资产"])
+
+        if net_profit is None or total_assets is None:
+            return pd.Series(dtype=float)
+
+        common_idx = net_profit.index.intersection(total_assets.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        avg_assets = (total_assets.loc[common_idx] + total_assets.loc[common_idx].shift(1)) / 2
+        series = safe_divide(net_profit.loc[common_idx], avg_assets) * 100
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("net_profit_margin_pct", aliases=["net_profit_margin_pct", "净利率%"])
+class NetProfitMarginPctFactor(FactorBase):
+    name = "net_profit_margin_pct"
+    category = "financial"
+    description = "净利润率%（净利润 / 营业收入 * 100）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
+        if not indicators.empty and "net_profit_margin" in indicators.columns:
+            series = indicators["net_profit_margin"].astype(float) * 100
+            if end_date:
+                series = series[series.index <= pd.Timestamp(end_date)]
+            count = kwargs.get("count")
+            if count is not None and count > 0:
+                series = series.tail(count)
+            return series
+
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        net_profit = _get_col(income, ["net_profit", "净利润"])
+        revenue = _get_col(income, ["operating_revenue", "营业收入"])
+        if revenue is None:
+            revenue = _get_col(income, ["total_revenue", "营业总收入"])
+
+        if net_profit is None or revenue is None:
+            return pd.Series(dtype=float)
+
+        series = safe_divide(net_profit, revenue) * 100
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("gross_profit_margin_pct", aliases=["gross_profit_margin_pct", "毛利率%"])
+class GrossProfitMarginPctFactor(FactorBase):
+    name = "gross_profit_margin_pct"
+    category = "financial"
+    description = "销售毛利率%（(营业收入 - 营业成本) / 营业收入 * 100）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
+        if not indicators.empty and "gross_profit_margin" in indicators.columns:
+            series = indicators["gross_profit_margin"].astype(float) * 100
+            if end_date:
+                series = series[series.index <= pd.Timestamp(end_date)]
+            count = kwargs.get("count")
+            if count is not None and count > 0:
+                series = series.tail(count)
+            return series
+
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        revenue = _get_col(income, ["operating_revenue", "营业收入"])
+        if revenue is None:
+            revenue = _get_col(income, ["total_revenue", "营业总收入"])
+        cost = _get_col(income, ["operating_cost", "营业成本"])
+
+        if revenue is None or cost is None:
+            return pd.Series(dtype=float)
+
+        series = safe_divide(revenue - cost, revenue) * 100
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("inc_net_profit_yoy", aliases=["inc_net_profit_year_on_year", "净利润同比增长%"])
+class IncNetProfitYOYFactor(FactorBase):
+    name = "inc_net_profit_yoy"
+    category = "financial"
+    description = "净利润同比增长%（(本期净利润 - 去年同期净利润) / |去年同期净利润| * 100）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        net_profit = _get_col(income, ["net_profit", "净利润"])
+        if net_profit is None:
+            return pd.Series(dtype=float)
+
+        series = safe_divide(net_profit - net_profit.shift(4), np.abs(net_profit.shift(4))) * 100
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("inc_revenue_yoy", aliases=["inc_revenue_year_on_year", "营收同比增长%"])
+class IncRevenueYOYFactor(FactorBase):
+    name = "inc_revenue_yoy"
+    category = "financial"
+    description = "营业收入同比增长%（(本期营收 - 去年同期营收) / |去年同期营收| * 100）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        revenue = _get_col(income, ["operating_revenue", "营业收入"])
+        if revenue is None:
+            return pd.Series(dtype=float)
+
+        series = safe_divide(revenue - revenue.shift(4), np.abs(revenue.shift(4))) * 100
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("inc_total_revenue_yoy", aliases=["inc_total_revenue_year_on_year"])
+class IncTotalRevenueYOYFactor(FactorBase):
+    name = "inc_total_revenue_yoy"
+    category = "financial"
+    description = "营业总收入同比增长%"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        total_revenue = _get_col(income, ["total_revenue", "营业总收入"])
+        if total_revenue is None:
+            total_revenue = _get_col(income, ["operating_revenue", "营业收入"])
+        if total_revenue is None:
+            return pd.Series(dtype=float)
+
+        series = safe_divide(total_revenue - total_revenue.shift(4), np.abs(total_revenue.shift(4))) * 100
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("inc_op_profit_yoy", aliases=["inc_operation_profit_year_on_year", "营业利润同比增长%"])
+class IncOpProfitYOYFactor(FactorBase):
+    name = "inc_op_profit_yoy"
+    category = "financial"
+    description = "营业利润同比增长%"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        op_profit = _get_col(income, ["operating_profit", "营业利润"])
+        if op_profit is None:
+            return pd.Series(dtype=float)
+
+        series = safe_divide(op_profit - op_profit.shift(4), np.abs(op_profit.shift(4))) * 100
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("inc_return", aliases=["inc_return", "ROE变化"])
+class IncReturnFactor(FactorBase):
+    name = "inc_return"
+    category = "financial"
+    description = "ROE变化（本期ROE - 去年同期ROE）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        roe_factor = FactorRegistry.get("roe_pct")
+        if roe_factor is None:
+            return pd.Series(dtype=float)
+
+        roe = roe_factor.compute(symbol, end_date=None, **kwargs)
+        if roe.empty:
+            return pd.Series(dtype=float)
+
+        series = roe - roe.shift(4)
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("ocf_to_op_profit", aliases=["ocf_to_operating_profit", "经营现金流/营业利润"])
+class OCFTOOpProfitFactor(FactorBase):
+    name = "ocf_to_op_profit"
+    category = "financial"
+    description = "经营现金流/营业利润"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        op_profit = _get_col(income, ["operating_profit", "营业利润"])
+        if op_profit is None:
+            op_profit = _get_col(income, ["net_profit", "净利润"])
+        if op_profit is None:
+            return pd.Series(dtype=float)
+
+        ocf = None
+        try:
+            cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+            if not cashflow.empty:
+                ocf = _get_col(cashflow, [
+                    "经营活动产生的现金流量净额",
+                    "net_operate_cash_flow",
+                    "经营活动现金流量净额",
+                    "operating_cash_flow",
+                ])
+        except Exception:
+            pass
+
+        if ocf is None:
+            # No cash flow data available; return NaN rather than using inaccurate proxy
+            ocf = pd.Series(np.nan, index=op_profit.index)
+
+        series = safe_divide(ocf, op_profit)
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("ocf_to_revenue", aliases=["ocf_to_revenue", "经营现金流/营收"])
+class OCFTORevenueFactor(FactorBase):
+    name = "ocf_to_revenue"
+    category = "financial"
+    description = "经营现金流/营业收入"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        net_profit = _get_col(income, ["net_profit", "净利润"])
+        revenue = _get_col(income, ["operating_revenue", "营业收入"])
+        if revenue is None:
+            revenue = _get_col(income, ["total_revenue", "营业总收入"])
+
+        if net_profit is None or revenue is None:
+            return pd.Series(dtype=float)
+
+        ocf = None
+        try:
+            cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+            if not cashflow.empty:
+                ocf = _get_col(cashflow, [
+                    "经营活动产生的现金流量净额",
+                    "net_operate_cash_flow",
+                    "经营活动现金流量净额",
+                    "operating_cash_flow",
+                ])
+        except Exception:
+            pass
+
+        if ocf is None:
+            # No cash flow data available; return NaN rather than using inaccurate proxy
+            ocf = pd.Series(np.nan, index=revenue.index)
+
+        series = safe_divide(ocf, revenue)
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+
+@FactorRegistry.register("adjusted_profit", aliases=["adjusted_profit", "扣非净利润"])
+class AdjustedProfitFactor(FactorBase):
+    name = "adjusted_profit"
+    category = "financial"
+    description = "扣非净利润（扣除非经常性损益后的净利润）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        adjusted = _get_col(income, [
+            "扣除非经常性损益后的净利润",
+            "deducted_net_profit",
+            "扣非净利润",
+            "净利润(扣除非经常性损益)",
+        ])
+
+        if adjusted is None:
+            net_profit = _get_col(income, ["net_profit", "净利润"])
+            if net_profit is None:
+                return pd.Series(dtype=float)
+            # No deducted non-recurring profit data; use net_profit as fallback
+            adjusted = net_profit
+
+        if end_date:
+            adjusted = adjusted[adjusted.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            adjusted = adjusted.tail(count)
+
+        return adjusted
+
+
+__all__ = [
+    "EPSFactor",
+    "NetAssetsPerShareFactor",
+    "ROEPctFactor",
+    "ROAPctFactor",
+    "NetProfitMarginPctFactor",
+    "GrossProfitMarginPctFactor",
+    "IncNetProfitYOYFactor",
+    "IncRevenueYOYFactor",
+    "IncTotalRevenueYOYFactor",
+    "IncOpProfitYOYFactor",
+    "IncReturnFactor",
+    "OCFTOOpProfitFactor",
+    "OCFTORevenueFactor",
+    "AdjustedProfitFactor",
+]

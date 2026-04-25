@@ -11,6 +11,167 @@ from ..indicators import ma, ema, cross_up, cross_down
 from ..data.fetcher import get_ohlcv
 
 
+class EMACrossSignal(SignalBase):
+    """
+    EMA交叉信号
+    
+    快线EMA上穿慢线EMA买入，下穿卖出
+    
+    使用示例:
+        signal = EMACrossSignal(fast=12, slow=26)
+        result = signal.detect("000001.SZ")
+    """
+    
+    name = "ema_cross"
+    signal_type = "cross"
+    description = "EMA交叉信号"
+    
+    def __init__(
+        self,
+        fast: int = 12,
+        slow: int = 26,
+        data_source=None
+    ):
+        super().__init__(data_source)
+        self.fast = fast
+        self.slow = slow
+    
+    def detect(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None
+    ) -> pd.DataFrame:
+        """检测EMA交叉信号"""
+        need_count = self.slow + 10
+        df = get_ohlcv(symbol, end_date=end_date, count=need_count)
+        
+        if df.empty or len(df) < self.slow:
+            return pd.DataFrame()
+        
+        close = df['close']
+        fast_ema = ema(close, self.fast)
+        slow_ema = ema(close, self.slow)
+        
+        buy_signals = cross_up(fast_ema, slow_ema)
+        sell_signals = cross_down(fast_ema, slow_ema)
+        
+        signals = []
+        for i in range(len(df)):
+            date = df.index[i] if 'date' not in df.columns else df['date'].iloc[i]
+            
+            if buy_signals.iloc[i]:
+                signals.append({
+                    'date': date,
+                    'type': 'ema_cross_up',
+                    'direction': 'buy',
+                    'strength': 1.0,
+                    'metadata': {
+                        'fast_period': self.fast,
+                        'slow_period': self.slow,
+                        'fast_value': fast_ema.iloc[i],
+                        'slow_value': slow_ema.iloc[i]
+                    }
+                })
+            elif sell_signals.iloc[i]:
+                signals.append({
+                    'date': date,
+                    'type': 'ema_cross_down',
+                    'direction': 'sell',
+                    'strength': 1.0,
+                    'metadata': {
+                        'fast_period': self.fast,
+                        'slow_period': self.slow,
+                        'fast_value': fast_ema.iloc[i],
+                        'slow_value': slow_ema.iloc[i]
+                    }
+                })
+        
+        return pd.DataFrame(signals)
+
+
+class VMACDCrossSignal(SignalBase):
+    """
+    VMACD交叉信号
+    
+    VMACD = (VEMA12 - VEMA26) / VEMA12 * 100
+    VMACD由负转正买入，由正转负卖出
+    
+    使用示例:
+        signal = VMACDCrossSignal()
+        result = signal.detect("000001.SZ")
+    """
+    
+    name = "vmacd_cross"
+    signal_type = "cross"
+    description = "VMACD交叉信号"
+    
+    def __init__(
+        self,
+        fast: int = 12,
+        slow: int = 26,
+        data_source=None
+    ):
+        super().__init__(data_source)
+        self.fast = fast
+        self.slow = slow
+    
+    def detect(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None
+    ) -> pd.DataFrame:
+        """检测VMACD交叉信号"""
+        need_count = self.slow + 10
+        df = get_ohlcv(symbol, end_date=end_date, count=need_count)
+        
+        if df.empty or len(df) < self.slow:
+            return pd.DataFrame()
+        
+        volume = df['volume']
+        vema_fast = ema(volume, self.fast)
+        vema_slow = ema(volume, self.slow)
+        
+        vmacd = (vema_fast - vema_slow) / vema_fast * 100
+        
+        zero_line = pd.Series(0.0, index=vmacd.index)
+        buy_signals = cross_up(vmacd, zero_line)
+        sell_signals = cross_down(vmacd, zero_line)
+        
+        signals = []
+        for i in range(len(df)):
+            date = df.index[i] if 'date' not in df.columns else df['date'].iloc[i]
+            
+            if pd.isna(vmacd.iloc[i]):
+                continue
+            
+            if buy_signals.iloc[i]:
+                signals.append({
+                    'date': date,
+                    'type': 'vmacd_cross_up',
+                    'direction': 'buy',
+                    'strength': 1.0,
+                    'metadata': {
+                        'vmacd': vmacd.iloc[i],
+                        'vema_fast': vema_fast.iloc[i],
+                        'vema_slow': vema_slow.iloc[i]
+                    }
+                })
+            elif sell_signals.iloc[i]:
+                signals.append({
+                    'date': date,
+                    'type': 'vmacd_cross_down',
+                    'direction': 'sell',
+                    'strength': 1.0,
+                    'metadata': {
+                        'vmacd': vmacd.iloc[i],
+                        'vema_fast': vema_fast.iloc[i],
+                        'vema_slow': vema_slow.iloc[i]
+                    }
+                })
+        
+        return pd.DataFrame(signals)
+
+
 class MACrossSignal(SignalBase):
     """
     均线交叉信号

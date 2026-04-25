@@ -10,6 +10,21 @@ from .breakthrough import BreakoutSignal, BollingerBreakoutSignal
 from .divergence import RSIDivergenceSignal, MACDDivergenceSignal
 from .extreme import KDJSignal, WRSignal, CCISignal
 from .rsrs import RSSRSSignal, RSSRSIndexSignal
+from .sentiment import (
+    CrowdingRatioSignal,
+    GISISignal,
+    FedModelSignal,
+    GrahamIndexSignal,
+    BelowNetRatioSignal,
+    NewHighRatioSignal,
+    compute_crowding_ratio,
+    compute_gisi,
+    compute_fed_model,
+    compute_graham_index,
+    compute_below_net_ratio,
+    compute_new_high_ratio,
+    get_all_sentiment_indicators,
+)
 
 __all__ = [
     "SignalBase",
@@ -26,4 +41,18 @@ __all__ = [
     "CCISignal",
     "RSSRSSignal",
     "RSSRSIndexSignal",
+    # 市场情绪信号
+    "CrowdingRatioSignal",
+    "GISISignal",
+    "FedModelSignal",
+    "GrahamIndexSignal",
+    "BelowNetRatioSignal",
+    "NewHighRatioSignal",
+    "compute_crowding_ratio",
+    "compute_gisi",
+    "compute_fed_model",
+    "compute_graham_index",
+    "compute_below_net_ratio",
+    "compute_new_high_ratio",
+    "get_all_sentiment_indicators",
 ]

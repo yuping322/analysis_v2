@@ -1,0 +1,642 @@
+"""
+Barra风格因子模块 (CNE5/CNE6)
+
+实现：
+- beta                      CAPM贝塔（指数加权，半衰期63，窗口252）
+- momentum                  动量因子（Barra风格：滞后21日，504日窗口，半衰期126）
+- residual_volatility       残差波动率（0.74*daily_std + 0.16*cumulative_range + 0.10*historical_sigma）
+- liquidity_barra           流动性因子（0.35*月换手对数 + 0.35*季换手对数 + 0.30*年换手对数）
+- earnings_yield            盈利收益率（净利润 / 市值）
+- book_to_price             账面市值比（净资产 / 市值）
+- size                      规模因子（ln(市值)）
+- non_linear_size           非线性市值（size^3 - 0.5 * size）
+- profitability             盈利能力因子（Barra CNE6：营业利润/净资产）
+- growth                    成长因子（Barra CNE6：营收增长率）
+- leverage                  杠杆因子（Barra CNE6：总负债/总资产）
+
+数据通过 AbstractDataSource 抽象接口获取。
+"""
+
+from typing import Optional
+import pandas as pd
+import numpy as np
+
+from .base import FactorBase, FactorRegistry
+from ..core.utils import safe_divide
+
+
+# =====================================================================
+# Beta因子
+# =====================================================================
+
+
+@FactorRegistry.register("beta", aliases=["beta", "Beta", "贝塔"])
+class BetaFactor(FactorBase):
+    """CAPM Beta因子，使用指数加权协方差/方差，半衰期63日，窗口252日。"""
+
+    name = "beta"
+    category = "barra"
+    description = "CAPM贝塔（指数加权，半衰期63，窗口252）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        window: int = 252,
+        halflife: int = 63,
+        index_code: str = "000300.XSHG",
+        **kwargs,
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        need_count = (count + window if count else window + 10) + 20
+
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+
+        close = df["close"].astype(float)
+        stock_returns = close.pct_change()
+
+        index_df = self.data_source.get_index_daily(
+            index_code, end_date=end_date, count=need_count
+        )
+        if index_df.empty or "close" not in index_df.columns:
+            return pd.Series(dtype=float)
+
+        market_returns = index_df["close"].astype(float).pct_change()
+
+        common_idx = stock_returns.index.intersection(market_returns.index)
+        if len(common_idx) < window:
+            return pd.Series(dtype=float)
+
+        stock_returns = stock_returns.loc[common_idx]
+        market_returns = market_returns.loc[common_idx]
+
+        covariance = (stock_returns * market_returns).ewm(halflife=halflife).mean()
+        market_variance = (market_returns**2).ewm(halflife=halflife).mean()
+
+        beta = safe_divide(covariance, market_variance)
+
+        # EWMA values are valid from the start; no need to trim
+
+        if count is not None and count > 0:
+            beta = beta.tail(count)
+
+        return beta
+
+
+# =====================================================================
+# 动量因子（Barra风格）
+# =====================================================================
+
+
+@FactorRegistry.register("momentum", aliases=["momentum", "Momentum", "动量"])
+class MomentumFactor(FactorBase):
+    """Barra动量因子：滞后21日的过去504日对数收益率指数加权平均，半衰期126日。"""
+
+    name = "momentum"
+    category = "barra"
+    description = "动量因子（Barra风格：滞后21日，504日窗口，半衰期126）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        window: int = 504,
+        lag: int = 21,
+        halflife: int = 126,
+        **kwargs,
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        need_count = (count + window + lag if count else window + lag + 10) + 20
+
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+
+        close = df["close"].astype(float)
+
+        log_returns = np.log(close / close.shift(1))
+        lagged = log_returns.shift(lag)
+
+        momentum = lagged.ewm(halflife=halflife).mean()
+
+        momentum = momentum.iloc[window + lag - 1 :]
+
+        if count is not None and count > 0:
+            momentum = momentum.tail(count)
+
+        return momentum
+
+
+# =====================================================================
+# 残差波动率因子
+# =====================================================================
+
+
+@FactorRegistry.register(
+    "residual_volatility", aliases=["residual_volatility", "残差波动率"]
+)
+class ResidualVolatilityFactor(FactorBase):
+    """残差波动率：0.74*daily_std + 0.16*cumulative_range + 0.10*historical_sigma。"""
+
+    name = "residual_volatility"
+    category = "barra"
+    description = "残差波动率（0.74*日波动率 + 0.16*累积区间 + 0.10*历史波动率）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        window: int = 252,
+        index_code: str = "000300.XSHG",
+        **kwargs,
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        need_count = (count + window if count else window + 10) + 20
+
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+
+        required_cols = {"close", "high", "low"}
+        if not required_cols.issubset(set(df.columns)):
+            return pd.Series(dtype=float)
+
+        close = df["close"].astype(float)
+        high = df["high"].astype(float)
+        low = df["low"].astype(float)
+
+        returns = close.pct_change()
+
+        index_df = self.data_source.get_index_daily(
+            index_code, end_date=end_date, count=need_count
+        )
+        if index_df.empty or "close" not in index_df.columns:
+            return pd.Series(dtype=float)
+
+        market_returns = index_df["close"].astype(float).pct_change()
+
+        common_idx = returns.index.intersection(market_returns.index)
+        if len(common_idx) < window:
+            return pd.Series(dtype=float)
+
+        returns = returns.loc[common_idx]
+        market_returns = market_returns.loc[common_idx]
+        close_aligned = close.loc[common_idx]
+        high_aligned = high.loc[common_idx]
+        low_aligned = low.loc[common_idx]
+
+        excess_returns = returns - market_returns
+
+        daily_std = excess_returns.rolling(window).std()
+
+        cumulative_range = (high_aligned - low_aligned) / close_aligned.shift(1)
+        cumulative_range = cumulative_range.rolling(window).mean()
+
+        historical_sigma = excess_returns.rolling(window).std()
+
+        residual_vol = (
+            0.74 * daily_std + 0.16 * cumulative_range + 0.10 * historical_sigma
+        )
+
+        residual_vol = residual_vol.iloc[window - 1 :]
+
+        if count is not None and count > 0:
+            residual_vol = residual_vol.tail(count)
+
+        return residual_vol
+
+
+# =====================================================================
+# 流动性因子（Barra风格）
+# =====================================================================
+
+
+@FactorRegistry.register(
+    "liquidity_barra", aliases=["liquidity_barra", "liquidity", "流动性"]
+)
+class LiquidityBarraFactor(FactorBase):
+    """流动性因子：0.35*月换手对数 + 0.35*季换手对数 + 0.30*年换手对数。"""
+
+    name = "liquidity_barra"
+    category = "barra"
+    description = "流动性因子（基于换手率的对数加权）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        **kwargs,
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        need_count = (count + 252 if count else 260) + 10
+
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty or "turnover_rate" not in df.columns:
+            return pd.Series(dtype=float)
+
+        turnover = df["turnover_rate"].astype(float)
+
+        monthly_turnover = turnover.rolling(21).mean()
+        quarterly_turnover = turnover.rolling(63).mean()
+        annual_turnover = turnover.rolling(252).mean()
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            monthly_log = np.log(monthly_turnover)
+            quarterly_log = np.log(quarterly_turnover)
+            annual_log = np.log(annual_turnover)
+
+        liquidity = (
+            0.35 * monthly_log + 0.35 * quarterly_log + 0.30 * annual_log
+        )
+
+        liquidity = liquidity.iloc[251:]
+
+        if count is not None and count > 0:
+            liquidity = liquidity.tail(count)
+
+        return liquidity
+
+
+# =====================================================================
+# 盈利收益率因子
+# =====================================================================
+
+
+@FactorRegistry.register(
+    "earnings_yield", aliases=["earnings_yield", "盈利收益率"]
+)
+class EarningsYieldFactor(FactorBase):
+    """盈利收益率：净利润 / 市值。"""
+
+    name = "earnings_yield"
+    category = "barra"
+    description = "盈利收益率（净利润 / 市值）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        **kwargs,
+    ) -> pd.Series:
+        val_df = self.data_source.get_valuation(symbol, end_date=end_date)
+        if val_df.empty or "market_cap" not in val_df.columns:
+            return pd.Series(dtype=float)
+
+        market_cap = val_df["market_cap"].astype(float)
+        market_cap = market_cap.where(market_cap > 0, np.nan)
+
+        fin_df = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        if fin_df.empty:
+            return pd.Series(dtype=float)
+
+        if "net_profit" not in fin_df.columns:
+            return pd.Series(dtype=float)
+
+        net_profit = fin_df["net_profit"].astype(float)
+
+        common_idx = net_profit.index.intersection(market_cap.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        net_profit = net_profit.loc[common_idx]
+        market_cap = market_cap.loc[common_idx]
+
+        earnings_yield = safe_divide(net_profit, market_cap)
+
+        if end_date:
+            earnings_yield = earnings_yield[
+                earnings_yield.index <= pd.Timestamp(end_date)
+            ]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            earnings_yield = earnings_yield.tail(count)
+
+        return earnings_yield
+
+
+# =====================================================================
+# 账面市值比
+# =====================================================================
+
+
+@FactorRegistry.register(
+    "book_to_price", aliases=["book_to_price", "B/P", "账面市值比"]
+)
+class BookToPriceFactor(FactorBase):
+    """账面市值比：净资产 / 市值。"""
+
+    name = "book_to_price"
+    category = "barra"
+    description = "账面市值比（净资产 / 市值）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        **kwargs,
+    ) -> pd.Series:
+        val_df = self.data_source.get_valuation(symbol, end_date=end_date)
+        if val_df.empty or "market_cap" not in val_df.columns:
+            return pd.Series(dtype=float)
+
+        market_cap = val_df["market_cap"].astype(float)
+        market_cap = market_cap.where(market_cap > 0, np.nan)
+
+        fin_df = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        if fin_df.empty:
+            return pd.Series(dtype=float)
+
+        if "total_equity" not in fin_df.columns:
+            return pd.Series(dtype=float)
+
+        total_equity = fin_df["total_equity"].astype(float)
+
+        common_idx = total_equity.index.intersection(market_cap.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        total_equity = total_equity.loc[common_idx]
+        market_cap = market_cap.loc[common_idx]
+
+        book_to_price = safe_divide(total_equity, market_cap)
+
+        if end_date:
+            book_to_price = book_to_price[
+                book_to_price.index <= pd.Timestamp(end_date)
+            ]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            book_to_price = book_to_price.tail(count)
+
+        return book_to_price
+
+
+# =====================================================================
+# Size因子（市值对数）
+# =====================================================================
+
+
+@FactorRegistry.register("size", aliases=["size", "Size", "规模"])
+class SizeFactor(FactorBase):
+    """规模因子：ln(市值)。"""
+
+    name = "size"
+    category = "barra"
+    description = "规模因子（市值对数）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        **kwargs,
+    ) -> pd.Series:
+        df = self.data_source.get_valuation(symbol, end_date=end_date)
+        if df.empty or "market_cap" not in df.columns:
+            return pd.Series(dtype=float)
+
+        market_cap = df["market_cap"].astype(float)
+
+        valid = market_cap > 0
+        result = pd.Series(dtype=float, index=market_cap.index)
+        result[valid] = np.log(market_cap[valid])
+        result[~valid] = np.nan
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
+# =====================================================================
+# 非线性市值因子
+# =====================================================================
+
+
+@FactorRegistry.register(
+    "non_linear_size", aliases=["non_linear_size", "非线性市值"]
+)
+class NonLinearSizeFactor(FactorBase):
+    """非线性市值因子：size^3 - 0.5 * size，Barra CNE6公式。"""
+
+    name = "non_linear_size"
+    category = "barra"
+    description = "非线性市值（size^3 - 0.5 * size）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        **kwargs,
+    ) -> pd.Series:
+        val_df = self.data_source.get_valuation(symbol, end_date=end_date)
+        if val_df.empty or "market_cap" not in val_df.columns:
+            return pd.Series(dtype=float)
+
+        market_cap = val_df["market_cap"].astype(float)
+
+        valid = market_cap > 0
+        size = pd.Series(dtype=float, index=market_cap.index)
+        size[valid] = np.log(market_cap[valid])
+
+        non_linear_size = size**3 - 0.5 * size
+
+        if end_date:
+            non_linear_size = non_linear_size[
+                non_linear_size.index <= pd.Timestamp(end_date)
+            ]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            non_linear_size = non_linear_size.tail(count)
+
+        return non_linear_size
+
+
+# =====================================================================
+# 盈利能力因子（Barra CNE6）
+# =====================================================================
+
+
+@FactorRegistry.register(
+    "profitability", aliases=["profitability", "盈利能力"]
+)
+class ProfitabilityFactor(FactorBase):
+    """盈利能力因子：Barra CNE6公式 = operating_profit / total_equity。"""
+
+    name = "profitability"
+    category = "barra"
+    description = "盈利能力因子（营业利润/净资产）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        **kwargs,
+    ) -> pd.Series:
+        fin_balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        if fin_balance.empty or "total_equity" not in fin_balance.columns:
+            return pd.Series(dtype=float)
+
+        total_equity = fin_balance["total_equity"].astype(float)
+        total_equity = total_equity.where(total_equity > 0, np.nan)
+
+        fin_income = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        if fin_income.empty:
+            return pd.Series(dtype=float)
+
+        if "operating_profit" in fin_income.columns:
+            operating_profit = fin_income["operating_profit"].astype(float)
+        elif "total_profit" in fin_income.columns:
+            operating_profit = fin_income["total_profit"].astype(float)
+        elif "net_profit" in fin_income.columns:
+            operating_profit = fin_income["net_profit"].astype(float)
+        else:
+            return pd.Series(dtype=float)
+
+        common_idx = operating_profit.index.intersection(total_equity.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        operating_profit = operating_profit.loc[common_idx]
+        total_equity = total_equity.loc[common_idx]
+
+        profitability = safe_divide(operating_profit, total_equity)
+
+        if end_date:
+            profitability = profitability[
+                profitability.index <= pd.Timestamp(end_date)
+            ]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            profitability = profitability.tail(count)
+
+        return profitability
+
+
+# =====================================================================
+# 成长因子（Barra CNE6）
+# =====================================================================
+
+
+@FactorRegistry.register("growth", aliases=["growth", "成长"])
+class GrowthFactor(FactorBase):
+    """成长因子：Barra CNE6公式 = 营收增长率（同比）或 (revenue_t - revenue_t-4) / (|revenue_t| + |revenue_t-4|)。"""
+
+    name = "growth"
+    category = "barra"
+    description = "成长因子（营收同比增长率）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        **kwargs,
+    ) -> pd.Series:
+        fin_df = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        if fin_df.empty or "revenue" not in fin_df.columns:
+            return pd.Series(dtype=float)
+
+        revenue = fin_df["revenue"].astype(float)
+
+        revenue_yoy = revenue - revenue.shift(4)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            growth = safe_divide(
+                revenue_yoy, revenue.abs() + revenue.shift(4).abs()
+            )
+
+        if end_date:
+            growth = growth[growth.index <= pd.Timestamp(end_date)]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            growth = growth.tail(count)
+
+        return growth
+
+
+# =====================================================================
+# 杠杆因子（Barra CNE6）
+# =====================================================================
+
+
+@FactorRegistry.register("leverage", aliases=["leverage", "杠杆"])
+class LeverageFactor(FactorBase):
+    """杠杆因子：Barra CNE6公式 = total_debt / total_assets。"""
+
+    name = "leverage"
+    category = "barra"
+    description = "杠杆因子（总负债/总资产）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        **kwargs,
+    ) -> pd.Series:
+        fin_df = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        if fin_df.empty:
+            return pd.Series(dtype=float)
+
+        required = ["total_liabilities", "total_assets"]
+        if not all(col in fin_df.columns for col in required):
+            return pd.Series(dtype=float)
+
+        total_liabilities = fin_df["total_liabilities"].astype(float)
+        total_assets = fin_df["total_assets"].astype(float)
+
+        total_assets = total_assets.where(total_assets > 0, np.nan)
+
+        leverage = safe_divide(total_liabilities, total_assets)
+
+        if end_date:
+            leverage = leverage[leverage.index <= pd.Timestamp(end_date)]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            leverage = leverage.tail(count)
+
+        return leverage
+
+
+__all__ = [
+    "BetaFactor",
+    "MomentumFactor",
+    "ResidualVolatilityFactor",
+    "LiquidityBarraFactor",
+    "EarningsYieldFactor",
+    "BookToPriceFactor",
+    "SizeFactor",
+    "NonLinearSizeFactor",
+    "ProfitabilityFactor",
+    "GrowthFactor",
+    "LeverageFactor",
+]

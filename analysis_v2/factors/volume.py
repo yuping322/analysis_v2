@@ -1,0 +1,349 @@
+from typing import Optional
+import pandas as pd
+import numpy as np
+
+from .base import FactorBase, FactorRegistry
+from ..indicators import ma, ema
+from ..core.utils import safe_divide
+
+
+def _fetch_ohlcv(data_source, symbol, end_date, kwargs):
+    count = kwargs.get("count")
+    fetch_count = max(count + 50, 100) if count else 100
+    return data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
+
+
+def _trim_result(result, count):
+    if count is not None and count > 0:
+        return result.tail(count)
+    return result
+
+
+@FactorRegistry.register("vol_5", aliases=["VOL5", "vol5"])
+class VOL5Factor(FactorBase):
+    name = "vol_5"
+    category = "volume"
+    description = "5日成交量均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['volume'], 5)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vol_10", aliases=["VOL10", "vol10"])
+class VOL10Factor(FactorBase):
+    name = "vol_10"
+    category = "volume"
+    description = "10日成交量均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['volume'], 10)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vol_20", aliases=["VOL20", "vol20"])
+class VOL20Factor(FactorBase):
+    name = "vol_20"
+    category = "volume"
+    description = "20日成交量均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['volume'], 20)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vol_60", aliases=["VOL60", "vol60"])
+class VOL60Factor(FactorBase):
+    name = "vol_60"
+    category = "volume"
+    description = "60日成交量均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['volume'], 60)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vol_120", aliases=["VOL120", "vol120"])
+class VOL120Factor(FactorBase):
+    name = "vol_120"
+    category = "volume"
+    description = "120日成交量均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['volume'], 120)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vol_240", aliases=["VOL240", "vol240"])
+class VOL240Factor(FactorBase):
+    name = "vol_240"
+    category = "volume"
+    description = "240日成交量均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['volume'], 240)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("davol_5", aliases=["DAVOL5", "davol5"])
+class DAVOL5Factor(FactorBase):
+    name = "davol_5"
+    category = "volume"
+    description = "5日成交量偏离度"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['volume'], 5) / ma(df['volume'], 120)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("davol_10", aliases=["DAVOL10", "davol10"])
+class DAVOL10Factor(FactorBase):
+    name = "davol_10"
+    category = "volume"
+    description = "10日成交量偏离度"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['volume'], 10) / ma(df['volume'], 120)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("davol_20", aliases=["DAVOL20", "davol20"])
+class DAVOL20Factor(FactorBase):
+    name = "davol_20"
+    category = "volume"
+    description = "20日成交量偏离度"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['volume'], 20) / ma(df['volume'], 120)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vstd_10", aliases=["VSTD10", "vstd10"])
+class VSTD10Factor(FactorBase):
+    name = "vstd_10"
+    category = "volume"
+    description = "10日成交量标准差"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = df['volume'].rolling(window=10).std()
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vstd_20", aliases=["VSTD20", "vstd20"])
+class VSTD20Factor(FactorBase):
+    name = "vstd_20"
+    category = "volume"
+    description = "20日成交量标准差"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = df['volume'].rolling(window=20).std()
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vroc_6", aliases=["VROC6", "vroc6"])
+class VROC6Factor(FactorBase):
+    name = "vroc_6"
+    category = "volume"
+    description = "6日成交量变动率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = safe_divide(df['volume'] - df['volume'].shift(6), df['volume'].shift(6)) * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vroc_12", aliases=["VROC12", "vroc12"])
+class VROC12Factor(FactorBase):
+    name = "vroc_12"
+    category = "volume"
+    description = "12日成交量变动率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = safe_divide(df['volume'] - df['volume'].shift(12), df['volume'].shift(12)) * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vema_5", aliases=["VEMA5", "vema5"])
+class VEMA5Factor(FactorBase):
+    name = "vema_5"
+    category = "volume"
+    description = "5日成交量指数移动平均"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ema(df['volume'], 5)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vema_10", aliases=["VEMA10", "vema10"])
+class VEMA10Factor(FactorBase):
+    name = "vema_10"
+    category = "volume"
+    description = "10日成交量指数移动平均"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ema(df['volume'], 10)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vema_12", aliases=["VEMA12", "vema12"])
+class VEMA12Factor(FactorBase):
+    name = "vema_12"
+    category = "volume"
+    description = "12日成交量指数移动平均"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ema(df['volume'], 12)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vema_26", aliases=["VEMA26", "vema26"])
+class VEMA26Factor(FactorBase):
+    name = "vema_26"
+    category = "volume"
+    description = "26日成交量指数移动平均"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ema(df['volume'], 26)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vosc", aliases=["VOSC", "vosc"])
+class VOSCFactor(FactorBase):
+    name = "vosc"
+    category = "volume"
+    description = "成交量震荡指标"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        vema12 = ema(df['volume'], 12)
+        vema26 = ema(df['volume'], 26)
+        vema12_safe = vema12.replace(0, np.nan)
+        result = (vema12 - vema26) / vema12_safe * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("tvma_6", aliases=["TVMA6", "tvma6"])
+class TVMA6Factor(FactorBase):
+    name = "tvma_6"
+    category = "volume"
+    description = "6日成交额均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        result = ma(money, 6)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("tvma_20", aliases=["TVMA20", "tvma20"])
+class TVMA20Factor(FactorBase):
+    name = "tvma_20"
+    category = "volume"
+    description = "20日成交额均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        result = ma(money, 20)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("tvstd_6", aliases=["TVSTD6", "tvstd6"])
+class TVSTD6Factor(FactorBase):
+    name = "tvstd_6"
+    category = "volume"
+    description = "6日成交额标准差"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        result = money.rolling(window=6).std()
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("tvstd_20", aliases=["TVSTD20", "tvstd20"])
+class TVSTD20Factor(FactorBase):
+    name = "tvstd_20"
+    category = "volume"
+    description = "20日成交额标准差"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        result = money.rolling(window=20).std()
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("money_flow_20", aliases=["MONEYFLOW20", "moneyflow20"])
+class MoneyFlow20Factor(FactorBase):
+    name = "money_flow_20"
+    category = "volume"
+    description = "20日资金流均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        result = ma(money, 20)
+        return _trim_result(result, count)

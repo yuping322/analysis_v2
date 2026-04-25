@@ -12,6 +12,17 @@ Data 模块 - 数据适配层与便捷获取函数
     df = get_stock_daily("000001.SZ", count=100)
 """
 
+# 抽象数据源接口
+from .abstract_data_source import (
+    AbstractDataSource,
+    DataSourceContext,
+    FinancialTable,
+    ReportPeriod,
+    AdjustType,
+    MinuteFreq,
+    IndustryLevel,
+)
+
 # 数据源适配器
 from .jk2bt_data_adapter import (
     Jk2btDataAdapter,
@@ -56,6 +67,14 @@ from .fetcher import (
 )
 
 __all__ = [
+    # 抽象接口
+    "AbstractDataSource",
+    "DataSourceContext",
+    "FinancialTable",
+    "ReportPeriod",
+    "AdjustType",
+    "MinuteFreq",
+    "IndustryLevel",
     # 适配器
     "Jk2btDataAdapter",
     "init_data_source",

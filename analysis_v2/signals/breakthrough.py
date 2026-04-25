@@ -12,6 +12,74 @@ from ..indicators import hhv, llv
 from ..data.fetcher import get_ohlcv
 
 
+class VolumeBreakoutSignal(SignalBase):
+    """
+    成交量突破信号
+    
+    成交量 > 平均成交量 * multiplier 买入
+    成交量 < 平均成交量 / multiplier 卖出
+    
+    使用示例:
+        signal = VolumeBreakoutSignal(window=20, multiplier=2)
+        result = signal.detect("000001.SZ")
+    """
+    
+    name = "volume_breakout"
+    signal_type = "breakthrough"
+    description = "成交量突破信号"
+    
+    def __init__(self, window: int = 20, multiplier: float = 2.0, data_source=None):
+        super().__init__(data_source)
+        self.window = window
+        self.multiplier = multiplier
+    
+    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+        """检测成交量突破信号"""
+        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        
+        if df.empty or len(df) < self.window:
+            return pd.DataFrame()
+        
+        volume = df['volume']
+        avg_volume = volume.rolling(window=self.window).mean()
+        
+        signals = []
+        for i in range(self.window, len(df)):
+            date = df.index[i] if 'date' not in df.columns else df['date'].iloc[i]
+            
+            if pd.isna(avg_volume.iloc[i]) or avg_volume.iloc[i] == 0:
+                continue
+            
+            if volume.iloc[i] > avg_volume.iloc[i] * self.multiplier:
+                signals.append({
+                    'date': date,
+                    'type': 'volume_breakout_up',
+                    'direction': 'buy',
+                    'strength': min((volume.iloc[i] / avg_volume.iloc[i] - 1) / (self.multiplier - 1), 1.0),
+                    'metadata': {
+                        'volume': volume.iloc[i],
+                        'avg_volume': avg_volume.iloc[i],
+                        'ratio': volume.iloc[i] / avg_volume.iloc[i],
+                        'window': self.window
+                    }
+                })
+            elif volume.iloc[i] < avg_volume.iloc[i] / self.multiplier:
+                signals.append({
+                    'date': date,
+                    'type': 'volume_breakout_down',
+                    'direction': 'sell',
+                    'strength': min((1 - volume.iloc[i] / avg_volume.iloc[i]) / (1 - 1 / self.multiplier), 1.0),
+                    'metadata': {
+                        'volume': volume.iloc[i],
+                        'avg_volume': avg_volume.iloc[i],
+                        'ratio': volume.iloc[i] / avg_volume.iloc[i],
+                        'window': self.window
+                    }
+                })
+        
+        return pd.DataFrame(signals)
+
+
 class BreakoutSignal(SignalBase):
     """
     价格突破信号

@@ -2,13 +2,12 @@
 Core 模块 - 无外部依赖的纯计算逻辑
 
 包含:
-- 数据源抽象接口 (DataSource, DataSourceContext)
-- 类型定义 (FinancialTable, ReportPeriod, AdjustType, MinuteFreq, IndustryLevel)
+- 类型定义
 - 工具函数 (safe_divide, validate_ohlcv, extract_ohlcv, normalize_date)
 """
 
-# 接口与类型
-from .interface import (
+# 接口与类型 (从 data 模块导入，保持向后兼容)
+from analysis_v2.data.abstract_data_source import (
     AbstractDataSource as DataSource,
     DataSourceContext,
     FinancialTable,

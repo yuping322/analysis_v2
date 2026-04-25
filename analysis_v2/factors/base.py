@@ -2,37 +2,40 @@
 因子计算基类与注册表
 """
 from abc import ABC, abstractmethod
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Callable
 import pandas as pd
+import numpy as np
+import ast
+import logging
 
-from ..core.interface import DataSourceContext
+logger = logging.getLogger(__name__)
 
 
 class FactorBase(ABC):
     """
     因子基类
-    
+
     所有因子都应继承此类并实现 compute 方法。
-    
+
     使用示例:
         @FactorRegistry.register("ma_5", aliases=["MA5"])
         class MA5Factor(FactorBase):
             name = "ma_5"
             category = "technical"
             description = "5日移动平均线"
-            
+
             def compute(self, symbol, end_date=None, **kwargs):
                 from ..data.fetcher import get_ohlcv
                 from ..indicators import ma
                 df = get_ohlcv(symbol, end_date=end_date, count=100)
                 return ma(df['close'], 5)
     """
-    
+
     name: str = ""
     category: str = ""
     description: str = ""
     aliases: List[str] = []
-    
+
     @abstractmethod
     def compute(
         self,
@@ -42,50 +45,515 @@ class FactorBase(ABC):
     ) -> pd.Series:
         """
         计算因子值
-        
+
         Args:
             symbol: 股票代码
             end_date: 结束日期
             **kwargs: 其他参数
-        
+
         Returns:
             因子值序列，索引为日期
         """
         pass
-    
+
     @property
     def data_source(self):
         """获取数据源"""
+        from ..core.interface import DataSourceContext
         return DataSourceContext.get_data_source()
+
+
+class ExpressionFactor(FactorBase):
+    """
+    表达式因子 - 通过字符串表达式计算因子
+
+    支持的语法:
+    1. 价格列: open, high, low, close, volume (以及 O, H, L, C, V)
+    2. 技术指标: SMA, EMA, RSI, MACD, ATR, BBANDS, OBV, CCI, ADX 等
+    3. 麦语言函数: REF, HHV, LLV, SUM, COUNT, CROSS, EVERY, EXIST, UP, DOWN, IF, BARSLAST 等
+    4. 数学函数: np.log, np.abs, np.sqrt, np.power, np.maximum, np.minimum
+
+    使用示例:
+        # 注册表达式因子
+        FactorRegistry.register_expression(
+            name="momentum_20",
+            expression="close / close.shift(20) - 1",
+            description="20日动量因子"
+        )
+
+        # 使用
+        factor = FactorRegistry.get("momentum_20")
+        result = factor.compute("000001.SZ")
+    """
+
+    _expression_funcs: Dict[str, Callable] = {}
+
+    def __init__(
+        self,
+        name: str,
+        expression: str,
+        description: str = "",
+        category: str = "expression",
+        dependencies: Optional[List[str]] = None,
+    ):
+        self.name = name
+        self.expression = expression
+        self.description = description
+        self.category = category
+        self.dependencies = dependencies or []
+        self._compiled_code: Optional[str] = None
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        count: int = 100,
+        **kwargs
+    ) -> pd.Series:
+        """
+        计算表达式因子
+
+        Args:
+            symbol: 股票代码
+            end_date: 结束日期
+            count: 回溯数据数量
+            **kwargs: 其他参数
+
+        Returns:
+            因子值序列
+        """
+        from ..data.fetcher import get_ohlcv
+
+        df = get_ohlcv(symbol, end_date=end_date, count=count + 50)
+        if df is None or df.empty:
+            return pd.Series(dtype=float)
+
+        result = self._evaluate_expression(df)
+
+        if isinstance(result, pd.DataFrame):
+            result = result.iloc[:, 0]
+        elif isinstance(result, (int, float)):
+            result = pd.Series([result] * len(df), index=df.index)
+
+        return result
+
+    def _evaluate_expression(self, df: pd.DataFrame) -> Any:
+        """
+        在 DataFrame 上执行表达式
+
+        Args:
+            df: OHLCV 数据
+
+        Returns:
+            计算结果
+        """
+        local_vars = self._build_context(df)
+
+        try:
+            ast.parse(self.expression, mode='eval')
+        except SyntaxError as e:
+            raise ValueError(f"表达式语法错误: {self.expression}, 错误: {e}")
+
+        try:
+            result = eval(self.expression, {"__builtins__": {}}, local_vars)
+
+            if isinstance(result, pd.DataFrame):
+                result = result.iloc[:, 0]
+            elif isinstance(result, (int, float, np.number)):
+                result = pd.Series([float(result)] * len(df), index=df.index)
+            elif not isinstance(result, (pd.Series, np.ndarray)):
+                result = pd.Series(result)
+
+            result = result.replace([np.inf, -np.inf], np.nan)
+
+            return result
+        except Exception as e:
+            logger.error(f"表达式计算失败: {self.expression}, 错误: {e}")
+            raise
+
+    def _build_context(self, df: pd.DataFrame) -> Dict[str, Any]:
+        """
+        构建表达式求值的上下文环境
+
+        Args:
+            df: OHLCV 数据
+
+        Returns:
+            上下文字典
+        """
+        context = {
+            "df": df,
+            "open": df["open"],
+            "high": df["high"],
+            "low": df["low"],
+            "close": df["close"],
+            "volume": df["volume"],
+            "O": df["open"],
+            "H": df["high"],
+            "L": df["low"],
+            "C": df["close"],
+            "V": df["volume"],
+            "np": np,
+            "pd": pd,
+            "int": int,
+            "float": float,
+            "bool": bool,
+            "str": str,
+            "list": list,
+            "tuple": tuple,
+            "dict": dict,
+            "set": set,
+            "len": len,
+            "range": range,
+            "abs": abs,
+            "min": min,
+            "max": max,
+            "sum": sum,
+            "any": any,
+            "all": all,
+            "round": round,
+            "pow": pow,
+        }
+
+        context.update(ExpressionFactor._expression_funcs)
+
+        return context
+
+    @classmethod
+    def register_func(cls, name: str, func: Callable) -> None:
+        """
+        注册表达式函数
+
+        Args:
+            name: 函数名称
+            func: 函数对象
+        """
+        cls._expression_funcs[name] = func
+
+    @classmethod
+    def register_default_funcs(cls) -> None:
+        """注册默认的表达式函数"""
+
+        def SMA(series: pd.Series, timeperiod: int = 30, **kwargs) -> pd.Series:
+            return series.rolling(window=timeperiod, min_periods=1).mean()
+
+        def EMA(series: pd.Series, span: int = 30, **kwargs) -> pd.Series:
+            return series.ewm(span=span, adjust=False).mean()
+
+        def REF(series: pd.Series, n: int = 1) -> pd.Series:
+            return series.shift(n)
+
+        def HHV(series: pd.Series, n: int = 5) -> pd.Series:
+            return series.rolling(window=n, min_periods=1).max()
+
+        def LLV(series: pd.Series, n: int = 5) -> pd.Series:
+            return series.rolling(window=n, min_periods=1).min()
+
+        def SUM(series: pd.Series, n: int = 5) -> pd.Series:
+            return series.rolling(window=n, min_periods=1).sum()
+
+        def AVE(series: pd.Series, n: int = 5) -> pd.Series:
+            return series.rolling(window=n, min_periods=1).mean()
+
+        def STD(series: pd.Series, n: int = 5) -> pd.Series:
+            return series.rolling(window=n, min_periods=1).std()
+
+        def COUNT(condition, n: int = 5):
+            if isinstance(condition, pd.Series):
+                return condition.rolling(window=n, min_periods=1).sum()
+            return pd.Series(condition).rolling(window=n, min_periods=1).sum()
+
+        def EVERY(condition, n: int = 5):
+            if isinstance(condition, pd.Series):
+                return condition.rolling(window=n, min_periods=1).apply(
+                    lambda x: all(x), raw=False
+                )
+            return pd.Series(condition).rolling(window=n, min_periods=1).apply(
+                lambda x: all(x)
+            )
+
+        def EXIST(condition, n: int = 5):
+            if isinstance(condition, pd.Series):
+                return condition.rolling(window=n, min_periods=1).apply(
+                    lambda x: any(x), raw=False
+                )
+            return pd.Series(condition).rolling(window=n, min_periods=1).apply(
+                lambda x: any(x)
+            )
+
+        def CROSS(x, y):
+            if isinstance(x, pd.Series) and isinstance(y, pd.Series):
+                return (x > y) & (x.shift(1) <= y.shift(1))
+            x_series = pd.Series(x)
+            y_series = pd.Series(y)
+            return (x_series > y_series) & (x_series.shift(1) <= y_series.shift(1))
+
+        def UP(series, n: int = 1):
+            if isinstance(series, pd.Series):
+                return series > series.shift(n)
+            return pd.Series(series) > pd.Series(series).shift(n)
+
+        def DOWN(series, n: int = 1):
+            if isinstance(series, pd.Series):
+                return series < series.shift(n)
+            return pd.Series(series) < pd.Series(series).shift(n)
+
+        def IF(condition, true_value, false_value=0):
+            if isinstance(condition, pd.Series):
+                return pd.Series(
+                    np.where(condition, true_value, false_value),
+                    index=condition.index
+                )
+            return np.where(condition, true_value, false_value)
+
+        def BETWEEN(series, lower, upper):
+            if isinstance(series, pd.Series):
+                return (series >= lower) & (series <= upper)
+            return (pd.Series(series) >= lower) & (pd.Series(series) <= upper)
+
+        def MAX(series1, series2):
+            if isinstance(series1, pd.Series) and isinstance(series2, pd.Series):
+                return series1.combine(series2, max)
+            return np.maximum(series1, series2)
+
+        def MIN(series1, series2):
+            if isinstance(series1, pd.Series) and isinstance(series2, pd.Series):
+                return series1.combine(series2, min)
+            return np.minimum(series1, series2)
+
+        def BARSLAST(condition):
+            if not isinstance(condition, pd.Series):
+                condition = pd.Series(condition)
+            result = pd.Series(0, index=condition.index)
+            last_true_idx = -1
+            for i in range(len(condition)):
+                if condition.iloc[i]:
+                    last_true_idx = i
+                    result.iloc[i] = 0
+                elif last_true_idx >= 0:
+                    result.iloc[i] = i - last_true_idx
+                else:
+                    result.iloc[i] = len(condition)
+            return result
+
+        def BARSLASTCOUNT(condition):
+            if not isinstance(condition, pd.Series):
+                condition = pd.Series(condition)
+            result = pd.Series(0, index=condition.index, dtype=int)
+            count = 0
+            for i in range(len(condition)):
+                if condition.iloc[i]:
+                    count += 1
+                    result.iloc[i] = count
+                else:
+                    count = 0
+                    result.iloc[i] = 0
+            return result
+
+        def DIFF(series, n: int = 1):
+            if isinstance(series, pd.Series):
+                return series.diff(n)
+            return pd.Series(series).diff(n).values
+
+        def SLOPE(series, n: int):
+            def _slope(x):
+                if len(x) < 2:
+                    return 0
+                return np.polyfit(range(n), x, deg=1)[0]
+            if isinstance(series, pd.Series):
+                return series.rolling(window=n).apply(_slope, raw=True)
+            return pd.Series(series).rolling(window=n).apply(_slope, raw=True).values
+
+        def ABS(series):
+            if isinstance(series, pd.Series):
+                return series.abs()
+            return np.abs(series)
+
+        def SQRT(series):
+            if isinstance(series, pd.Series):
+                return series.apply(np.sqrt)
+            return np.sqrt(series)
+
+        def LN(series):
+            if isinstance(series, pd.Series):
+                return series.apply(np.log)
+            return np.log(series)
+
+        def POW(series, n):
+            if isinstance(series, pd.Series):
+                return series.apply(lambda x: np.power(x, n))
+            return np.power(series, n)
+
+        def DMA(series, alpha):
+            if isinstance(alpha, (int, float)):
+                if isinstance(series, pd.Series):
+                    return series.ewm(alpha=alpha, adjust=False).mean()
+                return pd.Series(series).ewm(alpha=alpha, adjust=False).mean().values
+            else:
+                alpha_array = np.array(alpha)
+                alpha_array[np.isnan(alpha_array)] = 1.0
+                result = np.zeros(len(series))
+                series_array = series.values if isinstance(series, pd.Series) else series
+                result[0] = series_array[0]
+                for i in range(1, len(series_array)):
+                    result[i] = alpha_array[i] * series_array[i] + (1 - alpha_array[i]) * result[i - 1]
+                if isinstance(series, pd.Series):
+                    return pd.Series(result, index=series.index)
+                return result
+
+        def RSI(series: pd.Series, timeperiod: int = 14) -> pd.Series:
+            delta = series.diff()
+            gain = delta.where(delta > 0, 0).rolling(window=timeperiod).mean()
+            loss = (-delta.where(delta < 0, 0)).rolling(window=timeperiod).mean()
+            with np.errstate(divide='ignore', invalid='ignore'):
+                rs = gain / loss
+                rsi_value = 100 - (100 / (1 + rs))
+                rsi_value = rsi_value.fillna(100)
+                rsi_value = rsi_value.clip(0, 100)
+            return rsi_value
+
+        def MACD(series: pd.Series, fastperiod: int = 12, slowperiod: int = 26, signalperiod: int = 9):
+            ema_fast = series.ewm(span=fastperiod, adjust=False).mean()
+            ema_slow = series.ewm(span=slowperiod, adjust=False).mean()
+            dif = ema_fast - ema_slow
+            dea = dif.ewm(span=signalperiod, adjust=False).mean()
+            macd_hist = (dif - dea) * 2
+            return dif
+
+        def ATR(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
+            tr1 = high - low
+            tr2 = abs(high - close.shift(1))
+            tr3 = abs(low - close.shift(1))
+            tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+            return tr.rolling(window=timeperiod, min_periods=1).mean()
+
+        def OBV(close: pd.Series, volume: pd.Series) -> pd.Series:
+            direction = np.sign(close.diff())
+            direction.iloc[0] = 1
+            return (volume * direction).cumsum()
+
+        def BBANDS(series: pd.Series, timeperiod: int = 20, nbdevup: float = 2, nbdevdn: float = 2):
+            mid = series.rolling(window=timeperiod).mean()
+            std = series.rolling(window=timeperiod).std()
+            up = mid + nbdevup * std
+            dn = mid - nbdevdn * std
+            return (up, mid, dn)
+
+        def CCI(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
+            tp = (high + low + close) / 3
+            ma_tp = tp.rolling(window=timeperiod).mean()
+            md = tp.rolling(window=timeperiod).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
+            cci_value = (tp - ma_tp) / (0.015 * md)
+            return cci_value
+
+        def ADX(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
+            up_move = high - high.shift(1)
+            down_move = low.shift(1) - low
+            plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0)
+            minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0)
+            tr_val = ATR(high, low, close, 1)
+            smoothed_tr = tr_val.ewm(alpha=1 / timeperiod, adjust=False).mean()
+            smoothed_plus_dm = plus_dm.ewm(alpha=1 / timeperiod, adjust=False).mean()
+            smoothed_minus_dm = minus_dm.ewm(alpha=1 / timeperiod, adjust=False).mean()
+            plus_di = 100 * smoothed_plus_dm / smoothed_tr
+            minus_di = 100 * smoothed_minus_dm / smoothed_tr
+            dx = 100 * abs(plus_di - minus_di) / (plus_di + minus_di)
+            adx_val = dx.rolling(window=timeperiod).mean()
+            return adx_val
+
+        def KDJ(high: pd.Series, low: pd.Series, close: pd.Series, n: int = 9, m1: int = 3, m2: int = 3):
+            low_n = low.rolling(window=n).min()
+            high_n = high.rolling(window=n).max()
+            rsv = (close - low_n) / (high_n - low_n) * 100
+            k = rsv.ewm(alpha=1/m1, adjust=False).mean()
+            d = k.ewm(alpha=1/m2, adjust=False).mean()
+            j = 3 * k - 2 * d
+            return k
+
+        def WR(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
+            high_n = high.rolling(window=timeperiod).max()
+            low_n = low.rolling(window=timeperiod).min()
+            wr_value = (high_n - close) / (high_n - low_n) * -100
+            return wr_value
+
+        cls._expression_funcs = {
+            "SMA": SMA,
+            "MA": SMA,
+            "EMA": EMA,
+            "REF": REF,
+            "HHV": HHV,
+            "LLV": LLV,
+            "SUM": SUM,
+            "AVE": AVE,
+            "STD": STD,
+            "COUNT": COUNT,
+            "EVERY": EVERY,
+            "EXIST": EXIST,
+            "CROSS": CROSS,
+            "UP": UP,
+            "DOWN": DOWN,
+            "IF": IF,
+            "BETWEEN": BETWEEN,
+            "MAX": MAX,
+            "MIN": MIN,
+            "BARSLAST": BARSLAST,
+            "BARSLASTCOUNT": BARSLASTCOUNT,
+            "DIFF": DIFF,
+            "SLOPE": SLOPE,
+            "ABS": ABS,
+            "SQRT": SQRT,
+            "LN": LN,
+            "POW": POW,
+            "DMA": DMA,
+            "RSI": RSI,
+            "MACD": MACD,
+            "ATR": ATR,
+            "OBV": OBV,
+            "BBANDS": BBANDS,
+            "CCI": CCI,
+            "ADX": ADX,
+            "KDJ": KDJ,
+            "WR": WR,
+        }
+
+
+ExpressionFactor.register_default_funcs()
 
 
 class FactorRegistry:
     """
     因子注册表
-    
+
     管理所有因子的注册和获取。
-    
+
     使用示例:
         # 注册因子
         @FactorRegistry.register("my_factor", aliases=["MY_FACTOR"])
         class MyFactor(FactorBase):
             ...
-        
+
         # 获取因子
         factor = FactorRegistry.get("my_factor")
-        
+
         # 列出所有因子
         factors = FactorRegistry.list_factors()
+
+        # 注册表达式因子
+        FactorRegistry.register_expression(
+            name="momentum_20",
+            expression="close / close.shift(20) - 1",
+            description="20日动量"
+        )
     """
-    
+
     _factors: Dict[str, FactorBase] = {}
     _aliases: Dict[str, str] = {}
-    
+
     @classmethod
     def register(cls, name: str, aliases: Optional[List[str]] = None):
         """
         注册因子装饰器
-        
+
         Args:
             name: 因子名称
             aliases: 因子别名列表
@@ -94,37 +562,105 @@ class FactorRegistry:
             factor = factor_class()
             factor.name = name
             cls._factors[name] = factor
-            
+
             if aliases:
                 for alias in aliases:
                     cls._aliases[alias.lower()] = name
-            
+
             return factor_class
         return decorator
-    
+
+    @classmethod
+    def register_expression(
+        cls,
+        name: str,
+        expression: str,
+        description: str = "",
+        category: str = "expression",
+        aliases: Optional[List[str]] = None,
+    ) -> 'ExpressionFactor':
+        """
+        注册表达式因子
+
+        Args:
+            name: 因子名称
+            expression: 表达式字符串，如 "close / close.shift(20) - 1"
+            description: 因子描述
+            category: 因子类别，默认 "expression"
+            aliases: 别名列表
+
+        Returns:
+            创建的 ExpressionFactor 实例
+
+        使用示例:
+            FactorRegistry.register_expression(
+                name="momentum_20",
+                expression="close / close.shift(20) - 1",
+                description="20日动量因子"
+            )
+
+            # 或者使用表达式函数注册
+            FactorRegistry.register_expression(
+                name="rsi_14",
+                expression="RSI(close, 14)",
+                description="RSI指标"
+            )
+        """
+        factor = ExpressionFactor(
+            name=name,
+            expression=expression,
+            description=description,
+            category=category,
+        )
+
+        cls._factors[name] = factor
+
+        if aliases:
+            for alias in aliases:
+                cls._aliases[alias.lower()] = name
+
+        return factor
+
+    @classmethod
+    def register_expression_func(cls, name: str, func: Callable) -> None:
+        """
+        注册表达式函数（全局可用）
+
+        Args:
+            name: 函数名称
+            func: 函数对象
+
+        使用示例:
+            def custom_func(series):
+                return series * 2
+
+            FactorRegistry.register_expression_func("CUSTOM", custom_func)
+        """
+        ExpressionFactor.register_func(name, func)
+
     @classmethod
     def get(cls, name: str) -> Optional[FactorBase]:
         """
         获取因子
-        
+
         Args:
             name: 因子名称或别名
-        
+
         Returns:
             因子实例，如果不存在返回 None
         """
         name_lower = name.lower()
         name = cls._aliases.get(name_lower, name_lower)
         return cls._factors.get(name)
-    
+
     @classmethod
     def list_factors(cls, category: Optional[str] = None) -> List[str]:
         """
         列出所有因子
-        
+
         Args:
             category: 按类别筛选
-        
+
         Returns:
             因子名称列表
         """
@@ -132,7 +668,7 @@ class FactorRegistry:
         if category:
             factors = [f for f in factors if cls._factors[f].category == category]
         return factors
-    
+
     @classmethod
     def list_categories(cls) -> List[str]:
         """列出所有类别"""
@@ -141,7 +677,7 @@ class FactorRegistry:
             if factor.category:
                 categories.add(factor.category)
         return list(categories)
-    
+
     @classmethod
     def clear(cls) -> None:
         """清除所有注册（用于测试）"""
@@ -157,16 +693,16 @@ def compute_factor(
 ) -> pd.Series:
     """
     计算单个因子
-    
+
     Args:
         factor_name: 因子名称或别名
         symbol: 股票代码
         end_date: 结束日期
         **kwargs: 其他参数
-    
+
     Returns:
         因子值序列
-    
+
     使用示例:
         ma5 = compute_factor("ma_5", "000001.SZ")
         pe = compute_factor("PE", "000001.SZ")  # 使用别名
@@ -184,15 +720,15 @@ def compute_factors(
 ) -> pd.DataFrame:
     """
     计算多个因子
-    
+
     Args:
         factor_names: 因子名称列表
         symbol: 股票代码
         end_date: 结束日期
-    
+
     Returns:
         DataFrame，每列为一个因子
-    
+
     使用示例:
         factors = compute_factors(["ma_5", "rsi_14", "macd"], "000001.SZ")
     """
@@ -211,5 +747,5 @@ def compute_factors(
                     result[name] = computed
         except Exception:
             result[name] = pd.Series(dtype=float)
-    
+
     return pd.DataFrame(result)

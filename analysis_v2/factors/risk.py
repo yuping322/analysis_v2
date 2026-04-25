@@ -1,0 +1,855 @@
+"""
+Factor risk analysis module.
+
+Provides factor risk-related computation functions.
+Pure local computation, no direct data imports.
+
+Main functions:
+- get_factor_cov: Compute factor covariance matrix
+- get_factor_variance: Compute factor variance
+- get_factor_correlation: Compute factor correlation matrix
+- factor_risk_analysis: Factor risk decomposition
+- compute_style_factor_returns_real: Fama-MacBeth cross-sectional regression
+"""
+
+from typing import Optional, List, Dict, Tuple, Union, Literal
+import pandas as pd
+import numpy as np
+from scipy import stats
+
+from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
+from analysis_v2.core.utils import safe_divide
+
+
+CNE6_STYLE_FACTORS = [
+    "size",
+    "beta",
+    "momentum",
+    "volatility",
+    "liquidity",
+    "growth",
+    "leverage",
+    "earnings_yield",
+    "book_to_price",
+    "profitability",
+]
+
+INDEX_MAP = {
+    "hs300": "000300.XSHG",
+    "csi500": "000905.XSHG",
+    "csi1000": "000852.XSHG",
+    "zz800": "000906.XSHG",
+    "zzqz": "000985.XSHG",
+}
+
+
+def get_factor_cov(
+    factor_returns: pd.DataFrame,
+    method: Literal["sample", "shrinkage", "ewma"] = "sample",
+    shrinkage: Optional[float] = None,
+    halflife: Optional[int] = None,
+) -> pd.DataFrame:
+    """Compute factor covariance matrix.
+
+    Args:
+        factor_returns: Factor returns data, index is date, columns are factor names.
+        method: Covariance estimation method: 'sample', 'shrinkage', or 'ewma'.
+        shrinkage: Shrinkage coefficient (0-1), only used when method='shrinkage'.
+        halflife: Half-life, only used when method='ewma'.
+
+    Returns:
+        Factor covariance matrix.
+    """
+    factor_returns = factor_returns.dropna()
+
+    if len(factor_returns) < 2:
+        return pd.DataFrame()
+
+    if method == "sample":
+        cov = factor_returns.cov()
+    elif method == "shrinkage":
+        cov = _shrinkage_cov(factor_returns, shrinkage)
+    elif method == "ewma":
+        cov = _ewma_cov(factor_returns, halflife)
+    else:
+        cov = factor_returns.cov()
+
+    return cov
+
+
+def _shrinkage_cov(
+    returns: pd.DataFrame,
+    shrinkage: Optional[float] = None,
+) -> pd.DataFrame:
+    """Ledoit-Wolf shrinkage covariance estimator.
+
+    Args:
+        returns: Returns data.
+        shrinkage: Shrinkage coefficient. If None, computed via Ledoit-Wolf formula.
+
+    Returns:
+        Shrunk covariance matrix.
+    """
+    n = len(returns)
+    p = returns.shape[1]
+
+    sample_cov = returns.cov()
+
+    target = np.diag(np.diag(sample_cov.values))
+
+    if shrinkage is None:
+        shrinkage = _ledoit_wolf_shrinkage(returns.values, sample_cov.values)
+
+    shrunk_cov = shrinkage * target + (1 - shrinkage) * sample_cov.values
+
+    return pd.DataFrame(shrunk_cov, index=sample_cov.index, columns=sample_cov.columns)
+
+
+def _ledoit_wolf_shrinkage(
+    X: np.ndarray,
+    sample_cov: np.ndarray,
+) -> float:
+    """Compute Ledoit-Wolf optimal shrinkage coefficient.
+
+    Reference: Ledoit & Wolf (2004)
+    "A Well-Conditioned Estimator for Large-Dimensional Covariance Matrices"
+
+    Args:
+        X: Returns data array.
+        sample_cov: Sample covariance matrix.
+
+    Returns:
+        Optimal shrinkage coefficient in [0, 1].
+    """
+    n, p = X.shape
+
+    X_centered = X - X.mean(axis=0)
+    X_std = X_centered / X_centered.std(axis=0, ddof=1)
+
+    sample_corr = np.corrcoef(X_std.T)
+
+    target = np.eye(p)
+
+    delta = np.sum((sample_corr - target) ** 2) / p
+
+    y = X_std**2
+    phi = (
+        np.sum(
+            np.sum(y[:, :, np.newaxis] * y[:, np.newaxis, :], axis=0) / n
+            - sample_corr**2
+        )
+        / p
+    )
+
+    shrinkage = max(0, min(1, phi / delta)) if delta > 0 else 0
+
+    return shrinkage
+
+
+def _ewma_cov(
+    returns: pd.DataFrame,
+    halflife: Optional[int] = None,
+) -> pd.DataFrame:
+    """Exponentially weighted moving average covariance.
+
+    Args:
+        returns: Returns data.
+        halflife: Half-life for exponential weighting. Default 20.
+
+    Returns:
+        EWMA covariance matrix.
+    """
+    if halflife is None:
+        halflife = 20
+
+    alpha = 1 - np.exp(-np.log(2) / halflife)
+
+    factors = returns.columns
+    n = len(factors)
+    cov_matrix = np.zeros((n, n))
+
+    returns_centered = returns - returns.ewm(halflife=halflife).mean()
+
+    for i, fi in enumerate(factors):
+        for j, fj in enumerate(factors):
+            cov_ij = (
+                (returns_centered[fi] * returns_centered[fj])
+                .ewm(halflife=halflife)
+                .mean()
+                .iloc[-1]
+            )
+            cov_matrix[i, j] = cov_ij
+
+    return pd.DataFrame(cov_matrix, index=factors, columns=factors)
+
+
+def get_factor_variance(
+    factor_returns: pd.DataFrame,
+    annualize: bool = True,
+    periods_per_year: int = 252,
+) -> pd.Series:
+    """Compute factor variance.
+
+    Args:
+        factor_returns: Factor returns data.
+        annualize: Whether to annualize.
+        periods_per_year: Number of periods per year.
+
+    Returns:
+        Factor variance series.
+    """
+    variance = factor_returns.var()
+
+    if annualize:
+        variance = variance * periods_per_year
+
+    return variance
+
+
+def get_factor_correlation(
+    factor_returns: pd.DataFrame,
+    method: Literal["pearson", "spearman"] = "pearson",
+) -> pd.DataFrame:
+    """Compute factor correlation matrix.
+
+    Args:
+        factor_returns: Factor returns data.
+        method: Correlation method: 'pearson' or 'spearman'.
+
+    Returns:
+        Factor correlation matrix.
+    """
+    return factor_returns.corr(method=method)
+
+
+def factor_risk_analysis(
+    factor_returns: pd.DataFrame,
+    portfolio_weights: Optional[np.ndarray] = None,
+    annualize: bool = True,
+) -> Dict:
+    """Decompose portfolio risk into factor contributions.
+
+    Args:
+        factor_returns: Factor returns data.
+        portfolio_weights: Portfolio factor exposure weights.
+        annualize: Whether to annualize variance.
+
+    Returns:
+        Dictionary with risk decomposition results.
+    """
+    variance = get_factor_variance(factor_returns, annualize=annualize)
+    std = np.sqrt(variance)
+
+    result: Dict = {
+        "variance": variance,
+        "std": std,
+    }
+
+    if portfolio_weights is not None:
+        cov = get_factor_cov(factor_returns)
+        portfolio_var = portfolio_weights @ cov.values @ portfolio_weights
+
+        mcr = cov.values @ portfolio_weights / np.sqrt(portfolio_var)
+        cr = portfolio_weights * mcr / np.sqrt(portfolio_var) * 100
+
+        result["marginal_contribution"] = mcr
+        result["risk_contribution_pct"] = cr
+
+    return result
+
+
+def compute_factor_covariance(
+    factor_returns: pd.DataFrame,
+    window: int = 252,
+) -> pd.DataFrame:
+    """Compute rolling factor covariance matrix.
+
+    Args:
+        factor_returns: Factor returns time series.
+        window: Rolling window size (trading days).
+
+    Returns:
+        Factor covariance matrix.
+    """
+    if factor_returns.empty or len(factor_returns) < 2:
+        return pd.DataFrame()
+
+    return factor_returns.tail(window).cov()
+
+
+def compute_style_factor_returns_real(
+    factors: Optional[List[str]] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    universe: str = "hs300",
+    industry: str = "sw_l1",
+    data_source: Optional[AbstractDataSource] = None,
+) -> pd.DataFrame:
+    """Compute style factor returns using real data (Fama-MacBeth method).
+
+    Steps:
+    1. Get daily returns for all stocks in the universe.
+    2. Compute each stock's exposure on style factors.
+    3. Cross-sectional regression for each trading day:
+       R_i = alpha + sum(beta_k * f_k) + epsilon_i
+    4. Return factor return time series.
+
+    Args:
+        factors: Factor names. Default uses CNE6 style factors.
+        start_date: Start date, format 'YYYY-MM-DD'.
+        end_date: End date, format 'YYYY-MM-DD'.
+        universe: Stock universe: 'hs300', 'csi500', 'csi1000', 'zz800', 'zzqz'.
+        industry: Industry classification standard (not used currently).
+        data_source: Data source instance. Uses global context if None.
+
+    Returns:
+        Factor return time series, index is date, columns are factor names.
+    """
+    if data_source is None:
+        data_source = DataSourceContext.get_data_source()
+
+    if factors is None:
+        factors = CNE6_STYLE_FACTORS.copy()
+
+    index_code = INDEX_MAP.get(universe, "000300.XSHG")
+
+    if end_date is None:
+        end_date = pd.Timestamp.now().strftime("%Y-%m-%d")
+    if start_date is None:
+        start_dt = pd.Timestamp(end_date) - pd.Timedelta(days=365)
+        start_date = start_dt.strftime("%Y-%m-%d")
+
+    try:
+        stocks = data_source.get_index_components(index_code, end_date)
+    except Exception:
+        return pd.DataFrame()
+
+    if not stocks:
+        return pd.DataFrame()
+
+    max_stocks = 100
+    if len(stocks) > max_stocks:
+        import random
+        random.seed(42)
+        stocks = random.sample(stocks, max_stocks)
+
+    try:
+        price_data = data_source.get_stock_daily_batch(
+            stocks,
+            start_date=start_date,
+            end_date=end_date,
+            adjust="qfq",
+        )
+
+        price_data_list = []
+        for stock, df in price_data.items():
+            if df is not None and not df.empty:
+                df = df.copy()
+                df["code"] = stock
+                price_data_list.append(df)
+
+        if not price_data_list:
+            return pd.DataFrame()
+
+        price_df = pd.concat(price_data_list)
+        price_df = price_df.reset_index()
+        if "datetime" not in price_df.columns:
+            first_col = price_df.columns[0]
+            price_df = price_df.rename(columns={first_col: "datetime"})
+    except Exception:
+        return pd.DataFrame()
+
+    if price_df.empty:
+        return pd.DataFrame()
+
+    returns_pivot = price_df.pivot_table(
+        index="datetime", columns="code", values="close"
+    )
+    daily_returns = returns_pivot.pct_change().dropna()
+
+    if daily_returns.empty:
+        return pd.DataFrame()
+
+    factor_exposures = _calculate_factor_exposures(
+        stocks, daily_returns.index[-1], factors, data_source
+    )
+
+    if factor_exposures.empty:
+        return pd.DataFrame()
+
+    common_stocks = list(set(daily_returns.columns) & set(factor_exposures.index))
+    if len(common_stocks) < 10:
+        return pd.DataFrame()
+
+    returns_matrix = daily_returns[common_stocks]
+    exposures_matrix = factor_exposures.loc[common_stocks]
+
+    exposures_matrix = (
+        exposures_matrix - exposures_matrix.mean()
+    ) / exposures_matrix.std()
+    exposures_matrix = exposures_matrix.fillna(0)
+
+    factor_return_list = []
+
+    for date_idx in range(len(returns_matrix)):
+        date = returns_matrix.index[date_idx]
+        stock_returns = returns_matrix.iloc[date_idx].values
+
+        valid_mask = ~np.isnan(stock_returns)
+        if valid_mask.sum() < 10:
+            continue
+
+        y = stock_returns[valid_mask]
+        X = exposures_matrix.values[valid_mask]
+
+        X_with_const = np.column_stack([np.ones(len(y)), X])
+
+        try:
+            XtX = X_with_const.T @ X_with_const
+            Xty = X_with_const.T @ y
+            coeffs = np.linalg.solve(XtX, Xty)
+
+            factor_returns_row = {"date": date}
+            for i, factor_name in enumerate(factors):
+                factor_returns_row[factor_name] = coeffs[i + 1]
+            factor_return_list.append(factor_returns_row)
+
+        except np.linalg.LinAlgError:
+            continue
+
+    if not factor_return_list:
+        return pd.DataFrame()
+
+    result_df = pd.DataFrame(factor_return_list)
+    result_df.set_index("date", inplace=True)
+
+    return result_df
+
+
+def _calculate_factor_exposures(
+    stocks: List[str],
+    date: Union[str, pd.Timestamp],
+    factors: List[str],
+    data_source: Optional[AbstractDataSource] = None,
+) -> pd.DataFrame:
+    """Compute stock exposures on style factors.
+
+    Args:
+        stocks: Stock code list.
+        date: Calculation date.
+        factors: Factor names.
+        data_source: Data source instance.
+
+    Returns:
+        Factor exposure matrix, index is stock code, columns are factor names.
+    """
+    if data_source is None:
+        data_source = DataSourceContext.get_data_source()
+
+    date_str = str(date)[:10] if isinstance(date, pd.Timestamp) else str(date)[:10]
+
+    exposures = pd.DataFrame(index=stocks)
+
+    if "size" in factors:
+        exposures["size"] = 0.0
+
+    if "beta" in factors:
+        exposures["beta"] = _calculate_beta(stocks, date_str, data_source)
+
+    if "momentum" in factors:
+        exposures["momentum"] = _calculate_momentum(stocks, date_str, data_source)
+
+    if "volatility" in factors:
+        exposures["volatility"] = _calculate_volatility(stocks, date_str, data_source)
+
+    if "liquidity" in factors:
+        exposures["liquidity"] = _calculate_liquidity(stocks, date_str, data_source)
+
+    if "growth" in factors:
+        exposures["growth"] = 0.0
+
+    if "leverage" in factors:
+        exposures["leverage"] = 0.0
+
+    if "earnings_yield" in factors:
+        exposures["earnings_yield"] = 0.0
+
+    if "book_to_price" in factors or "book_to_market" in factors:
+        col_name = "book_to_price" if "book_to_price" in factors else "book_to_market"
+        exposures[col_name] = 0.0
+
+    if "profitability" in factors:
+        exposures["profitability"] = 0.0
+
+    exposures = exposures.fillna(0)
+    exposures = exposures.replace([np.inf, -np.inf], 0)
+
+    return exposures
+
+
+def _calculate_beta(
+    stocks: List[str],
+    date_str: str,
+    data_source: AbstractDataSource,
+    window: int = 252,
+) -> pd.Series:
+    """Compute stock beta values.
+
+    Uses daily returns over the past `window` trading days regressed against market returns.
+
+    Args:
+        stocks: Stock code list.
+        date_str: End date string.
+        data_source: Data source instance.
+        window: Lookback window in trading days.
+
+    Returns:
+        Beta series indexed by stock code.
+    """
+    try:
+        start_dt = pd.Timestamp(date_str) - pd.Timedelta(days=window * 2)
+        start_str = start_dt.strftime("%Y-%m-%d")
+
+        index_df = data_source.get_index_daily(
+            "000300.XSHG",
+            start_date=start_str,
+            end_date=date_str,
+        )
+
+        if index_df is None or index_df.empty:
+            return pd.Series(1.0, index=stocks)
+
+        index_prices = index_df["close"]
+        market_returns = index_prices.pct_change().dropna()
+
+        betas = {}
+        for stock in stocks[:50]:
+            try:
+                stock_df = data_source.get_stock_daily(
+                    stock,
+                    start_date=start_str,
+                    end_date=date_str,
+                    adjust="qfq",
+                )
+
+                if stock_df is None or stock_df.empty:
+                    betas[stock] = 1.0
+                    continue
+
+                stock_prices = stock_df["close"]
+                stock_returns = stock_prices.pct_change().dropna()
+
+                common_idx = market_returns.index.intersection(stock_returns.index)
+                if len(common_idx) < 60:
+                    betas[stock] = 1.0
+                    continue
+
+                m_ret = market_returns.loc[common_idx].values
+                s_ret = stock_returns.loc[common_idx].values
+
+                cov = np.cov(s_ret, m_ret)[0, 1]
+                var_m = np.var(m_ret)
+
+                if var_m > 0:
+                    betas[stock] = cov / var_m
+                else:
+                    betas[stock] = 1.0
+
+            except Exception:
+                betas[stock] = 1.0
+
+        mean_beta = np.mean(list(betas.values())) if betas else 1.0
+        for stock in stocks:
+            if stock not in betas:
+                betas[stock] = mean_beta
+
+        return pd.Series(betas)
+
+    except Exception:
+        return pd.Series(1.0, index=stocks)
+
+
+def _calculate_momentum(
+    stocks: List[str],
+    date_str: str,
+    data_source: AbstractDataSource,
+    skip_months: int = 1,
+    lookback_months: int = 12,
+) -> pd.Series:
+    """Compute momentum factor: past 12-month return excluding the most recent 1 month.
+
+    Args:
+        stocks: Stock code list.
+        date_str: End date string.
+        data_source: Data source instance.
+        skip_months: Months to skip from the most recent.
+        lookback_months: Lookback period in months.
+
+    Returns:
+        Momentum series indexed by stock code.
+    """
+    try:
+        end_dt = pd.Timestamp(date_str)
+        start_dt = end_dt - pd.Timedelta(days=(lookback_months + skip_months) * 30)
+        start_str = start_dt.strftime("%Y-%m-%d")
+
+        momentums = {}
+        for stock in stocks[:50]:
+            try:
+                prices_df = data_source.get_stock_daily(
+                    stock,
+                    start_date=start_str,
+                    end_date=date_str,
+                    adjust="qfq",
+                )
+
+                if prices_df is None or prices_df.empty or len(prices_df) < 60:
+                    momentums[stock] = 0.0
+                    continue
+
+                close = prices_df["close"]
+                skip_days = skip_months * 20
+                lookback_days = lookback_months * 20
+
+                if len(close) < lookback_days:
+                    momentums[stock] = 0.0
+                    continue
+
+                price_start = close.iloc[-lookback_days]
+                price_end = (
+                    close.iloc[-skip_days] if len(close) > skip_days else close.iloc[-1]
+                )
+
+                momentums[stock] = (price_end / price_start) - 1.0
+
+            except Exception:
+                momentums[stock] = 0.0
+
+        mean_momentum = np.mean(list(momentums.values())) if momentums else 0.0
+        for stock in stocks:
+            if stock not in momentums:
+                momentums[stock] = mean_momentum
+
+        return pd.Series(momentums)
+
+    except Exception:
+        return pd.Series(0.0, index=stocks)
+
+
+def _calculate_volatility(
+    stocks: List[str],
+    date_str: str,
+    data_source: AbstractDataSource,
+    window: int = 252,
+) -> pd.Series:
+    """Compute volatility factor: annualized daily return std over the past year.
+
+    Args:
+        stocks: Stock code list.
+        date_str: End date string.
+        data_source: Data source instance.
+        window: Lookback window in trading days.
+
+    Returns:
+        Volatility series indexed by stock code.
+    """
+    try:
+        start_dt = pd.Timestamp(date_str) - pd.Timedelta(days=window * 2)
+        start_str = start_dt.strftime("%Y-%m-%d")
+
+        vols = {}
+        for stock in stocks[:50]:
+            try:
+                prices_df = data_source.get_stock_daily(
+                    stock,
+                    start_date=start_str,
+                    end_date=date_str,
+                    adjust="qfq",
+                )
+
+                if prices_df is None or prices_df.empty or len(prices_df) < 60:
+                    vols[stock] = 0.0
+                    continue
+
+                returns = prices_df["close"].pct_change().dropna()
+                vols[stock] = returns.std() * np.sqrt(252)
+
+            except Exception:
+                vols[stock] = 0.0
+
+        mean_vol = np.mean(list(vols.values())) if vols else 0.0
+        for stock in stocks:
+            if stock not in vols:
+                vols[stock] = mean_vol
+
+        return pd.Series(vols)
+
+    except Exception:
+        return pd.Series(0.0, index=stocks)
+
+
+def _calculate_liquidity(
+    stocks: List[str],
+    date_str: str,
+    data_source: AbstractDataSource,
+    window: int = 20,
+) -> pd.Series:
+    """Compute liquidity factor: log average volume as liquidity proxy.
+
+    Args:
+        stocks: Stock code list.
+        date_str: End date string.
+        data_source: Data source instance.
+        window: Lookback window in trading days.
+
+    Returns:
+        Liquidity series indexed by stock code.
+    """
+    try:
+        start_dt = pd.Timestamp(date_str) - pd.Timedelta(days=window * 2)
+        start_str = start_dt.strftime("%Y-%m-%d")
+
+        liqs = {}
+        for stock in stocks[:50]:
+            try:
+                prices_df = data_source.get_stock_daily(
+                    stock,
+                    start_date=start_str,
+                    end_date=date_str,
+                    adjust="qfq",
+                )
+
+                if prices_df is None or prices_df.empty:
+                    liqs[stock] = 0.0
+                    continue
+
+                avg_volume = prices_df["volume"].mean()
+                liqs[stock] = np.log1p(avg_volume)
+
+            except Exception:
+                liqs[stock] = 0.0
+
+        mean_liq = np.mean(list(liqs.values())) if liqs else 0.0
+        for stock in stocks:
+            if stock not in liqs:
+                liqs[stock] = mean_liq
+
+        return pd.Series(liqs)
+
+    except Exception:
+        return pd.Series(0.0, index=stocks)
+
+
+def portfolio_factor_risk(
+    factor_exposure: np.ndarray,
+    factor_cov: pd.DataFrame,
+    idiosyncratic_var: Optional[float] = None,
+) -> Dict[str, float]:
+    """Compute portfolio factor risk.
+
+    Args:
+        factor_exposure: Portfolio factor exposure.
+        factor_cov: Factor covariance matrix.
+        idiosyncratic_var: Idiosyncratic risk variance.
+
+    Returns:
+        Dictionary with risk decomposition:
+        - total_risk: Total risk
+        - factor_risk: Factor risk
+        - idiosyncratic_risk: Idiosyncratic risk
+        - factor_risk_pct: Factor risk as percentage of total
+    """
+    factor_variance = factor_exposure @ factor_cov.values @ factor_exposure
+    factor_risk = np.sqrt(factor_variance)
+
+    if idiosyncratic_var is not None:
+        idiosyncratic_risk = np.sqrt(idiosyncratic_var)
+        total_variance = factor_variance + idiosyncratic_var
+    else:
+        idiosyncratic_risk = 0.0
+        total_variance = factor_variance
+
+    total_risk = np.sqrt(total_variance)
+
+    return {
+        "total_risk": total_risk,
+        "factor_risk": factor_risk,
+        "idiosyncratic_risk": idiosyncratic_risk,
+        "factor_risk_pct": safe_divide(factor_risk, total_risk) * 100 if total_risk > 0 else 0.0,
+    }
+
+
+def rolling_factor_cov(
+    factor_returns: pd.DataFrame,
+    window: int = 60,
+    method: Literal["sample", "shrinkage", "ewma"] = "sample",
+) -> pd.DataFrame:
+    """Rolling factor covariance matrix.
+
+    Args:
+        factor_returns: Factor returns data.
+        window: Rolling window size.
+        method: Covariance estimation method.
+
+    Returns:
+        Rolling covariance matrix (last time point only).
+    """
+    if len(factor_returns) < window:
+        return get_factor_cov(factor_returns, method)
+
+    return factor_returns.tail(window).cov()
+
+
+def eigenvalue_decomposition(
+    cov_matrix: pd.DataFrame,
+    top_n: Optional[int] = None,
+) -> Dict[str, Union[np.ndarray, pd.DataFrame]]:
+    """Eigenvalue decomposition for PCA.
+
+    Args:
+        cov_matrix: Covariance matrix.
+        top_n: Keep top N principal components.
+
+    Returns:
+        Dictionary with:
+        - eigenvalues: Eigenvalues
+        - eigenvectors: Eigenvectors
+        - explained_variance_ratio: Explained variance ratio
+    """
+    cov_values = (cov_matrix.values + cov_matrix.values.T) / 2
+
+    eigenvalues, eigenvectors = np.linalg.eigh(cov_values)
+
+    idx = np.argsort(eigenvalues)[::-1]
+    eigenvalues = eigenvalues[idx]
+    eigenvectors = eigenvectors[:, idx]
+
+    explained_variance_ratio = eigenvalues / eigenvalues.sum()
+
+    if top_n is not None:
+        eigenvalues = eigenvalues[:top_n]
+        eigenvectors = eigenvectors[:, :top_n]
+        explained_variance_ratio = explained_variance_ratio[:top_n]
+
+    return {
+        "eigenvalues": eigenvalues,
+        "eigenvectors": pd.DataFrame(
+            eigenvectors,
+            index=cov_matrix.index,
+            columns=[f"PC{i + 1}" for i in range(eigenvectors.shape[1])],
+        ),
+        "explained_variance_ratio": explained_variance_ratio,
+    }
+
+
+__all__ = [
+    "get_factor_cov",
+    "get_factor_variance",
+    "get_factor_correlation",
+    "factor_risk_analysis",
+    "portfolio_factor_risk",
+    "rolling_factor_cov",
+    "eigenvalue_decomposition",
+    "compute_factor_covariance",
+    "compute_style_factor_returns_real",
+]

@@ -8,8 +8,72 @@ import pandas as pd
 import numpy as np
 
 from .base import SignalBase
-from ..indicators import kdj, wr, cci
+from ..indicators import kdj, wr, cci, bias
 from ..data.fetcher import get_ohlcv
+
+
+class BIASExtremSignal(SignalBase):
+    """
+    BIAS极值信号
+    
+    BIAS <= -5 超卖买入，BIAS >= 5 超买卖出
+    
+    使用示例:
+        signal = BIASExtremSignal(window=6)
+        result = signal.detect("000001.SZ")
+    """
+    
+    name = "bias_extrem"
+    signal_type = "extreme"
+    description = "BIAS极值信号"
+    
+    def __init__(
+        self,
+        window: int = 6,
+        overbought: float = 5,
+        oversold: float = -5,
+        data_source=None
+    ):
+        super().__init__(data_source)
+        self.window = window
+        self.overbought = overbought
+        self.oversold = oversold
+    
+    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+        """检测BIAS极值信号"""
+        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        
+        if df.empty:
+            return pd.DataFrame()
+        
+        bias_value = bias(df['close'], self.window)
+        
+        signals = []
+        for i in range(self.window, len(df)):
+            date = df.index[i] if 'date' not in df.columns else df['date'].iloc[i]
+            bias_val = bias_value.iloc[i]
+            
+            if pd.isna(bias_val):
+                continue
+            
+            if bias_val >= self.overbought:
+                signals.append({
+                    'date': date,
+                    'type': 'bias_overbought',
+                    'direction': 'sell',
+                    'strength': min((bias_val - self.overbought) / 10, 1.0),
+                    'metadata': {'bias': bias_val, 'window': self.window}
+                })
+            elif bias_val <= self.oversold:
+                signals.append({
+                    'date': date,
+                    'type': 'bias_oversold',
+                    'direction': 'buy',
+                    'strength': min((self.oversold - bias_val) / 10, 1.0),
+                    'metadata': {'bias': bias_val, 'window': self.window}
+                })
+        
+        return pd.DataFrame(signals)
 
 
 class KDJSignal(SignalBase):

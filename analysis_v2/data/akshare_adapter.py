@@ -1,15 +1,17 @@
 """AKShare 数据源实现
 
 基于 AKShare 开源库的数据源适配器，
-对接东方财富等公开数据源。
+对接东方财富、新浪、同花顺、巨潮等多数据源。
 """
 
 import logging
 import time
+import re
 from typing import Optional, List, Dict
 
 import pandas as pd
 import akshare as ak
+import requests
 
 from ..core.interface import (
     AbstractDataSource,
@@ -24,7 +26,15 @@ logger = logging.getLogger(__name__)
 
 
 class AKShareDataSource(AbstractDataSource):
-    """AKShare 数据源实现"""
+    """AKShare 数据源实现
+
+    多数据源策略：
+    - 日线行情：东方财富 (主) → 新浪 API (备)
+    - 指数行情：新浪 API
+    - 行业数据：同花顺
+    - 股票信息：巨潮资讯
+    - 行情快照：新浪 API
+    """
 
     def __init__(self):
         """初始化适配器"""
@@ -86,6 +96,64 @@ class AKShareDataSource(AbstractDataSource):
                 df[col] = pd.to_numeric(df[col], errors="coerce")
         return df
 
+    # ==================== 新浪 API 直连 ====================
+
+    def _fetch_sina_daily(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        adjust: str = "qfq",
+    ) -> pd.DataFrame:
+        """通过新浪 API 获取日线数据（东方财富备选）"""
+        try:
+            code = self._normalize_symbol(symbol)
+            prefix = "sh" if code.startswith("6") else "sz"
+            sina_symbol = f"{prefix}{code}"
+
+            url = "https://quotes.sina.cn/cn/api/jsonp_v2.php/var/CN_MarketDataService.getKLineData"
+            params = {
+                "symbol": sina_symbol,
+                "scale": "240",
+                "ma": "no",
+                "datalen": "1000",
+            }
+
+            resp = requests.get(url, params=params, timeout=15, proxies={"http": None, "https": None})
+            text = resp.text
+
+            match = re.search(r"\((.*)\)", text, re.DOTALL)
+            if not match:
+                return pd.DataFrame()
+
+            import json
+            data = json.loads(match.group(1))
+            if not data:
+                return pd.DataFrame()
+
+            df = pd.DataFrame(data)
+            df = df.rename(columns={
+                "day": "date",
+                "open": "open",
+                "high": "high",
+                "low": "low",
+                "close": "close",
+                "volume": "volume",
+            })
+
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume"])
+
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+
+            return df.sort_index()
+        except Exception as e:
+            logger.error(f"_fetch_sina_daily failed for {symbol}: {e}")
+            return pd.DataFrame()
+
     # ==================== 1. 行情数据 ====================
 
     def get_stock_daily(
@@ -96,7 +164,10 @@ class AKShareDataSource(AbstractDataSource):
         count: Optional[int] = None,
         adjust: AdjustType = "qfq",
     ) -> pd.DataFrame:
-        """获取单只股票的日线行情数据"""
+        """获取单只股票的日线行情数据
+
+        优先使用东方财富，失败则回退到新浪 API。
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -106,37 +177,45 @@ class AKShareDataSource(AbstractDataSource):
                 start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
                 start_date = start_dt.strftime("%Y-%m-%d")
 
-            ak_start = self._normalize_date(start_date) if start_date else ""
-            ak_end = self._normalize_date(end_date) if end_date else ""
-            ak_adjust = adjust if adjust != "none" else ""
+            # 尝试东方财富
+            try:
+                ak_start = self._normalize_date(start_date) if start_date else "19700101"
+                ak_end = self._normalize_date(end_date) if end_date else "20500101"
+                ak_adjust = adjust if adjust != "none" else ""
 
-            df = ak.stock_zh_a_hist(
-                symbol=ak_symbol,
-                period="daily",
-                start_date=ak_start,
-                end_date=ak_end,
-                adjust=ak_adjust,
-            )
+                df = ak.stock_zh_a_hist(
+                    symbol=ak_symbol,
+                    period="daily",
+                    start_date=ak_start,
+                    end_date=ak_end,
+                    adjust=ak_adjust,
+                )
 
-            if df is None or df.empty:
-                return pd.DataFrame()
+                if df is not None and not df.empty:
+                    col_map = {
+                        "日期": "date",
+                        "开盘": "open",
+                        "最高": "high",
+                        "最低": "low",
+                        "收盘": "close",
+                        "成交量": "volume",
+                        "成交额": "amount",
+                        "换手率": "turnover_rate",
+                    }
+                    df = self._normalize_df_columns(df, col_map)
+                    df = self._set_datetime_index(df, "date")
+                    df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
 
-            col_map = {
-                "日期": "date",
-                "开盘": "open",
-                "最高": "high",
-                "最低": "low",
-                "收盘": "close",
-                "成交量": "volume",
-                "成交额": "amount",
-                "换手率": "turnover_rate",
-            }
+                    if count is not None:
+                        df = df.tail(count)
+                    return df
+            except Exception as e:
+                logger.warning(f"东方财富 stock_zh_a_hist 失败，回退新浪 API: {e}")
 
-            df = self._normalize_df_columns(df, col_map)
-            df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
+            # 回退到新浪 API
+            df = self._fetch_sina_daily(symbol, start_date, end_date, adjust)
 
-            if count is not None:
+            if count is not None and not df.empty:
                 df = df.tail(count)
 
             return df
@@ -545,7 +624,10 @@ class AKShareDataSource(AbstractDataSource):
         end_date: Optional[str] = None,
         count: Optional[int] = None,
     ) -> pd.DataFrame:
-        """获取指数的日线行情数据"""
+        """获取指数的日线行情数据
+
+        使用新浪 API (stock_zh_index_daily)。
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -555,28 +637,15 @@ class AKShareDataSource(AbstractDataSource):
                 start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
                 start_date = start_dt.strftime("%Y-%m-%d")
 
-            ak_start = self._normalize_date(start_date) if start_date else ""
-            ak_end = self._normalize_date(end_date) if end_date else ""
-
+            # 使用新浪 API
             prefix = "sh" if ak_symbol.startswith("000") else "sz"
-            df = ak.stock_zh_index_daily_em(symbol=f"{prefix}{ak_symbol}")
+            df = ak.stock_zh_index_daily(symbol=f"{prefix}{ak_symbol}")
 
             if df is None or df.empty:
                 return pd.DataFrame()
 
-            col_map = {
-                "date": "date",
-                "open": "open",
-                "high": "high",
-                "low": "low",
-                "close": "close",
-                "volume": "volume",
-                "amount": "amount",
-            }
-
-            df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume"])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -626,49 +695,75 @@ class AKShareDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        """获取行业指数的日线行情数据"""
+        """获取行业指数的日线行情数据
+
+        使用同花顺行业数据源。
+        """
         self._require_available()
         try:
-            df = ak.stock_board_industry_name_em()
+            # 使用同花顺行业列表
+            df_names = ak.stock_board_industry_name_ths()
 
-            if df is None or df.empty:
+            if df_names is None or df_names.empty:
                 return pd.DataFrame()
 
-            name_col = None
-            for col in df.columns:
-                if "名称" in col or "name" in col.lower():
-                    name_col = col
-                    break
+            # 匹配行业名称
+            name_col = "name" if "name" in df_names.columns else df_names.columns[0]
+            matched = df_names[df_names[name_col] == industry_name]
+            if matched.empty:
+                # 模糊匹配
+                for _, row in df_names.iterrows():
+                    if industry_name in str(row[name_col]):
+                        matched = pd.DataFrame([row])
+                        break
 
-            if name_col is None:
-                return pd.DataFrame()
-
-            matched = df[df[name_col] == industry_name]
             if matched.empty:
                 return pd.DataFrame()
 
+            # 获取行业代码
+            code_col = "code" if "code" in df_names.columns else df_names.columns[1]
+            industry_code = str(matched.iloc[0][code_col])
+
+            # 获取行业历史数据
+            df_hist = ak.stock_board_industry_index_ths(
+                symbol=industry_name,
+                start_date=self._normalize_date(start_date) if start_date else "20200101",
+                end_date=self._normalize_date(end_date) if end_date else "20500101",
+            )
+
+            if df_hist is None or df_hist.empty:
+                return pd.DataFrame()
+
             col_map = {
+                "date": "date",
                 "日期": "date",
+                "open": "open",
                 "开盘": "open",
+                "high": "high",
                 "最高": "high",
+                "low": "low",
                 "最低": "low",
+                "close": "close",
                 "收盘": "close",
+                "volume": "volume",
                 "成交量": "volume",
+                "amount": "amount",
                 "成交额": "amount",
+                "change_pct": "change_pct",
                 "涨跌幅": "change_pct",
             }
 
-            result = self._normalize_df_columns(matched, col_map)
-            if "date" in result.columns:
-                result = self._set_datetime_index(result, "date")
-            result = self._to_numeric_cols(result, ["open", "high", "low", "close", "volume", "amount", "change_pct"])
+            df_hist = self._normalize_df_columns(df_hist, col_map)
+            if "date" in df_hist.columns:
+                df_hist = self._set_datetime_index(df_hist, "date")
+            df_hist = self._to_numeric_cols(df_hist, ["open", "high", "low", "close", "volume", "amount", "change_pct"])
 
             if start_date:
-                result = result[result.index >= pd.Timestamp(start_date)]
+                df_hist = df_hist[df_hist.index >= pd.Timestamp(start_date)]
             if end_date:
-                result = result[result.index <= pd.Timestamp(end_date)]
+                df_hist = df_hist[df_hist.index <= pd.Timestamp(end_date)]
 
-            return result
+            return df_hist
         except Exception as e:
             logger.error(f"get_industry_daily failed for {industry_name}: {e}")
             return pd.DataFrame()
@@ -677,28 +772,18 @@ class AKShareDataSource(AbstractDataSource):
         self,
         level: IndustryLevel = "sw_l1",
     ) -> List[str]:
-        """获取行业分类列表"""
+        """获取行业分类列表
+
+        使用同花顺行业分类。
+        """
         self._require_available()
         try:
-            if level == "sw_l1":
-                df = ak.stock_board_industry_name_em()
-            elif level == "sw_l2":
-                df = ak.stock_board_industry_cons_em(symbol="全部")
-            else:
-                df = ak.stock_board_industry_name_em()
+            df = ak.stock_board_industry_name_ths()
 
             if df is None or df.empty:
                 return []
 
-            name_col = None
-            for col in df.columns:
-                if "名称" in col or "name" in col.lower() or "板块" in col:
-                    name_col = col
-                    break
-
-            if name_col is None:
-                return []
-
+            name_col = "name" if "name" in df.columns else df.columns[0]
             return df[name_col].dropna().unique().tolist()
         except Exception as e:
             logger.error(f"get_industry_list failed for level={level}: {e}")
@@ -709,29 +794,40 @@ class AKShareDataSource(AbstractDataSource):
         symbols: List[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
-        """获取股票的行业分类信息"""
+        """获取股票的行业分类信息
+
+        使用巨潮资讯 stock_profile_cninfo。
+        """
         self._require_available()
         try:
             rows = []
             for symbol in symbols:
                 ak_symbol = self._normalize_symbol(symbol)
-                info = ak.stock_individual_info_em(symbol=ak_symbol)
+                try:
+                    info = ak.stock_profile_cninfo(symbol=ak_symbol)
 
-                if info is not None and not info.empty:
-                    industry = None
-                    industry_code = None
-                    for _, row in info.iterrows():
-                        item = str(row.iloc[0]) if len(row) > 0 else ""
-                        value = str(row.iloc[1]) if len(row) > 1 else ""
-                        if "行业" in item:
-                            industry = value
-                        elif "代码" in item:
-                            industry_code = value
+                    if info is not None and not info.empty:
+                        industry = None
+                        company_name = None
+                        for col in info.columns:
+                            if "行业" in col:
+                                industry = str(info[col].iloc[0]) if pd.notna(info[col].iloc[0]) else None
+                            elif "公司" in col and "名称" in col:
+                                company_name = str(info[col].iloc[0]) if pd.notna(info[col].iloc[0]) else None
 
+                        rows.append({
+                            "symbol": symbol,
+                            "industry": industry,
+                            "industry_code": None,
+                            "name": company_name,
+                        })
+                except Exception as e:
+                    logger.warning(f"stock_profile_cninfo failed for {symbol}: {e}")
                     rows.append({
                         "symbol": symbol,
-                        "industry": industry,
-                        "industry_code": industry_code,
+                        "industry": None,
+                        "industry_code": None,
+                        "name": None,
                     })
 
                 time.sleep(0.1)
@@ -756,17 +852,24 @@ class AKShareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
 
+            # 兼容不同版本的列名
             col_map = {
                 "日期": "date",
                 "1年": "yield_1y",
                 "5年": "yield_5y",
                 "10年": "yield_10y",
                 "30年": "yield_30y",
+                "中国国债收益率1年": "yield_1y",
+                "中国国债收益率2年": "yield_2y",
+                "中国国债收益率5年": "yield_5y",
+                "中国国债收益率10年": "yield_10y",
+                "中国国债收益率30年": "yield_30y",
             }
 
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["yield_1y", "yield_5y", "yield_10y", "yield_30y"])
+            yield_cols = [c for c in ["yield_1y", "yield_2y", "yield_5y", "yield_10y", "yield_30y"] if c in df.columns]
+            df = self._to_numeric_cols(df, yield_cols)
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -782,24 +885,39 @@ class AKShareDataSource(AbstractDataSource):
         self,
         date: str,
     ) -> pd.DataFrame:
-        """获取指定日期的全市场行情快照"""
+        """获取指定日期的全市场行情快照
+
+        使用新浪 API (stock_zh_a_spot)。
+        """
         self._require_available()
         try:
-            df = ak.stock_zh_a_spot_em()
+            df = ak.stock_zh_a_spot()
 
             if df is None or df.empty:
                 return pd.DataFrame()
 
             col_map = {
+                "code": "symbol",
                 "代码": "symbol",
+                "name": "name",
                 "名称": "name",
+                "trade": "close",
                 "最新价": "close",
+                "pricechange": "change_pct",
                 "涨跌幅": "change_pct",
+                "volume": "volume",
                 "成交量": "volume",
+                "amount": "amount",
                 "成交额": "amount",
+                "mktcap": "market_cap",
                 "总市值": "market_cap",
+                "nmc": "circulating_market_cap",
+                "流通市值": "circulating_market_cap",
+                "pe": "pe_ratio",
                 "市盈率-动态": "pe_ratio",
+                "pb": "pb_ratio",
                 "市净率": "pb_ratio",
+                "turnoverratio": "turnover_rate",
                 "换手率": "turnover_rate",
             }
 
@@ -824,8 +942,9 @@ class AKShareDataSource(AbstractDataSource):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
+            market = "sh" if ak_symbol.startswith("6") else "sz"
 
-            df = ak.stock_individual_fund_flow(stock="沪深", symbol=ak_symbol)
+            df = ak.stock_individual_fund_flow(stock=ak_symbol, market=market)
 
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -861,16 +980,20 @@ class AKShareDataSource(AbstractDataSource):
         """获取北向资金的每日净流入数据"""
         self._require_available()
         try:
-            df = ak.stock_hsgt_north_net_flow_in_em(symbol="北上")
+            df = ak.stock_hsgt_hist_em(symbol="北向资金")
 
             if df is None or df.empty:
                 return pd.DataFrame()
 
+            # 兼容列名
             col_map = {
                 "日期": "date",
                 "当日净流入": "net_inflow",
+                "当日成交净买额": "net_inflow",
                 "当日买入额": "buy_amount",
+                "买入成交额": "buy_amount",
                 "当日卖出额": "sell_amount",
+                "卖出成交额": "sell_amount",
             }
 
             df = self._normalize_df_columns(df, col_map)
@@ -903,11 +1026,14 @@ class AKShareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
 
+            # 兼容列名（实际列名可能不同）
             col_map = {
+                "持股日期": "date",
                 "日期": "date",
                 "持股数量": "hold_shares",
-                "持股比例": "hold_ratio",
                 "持股市值": "hold_amount",
+                "持股数量占A股百分比": "hold_ratio",
+                "持股比例": "hold_ratio",
             }
 
             df = self._normalize_df_columns(df, col_map)
@@ -965,31 +1091,35 @@ class AKShareDataSource(AbstractDataSource):
         self,
         symbol: str,
     ) -> Dict:
-        """获取单只股票的基本信息"""
+        """获取单只股票的基本信息
+
+        使用巨潮资讯 stock_profile_cninfo。
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
 
-            info_df = ak.stock_individual_info_em(symbol=ak_symbol)
+            info_df = ak.stock_profile_cninfo(symbol=ak_symbol)
 
             if info_df is None or info_df.empty:
                 return {}
 
             info_dict = {}
-            for _, row in info_df.iterrows():
-                item = str(row.iloc[0]) if len(row) > 0 else ""
-                value = row.iloc[1] if len(row) > 1 else None
+            for col in info_df.columns:
+                value = info_df[col].iloc[0] if len(info_df) > 0 else None
+                if value is None or pd.isna(value):
+                    continue
 
-                if "名称" in item or "name" in item.lower():
-                    info_dict["name"] = str(value) if value is not None else None
-                elif "行业" in item or "industry" in item.lower():
-                    info_dict["industry"] = str(value) if value is not None else None
-                elif "上市" in item or "list" in item.lower():
-                    info_dict["list_date"] = str(value) if value is not None else None
-                elif "退市" in item or "delist" in item.lower():
-                    info_dict["delist_date"] = str(value) if value is not None else None
-                elif "ST" in item or "特殊" in item or "special" in item.lower():
-                    info_dict["special_name"] = str(value) if value is not None else None
+                if "公司" in col and "名称" in col:
+                    info_dict["name"] = str(value)
+                elif "行业" in col:
+                    info_dict["industry"] = str(value)
+                elif "上市" in col and "日期" in col:
+                    info_dict["list_date"] = str(value)
+                elif "退市" in col or "delist" in col.lower():
+                    info_dict["delist_date"] = str(value)
+                elif "ST" in col or "特殊" in col:
+                    info_dict["special_name"] = str(value)
 
             info_dict.setdefault("name", None)
             info_dict.setdefault("industry", None)
@@ -1008,17 +1138,49 @@ class AKShareDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        """获取单只股票的融资融券数据"""
+        """获取单只股票的融资融券数据
+
+        使用 stock_margin_sse / stock_margin_szse。
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
+            is_sh = ak_symbol.startswith("6")
 
-            df = ak.stock_margin_detail_em(symbol=ak_symbol)
+            # 获取日期范围内的数据
+            if start_date and end_date:
+                dates = pd.bdate_range(start=start_date, end=end_date)
+            elif start_date:
+                dates = pd.bdate_range(start=start_date, periods=60)
+            elif end_date:
+                dates = pd.bdate_range(end=end_date, periods=60)
+            else:
+                dates = pd.bdate_range(end=pd.Timestamp.today(), periods=30)
 
-            if df is None or df.empty:
+            all_data = []
+            for d in dates[-20:]:  # 最近20个交易日
+                date_str = d.strftime("%Y%m%d")
+                try:
+                    if is_sh:
+                        df = ak.stock_margin_sse(start_date=date_str, end_date=date_str)
+                    else:
+                        df = ak.stock_margin_szse(date=date_str)
+
+                    if df is not None and not df.empty:
+                        all_data.append(df)
+                except Exception:
+                    continue
+
+                time.sleep(0.1)
+
+            if not all_data:
                 return pd.DataFrame()
 
+            df = pd.concat(all_data, ignore_index=True)
+
+            # 兼容列名
             col_map = {
+                "信用交易日期": "date",
                 "日期": "date",
                 "融资余额": "margin_balance",
                 "融资买入额": "margin_buy",
@@ -1028,7 +1190,8 @@ class AKShareDataSource(AbstractDataSource):
             }
 
             df = self._normalize_df_columns(df, col_map)
-            df = self._set_datetime_index(df, "date")
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["margin_balance", "margin_buy", "margin_repay", "short_balance", "short_sell"])
 
             if start_date:

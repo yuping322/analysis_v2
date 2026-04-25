@@ -2,42 +2,59 @@
 Factors 模块 - 因子计算
 
 因子是选股用的连续值指标，如 PE、PB、动量、波动率等。
+
+统一对外 API:
+    from analysis_v2.factors import FactorAPI, FactorResult
+
+    api = FactorAPI()
+
+    # 链式查询
+    result = (
+        api.query()
+        .securities("000001.XSHE", "000002.XSHE")
+        .factors("pe_ratio", "rsi_14")
+        .date_range("2024-01-01", "2024-06-30")
+        .winsorize()
+        .standardize()
+        .run()
+    )
+
+    # 多种输出格式
+    df_wide = result.to_wide()
+    df_long = result.to_long()
+    df_panel = result.to_panel()
+
+    # 直接查询
+    result = api.get_factors(
+        securities=["000001.XSHE"],
+        factors=["pe_ratio", "rsi_14"],
+        start_date="2024-01-01",
+        end_date="2024-06-30",
+        winsorize=True,
+        standardize=True,
+    )
 """
 
-from .base import FactorBase, FactorRegistry, compute_factor, compute_factors
-from .technical import (
-    MA5Factor, MA10Factor, MA20Factor,
-    EMA12Factor, EMA26Factor,
-    MACDFactor, RSI6Factor, RSI14Factor,
-    KDJFactor, BollFactor, ATR14Factor,
-    BIAS6Factor, BIAS12Factor, BIAS24Factor,
-    ROC12Factor, Momentum10Factor, OBVFactor,
-    Volatility20Factor, ADX14Factor, MFI14Factor,
-)
+# 统一对外 API
+from .api import FactorAPI, FactorResult
+
+# 内部导入：触发因子注册，但不对外暴露
+from . import technical
+from . import valuation
+from . import fundamentals
+from . import growth
+from . import quality
+from . import barra
+from . import financial_metrics
+from . import qlib_alpha
+from . import risk
+from . import advanced
+from . import volume
+from . import basic
+from . import per_share
+from . import sentiment
 
 __all__ = [
-    "FactorBase",
-    "FactorRegistry",
-    "compute_factor",
-    "compute_factors",
-    "MA5Factor",
-    "MA10Factor",
-    "MA20Factor",
-    "EMA12Factor",
-    "EMA26Factor",
-    "MACDFactor",
-    "RSI6Factor",
-    "RSI14Factor",
-    "KDJFactor",
-    "BollFactor",
-    "ATR14Factor",
-    "BIAS6Factor",
-    "BIAS12Factor",
-    "BIAS24Factor",
-    "ROC12Factor",
-    "Momentum10Factor",
-    "OBVFactor",
-    "Volatility20Factor",
-    "ADX14Factor",
-    "MFI14Factor",
+    "FactorAPI",
+    "FactorResult",
 ]

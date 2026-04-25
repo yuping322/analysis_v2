@@ -39,6 +39,13 @@ from .indicators import (
     dmi,
 )
 
+# TA-Lib 封装器 - 所有函数以 talib_ 前缀导出
+from . import talib_wrapper as _talib_wrapper
+
+# 将 talib 函数注入当前命名空间
+for _name in _talib_wrapper.__all__:
+    globals()[_name] = getattr(_talib_wrapper, _name)
+
 __all__ = [
     # 移动平均
     "ma",
@@ -75,3 +82,8 @@ __all__ = [
     "adx",
     "dmi",
 ]
+
+# 动态添加 talib 函数到 __all__
+__all__.extend(_talib_wrapper.__all__)
+
+del _talib_wrapper, _name
