@@ -39,10 +39,14 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     field_map = {
         "净利润": "net_profit", "归属于母公司股东的净利润": "net_profit_parent",
+        "净利润(归属母公司股东的净利润)": "net_profit_parent", "归母净利润": "net_profit_parent",
         "营业总收入": "total_revenue", "营业收入": "operating_revenue",
         "营业利润": "operating_profit", "营业成本": "operating_cost",
-        "销售费用": "sale_expense", "管理费用": "admin_expense",
-        "财务费用": "financial_expense", "利息支出": "interest_expense"
+        "利润总额": "total_profit", "销售费用": "sale_expense",
+        "管理费用": "admin_expense", "财务费用": "financial_expense",
+        "利息支出": "interest_expense", "资产减值损失": "asset_impairment_loss",
+        "所得税费用": "income_tax_expense", "每股收益": "eps",
+        "扣除非经常性损益后的净利润": "adjusted_net_profit",
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
@@ -54,9 +58,15 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     field_map = {
         "资产总计": "total_assets", "负债合计": "total_liabilities",
         "股东权益合计": "total_equity", "流动资产合计": "current_assets",
-        "流动负债合计": "current_liabilities", "存货": "inventory",
+        "流动资产": "current_assets", "流动负债合计": "current_liabilities",
+        "流动负债": "current_liabilities", "存货": "inventory",
         "应收账款": "accounts_receivable", "应付账款": "accounts_payable",
-        "长期借款": "long_term_debt", "固定资产": "fixed_assets"
+        "长期借款": "long_term_debt", "固定资产": "fixed_assets",
+        "货币资金": "cash_equivalents", "应付票据": "notes_payable",
+        "应收票据": "notes_receivable", "预收账款": "advance_receipts",
+        "合同负债": "contract_liability", "非流动负债合计": "non_current_liabilities",
+        "非流动负债": "non_current_liabilities", "非流动资产合计": "non_current_assets",
+        "预付账款": "prepayments", "应付债券": "bonds_payable",
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
@@ -1490,13 +1500,14 @@ class MLEVFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        if balance_raw.empty:
+        balance = _normalize_balance(balance_raw)
+        if balance.empty:
             return pd.Series(dtype=float)
 
-        if "total_liabilities" not in balance_raw.columns:
+        if "total_liabilities" not in balance.columns:
             return pd.Series(dtype=float)
 
-        total_liab = balance_raw["total_liabilities"].astype(float)
+        total_liab = balance["total_liabilities"].astype(float)
 
         valuation = self.data_source.get_valuation(symbol, end_date=end_date)
         if valuation.empty or "market_cap" not in valuation.columns:

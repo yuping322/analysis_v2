@@ -56,10 +56,10 @@ class NpParentGrowthFactor(FactorBase):
 
         np_col = _find_column(
             df,
-            ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"],
+            ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润", "净利润(归属母公司股东的净利润)"],
         )
         if np_col is None:
-            np_col = _find_column(df, ["net_profit"])
+            np_col = _find_column(df, ["net_profit", "净利润"])
         if np_col is None:
             return pd.Series(dtype=float)
 

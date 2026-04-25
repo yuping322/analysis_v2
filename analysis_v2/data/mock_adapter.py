@@ -717,7 +717,16 @@ class MockDataSource(AbstractDataSource):
                 "利润总额": np.round(total_profit, 2),
                 "净利润": np.round(net_profit, 2),
                 "净利润(归属母公司股东的净利润)": np.round(net_profit_attributable, 2),
+                "归属于母公司股东的净利润": np.round(net_profit_attributable, 2),
                 "每股收益": np.round(eps, 4),
+                "营业总收入": np.round(revenues, 2),
+                "销售费用": np.round(revenues * rng.uniform(0.02, 0.10) * rng.uniform(0.95, 1.05, n), 2),
+                "管理费用": np.round(revenues * rng.uniform(0.02, 0.08) * rng.uniform(0.95, 1.05, n), 2),
+                "财务费用": np.round(revenues * rng.uniform(0.005, 0.03) * rng.uniform(0.95, 1.05, n), 2),
+                "利息支出": np.round(revenues * rng.uniform(0.003, 0.02) * rng.uniform(0.95, 1.05, n), 2),
+                "所得税费用": np.round(total_profit * tax_rate, 2),
+                "资产减值损失": np.round(revenues * rng.uniform(0.001, 0.01) * rng.uniform(0.8, 1.2, n), 2),
+                "扣除非经常性损益后的净利润": np.round(net_profit_attributable * rng.uniform(0.90, 0.99), 2),
             }, index=pd.DatetimeIndex(dates))
 
         elif table == "balance":
@@ -742,13 +751,28 @@ class MockDataSource(AbstractDataSource):
             # 股东权益
             total_equity = total_assets - total_liabilities
 
+            accounts_receivable = revenues * rng.uniform(0.05, 0.30)
+            accounts_payable = revenues * rng.uniform(0.04, 0.25)
+            inventory = revenues * rng.uniform(0.05, 0.35)
+
             return pd.DataFrame({
                 "资产总计": np.round(total_assets, 2),
-                "流动资产": np.round(current_assets, 2),
-                "非流动资产": np.round(non_current_assets, 2),
+                "流动资产合计": np.round(current_assets, 2),
+                "非流动资产合计": np.round(non_current_assets, 2),
                 "负债合计": np.round(total_liabilities, 2),
-                "流动负债": np.round(current_liabilities, 2),
+                "流动负债合计": np.round(current_liabilities, 2),
+                "非流动负债合计": np.round(total_liabilities - current_liabilities, 2),
                 "股东权益合计": np.round(total_equity, 2),
+                "应收账款": np.round(accounts_receivable, 2),
+                "应付账款": np.round(accounts_payable, 2),
+                "存货": np.round(inventory * rng.uniform(0.95, 1.05, n), 2),
+                "应收票据": np.round(accounts_receivable * rng.uniform(0.1, 0.4), 2),
+                "预付账款": np.round(revenues * rng.uniform(0.01, 0.05), 2),
+                "长期借款": np.round(total_liabilities * rng.uniform(0.1, 0.3), 2),
+                "应付债券": np.round(total_liabilities * rng.uniform(0.0, 0.1), 2),
+                "货币资金": np.round(total_assets * rng.uniform(0.05, 0.20), 2),
+                "固定资产": np.round(non_current_assets * rng.uniform(0.3, 0.7), 2),
+                "总股本": np.round(chars["market_cap"] / (base_price if (base_price := chars["base_price"]) > 0 else 10), 0).astype(int),
             }, index=pd.DatetimeIndex(dates))
 
         else:  # cashflow

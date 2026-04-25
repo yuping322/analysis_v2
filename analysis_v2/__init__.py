@@ -7,11 +7,7 @@ analysis_v2 - 独立的技术分析、因子计算、信号检测和风控模块
 - 纯函数易于测试
 
 使用示例:
-    # 初始化数据源
-    from analysis_v2 import init_data_source
-    init_data_source()
-
-    # 获取数据
+    # 获取数据（数据源已在导入时自动初始化，可通过 config.py 配置）
     from analysis_v2 import get_stock_daily
     df = get_stock_daily("000001.SZ", count=100)
 
@@ -33,9 +29,6 @@ analysis_v2 - 独立的技术分析、因子计算、信号检测和风控模块
     from analysis_v2 import compute_volatility, compute_drawdown, kelly_criterion
     vol = compute_volatility("000001.SZ")
 """
-
-# 数据源初始化
-from .data import init_data_source
 
 # 便捷数据获取
 from .data.fetcher import (
@@ -97,8 +90,6 @@ from .risk import (
 __version__ = "2.0.0"
 
 __all__ = [
-    # 初始化
-    "init_data_source",
     # 数据获取
     "get_stock_daily",
     "get_stock_daily_batch",

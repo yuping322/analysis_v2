@@ -1,10 +1,9 @@
 """
 Data 模块 - 数据适配层与便捷获取函数
 
-使用方式:
-    from analysis_v2.data import init_data_source
-    init_data_source()
+数据源在导入时自动初始化，可通过 core.config.DEFAULT_DATA_SOURCE 配置。
 
+使用方式:
     from analysis_v2.data import get_stock_daily, get_valuation
     df = get_stock_daily("000001.SZ", count=100)
 """
@@ -23,10 +22,16 @@ from .abstract_data_source import (
 from .abstract_data_source import DataSourceContext
 
 # 数据源适配器（AKShare）
-from .akshare_adapter import (
-    AKShareDataSource,
-    init_akshare_data_source as init_data_source,
-)
+from .akshare_adapter import AKShareDataSource
+
+# 自动初始化数据源
+from ..core.config import DEFAULT_DATA_SOURCE
+
+if DEFAULT_DATA_SOURCE == "akshare":
+    DataSourceContext.set_data_source(AKShareDataSource())
+elif DEFAULT_DATA_SOURCE == "jk2bt":
+    from .jk2bt_data_adapter import Jk2btDataAdapter
+    DataSourceContext.set_data_source(Jk2btDataAdapter())
 
 # 便捷数据获取函数
 from .fetcher import (
@@ -77,7 +82,6 @@ __all__ = [
     "IndustryLevel",
     # 适配器
     "AKShareDataSource",
-    "init_data_source",
     # 行情数据
     "get_stock_daily",
     "get_stock_daily_batch",

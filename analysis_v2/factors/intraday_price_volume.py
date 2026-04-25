@@ -74,7 +74,7 @@ class PriceImpactFactor(FactorBase):
 
         df = df.sort_index()
         returns = df["close"].pct_change().dropna()
-        volumes = df["volume"].iloc[returns.index]
+        volumes = df["volume"].loc[returns.index]
 
         valid_mask = volumes > 0
         if not valid_mask.any():
@@ -111,7 +111,7 @@ class AmihudIlliquidityFactor(FactorBase):
 
         df = df.sort_index()
         returns = df["close"].pct_change().dropna()
-        volumes = df["volume"].iloc[returns.index]
+        volumes = df["volume"].loc[returns.index]
 
         valid_mask = volumes > 0
         if not valid_mask.any():

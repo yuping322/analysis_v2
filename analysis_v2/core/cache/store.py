@@ -317,8 +317,7 @@ class FactorStore:
             index_col = self._get_index_column(conn, parquet_path)
             sym_str = ", ".join(f"'{s}'" for s in symbols)
             sql += f' WHERE "{index_col}" IN ({sym_str})'
-
-        sql += f' ORDER BY "{index_col}"'
+            sql += f' ORDER BY "{index_col}"'
 
         try:
             return conn.execute(sql).fetchdf()

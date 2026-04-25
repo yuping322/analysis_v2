@@ -30,6 +30,9 @@ def safe_divide(
         elif isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
             result = np.divide(a, b)
             result = np.where(np.isfinite(result), result, fill_value)
+        elif isinstance(a, pd.Series) or isinstance(b, pd.Series):
+            result = a / b
+            result = result.where(np.isfinite(result), fill_value)
         else:
             result = a / b if b != 0 else fill_value
             if not np.isfinite(result):

@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""
+analysis_v2 CLI - 因子读取与分析命令行工具
+
+Usage:
+    python -m analysis_v2.cli list
+    python -m analysis_v2.cli cache --date 2026-04-25
+    python -m analysis_v2.cli api --symbols 000001.SZ --factors ma_5,rsi_14
+    python -m analysis_v2.cli series --name ma_5 --symbol 000001.SZ
+
+    # 添加 --json 获取大模型友好格式
+    python -m analysis_v2.cli list --json
+    python -m analysis_v2.cli cache --date 2026-04-25 --json
+"""
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+from typing import Any, List, Optional
+
+import pandas as pd
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("cli")
+
+PROJECT_ROOT = Path(__file__).parent.parent
+FACTOR_CACHE_DIR = PROJECT_ROOT / "data_cache" / "factors"
+
+
+def _init() -> None:
+    """初始化数据源"""
+    try:
+        from analysis_v2.data import init_data_source
+        init_data_source()
+        logger.info("Data source initialized")
+    except Exception as e:
+        logger.warning("Failed to init data source: %s", e)
+
+
+def list_available_factors(category: Optional[str] = None) -> pd.DataFrame:
+    from analysis_v2.factors.api.core import FactorAPI
+    api = FactorAPI()
+    df = api.get_all_factors()
+    if category and not df.empty:
+        df = df[df["category"] == category]
+        df = df.reset_index(drop=True)
+    return df
+
+
+def list_categories() -> List[str]:
+    from analysis_v2.factors import FactorRegistry
+    return FactorRegistry.list_categories()
+
+
+def read_cached_factors(
+    date: str,
+    symbols: Optional[List[str]] = None,
+    factors: Optional[List[str]] = None,
+) -> pd.DataFrame:
+    from analysis_v2.core.cache import FactorStore
+    store = FactorStore(FACTOR_CACHE_DIR)
+    if not store.exists(date):
+        logger.warning("No cached factors for date=%s", date)
+        return pd.DataFrame()
+    meta = store.read_meta(date)
+    logger.info("Cache meta for %s: %s", date, meta)
+    return store.read(date, "factors", symbols=symbols, factors=factors)
+
+
+def read_cached_range(
+    start: str,
+    end: str,
+    symbols: Optional[List[str]] = None,
+) -> pd.DataFrame:
+    from analysis_v2.core.cache import FactorStore
+    store = FactorStore(FACTOR_CACHE_DIR)
+    dates = store.list_dates()
+    if not dates:
+        logger.warning("No cached data available")
+        return pd.DataFrame()
+    available = [d for d in dates if start <= d <= end]
+    if not available:
+        logger.warning("No data in range %s ~ %s", start, end)
+        return pd.DataFrame()
+    return store.read_range(start, end, "factors", symbols=symbols)
+
+
+def read_single_factor(
+    factor_name: str,
+    symbol: str,
+    end_date: Optional[str] = None,
+    count: int = 100,
+) -> pd.DataFrame:
+    from analysis_v2.factors import FactorRegistry
+    _init()
+    factor = FactorRegistry.get(factor_name)
+    if factor is None:
+        logger.error("Factor '%s' not found", factor_name)
+        similar = [f for f in FactorRegistry.list_factors() if factor_name.lower() in f.lower()]
+        if similar:
+            logger.info("Similar factors: %s", similar)
+        return pd.DataFrame()
+    logger.info("Factor: %s | Category: %s | Description: %s", factor.name, factor.category, factor.description)
+    try:
+        result = factor.compute(symbol=symbol, end_date=end_date, count=count)
+    except Exception as e:
+        logger.error("Compute failed: %s", e)
+        return pd.DataFrame()
+    if isinstance(result, pd.Series):
+        result = result.to_frame(factor.name)
+    return result
+
+
+def read_factors_by_api(
+    securities: List[str],
+    factors: List[str],
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    count: Optional[int] = None,
+    winsorize: bool = False,
+    standardize: bool = False,
+) -> Any:
+    from analysis_v2.factors import FactorAPI
+    _init()
+    api = FactorAPI()
+    return api.get_factors(
+        securities=securities,
+        factors=factors,
+        start_date=start_date,
+        end_date=end_date,
+        count=count,
+        winsorize=winsorize,
+        standardize=standardize,
+    )
+
+
+def _to_json(result: Any) -> str:
+    """转换为大模型友好的 JSON 格式"""
+    from analysis_v2.factors.api.result import FactorResult
+    if isinstance(result, pd.DataFrame):
+        return result.reset_index().to_json(orient="records", indent=2, date_format="iso")
+    if isinstance(result, FactorResult):
+        out = {}
+        df_wide = result.to_wide()
+        if not df_wide.empty:
+            out["wide"] = df_wide.reset_index().to_dict(orient="records")
+        df_long = result.to_long()
+        if not df_long.empty:
+            out["long"] = df_long.to_dict(orient="records")
+        summary = result.summary()
+        if summary is not None and not summary.empty:
+            out["summary"] = summary.to_dict(orient="records")
+        return json.dumps(out, indent=2, ensure_ascii=False)
+    if isinstance(result, pd.Series):
+        return result.to_frame().reset_index().to_json(orient="records", indent=2, date_format="iso")
+    return json.dumps(result, indent=2, ensure_ascii=False, default=str)
+
+
+def _to_human(result: Any, title: str = "Result") -> None:
+    """格式化打印人可读结果"""
+    from analysis_v2.factors.api.result import FactorResult
+    print(f"\n{'='*60}")
+    print(f" {title}")
+    print(f"{'='*60}")
+    if isinstance(result, pd.DataFrame):
+        if result.empty:
+            print("No data")
+            return
+        print(f"Shape: {result.shape}  |  Columns: {len(result.columns)}")
+        print(result.head(20).to_string(index=False))
+    elif isinstance(result, FactorResult):
+        df_wide = result.to_wide()
+        if not df_wide.empty:
+            print(f"\n[Wide] Shape: {df_wide.shape}")
+            print(df_wide.tail(10).to_string())
+        df_long = result.to_long()
+        if not df_long.empty:
+            print(f"\n[Long] Shape: {df_long.shape}")
+            print(df_long.head(20).to_string())
+        summary = result.summary()
+        if summary is not None and not summary.empty:
+            print(f"\n[Summary]")
+            print(summary.to_string())
+    elif isinstance(result, pd.Series):
+        print(result.tail(20).to_string())
+    else:
+        print(result)
+    print(f"{'='*60}\n")
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    if args.categories:
+        cats = list_categories()
+        if args.json:
+            out = []
+            for c in cats:
+                from analysis_v2.factors import FactorRegistry
+                out.append({"category": c, "count": len(FactorRegistry.list_factors(category=c))})
+            print(json.dumps(out, indent=2, ensure_ascii=False))
+        else:
+            print(f"\nFactor categories ({len(cats)}):")
+            for c in cats:
+                from analysis_v2.factors import FactorRegistry
+                n = len(FactorRegistry.list_factors(category=c))
+                print(f"  {c:<20} {n} factors")
+        return 0
+
+    df = list_available_factors(category=args.category)
+    if df.empty:
+        print("No factors found")
+        return 0
+    if args.json:
+        print(df.to_json(orient="records", indent=2, force_ascii=False))
+    else:
+        print(f"\nAvailable factors ({len(df)}):")
+        print(df[["factor", "factor_intro", "category"]].to_string(index=False))
+    return 0
+
+
+def cmd_cache(args: argparse.Namespace) -> int:
+    symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
+    factors = [f.strip() for f in args.factors.split(",")] if args.factors else None
+
+    if args.date:
+        result = read_cached_factors(args.date, symbols=symbols, factors=factors)
+    elif args.start and args.end:
+        result = read_cached_range(args.start, args.end, symbols=symbols)
+    else:
+        print("Error: specify --date or --start + --end")
+        return 1
+
+    if args.json:
+        print(_to_json(result))
+    else:
+        _to_human(result, "Cached Factors")
+    return 0
+
+
+def cmd_api(args: argparse.Namespace) -> int:
+    symbols = [s.strip() for s in args.symbols.split(",")]
+    factors = [f.strip() for f in args.factors.split(",")]
+    if not symbols or not factors:
+        print("Error: --symbols and --factors are required")
+        return 1
+
+    result = read_factors_by_api(
+        securities=symbols,
+        factors=factors,
+        start_date=args.start,
+        end_date=args.end,
+        count=args.count if not args.start else None,
+        winsorize=args.winsorize,
+        standardize=args.standardize,
+    )
+    if args.json:
+        print(_to_json(result))
+    else:
+        _to_human(result, "FactorAPI Result")
+    return 0
+
+
+def cmd_series(args: argparse.Namespace) -> int:
+    result = read_single_factor(
+        factor_name=args.name,
+        symbol=args.symbol,
+        end_date=args.end,
+        count=args.count,
+    )
+    if args.json:
+        print(_to_json(result))
+    else:
+        _to_human(result, f"Series: {args.name} @ {args.symbol}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="analysis_v2.cli",
+        description="因子读取与分析命令行工具",
+    )
+    parser.add_argument("--verbose", "-v", action="store_true", help="详细日志")
+
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # list
+    p_list = sub.add_parser("list", help="列出可用因子或类别")
+    p_list.add_argument("--categories", action="store_true", help="仅列出类别")
+    p_list.add_argument("--category", type=str, help="按类别筛选")
+    p_list.add_argument("--json", action="store_true", help="输出 JSON 格式")
+
+    # cache
+    p_cache = sub.add_parser("cache", help="读取缓存因子数据")
+    p_cache.add_argument("--date", type=str, help="日期 YYYY-MM-DD")
+    p_cache.add_argument("--start", type=str, help="起始日期")
+    p_cache.add_argument("--end", type=str, help="截止日期")
+    p_cache.add_argument("--symbols", type=str, help="股票代码，逗号分隔")
+    p_cache.add_argument("--factors", type=str, help="因子名称，逗号分隔")
+    p_cache.add_argument("--json", action="store_true", help="输出 JSON 格式")
+
+    # api
+    p_api = sub.add_parser("api", help="FactorAPI 实时查询")
+    p_api.add_argument("--symbols", type=str, required=True, help="股票代码，逗号分隔")
+    p_api.add_argument("--factors", type=str, required=True, help="因子名称，逗号分隔")
+    p_api.add_argument("--start", type=str, help="起始日期")
+    p_api.add_argument("--end", type=str, help="截止日期")
+    p_api.add_argument("--count", type=int, default=100, help="回溯天数")
+    p_api.add_argument("--winsorize", action="store_true", help="去极值")
+    p_api.add_argument("--standardize", action="store_true", help="标准化")
+    p_api.add_argument("--json", action="store_true", help="输出 JSON 格式")
+
+    # series
+    p_series = sub.add_parser("series", help="读取单因子历史时序")
+    p_series.add_argument("--name", type=str, required=True, help="因子名称")
+    p_series.add_argument("--symbol", type=str, required=True, help="股票代码")
+    p_series.add_argument("--end", type=str, help="截止日期")
+    p_series.add_argument("--count", type=int, default=100, help="回溯天数")
+    p_series.add_argument("--json", action="store_true", help="输出 JSON 格式")
+
+    args = parser.parse_args()
+    if args.verbose:
+        logging.getLogger().setLevel(logging.DEBUG)
+
+    dispatch = {"list": cmd_list, "cache": cmd_cache, "api": cmd_api, "series": cmd_series}
+    return dispatch[args.command](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

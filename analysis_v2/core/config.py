@@ -256,6 +256,9 @@ DEFAULT_SIGNAL_STRENGTH = 1.0
 # 10. 数据源参数
 # =====================================================================
 
+# 默认数据源: "akshare" | "jk2bt"
+DEFAULT_DATA_SOURCE = "akshare"
+
 # API 限流（秒）
 API_RATE_LIMIT_DELAY = 0.1
 

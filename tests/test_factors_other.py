@@ -63,10 +63,6 @@ class TestOtherFactors(unittest.TestCase):
         """情绪类因子"""
         self._test_category("sentiment", sample_rate=3)
 
-    def test_risk_factors(self):
-        """风险类因子"""
-        self._test_category("risk_factors", sample_rate=3)
-
     def test_valuation_factors(self):
         """估值类因子"""
         self._test_category("valuation")

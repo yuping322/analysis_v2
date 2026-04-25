@@ -20,12 +20,6 @@ from .data_loader import DataLoader
 from ..core.cache import FactorStore
 
 
-def _init_data_source():
-    """初始化默认数据源"""
-    from ..data import init_data_source
-    init_data_source()
-
-
 logger = logging.getLogger(__name__)
 
 
@@ -46,8 +40,6 @@ def run_daily(
     """
     symbols = symbols or DEFAULT_SYMBOLS
     start_time = time.time()
-
-    _init_data_source()
 
     logger.info("=" * 60)
     logger.info("日批因子计算: date=%s, symbols=%d", date, len(symbols))

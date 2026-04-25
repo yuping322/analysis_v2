@@ -57,8 +57,15 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
         "资产总计": "total_assets", "负债合计": "total_liabilities",
         "股东权益合计": "total_equity", "所有者权益合计": "total_equity",
         "归属于母公司股东权益合计": "equity_parent", "流动资产合计": "current_assets",
-        "流动负债合计": "current_liabilities", "存货": "inventory",
+        "流动资产": "current_assets", "流动负债合计": "current_liabilities",
+        "流动负债": "current_liabilities", "存货": "inventory",
         "应收账款": "accounts_receivable", "应付账款": "accounts_payable",
+        "应收票据": "notes_receivable", "应付票据": "notes_payable",
+        "预收账款": "advance_receipts", "合同负债": "contract_liability",
+        "非流动负债合计": "non_current_liabilities", "非流动负债": "non_current_liabilities",
+        "非流动资产合计": "non_current_assets", "预付账款": "prepayments",
+        "长期借款": "long_term_debt", "应付债券": "bonds_payable",
+        "货币资金": "cash_equivalents", "固定资产": "fixed_assets",
         "总股本": "total_shares"
     }
     for old, new in field_map.items():

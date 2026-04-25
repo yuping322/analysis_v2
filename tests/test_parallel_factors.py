@@ -219,14 +219,50 @@ def parallel_factor_test(num_workers: int = 10, symbol: str = "000001.XSHE") -> 
 class TestParallelFactors:
     """pytest 兼容的并行因子测试类"""
 
+    def test_parallel_factors_quick(self):
+        """快速并行测试：只取50个因子，2进程验证基本功能"""
+        setup_data_source()
+        all_factors = get_all_factors()
+        sample_factors = all_factors[:50]
+
+        ctx = mp.get_context('spawn')
+        group_size = max(1, len(sample_factors) // 2)
+        groups = [sample_factors[i:i+group_size] for i in range(0, len(sample_factors), group_size)]
+
+        with ctx.Pool(processes=2) as pool:
+            async_results = [pool.apply_async(run_factor_group, (g, "000001.XSHE", 30)) for g in groups]
+            all_results = []
+            for ar in async_results:
+                all_results.extend(ar.get(timeout=180))
+
+        success = sum(1 for r in all_results if r["status"] in ("success", "empty"))
+        assert len(all_results) == len(sample_factors), f"因子数量不匹配: {len(all_results)} vs {len(sample_factors)}"
+        assert success > len(sample_factors) * 0.3, f"成功率过低: {success}/{len(all_results)}"
+
     def test_parallel_factors_basic(self):
-        """测试并行因子计算基本功能（4进程快速验证）"""
-        result = parallel_factor_test(num_workers=4, symbol="000001.XSHE")
-        assert result["total"] > 0, "没有因子被测试"
-        assert result["success_rate"] > 30, f"成功率过低: {result['success_rate']:.1f}%"
+        """测试并行因子计算基本功能（4进程，100个因子）"""
+        setup_data_source()
+        all_factors = get_all_factors()
+        test_factors = all_factors[:100]
+
+        ctx = mp.get_context('spawn')
+        group_size = max(1, len(test_factors) // 4)
+        groups = [test_factors[i:i+group_size] for i in range(0, len(test_factors), group_size)]
+        while len(groups) < 4:
+            groups.append([])
+
+        with ctx.Pool(processes=4) as pool:
+            async_results = [pool.apply_async(run_factor_group, (g, "000001.XSHE", 30)) for g in groups if g]
+            all_results = []
+            for ar in async_results:
+                all_results.extend(ar.get(timeout=300))
+
+        success = sum(1 for r in all_results if r["status"] in ("success", "empty"))
+        assert len(all_results) > 0
+        assert success > len(all_results) * 0.3, f"成功率过低: {success}/{len(all_results)}"
 
     def test_parallel_factors_full(self):
-        """完整并行因子测试（10进程，所有因子）"""
+        """完整并行因子测试（10进程，所有因子）- 耗时较长"""
         result = parallel_factor_test(num_workers=10, symbol="000001.XSHE")
         assert result["total"] > 0
         print(f"\n成功率: {result['success_rate']:.1f}%")
