@@ -17,6 +17,8 @@ Barra风格因子模块 (CNE5/CNE6)
 数据通过 AbstractDataSource 抽象接口获取。
 """
 
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 import numpy as np

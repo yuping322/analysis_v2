@@ -11,6 +11,8 @@ Tests cover:
 - Error handling and incorrect input
 """
 
+from __future__ import annotations
+
 import json
 import os
 import threading

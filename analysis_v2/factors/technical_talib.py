@@ -35,7 +35,7 @@ from ..indicators import (
     talib_BETA, talib_CORREL,
     talib_KAMA, talib_MAMA, talib_T3,
     talib_PPO, talib_APO,
-    talib_TRANGE, talib_IMI, talib_ACCBANDS,
+    talib_TRANGE,
 )
 
 from .base import FactorRegistry
@@ -299,9 +299,5 @@ FactorRegistry.register("talib_ADOSC", talib_ADOSC, inputs=["high", "low", "clos
 
 # ── 其他 ────────────────────────────────────────────────────────
 
-FactorRegistry.register("talib_IMI_14", talib_IMI, inputs=["open", "close"],
-                params={"timeperiod": 14}, category="talib")
-
-FactorRegistry.register("talib_ACCBANDS_20", talib_ACCBANDS, inputs=["high", "low", "close"],
-                params={"timeperiod": 20},
-                output_names=["upper", "mid", "lower"], category="talib")
+FactorRegistry.register("talib_TRANGE", talib_TRANGE, inputs=["high", "low", "close"],
+                category="talib")

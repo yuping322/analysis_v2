@@ -5,6 +5,8 @@
 2. 单进程模式: 直接写入 parquet 文件
 """
 
+from __future__ import annotations
+
 import json
 import logging
 import os

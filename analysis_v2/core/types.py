@@ -1,7 +1,7 @@
 """
 类型定义模块
 """
-from typing import TypedDict, Literal, Optional, Any
+from typing import TypedDict, Literal, Optional, Any, Dict
 from datetime import datetime
 import pandas as pd
 
@@ -29,7 +29,7 @@ class Signal(TypedDict):
     signal_type: str
     direction: Literal["buy", "sell", "hold"]
     strength: float
-    metadata: dict[str, Any]
+    metadata: Dict[str, Any]
 
 
 class FactorValue(TypedDict):

@@ -5,6 +5,8 @@ Implements a representative subset of Alpha101 and Alpha191 factors
 using the FactorRegistry pattern and AbstractDataSource.
 """
 
+from __future__ import annotations
+
 from typing import Optional, Union
 import warnings
 import pandas as pd

@@ -25,6 +25,7 @@ Qlib Alpha158/360 因子提取器
 
 import os
 import shutil
+import sys
 import tempfile
 import warnings
 from pathlib import Path
@@ -33,11 +34,19 @@ from typing import Optional, List, Dict, Union
 import numpy as np
 import pandas as pd
 
-try:
-    import qlib
-    from qlib.utils import init_instance_by_config
-    QLIB_AVAILABLE = True
-except ImportError:
+# qlib only supports Python <= 3.12
+_QLIB_PYTHON_SUPPORTED = sys.version_info < (3, 13)
+
+if _QLIB_PYTHON_SUPPORTED:
+    try:
+        import qlib
+        from qlib.utils import init_instance_by_config
+        QLIB_AVAILABLE = True
+    except ImportError:
+        qlib = None
+        init_instance_by_config = None
+        QLIB_AVAILABLE = False
+else:
     qlib = None
     init_instance_by_config = None
     QLIB_AVAILABLE = False

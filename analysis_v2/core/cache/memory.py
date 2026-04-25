@@ -1,5 +1,7 @@
 """内存缓存层 - 进程内数据缓存，带 TTL 和容量限制"""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import logging

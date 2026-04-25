@@ -10,6 +10,8 @@
 - get_financial(table="income", period="quarterly") → 利润表季度数据
 """
 
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 import numpy as np

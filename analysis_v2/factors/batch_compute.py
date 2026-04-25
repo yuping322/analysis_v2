@@ -77,6 +77,11 @@ def compute_macd(
 ) -> pd.DataFrame:
     """计算MACD"""
     result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["macd_dif"] = pd.Series(dtype=float)
+        result["macd_dea"] = pd.Series(dtype=float)
+        result["macd_hist"] = pd.Series(dtype=float)
+        return result
     grouped = df.groupby("symbol")
 
     def _macd_group(g):
@@ -136,6 +141,9 @@ def compute_atr(
 ) -> pd.DataFrame:
     """计算平均真实波幅"""
     result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"atr_{window}"] = pd.Series(dtype=float)
+        return result
     grouped = df.groupby("symbol")
 
     def _atr_group(g):
@@ -153,6 +161,12 @@ def compute_boll(
 ) -> pd.DataFrame:
     """计算布林带"""
     result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["boll_up"] = pd.Series(dtype=float)
+        result["boll"] = pd.Series(dtype=float)
+        result["boll_down"] = pd.Series(dtype=float)
+        result["boll_width"] = pd.Series(dtype=float)
+        return result
     grouped = df.groupby("symbol")
 
     def _boll_group(g):
@@ -175,6 +189,11 @@ def compute_kdj(
 ) -> pd.DataFrame:
     """计算KDJ"""
     result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["kdj_k"] = pd.Series(dtype=float)
+        result["kdj_d"] = pd.Series(dtype=float)
+        result["kdj_j"] = pd.Series(dtype=float)
+        return result
     grouped = df.groupby("symbol")
 
     def _kdj_group(g):
@@ -194,6 +213,9 @@ def compute_cci(
 ) -> pd.DataFrame:
     """计算CCI"""
     result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"cci_{window}"] = pd.Series(dtype=float)
+        return result
     grouped = df.groupby("symbol")
 
     def _cci_group(g):
@@ -206,6 +228,9 @@ def compute_cci(
 def compute_obv(df: pd.DataFrame) -> pd.DataFrame:
     """计算能量潮"""
     result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["obv"] = pd.Series(dtype=float)
+        return result
     grouped = df.groupby("symbol")
 
     def _obv_group(g):
@@ -234,6 +259,11 @@ def compute_adx(
 ) -> pd.DataFrame:
     """计算ADX"""
     result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"adx_{window}"] = pd.Series(dtype=float)
+        result[f"plus_di_{window}"] = pd.Series(dtype=float)
+        result[f"minus_di_{window}"] = pd.Series(dtype=float)
+        return result
     grouped = df.groupby("symbol")
 
     def _adx_group(g):
@@ -266,6 +296,9 @@ def compute_vwap(
 ) -> pd.DataFrame:
     """计算VWAP"""
     result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"vwap_{window}"] = pd.Series(dtype=float)
+        return result
     grouped = df.groupby("symbol")
 
     def _vwap_group(g):

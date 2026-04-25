@@ -5,6 +5,8 @@ analysis_v2/factors/constants.py
 存放风格因子、因子分类等常量定义，供 analysis_v2 层内部使用。
 """
 
+from __future__ import annotations
+
 from typing import Any, Dict, List
 
 CNE6_STYLE_FACTORS: List[str] = [

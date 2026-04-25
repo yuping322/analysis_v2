@@ -1,6 +1,8 @@
 """
 质量因子模块 (Quality Style)
 """
+from __future__ import annotations
+
 from typing import Optional, List, Dict, Any
 import pandas as pd
 import numpy as np

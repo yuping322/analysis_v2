@@ -1,4 +1,5 @@
 """验证 IndicatorFactor.compute_batch 向量化实现"""
+import pytest
 import pandas as pd
 import numpy as np
 
@@ -8,9 +9,15 @@ from analysis_v2.factors.base import FactorRegistry
 from analysis_v2.factors.factory import IndicatorFactor
 from analysis_v2.indicators.indicators import ma, rsi, macd, boll, kdj, atr
 
-# 设置 mock 数据源
-ds = MockDataSource()
-DataSourceContext.set_data_source(ds)
+
+@pytest.fixture(autouse=True)
+def setup_data_source():
+    """每个测试前确保数据源已设置"""
+    ds = MockDataSource()
+    DataSourceContext.set_data_source(ds)
+    yield
+    DataSourceContext.reset()
+
 
 symbols = ["000001.SZ", "000002.SZ", "000003.SZ"]
 
@@ -121,6 +128,7 @@ def test_consistency():
     print("=" * 60)
 
     # 先用 batch 获取原始数据
+    ds = DataSourceContext.get_data_source()
     batch = ds.get_stock_daily_batch(symbols, count=100)
 
     # 用原始数据手动计算 MA

@@ -1,6 +1,7 @@
 """
 工具函数模块
 """
+from __future__ import annotations
 from typing import Union, Optional
 from datetime import datetime
 import numpy as np

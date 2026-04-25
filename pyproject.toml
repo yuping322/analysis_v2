@@ -15,6 +15,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+qlib = [
+    "pyqlib; python_version < '3.13'",
+]
 extra_ta = [
     "ta>=0.10.0",
 ]
@@ -27,6 +30,7 @@ dev = [
 all = [
     "ta>=0.10.0",
     "jk2bt>=0.1.0",
+    "pyqlib; python_version < '3.13'",
 ]
 
 [tool.setuptools.packages.find]
