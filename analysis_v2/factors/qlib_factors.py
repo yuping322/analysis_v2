@@ -155,7 +155,7 @@ def register_qlib_factors(
             factor_set=factor_set,
             description=f"Qlib {factor_set} 因子: {name}",
         )
-        FactorRegistry.register_instance(full_name, factor, aliases=[name])
+        FactorRegistry.register(full_name, factor, aliases=[name])
         registered.append(full_name)
 
     return registered

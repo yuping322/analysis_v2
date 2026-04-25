@@ -89,6 +89,9 @@ class FactorBase(ABC, FetchMixin):
     category: str = ""
     description: str = ""
     aliases: List[str] = []
+    
+    # 统一错误处理策略: "strict" 严格模式(默认), "tolerant" 容错模式
+    error_policy: str = "strict"
 
     @abstractmethod
     def compute(
@@ -98,7 +101,10 @@ class FactorBase(ABC, FetchMixin):
         **kwargs
     ) -> pd.Series:
         """
-        计算因子值
+        计算因子值 — 时序计算，只负责单股/单时间序列
+
+        注意: 此方法只做时序计算，不涉及截面操作（如中性化、排名等）。
+        截面处理由 FactorPipeline 统一负责。
 
         Args:
             symbol: 股票代码
@@ -107,6 +113,9 @@ class FactorBase(ABC, FetchMixin):
 
         Returns:
             因子值序列，索引为日期
+
+        Raises:
+            根据 error_policy 决定: strict 时抛出异常, tolerant 时返回空 Series
         """
         pass
 
@@ -120,6 +129,10 @@ class FactorBase(ABC, FetchMixin):
         批量计算因子值（默认实现为循环调用 compute）
         子类可重写此方法以利用数据源的批量获取能力进行优化。
 
+        错误处理策略由 error_policy 类属性控制:
+            - "strict":   任何错误直接 raise，中断整个批量计算
+            - "tolerant": 单股错误记录日志，继续计算其他股票，返回空值占位
+
         Args:
             symbols: 股票代码列表
             end_date: 结束日期
@@ -129,13 +142,26 @@ class FactorBase(ABC, FetchMixin):
             因子值矩阵 (index=Date, columns=Symbols)
         """
         results = {}
+        errors = []
+
         for symbol in symbols:
             try:
                 results[symbol] = self.compute(symbol, end_date=end_date, **kwargs)
             except Exception as e:
-                logger.warning(f"Error computing factor {self.name} for {symbol}: {e}")
-                results[symbol] = pd.Series(dtype=float)
-        
+                if self.error_policy == "strict":
+                    raise FactorComputeError(
+                        f"Factor '{self.name}' compute failed for {symbol}: {e}"
+                    ) from e
+                else:
+                    errors.append({"symbol": symbol, "error": str(e)})
+                    results[symbol] = pd.Series(dtype=float)
+
+        if errors and self.error_policy == "tolerant":
+            logger.warning(
+                "Factor '%s' computed with %d/%d errors. First 3: %s",
+                self.name, len(errors), len(symbols), errors[:3]
+            )
+
         return pd.DataFrame(results).sort_index()
 
     @property
@@ -633,26 +659,25 @@ class FactorRegistry:
     """
     因子注册表（线程安全）
 
-    管理所有因子的注册和获取。
+    统一注册协议 — register() 支持四种调用方式:
 
-    使用示例:
-        # 注册因子
-        @FactorRegistry.register("my_factor", aliases=["MY_FACTOR"])
-        class MyFactor(FactorBase):
-            ...
+        1. 装饰器:
+            @FactorRegistry.register("my_factor", aliases=["MY_FACTOR"])
+            class MyFactor(FactorBase): ...
 
-        # 获取因子
+        2. 实例注册:
+            FactorRegistry.register("qlib_alpha158_BETA10", factor_instance)
+
+        3. 类注册（自动实例化）:
+            FactorRegistry.register("my_factor", MyFactorClass)
+
+        4. 函数注册（自动包装为 IndicatorFactor）:
+            FactorRegistry.register("talib_RSI_14", talib_RSI,
+                                    inputs=["close"], params={"timeperiod": 14})
+
+    获取因子:
         factor = FactorRegistry.get("my_factor")
-
-        # 列出所有因子
         factors = FactorRegistry.list_factors()
-
-        # 注册表达式因子
-        FactorRegistry.register_expression(
-            name="momentum_20",
-            expression="close / close.shift(20) - 1",
-            description="20日动量"
-        )
     """
 
     _factors: Dict[str, FactorBase] = {}
@@ -660,26 +685,66 @@ class FactorRegistry:
     _lock = threading.RLock()
 
     @classmethod
-    def register(cls, name: str, aliases: Optional[List[str]] = None):
+    def register(cls, name: str, factor_or_cls=None, aliases: Optional[List[str]] = None, **kwargs):
         """
-        注册因子装饰器
+        统一注册入口
 
         Args:
-            name: 因子名称
-            aliases: 因子别名列表
+            name: 因子唯一标识
+            factor_or_cls: 因子实例 / 因子类 / 可调用函数 / None（装饰器模式）
+            aliases: 别名列表
+            **kwargs: 函数注册时的额外参数（inputs, params, output_names, category, description, default_count）
+
+        Returns:
+            - 装饰器模式: 返回装饰器函数
+            - 直接调用模式: 返回注册的因子实例
         """
+        if factor_or_cls is None:
+            return cls._register_decorator(name, aliases)
+        return cls._register_direct(name, factor_or_cls, aliases, **kwargs)
+
+    @classmethod
+    def _register_decorator(cls, name: str, aliases: Optional[List[str]] = None):
+        """装饰器模式：注册因子类"""
         def decorator(factor_class: type) -> type:
             factor = factor_class()
             factor.name = name
             with cls._lock:
                 cls._factors[name] = factor
-
                 if aliases:
                     for alias in aliases:
                         cls._aliases[alias.lower()] = name
-
             return factor_class
         return decorator
+
+    @classmethod
+    def _register_direct(cls, name: str, factor_or_cls, aliases: Optional[List[str]] = None, **kwargs):
+        """直接调用模式：根据类型自动分发"""
+        if isinstance(factor_or_cls, type) and issubclass(factor_or_cls, FactorBase):
+            instance = factor_or_cls()
+            instance.name = name
+        elif callable(factor_or_cls) and not isinstance(factor_or_cls, FactorBase):
+            from .factory import IndicatorFactor
+            instance = IndicatorFactor(
+                name=name,
+                func=factor_or_cls,
+                inputs=kwargs.pop("inputs", ["close"]),
+                params=kwargs.pop("params", {}),
+                output_names=kwargs.pop("output_names", None),
+                category=kwargs.pop("category", "technical"),
+                description=kwargs.pop("description", ""),
+                default_count=kwargs.pop("default_count", 100),
+            )
+        else:
+            instance = factor_or_cls
+            instance.name = name
+
+        with cls._lock:
+            cls._factors[name] = instance
+            if aliases:
+                for alias in aliases:
+                    cls._aliases[alias.lower()] = name
+        return instance
 
     @classmethod
     def register_expression(
@@ -758,18 +823,10 @@ class FactorRegistry:
         aliases: Optional[List[str]] = None,
     ) -> None:
         """
+        @deprecated: 使用 FactorRegistry.register(name, factor) 替代
         程序化注册因子实例（线程安全）
-
-        Args:
-            name: 因子名称
-            factor: 因子实例
-            aliases: 别名列表
         """
-        with cls._lock:
-            cls._factors[name] = factor
-            if aliases:
-                for alias in aliases:
-                    cls._aliases[alias.lower()] = name
+        cls.register(name, factor, aliases=aliases)
 
     @classmethod
     def get(cls, name: str) -> Optional[FactorBase]:
@@ -915,3 +972,19 @@ def compute_factors(
             result[name] = pd.Series(dtype=float)
 
     return pd.DataFrame(result)
+
+
+# ── 自定义异常 ────────────────────────────────────────────────────
+
+class FactorComputeError(Exception):
+    """因子计算异常
+    
+    当 error_policy='strict' 时，compute_batch 遇到错误会抛出此异常，
+    便于调用方捕获和处理。
+    
+    Attributes:
+        factor_name: 出错的因子名称
+        symbol: 出错的股票代码
+        original_error: 原始异常
+    """
+    pass

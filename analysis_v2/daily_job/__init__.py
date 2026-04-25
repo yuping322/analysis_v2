@@ -7,8 +7,7 @@ Usage:
 """
 
 from .runner import run_daily
-from .data_loader import DataLoader
-from .factor_computer import FactorComputer
+from .factor_computer import FactorComputer, CachedDataSource
 from .cache_store import FactorStore
 
-__all__ = ["run_daily", "DataLoader", "FactorComputer", "FactorStore"]
+__all__ = ["run_daily", "FactorComputer", "CachedDataSource", "FactorStore"]

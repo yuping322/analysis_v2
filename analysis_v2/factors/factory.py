@@ -124,34 +124,19 @@ def register_factor(
     default_count: int = 100,
 ) -> IndicatorFactor:
     """
+    @deprecated: 使用 FactorRegistry.register(name, func, ...) 替代
     将任意函数注册为因子。
-
-    Args:
-        name:         因子唯一标识
-        func:         指标计算函数（接收 Series 或 DataFrame）
-        inputs:       需要的 OHLCV 列，如 ["close"] / ["high", "low", "close"]
-        params:       传给 func 的固定参数，如 {"timeperiod": 14}
-        output_names: 输出列名，单输出 ["value"]，多输出 ["dif", "dea", "hist"]
-        aliases:      别名列表
-        category:     分类
-        description:  描述
-        default_count: 默认获取的 K 线根数
-
-    Returns:
-        IndicatorFactor 实例（已注册到 FactorRegistry）
     """
-    factor = IndicatorFactor(
-        name=name,
-        func=func,
+    return FactorRegistry.register(
+        name, func,
         inputs=inputs,
         params=params,
         output_names=output_names,
+        aliases=aliases,
         category=category,
         description=description,
         default_count=default_count,
     )
-    FactorRegistry.register_instance(name, factor, aliases=aliases)
-    return factor
 
 
 # ── 工厂函数 ────────────────────────────────────────────────────

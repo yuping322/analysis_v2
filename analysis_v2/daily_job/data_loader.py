@@ -1,16 +1,10 @@
-"""批量数据加载器 - 最小化 API 请求次数
+"""批量数据加载器 - 加载全部数据源
 
-核心策略:
-1. 用 get_stock_daily_batch() 一次拉所有股票的日线
-2. 用 get_market_spot() 一次拉所有股票的估值快照
-3. 用 get_index_daily() 拉指数数据
-4. 拉到的数据缓存到 data_cache/raw/，后续计算直接从缓存读
+每次调用实时加载，不在本层缓存。
 """
 
 import logging
-import os
 from datetime import datetime
-from pathlib import Path
 from typing import List, Optional
 
 import pandas as pd
@@ -20,8 +14,19 @@ from ..data import (
     get_valuation,
     get_index_daily,
     get_market_spot,
+    get_financial,
+    get_finance_indicators,
+    get_dividend,
+    get_index_components,
+    get_industry_classification,
+    get_money_flow,
+    get_north_money,
+    get_north_money_holdings,
+    get_stock_info,
+    get_bond_yield,
+    get_trading_calendar,
 )
-from .config import RAW_CACHE_DIR, LOOKBACK_DAYS
+from .config import LOOKBACK_DAYS, INDICES
 
 logger = logging.getLogger(__name__)
 
@@ -29,55 +34,70 @@ logger = logging.getLogger(__name__)
 class DataLoader:
     """批量数据加载器
 
-    加载一次，缓存到本地，后续计算从缓存读取。
+    每次调用实时加载所有数据，不在本层做缓存。
     """
 
-    def __init__(self, cache_dir: Optional[str] = None):
-        self.cache_dir = Path(cache_dir) if cache_dir else RAW_CACHE_DIR
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+    def __init__(self):
+        pass
 
     def load_all(self, date: str, symbols: List[str]) -> dict:
         """加载所有需要的数据
 
         Returns:
             {
-                "daily": DataFrame,       # 所有股票日线 (symbol, date, open, high, low, close, volume, amount, turnover_rate)
-                "valuation": DataFrame,   # 所有股票估值 (symbol, date, pe_ratio, pb_ratio, market_cap, ...)
-                "index_daily": DataFrame, # 指数日线
+                "daily": DataFrame,               # 日线行情
+                "valuation": DataFrame,            # 估值快照
+                "index_daily": DataFrame,         # 指数日线
+                "index_components": DataFrame,    # 指数成分
+                "money_flow": DataFrame,          # 资金流向
+                "north_money": DataFrame,         # 北向资金
+                "north_holdings": DataFrame,      # 北向持股
+                "industry": DataFrame,             # 行业分类
+                "financial": DataFrame,            # 财务报表
+                "finance_indicators": DataFrame,  # 财务指标
+                "dividend": DataFrame,            # 分红送转
+                "stock_info": DataFrame,          # 股票信息
+                "bond_yield": DataFrame,          # 国债收益率
+                "trading_calendar": DatetimeIndex, # 交易日历
             }
         """
-        # 1. 加载日线行情 - 一次批量请求
-        daily = self._load_daily(date, symbols)
+        logger.info("Loading all data sources for date=%s, symbols=%d", date, len(symbols))
 
-        # 2. 加载估值数据 - 用 market_spot 一次拉全部
-        valuation = self._load_valuation(date, symbols)
+        data = {}
+        data["daily"] = self._load_daily(symbols)
+        data["valuation"] = self._load_valuation(date, symbols)
+        data["index_daily"] = self._load_index_daily()
+        data["index_components"] = self._load_index_components(date)
+        data["money_flow"] = self._load_money_flow(symbols)
+        data["north_money"] = self._load_north_money()
+        data["north_holdings"] = self._load_north_holdings(symbols)
+        data["industry"] = self._load_industry(symbols)
+        data["financial"] = self._load_financial(symbols)
+        data["finance_indicators"] = self._load_finance_indicators(symbols)
+        data["dividend"] = self._load_dividend(symbols)
+        data["stock_info"] = self._load_stock_info(symbols)
+        data["bond_yield"] = self._load_bond_yield()
+        data["trading_calendar"] = self._load_trading_calendar()
 
-        # 3. 加载指数数据
-        index_daily = self._load_index_daily(date)
+        for key, df in data.items():
+            if isinstance(df, pd.DataFrame):
+                logger.info("  %s: %d rows", key, len(df))
+            elif isinstance(df, pd.DatetimeIndex):
+                logger.info("  %s: %d dates", key, len(df))
+            else:
+                logger.info("  %s: %s", key, type(df).__name__)
 
-        return {
-            "daily": daily,
-            "valuation": valuation,
-            "index_daily": index_daily,
-        }
+        return data
 
-    def _load_daily(self, date: str, symbols: List[str]) -> pd.DataFrame:
-        """加载日线行情，批量请求"""
-        cache_path = self.cache_dir / "daily" / f"{date}.parquet"
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        if cache_path.exists():
-            logger.info("Daily data cache hit: %s", cache_path)
-            return pd.read_parquet(cache_path)
-
-        logger.info("Loading daily data for %d symbols, lookback=%d days", len(symbols), LOOKBACK_DAYS)
+    def _load_daily(self, symbols: List[str]) -> pd.DataFrame:
+        """加载日线行情"""
+        logger.info("Loading daily data for %d symbols", len(symbols))
         try:
-            # 批量请求 - 一次 API 调用
             result = get_stock_daily_batch(symbols, count=LOOKBACK_DAYS)
         except Exception as e:
             logger.error("Failed to load daily data: %s", e)
             return pd.DataFrame()
 
-        # 合并为统一 DataFrame
         rows = []
         for symbol, df in result.items():
             if df is None or df.empty:
@@ -87,50 +107,31 @@ class DataLoader:
             rows.append(df)
 
         if not rows:
-            logger.warning("No daily data returned")
             return pd.DataFrame()
 
         combined = pd.concat(rows, ignore_index=True)
-
-        # 确保 date 列存在
         if combined.index.name == "date" or "date" not in combined.columns:
             combined = combined.reset_index()
             if "date" not in combined.columns and combined.columns[0] == "index":
                 combined = combined.rename(columns={"index": "date"})
-
-        # 缓存
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        combined.to_parquet(cache_path, index=False, compression="snappy")
-        logger.info("Cached daily data: %d rows -> %s", len(combined), cache_path)
-
         return combined
 
     def _load_valuation(self, date: str, symbols: List[str]) -> pd.DataFrame:
-        """加载估值数据，优先用 market_spot 一次拉全部"""
-        cache_path = self.cache_dir / "valuation" / f"{date}.parquet"
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        if cache_path.exists():
-            logger.info("Valuation data cache hit: %s", cache_path)
-            return pd.read_parquet(cache_path)
-
+        """加载估值数据"""
         logger.info("Loading valuation data for %d symbols", len(symbols))
-
-        # 尝试用 market_spot 一次拉全部
         try:
             spot = get_market_spot(date=date)
             if spot is not None and not spot.empty:
-                # market_spot 返回的 index 是 symbol
                 spot = spot.reset_index()
                 if "symbol" not in spot.columns and "index" in spot.columns:
                     spot = spot.rename(columns={"index": "symbol"})
                 spot["date"] = date
-                spot.to_parquet(cache_path, index=False, compression="snappy")
-                logger.info("Cached valuation data (from market_spot): %d rows -> %s", len(spot), cache_path)
+                if "symbol" in spot.columns:
+                    spot = spot[spot["symbol"].isin(symbols)]
                 return spot
         except Exception as e:
-            logger.warning("market_spot failed, falling back to individual requests: %s", e)
+            logger.warning("market_spot failed: %s", e)
 
-        # 回退：逐个请求估值
         rows = []
         for symbol in symbols:
             try:
@@ -144,25 +145,13 @@ class DataLoader:
 
         if not rows:
             return pd.DataFrame()
+        return pd.concat(rows, ignore_index=True)
 
-        combined = pd.concat(rows, ignore_index=True)
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        combined.to_parquet(cache_path, index=False, compression="snappy")
-        logger.info("Cached valuation data (individual): %d rows -> %s", len(combined), cache_path)
-
-        return combined
-
-    def _load_index_daily(self, date: str) -> pd.DataFrame:
+    def _load_index_daily(self) -> pd.DataFrame:
         """加载指数日线"""
-        cache_path = self.cache_dir / "index_daily" / f"{date}.parquet"
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        if cache_path.exists():
-            return pd.read_parquet(cache_path)
-
-        logger.info("Loading index daily data")
-        indices = ["000300.XSHG", "000905.XSHG", "000001.XSHG"]
+        logger.info("Loading index daily data for %d indices", len(INDICES))
         rows = []
-        for idx in indices:
+        for idx in INDICES:
             try:
                 df = get_index_daily(idx, count=LOOKBACK_DAYS)
                 if df is not None and not df.empty:
@@ -174,35 +163,172 @@ class DataLoader:
 
         if not rows:
             return pd.DataFrame()
+        return pd.concat(rows, ignore_index=True)
 
-        combined = pd.concat(rows, ignore_index=True)
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        combined.to_parquet(cache_path, index=False, compression="snappy")
-        logger.info("Cached index daily data: %d rows", len(combined))
+    def _load_index_components(self, date: str) -> pd.DataFrame:
+        """加载指数成分股"""
+        logger.info("Loading index components for %d indices", len(INDICES))
+        rows = []
+        for idx in INDICES:
+            try:
+                components = get_index_components(idx, date)
+                for symbol in components:
+                    rows.append({"index_symbol": idx, "symbol": symbol})
+            except Exception as e:
+                logger.debug("Failed to load index components for %s: %s", idx, e)
 
-        return combined
+        if not rows:
+            return pd.DataFrame()
+        return pd.DataFrame(rows)
 
-    def get_cached(self, date: str, data_type: str) -> pd.DataFrame:
-        """直接从缓存读取"""
-        cache_path = self.cache_dir / data_type / f"{date}.parquet"
-        if cache_path.exists():
-            return pd.read_parquet(cache_path)
+    def _load_money_flow(self, symbols: List[str]) -> pd.DataFrame:
+        """加载资金流向"""
+        logger.info("Loading money flow for %d symbols", len(symbols))
+        rows = []
+        for symbol in symbols:
+            try:
+                df = get_money_flow(symbol)
+                if df is not None and not df.empty:
+                    df = df.copy()
+                    df["symbol"] = symbol
+                    rows.append(df)
+            except Exception as e:
+                logger.debug("Failed to load money flow for %s: %s", symbol, e)
+
+        if not rows:
+            return pd.DataFrame()
+        return pd.concat(rows, ignore_index=True)
+
+    def _load_north_money(self) -> pd.DataFrame:
+        """加载北向资金"""
+        logger.info("Loading north money")
+        try:
+            df = get_north_money()
+            if df is not None and not df.empty:
+                return df.copy()
+        except Exception as e:
+            logger.warning("Failed to load north money: %s", e)
         return pd.DataFrame()
 
-    def is_cached(self, date: str, data_type: str) -> bool:
-        """检查缓存是否存在"""
-        return (self.cache_dir / data_type / f"{date}.parquet").exists()
+    def _load_north_holdings(self, symbols: List[str]) -> pd.DataFrame:
+        """加载北向持股"""
+        logger.info("Loading north holdings for %d symbols", len(symbols))
+        rows = []
+        for symbol in symbols:
+            try:
+                df = get_north_money_holdings(symbol)
+                if df is not None and not df.empty:
+                    df = df.copy()
+                    df["symbol"] = symbol
+                    rows.append(df)
+            except Exception as e:
+                logger.debug("Failed to load north holdings for %s: %s", symbol, e)
 
-    def clear_cache(self, date: Optional[str] = None):
-        """清理缓存"""
-        if date:
-            for d in (self.cache_dir / "daily", self.cache_dir / "valuation", self.cache_dir / "index_daily"):
-                f = d / f"{date}.parquet"
-                if f.exists():
-                    f.unlink()
-        else:
-            import shutil
-            if self.cache_dir.exists():
-                shutil.rmtree(self.cache_dir)
-                self.cache_dir.mkdir(parents=True, exist_ok=True)
-        logger.info("Cache cleared for date=%s", date)
+        if not rows:
+            return pd.DataFrame()
+        return pd.concat(rows, ignore_index=True)
+
+    def _load_industry(self, symbols: List[str]) -> pd.DataFrame:
+        """加载行业分类"""
+        logger.info("Loading industry classification for %d symbols", len(symbols))
+        try:
+            df = get_industry_classification(symbols)
+            if df is not None and not df.empty:
+                return df.copy()
+        except Exception as e:
+            logger.warning("Failed to load industry classification: %s", e)
+        return pd.DataFrame()
+
+    def _load_financial(self, symbols: List[str]) -> pd.DataFrame:
+        """加载财务报表（三张表）"""
+        logger.info("Loading financial data for %d symbols", len(symbols))
+        rows = []
+        tables = ["income", "balance", "cashflow"]
+        for symbol in symbols:
+            for table in tables:
+                try:
+                    df = get_financial(symbol, table=table, period="quarterly")
+                    if df is not None and not df.empty:
+                        df = df.copy()
+                        df["symbol"] = symbol
+                        df["table"] = table
+                        rows.append(df)
+                except Exception as e:
+                    logger.debug("Failed to load financial %s for %s: %s", table, symbol, e)
+
+        if not rows:
+            return pd.DataFrame()
+        return pd.concat(rows, ignore_index=True)
+
+    def _load_finance_indicators(self, symbols: List[str]) -> pd.DataFrame:
+        """加载财务指标"""
+        logger.info("Loading finance indicators for %d symbols", len(symbols))
+        rows = []
+        for symbol in symbols:
+            try:
+                df = get_finance_indicators(symbol)
+                if df is not None and not df.empty:
+                    df = df.copy()
+                    df["symbol"] = symbol
+                    rows.append(df)
+            except Exception as e:
+                logger.debug("Failed to load finance indicators for %s: %s", symbol, e)
+
+        if not rows:
+            return pd.DataFrame()
+        return pd.concat(rows, ignore_index=True)
+
+    def _load_dividend(self, symbols: List[str]) -> pd.DataFrame:
+        """加载分红送转"""
+        logger.info("Loading dividend for %d symbols", len(symbols))
+        rows = []
+        for symbol in symbols:
+            try:
+                df = get_dividend(symbol)
+                if df is not None and not df.empty:
+                    df = df.copy()
+                    df["symbol"] = symbol
+                    rows.append(df)
+            except Exception as e:
+                logger.debug("Failed to load dividend for %s: %s", symbol, e)
+
+        if not rows:
+            return pd.DataFrame()
+        return pd.concat(rows, ignore_index=True)
+
+    def _load_stock_info(self, symbols: List[str]) -> pd.DataFrame:
+        """加载股票信息"""
+        logger.info("Loading stock info for %d symbols", len(symbols))
+        rows = []
+        for symbol in symbols:
+            try:
+                info = get_stock_info(symbol)
+                if info:
+                    info["symbol"] = symbol
+                    rows.append(info)
+            except Exception as e:
+                logger.debug("Failed to load stock info for %s: %s", symbol, e)
+
+        if not rows:
+            return pd.DataFrame()
+        return pd.DataFrame(rows)
+
+    def _load_bond_yield(self) -> pd.DataFrame:
+        """加载国债收益率"""
+        logger.info("Loading bond yield")
+        try:
+            df = get_bond_yield()
+            if df is not None and not df.empty:
+                return df.copy()
+        except Exception as e:
+            logger.warning("Failed to load bond yield: %s", e)
+        return pd.DataFrame()
+
+    def _load_trading_calendar(self) -> pd.DatetimeIndex:
+        """加载交易日历"""
+        logger.info("Loading trading calendar")
+        try:
+            return get_trading_calendar()
+        except Exception as e:
+            logger.warning("Failed to load trading calendar: %s", e)
+            return pd.DatetimeIndex([])

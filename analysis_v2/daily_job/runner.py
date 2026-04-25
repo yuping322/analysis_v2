@@ -11,13 +11,11 @@ import logging
 import sys
 import time
 from datetime import datetime
-from pathlib import Path
 from typing import List, Optional
 
 import pandas as pd
 
-from .config import DEFAULT_SYMBOLS
-from .data_loader import DataLoader
+from .config import DEFAULT_SYMBOLS, LOOKBACK_DAYS
 from .factor_computer import FactorComputer
 from .cache_store import FactorStore
 
@@ -34,6 +32,21 @@ def _init_data_source():
         except Exception as e:
             logger.warning("Failed to init data source: %s", e)
             raise
+
+
+def _load_daily_data(symbols: List[str], count: int = LOOKBACK_DAYS) -> dict:
+    """加载日线数据
+
+    Returns:
+        Dict[symbol, DataFrame]
+    """
+    from ..data import get_stock_daily_batch
+
+    logger.info("Loading daily data for %d symbols (lookback=%d days)...", len(symbols), count)
+    daily_data = get_stock_daily_batch(symbols, count=count)
+    logger.info("  Loaded %d symbols", len(daily_data))
+    return daily_data
+
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +69,6 @@ def run_daily(
     symbols = symbols or DEFAULT_SYMBOLS
     start_time = time.time()
 
-    # 初始化数据源
     _init_data_source()
 
     logger.info("=" * 60)
@@ -65,37 +77,20 @@ def run_daily(
 
     store = FactorStore()
 
-    # 检查是否已计算
     if store.exists(date) and not force_refresh:
         meta = store.read_meta(date)
         logger.info("Factor cache already exists for %s, skipping. Meta: %s", date, meta)
         return {"status": "already_exists", "date": date, "meta": meta}
 
-    # 1. 加载原始数据（自动缓存）
-    logger.info("Step 1: Loading raw data...")
-    loader = DataLoader()
+    daily_data = _load_daily_data(symbols)
 
-    if force_refresh:
-        loader.clear_cache(date)
-
-    raw_data = loader.load_all(date, symbols)
-
-    daily = raw_data.get("daily", pd.DataFrame())
-    valuation = raw_data.get("valuation", pd.DataFrame())
-    index_daily = raw_data.get("index_daily", pd.DataFrame())
-
-    logger.info("  Daily data: %d rows", len(daily))
-    logger.info("  Valuation data: %d rows", len(valuation))
-    logger.info("  Index data: %d rows", len(index_daily))
-
-    if daily.empty:
-        logger.error("No daily data available, aborting")
+    if not daily_data:
+        logger.error("No daily data loaded, aborting")
         return {"status": "error", "reason": "no_daily_data"}
 
-    # 2. 计算因子
     logger.info("Step 2: Computing factors...")
     computer = FactorComputer()
-    factors_df = computer.compute(date, daily, valuation, index_daily)
+    factors_df = computer.compute(date, symbols, daily_data)
 
     if factors_df.empty:
         logger.error("No factors computed, aborting")
@@ -105,11 +100,10 @@ def run_daily(
                 len([c for c in factors_df.columns if c not in ("date", "symbol")]),
                 factors_df["symbol"].nunique() if "symbol" in factors_df.columns else 0)
 
-    # 3. 写入缓存
     logger.info("Step 3: Writing factor cache...")
     meta = {
         "status": "success",
-        "symbol_count": factors_df["symbol"].nunique() if "symbol" in factors_df.columns else 0,
+        "symbol_count": int(factors_df["symbol"].nunique()) if "symbol" in factors_df.columns else 0,
         "factor_count": len([c for c in factors_df.columns if c not in ("date", "symbol")]),
     }
     store.write(date, factors_df, meta)
@@ -142,7 +136,6 @@ def main():
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    # 确定日期
     if args.latest:
         date = datetime.now().strftime("%Y-%m-%d")
     elif args.date:
