@@ -67,6 +67,11 @@ from . import events
 from . import macro
 from . import neutral
 from . import intraday
+from . import intraday_volatility
+from . import intraday_distribution
+from . import intraday_autocorr
+from . import intraday_pattern
+from . import intraday_price_volume
 # 工厂模块（对外暴露）
 from .factory import (
     IndicatorFactor,

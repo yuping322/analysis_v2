@@ -197,7 +197,7 @@ class AccountReceivableTurnoverFactor(FactorBase):
         revenue = revenue.loc[common_idx]
         ar = ar.loc[common_idx]
 
-        avg_ar = ar.rolling(window=4, min_periods=1).mean()
+        avg_ar = (ar + ar.shift(1)) / 2
         result = safe_divide(revenue, avg_ar)
 
         if end_date:
@@ -491,7 +491,6 @@ __all__ = [
     "OperatingRevenuePerShareFactor",
     "TotalOperatingCostPerShareFactor",
     "NetAssetsPerShareFactor",
-    "RetainedEarningsPerShareFactor",
     # 周转率类
     "AccountReceivableTurnoverFactor",
     "AccountsPayableTurnoverDaysFactor",

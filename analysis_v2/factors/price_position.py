@@ -62,27 +62,6 @@ class Percentile60Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("percentile_60", aliases=["PERCENTILE_60"])
-class Percentile60Factor(FactorBase):
-    name = "percentile_60"
-    category = "price_position"
-    description = "60日价格分位数"
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
-        if df.empty:
-            return pd.Series(dtype=float)
-        
-        def _percentile(x):
-            clean = x.dropna()
-            if len(clean) == 0 or clean.nunique() <= 1:
-                return 0.5
-            return (x.iloc[-1] - x.min()) / (x.max() - x.min())
-        
-        result = df['close'].rolling(window=60).apply(_percentile, raw=False)
-        return _trim_result(result, count)
-
-
 @FactorRegistry.register("distance_to_high_20", aliases=["DIST_HIGH_20"])
 class DistanceToHigh20Factor(FactorBase):
     name = "distance_to_high_20"

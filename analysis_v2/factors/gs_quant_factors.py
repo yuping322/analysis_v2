@@ -99,7 +99,11 @@ register_factor("gs_es_historical", gs_es_wrapper, inputs=["close"],
 register_factor("gs_volatility", gs.gs_volatility, inputs=["close"],
                 params={"window": 20}, category="gs_quant", description="波动率序列")
 
-register_factor("gs_downside_deviation", gs.gs_downside_deviation, inputs=["close"],
+def gs_downside_deviation_wrapper(close: pd.Series, threshold: float = 0.0,
+                                   window: int = 20) -> pd.Series:
+    return gs.gs_downside_deviation(close.pct_change().dropna(), threshold, window)
+
+register_factor("gs_downside_deviation", gs_downside_deviation_wrapper, inputs=["close"],
                 params={"window": 20}, category="gs_quant", description="下行偏差序列")
 
 # ── 时序滚动指标 ────────────────────────────────────────────────

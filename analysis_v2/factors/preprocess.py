@@ -102,7 +102,7 @@ def standardize_series(
 
     if method == "minmax":
         min_val, max_val = s.min(), s.max()
-        if min_val == max_val:
+        if np.isclose(min_val, max_val):
             return s
         return (s - min_val) / (max_val - min_val)
 
