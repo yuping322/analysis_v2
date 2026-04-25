@@ -66,6 +66,15 @@ from .fetcher import (
     get_ohlcv_batch,
 )
 
+def init_default_data_source():
+    """初始化默认数据源（AKShare）"""
+    try:
+        from .akshare_adapter import init_akshare_data_source
+        init_akshare_data_source()
+    except ImportError:
+        init_data_source()
+
+
 __all__ = [
     # 抽象接口
     "AbstractDataSource",
@@ -78,6 +87,7 @@ __all__ = [
     # 适配器
     "Jk2btDataAdapter",
     "init_data_source",
+    "init_default_data_source",
     # 行情数据
     "get_stock_daily",
     "get_stock_daily_batch",

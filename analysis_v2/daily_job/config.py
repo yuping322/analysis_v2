@@ -26,15 +26,17 @@ TECHNICAL_FACTORS = [
     "ma_5", "ma_10", "ma_20",
     "ema_12", "ema_26",
     "rsi_6", "rsi_14",
-    "macd", "kdj", "boll",
+    # "macd",  # 返回 DataFrame
+    # "kdj",  # 返回 DataFrame
+    # "boll",  # 返回 DataFrame
     "atr_14", "atr_6",
-    "adx_14",
+    # "adx_14",  # 返回 DataFrame
     "volatility_20", "volatility_60",
     "momentum_10",
     "bias_6", "bias_12", "bias_24",
     "obv", "vwap",
-    "boll_up", "boll_down", "boll_width",
-    "aroon_up", "aroon_down",
+    # "boll_up", "boll_down", "boll_width",  # 从 boll 派生
+    # "aroon_up", "aroon_down",  # 返回 DataFrame
     "mfi_14",
     "emac_10", "emac_20", "emac_60",
     "mac_60", "mac_120",
@@ -47,8 +49,11 @@ VALUATION_FACTORS = [
 ]
 
 BARRA_FACTORS = [
-    "beta", "size", "book_to_price",
-    "earnings_yield", "profitability", "momentum",
+    # "beta",  # 需要 get_financial
+    "size", "book_to_price",
+    # "earnings_yield",  # 需要财务数据
+    # "profitability",  # 需要财务数据
+    # "momentum",  # 需要大量历史数据
 ]
 
 MOMENTUM_FACTORS = [

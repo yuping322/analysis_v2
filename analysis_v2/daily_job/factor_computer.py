@@ -46,8 +46,8 @@ class CachedDataSource:
         if df.empty:
             return df
 
-        if df.index.name == "date":
-            df = df.reset_index()
+        if 'date' in df.columns:
+            df = df.set_index('date')
 
         if count is not None and count > 0:
             df = df.tail(count)
@@ -175,17 +175,16 @@ class FactorComputer:
         FactorRegistry.compute_factors_batch 返回:
             {
                 "ma_5": DataFrame(index=date, columns=symbols),
-                "macd": DataFrame(index=date, columns=[dif, dea, hist]),
                 ...
             }
 
         转换为:
-            DataFrame: date, symbol, ma_5, macd_dif, macd_dea, macd_hist, ...
+            DataFrame: date, symbol, ma_5, ...
         """
         if not results:
             return pd.DataFrame()
 
-        rows = []
+        all_data = {}
 
         for factor_name, df in results.items():
             if df is None or (isinstance(df, pd.DataFrame) and df.empty):
@@ -197,25 +196,26 @@ class FactorComputer:
             if not isinstance(df, pd.DataFrame):
                 continue
 
-            cols = df.columns.tolist()
+            symbols = df.columns.tolist()
+            is_multi_col = len(symbols) > 1
 
-            for col in cols:
-                factor_col_name = f"{factor_name}_{col}" if len(cols) > 1 else factor_name
+            for symbol in symbols:
+                factor_col_name = factor_name
 
-                for symbol in df.index:
-                    value = df.loc[symbol, col] if col in df.columns else None
-                    rows.append({
-                        "date": date,
-                        "symbol": symbol,
-                        factor_col_name: value,
-                    })
+                series = df[symbol]
+                if len(series) == 0:
+                    continue
+                last_value = series.iloc[-1]
 
-        if not rows:
+                key = (date, symbol)
+                if key not in all_data:
+                    all_data[key] = {"date": date, "symbol": symbol}
+                all_data[key][factor_col_name] = last_value
+
+        if not all_data:
             return pd.DataFrame()
 
-        result_df = pd.DataFrame(rows)
-
-        result_df = result_df.groupby(["date", "symbol"]).first().reset_index()
+        result_df = pd.DataFrame(list(all_data.values()))
 
         return result_df
 

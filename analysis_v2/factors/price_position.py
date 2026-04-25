@@ -32,12 +32,13 @@ class Percentile20Factor(FactorBase):
         df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        
+
         def _percentile(x):
-            if x.max() == x.min():
+            clean = x[~np.isnan(x)]
+            if len(clean) == 0 or np.isclose(clean.min(), clean.max()):
                 return 0.5
             return (x[-1] - x.min()) / (x.max() - x.min())
-        
+
         result = df['close'].rolling(window=20).apply(_percentile, raw=True)
         return _trim_result(result, count)
 
@@ -47,17 +48,18 @@ class Percentile60Factor(FactorBase):
     name = "percentile_60"
     category = "price_position"
     description = "60日价格分位数"
-    
+
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        
+
         def _percentile(x):
-            if x.max() == x.min():
+            clean = x[~np.isnan(x)]
+            if len(clean) == 0 or np.isclose(clean.min(), clean.max()):
                 return 0.5
             return (x[-1] - x.min()) / (x.max() - x.min())
-        
+
         result = df['close'].rolling(window=60).apply(_percentile, raw=True)
         return _trim_result(result, count)
 

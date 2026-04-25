@@ -55,8 +55,13 @@ class FactorPipeline:
     """
 
     def __init__(self, data_source=None):
-        from ..core.interface import DataSourceContext
-        self.data_source = data_source or DataSourceContext.get_data_source()
+        self.data_source = data_source
+        if data_source is None:
+            try:
+                from ..core.interface import DataSourceContext
+                self.data_source = DataSourceContext.get_data_source()
+            except RuntimeError:
+                self.data_source = None
 
     def run(
         self,
@@ -159,28 +164,30 @@ class FactorPipeline:
 
         # 获取行业分类
         industry_series = None
-        try:
-            industry = self.data_source.get_industry_classification(symbols)
-            if isinstance(industry, pd.DataFrame):
-                industry_series = industry.iloc[:, 0]
-            else:
-                industry_series = industry
-        except Exception as e:
-            logger.warning("Failed to load industry classification: %s", e)
+        if self.data_source is not None:
+            try:
+                industry = self.data_source.get_industry_classification(symbols)
+                if isinstance(industry, pd.DataFrame):
+                    industry_series = industry.iloc[:, 0]
+                else:
+                    industry_series = industry
+            except Exception as e:
+                logger.warning("Failed to load industry classification: %s", e)
 
         # 获取市值数据
         size_df = None
-        try:
-            size_data = self.data_source.get_valuation_batch(symbols)
-            if isinstance(size_data, dict):
-                size_matrix = {}
-                for s, df in size_data.items():
-                    if not df.empty and "market_cap" in df.columns:
-                        size_matrix[s] = df["market_cap"]
-                size_df = pd.DataFrame(size_matrix)
-            elif isinstance(size_data, pd.DataFrame):
-                size_df = size_data
-        except Exception as e:
-            logger.warning("Failed to load market cap data: %s", e)
+        if self.data_source is not None:
+            try:
+                size_data = self.data_source.get_valuation_batch(symbols)
+                if isinstance(size_data, dict):
+                    size_matrix = {}
+                    for s, df in size_data.items():
+                        if not df.empty and "market_cap" in df.columns:
+                            size_matrix[s] = df["market_cap"]
+                    size_df = pd.DataFrame(size_matrix)
+                elif isinstance(size_data, pd.DataFrame):
+                    size_df = size_data
+            except Exception as e:
+                logger.warning("Failed to load market cap data: %s", e)
 
         return industry_series, size_df

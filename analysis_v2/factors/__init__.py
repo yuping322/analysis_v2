@@ -83,6 +83,8 @@ from .factory import (
 from .preprocess import Preprocessor
 # 基类（对外暴露）
 from .base import FactorBase, FactorRegistry
+# 管道（对外暴露）
+from .pipeline import FactorPipeline, PostProcessStep
 
 __all__ = [
     "FactorAPI",
@@ -94,4 +96,6 @@ __all__ = [
     "Preprocessor",
     "FactorBase",
     "FactorRegistry",
+    "FactorPipeline",
+    "PostProcessStep",
 ]

@@ -2,8 +2,7 @@
 
 Usage:
     python -m analysis_v2.daily_job.runner --date 2026-04-25
-    python -m analysis_v2.daily_job.runner --date 2026-04-25 --symbols 000001.SZ 000002.SZ
-    python -m analysis_v2.daily_job.runner --latest
+    python -m analysis_v2.daily_job.runner
 """
 
 import argparse
@@ -21,17 +20,9 @@ from .cache_store import FactorStore
 
 
 def _init_data_source():
-    """初始化数据源"""
-    try:
-        from ..data.akshare_adapter import init_akshare_data_source
-        init_akshare_data_source()
-    except ImportError:
-        try:
-            from ..data import init_data_source
-            init_data_source()
-        except Exception as e:
-            logger.warning("Failed to init data source: %s", e)
-            raise
+    """初始化默认数据源"""
+    from ..data import init_default_data_source
+    init_default_data_source()
 
 
 def _load_daily_data(symbols: List[str], count: int = LOOKBACK_DAYS) -> dict:
@@ -124,9 +115,7 @@ def run_daily(
 
 def main():
     parser = argparse.ArgumentParser(description="日批因子计算")
-    parser.add_argument("--date", type=str, help="日期 YYYY-MM-DD")
-    parser.add_argument("--latest", action="store_true", help="使用最新日期")
-    parser.add_argument("--symbols", nargs="+", help="股票列表")
+    parser.add_argument("--date", type=str, help="日期 YYYY-MM-DD，默认今天")
     parser.add_argument("--force", action="store_true", help="强制刷新")
     parser.add_argument("--verbose", action="store_true", help="详细日志")
     args = parser.parse_args()
@@ -136,16 +125,10 @@ def main():
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    if args.latest:
-        date = datetime.now().strftime("%Y-%m-%d")
-    elif args.date:
-        date = args.date
-    else:
-        date = datetime.now().strftime("%Y-%m-%d")
+    date = args.date or datetime.now().strftime("%Y-%m-%d")
 
     result = run_daily(
         date=date,
-        symbols=args.symbols,
         force_refresh=args.force,
     )
 
