@@ -40,17 +40,19 @@ from .api import FactorAPI, FactorResult
 
 # 内部导入：触发因子注册，但不对外暴露
 from . import technical
-from . import valuation
-from . import fundamentals
-from . import growth
-from . import quality
+from . import style_value
+from . import style_growth
+from . import style_quality
+from . import financials
+from . import northbound
+from . import custom
+from . import sentiment
+from . import momentum
 from . import barra
-from . import financial_metrics
 from . import qlib_alpha
 from . import risk
-from . import advanced
 from . import volume
-from . import technical_talib  # talib 因子注册
+from . import technical_talib
 from . import candlestick
 from . import volatility_extended
 from . import money_flow
@@ -58,7 +60,6 @@ from . import price_position
 from . import volume_extended
 from . import trend_efficiency
 from . import return_derived
-
 # 工厂模块（对外暴露）
 from .factory import (
     IndicatorFactor,
