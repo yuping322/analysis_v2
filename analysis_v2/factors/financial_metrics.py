@@ -108,7 +108,7 @@ class EPSFactor(FactorBase):
         return series
 
 
-@FactorRegistry.register("net_assets_per_share", aliases=["net_assets", "每股净资产"])
+@FactorRegistry.register("net_assets_per_share", aliases=["net_assets", "net_asset_per_share", "每股净资产", "BPS"])
 class NetAssetsPerShareFactor(FactorBase):
     name = "net_assets_per_share"
     category = "financial"
@@ -577,6 +577,240 @@ class AdjustedProfitFactor(FactorBase):
         return adjusted
 
 
+@FactorRegistry.register("ebit", aliases=["EBIT", "息税前利润"])
+class EBITFactor(FactorBase):
+    name = "ebit"
+    category = "financial"
+    description = "息税前利润 = 利润总额 + 财务费用"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        total_profit = _get_col(income, ["total_profit", "利润总额"])
+        if total_profit is None:
+            return pd.Series(dtype=float)
+
+        financial_expense = _get_col(income, ["financial_expense", "财务费用"])
+        if financial_expense is None:
+            financial_expense = pd.Series(0.0, index=total_profit.index)
+
+        result = total_profit + financial_expense
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
+@FactorRegistry.register("ebitda", aliases=["EBITDA", "息税折旧摊销前利润"])
+class EBITDAFactor(FactorBase):
+    name = "ebitda"
+    category = "financial"
+    description = "息税折旧摊销前利润 = EBIT + 折旧 + 摊销"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        total_profit = _get_col(income, ["total_profit", "利润总额"])
+        if total_profit is None:
+            return pd.Series(dtype=float)
+
+        financial_expense = _get_col(income, ["financial_expense", "财务费用"])
+        if financial_expense is None:
+            financial_expense = pd.Series(0.0, index=total_profit.index)
+
+        ebit = total_profit + financial_expense
+
+        depreciation = None
+        amortization = None
+        if not cashflow.empty:
+            depreciation = _get_col(cashflow, [
+                "固定资产折旧", "固定资产折旧、油气资产折耗、生产性生物资产折旧",
+                "depreciation",
+            ])
+            amortization = _get_col(cashflow, [
+                "无形资产摊销", "无形资产及其他资产摊销",
+                "amortization",
+            ])
+
+        if depreciation is None:
+            depreciation = pd.Series(0.0, index=total_profit.index)
+        if amortization is None:
+            amortization = pd.Series(0.0, index=total_profit.index)
+
+        common_idx = ebit.index.intersection(depreciation.index).intersection(amortization.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        result = ebit.loc[common_idx] + depreciation.loc[common_idx] + amortization.loc[common_idx]
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
+@FactorRegistry.register("net_profit_ttm", aliases=["net_profit_ttm", "净利润TTM"])
+class NetProfitTTMFactor(FactorBase):
+    name = "net_profit_ttm"
+    category = "financial"
+    description = "净利润TTM（滚动12个月净利润）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        net_profit = _get_col(income, ["net_profit", "净利润"])
+        if net_profit is None:
+            return pd.Series(dtype=float)
+
+        result = net_profit.rolling(window=4, min_periods=4).sum()
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
+@FactorRegistry.register("operating_profit_ttm", aliases=["operating_profit_ttm", "营业利润TTM"])
+class OperatingProfitTTMFactor(FactorBase):
+    name = "operating_profit_ttm"
+    category = "financial"
+    description = "营业利润TTM（滚动12个月营业利润）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        op_profit = _get_col(income, ["operating_profit", "营业利润"])
+        if op_profit is None:
+            return pd.Series(dtype=float)
+
+        result = op_profit.rolling(window=4, min_periods=4).sum()
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
+@FactorRegistry.register("eps_ttm", aliases=["eps_ttm", "每股收益TTM"])
+class EPSTTMFactor(FactorBase):
+    name = "eps_ttm"
+    category = "financial"
+    description = "每股收益TTM（滚动12个月每股收益）"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
+        if not indicators.empty and "eps_ttm" in indicators.columns:
+            series = indicators["eps_ttm"].astype(float)
+            if end_date:
+                series = series[series.index <= pd.Timestamp(end_date)]
+            count = kwargs.get("count")
+            if count is not None and count > 0:
+                series = series.tail(count)
+            return series
+
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        eps_col = _get_col(income, ["eps", "每股收益", "基本每股收益"])
+        if eps_col is None:
+            net_profit = _get_col(income, ["net_profit", "净利润"])
+            total_shares = _get_col(income, ["total_shares", "总股本", "期末总股本"])
+            if net_profit is None or total_shares is None:
+                return pd.Series(dtype=float)
+            eps_col = safe_divide(net_profit, total_shares)
+
+        result = eps_col.rolling(window=4, min_periods=4).sum()
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
+@FactorRegistry.register("operating_profit_per_share_ttm", aliases=["operating_profit_per_share_ttm", "每股营业利润TTM"])
+class OperatingProfitPerShareTTMFactor(FactorBase):
+    name = "operating_profit_per_share_ttm"
+    category = "financial"
+    description = "每股营业利润TTM = 营业利润TTM / 总股本"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        op_profit = _get_col(income, ["operating_profit", "营业利润"])
+        total_shares = _get_col(income, ["total_shares", "总股本", "期末总股本"])
+
+        if op_profit is None or total_shares is None:
+            return pd.Series(dtype=float)
+
+        op_profit_ttm = op_profit.rolling(window=4, min_periods=4).sum()
+        result = safe_divide(op_profit_ttm, total_shares)
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
+@FactorRegistry.register("cash_and_equivalents_per_share", aliases=["cash_and_equivalents_per_share", "每股货币资金"])
+class CashAndEquivalentsPerShareFactor(FactorBase):
+    name = "cash_and_equivalents_per_share"
+    category = "financial"
+    description = "每股货币资金 = 货币资金 / 总股本"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if balance.empty:
+            return pd.Series(dtype=float)
+
+        cash = _get_col(balance, ["cash_and_equivalents", "货币资金"])
+        total_shares = _get_col(balance, ["total_shares", "总股本", "期末总股本"])
+
+        if cash is None or total_shares is None:
+            return pd.Series(dtype=float)
+
+        result = safe_divide(cash, total_shares)
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
 __all__ = [
     "EPSFactor",
     "NetAssetsPerShareFactor",
@@ -592,4 +826,11 @@ __all__ = [
     "OCFTOOpProfitFactor",
     "OCFTORevenueFactor",
     "AdjustedProfitFactor",
+    "EBITFactor",
+    "EBITDAFactor",
+    "NetProfitTTMFactor",
+    "OperatingProfitTTMFactor",
+    "EPSTTMFactor",
+    "OperatingProfitPerShareTTMFactor",
+    "CashAndEquivalentsPerShareFactor",
 ]

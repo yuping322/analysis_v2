@@ -270,6 +270,114 @@ class FinancialLiabilityFactor(FactorBase):
         return ratio
 
 
+@FactorRegistry.register(
+    "quick_ratio",
+    aliases=["quick_ratio", "速动比率"],
+)
+class QuickRatioFactor(FactorBase):
+    name = "quick_ratio"
+    category = "quality"
+    description = "速动比率 = (流动资产 - 存货) / 流动负债"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if df.empty:
+            return pd.Series(dtype=float)
+
+        required = ["current_assets", "current_liabilities", "inventory"]
+        if not all(c in df.columns for c in required):
+            return pd.Series(dtype=float)
+
+        current_assets = df["current_assets"].astype(float)
+        current_liabilities = df["current_liabilities"].astype(float)
+        inventory = df["inventory"].astype(float)
+
+        quick_assets = current_assets - inventory
+        ratio = safe_divide(quick_assets, current_liabilities)
+
+        if end_date:
+            ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            ratio = ratio.tail(count)
+
+        return ratio
+
+
+@FactorRegistry.register(
+    "debt_to_equity_ratio",
+    aliases=["debt_to_equity_ratio", "产权比率"],
+)
+class DebtToEquityRatioFactor(FactorBase):
+    name = "debt_to_equity_ratio"
+    category = "quality"
+    description = "产权比率 = 总负债 / 总权益"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if df.empty:
+            return pd.Series(dtype=float)
+
+        if "total_liabilities" not in df.columns or "total_equity" not in df.columns:
+            return pd.Series(dtype=float)
+
+        ratio = safe_divide(df["total_liabilities"].astype(float), df["total_equity"].astype(float))
+
+        if end_date:
+            ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            ratio = ratio.tail(count)
+
+        return ratio
+
+
+@FactorRegistry.register(
+    "mlev",
+    aliases=["MLEV", "mlev", "市场杠杆"],
+)
+class MLEVFactor(FactorBase):
+    name = "mlev"
+    category = "quality"
+    description = "市场杠杆 = (总负债 + 市值) / 市值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if balance_raw.empty:
+            return pd.Series(dtype=float)
+
+        if "total_liabilities" not in balance_raw.columns:
+            return pd.Series(dtype=float)
+
+        total_liab = balance_raw["total_liabilities"].astype(float)
+
+        valuation = self.data_source.get_valuation(symbol, end_date=end_date)
+        if valuation.empty or "market_cap" not in valuation.columns:
+            return pd.Series(dtype=float)
+
+        market_cap = valuation["market_cap"].astype(float)
+
+        common_idx = total_liab.index.intersection(market_cap.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        total_liab = total_liab.loc[common_idx]
+        market_cap = market_cap.loc[common_idx]
+
+        result = (total_liab + market_cap) / market_cap.replace(0, np.nan)
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
 __all__ = [
     "DebtToAssetsFactor",
     "EquityToAssetRatioFactor",
@@ -279,4 +387,7 @@ __all__ = [
     "LiquidityFactor",
     "LongTermDebtRatioFactor",
     "FinancialLiabilityFactor",
+    "QuickRatioFactor",
+    "DebtToEquityRatioFactor",
+    "MLEVFactor",
 ]

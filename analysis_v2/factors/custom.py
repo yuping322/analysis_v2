@@ -278,9 +278,122 @@ def get_single_factor_list(
     return pd.DataFrame(result)
 
 
+
+
+
+@FactorRegistry.register("combined_factor", aliases=["COMBINED_FACTOR"])
+class CombinedFactor(FactorBase):
+    name = "combined_factor"
+    category = "multi_factor"
+    description = "多因子组合因子"
+    
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        factors: Optional[List[str]] = None,
+        weights: Optional[List[float]] = None,
+        method: str = "weighted",
+        **kwargs
+    ) -> pd.Series:
+        from .base import FactorRegistry
+        
+        if factors is None:
+            factors = ["rsi_14", "volatility_20", "momentum_10"]
+        
+        factor_values = {}
+        for factor_name in factors:
+            factor = FactorRegistry.get(factor_name)
+            if factor is not None:
+                try:
+                    value = factor.compute(symbol, end_date, **kwargs)
+                    if isinstance(value, pd.Series) and not value.empty:
+                        factor_values[factor_name] = value
+                except Exception:
+                    pass
+        
+        if not factor_values:
+            return pd.Series(dtype=float)
+        
+        df_factors = pd.DataFrame(factor_values)
+        
+        if method == "equal":
+            result = df_factors.mean(axis=1)
+        elif method == "rank":
+            ranked = df_factors.rank(pct=True, axis=0)
+            result = ranked.mean(axis=1)
+        elif method == "zscore":
+            mean_vals = df_factors.expanding(min_periods=2).mean().shift(1)
+            std_vals = df_factors.expanding(min_periods=2).std().shift(1)
+            standardized = (df_factors - mean_vals) / std_vals.replace(0, np.nan)
+            result = standardized.mean(axis=1)
+        elif method == "weighted":
+            if weights is None:
+                weights = [1.0 / len(df_factors.columns)] * len(df_factors.columns)
+            
+            weights_array = np.array(weights[:len(df_factors.columns)])
+            weights_array = weights_array / weights_array.sum()
+            
+            result = (df_factors * weights_array).sum(axis=1)
+        else:
+            result = df_factors.mean(axis=1)
+        
+        def _trim_result(result, count):
+            if count is not None and count > 0:
+                return result.tail(count)
+            return result
+            
+        count = kwargs.get("count")
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("factor_momentum", aliases=["FACTOR_MOMENTUM"])
+class FactorMomentumFactor(FactorBase):
+    name = "factor_momentum"
+    category = "momentum"
+    description = "因子动量因子"
+    
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        factor_name: str = "rsi_14",
+        lookback: int = 20,
+        **kwargs
+    ) -> pd.Series:
+        from .base import FactorRegistry
+        
+        factor = FactorRegistry.get(factor_name)
+        if factor is None:
+            return pd.Series(dtype=float)
+        
+        try:
+            count = kwargs.get("count")
+            fetch_count = max(lookback + (count or 0) + 50, lookback + 100)
+            factor_values = factor.compute(symbol, end_date=end_date, count=fetch_count, **kwargs)
+            
+            if factor_values.empty:
+                return pd.Series(dtype=float)
+            
+            factor_past = factor_values.shift(lookback)
+            
+            result = safe_divide(factor_values - factor_past, factor_past.abs())
+            result = result.replace([np.inf, -np.inf], np.nan)
+            
+            def _trim_result(result, count):
+                if count is not None and count > 0:
+                    return result.tail(count)
+                return result
+                
+            return _trim_result(result, count)
+        except Exception:
+            return pd.Series(dtype=float)
+
 __all__ = [
     "ZScoreFactor",
     "ZScoreSlopeFactor",
     "ScoreFactor",
+    "CombinedFactor",
+    "FactorMomentumFactor",
     "get_single_factor_list",
 ]

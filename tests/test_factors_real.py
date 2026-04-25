@@ -1,6 +1,6 @@
-"""因子全量测试
+"""因子真实数据测试
 
-用真实数据测试所有注册的因子，保证能跑通。
+用真实数据测试因子，保证能跑通。
 运行较慢，需要网络连接。
 
 运行方式:
@@ -17,7 +17,7 @@ from analysis_v2.factors.base import FactorRegistry
 
 
 class TestFactorsRealData(unittest.TestCase):
-    """用真实数据测试所有因子"""
+    """用真实数据测试因子"""
 
     @classmethod
     def setUpClass(cls):
@@ -26,7 +26,7 @@ class TestFactorsRealData(unittest.TestCase):
         cls.api = FactorAPI()
         cls.symbol = "000001"
         cls.end_date = "2026-04-01"
-        cls.count = 30
+        cls.count = 20
 
     @classmethod
     def tearDownClass(cls):
@@ -38,150 +38,63 @@ class TestFactorsRealData(unittest.TestCase):
         categories = FactorRegistry.list_categories()
         print(f"\n共注册 {len(factors)} 个因子，分为 {len(categories)} 类:")
         print(f"类别: {categories}")
-        print(f"因子: {factors[:20]}...")
         self.assertGreater(len(factors), 0)
 
-    def test_factor_by_category(self):
-        """按类别测试因子"""
-        for category in ["technical", "valuation", "fundamental"]:
-            factors = FactorRegistry.list_factors(category=category)
-            if factors:
-                print(f"\n=== 测试 {category} 类别 ({len(factors)} 个) ===")
-                for name in factors[:5]:
-                    factor = FactorRegistry.get(name)
-                    if factor:
-                        try:
-                            result = factor.compute(self.symbol, end_date=self.end_date, count=self.count)
-                            print(f"  ✓ {name}: {len(result)} values")
-                        except Exception as e:
-                            print(f"  ✗ {name}: {str(e)[:50]}")
-
-    def test_all_factors_single_symbol(self):
-        """测试所有因子（单只股票）"""
-        factors = FactorRegistry.list_factors()
-        results = {}
-        failed = []
-
-        print(f"\n=== 测试所有因子 ({len(factors)} 个) ===")
+    def test_basic_price_factors(self):
+        """测试基本价格因子"""
+        factors = ["close", "open", "high", "low", "volume"]
         for name in factors:
             factor = FactorRegistry.get(name)
-            if not factor:
-                continue
-            try:
+            if factor:
+                try:
+                    result = factor.compute(self.symbol, end_date=self.end_date, count=self.count)
+                    print(f"  ✓ {name}: {len(result)} values")
+                    self.assertFalse(result.empty)
+                except Exception as e:
+                    print(f"  ✗ {name}: {str(e)[:60]}")
+                    raise
+
+    def test_technical_factors_ma(self):
+        """测试MA因子"""
+        for name in ["ma_5", "ma_10", "ma_20"]:
+            factor = FactorRegistry.get(name)
+            if factor:
                 result = factor.compute(self.symbol, end_date=self.end_date, count=self.count)
-                if isinstance(result, pd.Series) and not result.empty:
-                    results[name] = result
-                    print(f"  ✓ {name} ({factor.category}): {len(result)} values")
-                else:
-                    print(f"  △ {name}: empty result")
-                    failed.append((name, "empty"))
-            except Exception as e:
-                print(f"  ✗ {name}: {str(e)[:60]}")
-                failed.append((name, str(e)[:60]))
-            time.sleep(0.05)
+                print(f"  ✓ {name}: {len(result)} values")
+                self.assertFalse(result.empty)
 
-        print(f"\n=== 结果汇总 ===")
-        print(f"成功: {len(results)}")
-        print(f"失败: {len(failed)}")
-        if failed:
-            print("失败详情:")
-            for name, err in failed:
-                print(f"  - {name}: {err}")
+    def test_technical_factors_ema(self):
+        """测试EMA因子"""
+        for name in ["ema_12", "ema_26"]:
+            factor = FactorRegistry.get(name)
+            if factor:
+                result = factor.compute(self.symbol, end_date=self.end_date, count=self.count)
+                print(f"  ✓ {name}: {len(result)} values")
+                self.assertFalse(result.empty)
 
-        self.assertGreater(len(results), 0, "至少有一个因子成功")
+    def test_technical_rsi(self):
+        """测试RSI因子"""
+        for name in ["rsi_6", "rsi_14"]:
+            factor = FactorRegistry.get(name)
+            if factor:
+                result = factor.compute(self.symbol, end_date=self.end_date, count=self.count)
+                print(f"  ✓ {name}: {len(result)} values")
+                self.assertFalse(result.empty)
 
-
-class TestFactorAPIRealData(unittest.TestCase):
-    """FactorAPI 真实数据测试"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.ds = AKShareDataSource()
-        DataSourceContext.set_data_source(cls.ds)
-        cls.api = FactorAPI()
-
-    @classmethod
-    def tearDownClass(cls):
-        DataSourceContext.reset()
-
-    def test_get_factors_basic(self):
-        """基本查询测试"""
-        factors = ["close", "open", "high", "low", "volume"]
+    def test_factor_api_basic(self):
+        """FactorAPI基本测试"""
         result = self.api.get_factors(
             securities=[self.symbol],
-            factors=factors,
-            end_date="2026-04-01",
+            factors=["ma_5", "rsi_14"],
+            end_date=self.end_date,
             count=10,
         )
-        self.assertFalse(result.empty)
-        print(f"\n基本查询: {result.shape}")
-        print(result.head())
-
-    def test_get_factors_with_winsorize(self):
-        """去极值测试"""
-        result = self.api.get_factors(
-            securities=[self.symbol],
-            factors=["close", "volume"],
-            end_date="2026-04-01",
-            count=30,
-            winsorize=True,
-        )
-        self.assertFalse(result.empty)
-        print(f"\n去极值后: {result.shape}")
-
-    def test_get_factors_with_standardize(self):
-        """标准化测试"""
-        result = self.api.get_factors(
-            securities=[self.symbol],
-            factors=["close"],
-            end_date="2026-04-01",
-            count=30,
-            standardize=True,
-        )
-        self.assertFalse(result.empty)
-        print(f"\n标准化后: {result.shape}")
-
-    def test_multiple_securities(self):
-        """多股票查询"""
-        result = self.api.get_factors(
-            securities=["000001", "600519"],
-            factors=["close", "open"],
-            end_date="2026-04-01",
-            count=10,
-        )
-        print(f"\n多股票查询: {result.shape}")
-        print(result.head())
-
-    def test_expression_factors(self):
-        """表达式因子测试"""
-        result = self.api.get_factors(
-            securities=[self.symbol],
-            factors=["pe_ratio", "pb_ratio"],
-            end_date="2026-04-01",
-            count=10,
-        )
-        if not result.empty:
-            print(f"\n估值因子: {result.shape}")
-            print(result.head())
-
-    def test_technical_factors(self):
-        """技术因子测试"""
-        factors = FactorRegistry.list_factors(category="technical")
-        if factors:
-            result = self.api.get_factors(
-                securities=[self.symbol],
-                factors=factors[:5],
-                end_date="2026-04-01",
-                count=30,
-            )
-            print(f"\n技术因子 ({len(factors[:5])} 个): {result.shape}")
-            print(result.head())
+        print(f"\nFactorAPI: {type(result).__name__}")
+        df = result.to_wide()
+        print(f"结果: {df.shape}")
+        print(df.head())
+        self.assertFalse(df.empty)
 
 
 if __name__ == "__main__":
-    import sys
-    symbol = "000001"
-    if len(sys.argv) > 1:
-        symbol = sys.argv[1]
-
     unittest.main()

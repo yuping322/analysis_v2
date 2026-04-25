@@ -6,7 +6,10 @@ Signals 模块 - 信号检测
 
 from .base import SignalBase, SignalDetector
 from .cross import MACrossSignal, MACDSignal, RSISignal
-from .breakthrough import BreakoutSignal, BollingerBreakoutSignal
+from .breakthrough import (
+    BreakoutSignal, BollingerBreakoutSignal, VolumeBreakoutSignal,
+    HighLowSignal, VolumeSurgeSignal, VolumeShrinkSignal
+)
 from .divergence import RSIDivergenceSignal, MACDDivergenceSignal
 from .extreme import KDJSignal, WRSignal, CCISignal
 from .rsrs import RSSRSSignal, RSSRSIndexSignal
@@ -25,6 +28,16 @@ from .sentiment import (
     compute_new_high_ratio,
     get_all_sentiment_indicators,
 )
+from .patterns import (
+    GoldenCrossSignal,
+    DeathCrossSignal,
+    GapUpSignal,
+    GapDownSignal,
+    ThreeRisingCandlesSignal,
+    ThreeFallingCandlesSignal,
+    BullishCandleSignal,
+)
+from .regime import RegimeVolatilitySignal, RegimeTrendSignal
 
 __all__ = [
     "SignalBase",
@@ -34,6 +47,10 @@ __all__ = [
     "RSISignal",
     "BreakoutSignal",
     "BollingerBreakoutSignal",
+    "VolumeBreakoutSignal",
+    "HighLowSignal",
+    "VolumeSurgeSignal",
+    "VolumeShrinkSignal",
     "RSIDivergenceSignal",
     "MACDDivergenceSignal",
     "KDJSignal",
@@ -55,4 +72,15 @@ __all__ = [
     "compute_below_net_ratio",
     "compute_new_high_ratio",
     "get_all_sentiment_indicators",
+    # K线形态信号
+    "GoldenCrossSignal",
+    "DeathCrossSignal",
+    "GapUpSignal",
+    "GapDownSignal",
+    "ThreeRisingCandlesSignal",
+    "ThreeFallingCandlesSignal",
+    "BullishCandleSignal",
+    # Regime 信号
+    "RegimeVolatilitySignal",
+    "RegimeTrendSignal",
 ]
