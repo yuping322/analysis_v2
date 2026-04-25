@@ -17,7 +17,7 @@ import pandas as pd
 import numpy as np
 from scipy import stats
 
-from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
+from analysis_v2.core.interface import AbstractDataSource, DataSourceContext
 from analysis_v2.core.utils import safe_divide
 
 
@@ -124,7 +124,9 @@ def _ledoit_wolf_shrinkage(
     n, p = X.shape
 
     X_centered = X - X.mean(axis=0)
-    X_std = X_centered / X_centered.std(axis=0, ddof=1)
+    stds = X_centered.std(axis=0, ddof=1)
+    stds = np.where(stds < 1e-12, 1, stds)
+    X_std = X_centered / stds
 
     sample_corr = np.corrcoef(X_std.T)
 
@@ -132,14 +134,10 @@ def _ledoit_wolf_shrinkage(
 
     delta = np.sum((sample_corr - target) ** 2) / p
 
-    y = X_std**2
-    phi = (
-        np.sum(
-            np.sum(y[:, :, np.newaxis] * y[:, np.newaxis, :], axis=0) / n
-            - sample_corr**2
-        )
-        / p
-    )
+    phi = 0.0
+    for k in range(n):
+        phi += np.sum((np.outer(X_std[k], X_std[k]) - sample_corr) ** 2)
+    phi = phi / (n * n * p)
 
     shrinkage = max(0, min(1, phi / delta)) if delta > 0 else 0
 
@@ -168,12 +166,16 @@ def _ewma_cov(
     n = len(factors)
     cov_matrix = np.zeros((n, n))
 
+    ewm_means = {f: returns[f].ewm(halflife=halflife).mean().iloc[-1] for f in factors}
+    ewm_prods = {}
+    for fi in factors:
+        for fj in factors:
+            key = (fi, fj)
+            ewm_prods[key] = (returns[fi] * returns[fj]).ewm(halflife=halflife).mean().iloc[-1]
+
     for i, fi in enumerate(factors):
         for j, fj in enumerate(factors):
-            ewm_mean_i = returns[fi].ewm(halflife=halflife).mean().iloc[-1]
-            ewm_mean_j = returns[fj].ewm(halflife=halflife).mean().iloc[-1]
-            ewm_mean_ij = (returns[fi] * returns[fj]).ewm(halflife=halflife).mean().iloc[-1]
-            cov_matrix[i, j] = ewm_mean_ij - ewm_mean_i * ewm_mean_j
+            cov_matrix[i, j] = ewm_prods[(fi, fj)] - ewm_means[fi] * ewm_means[fj]
 
     return pd.DataFrame(cov_matrix, index=factors, columns=factors)
 

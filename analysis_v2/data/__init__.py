@@ -15,13 +15,15 @@ Data 模块 - 数据适配层与便捷获取函数
 # 抽象数据源接口
 from .abstract_data_source import (
     AbstractDataSource,
-    DataSourceContext,
     FinancialTable,
     ReportPeriod,
     AdjustType,
     MinuteFreq,
     IndustryLevel,
 )
+
+# DataSourceContext 统一从 core.interface 导入
+from analysis_v2.core.interface import DataSourceContext
 
 # 数据源适配器
 from .jk2bt_data_adapter import (

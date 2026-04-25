@@ -1,10 +1,11 @@
 """因子计算器 - 使用 FactorRegistry 注册表
 
 从天级别批量计算所有因子。
-通过 CachedDataSource 预加载数据，避免重复 API 请求。
+通过 DataLoader 预加载数据，避免重复 API 请求。
 """
 
 import logging
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 import pandas as pd
@@ -15,82 +16,18 @@ from ..factors.preprocess import Preprocessor
 logger = logging.getLogger(__name__)
 
 
-class CachedDataSource:
-    """缓存数据源 - 从预加载的数据返回，不发 API 请求
-
-    用于 daily_job 批量计算时，避免因子计算时重复请求 API。
-    """
-
-    def __init__(self, daily_data: Dict[str, pd.DataFrame]):
-        """初始化
-
-        Args:
-            daily_data: Dict[symbol, DataFrame]，从 get_stock_daily_batch 返回的数据
-        """
-        self._daily = daily_data
-
-    def get_stock_daily(
-        self,
-        symbol: str,
-        start_date=None,
-        end_date=None,
-        count=None,
-        adjust="qfq",
-    ) -> pd.DataFrame:
-        """获取单只股票日线，从预加载数据返回"""
-        if symbol not in self._daily:
-            return pd.DataFrame()
-
-        df = self._daily[symbol].copy()
-
-        if df.empty:
-            return df
-
-        if 'date' in df.columns:
-            df = df.set_index('date')
-
-        if count is not None and count > 0:
-            df = df.tail(count)
-
-        return df
-
-    def get_stock_daily_batch(
-        self,
-        symbols: List[str],
-        start_date=None,
-        end_date=None,
-        count=None,
-        adjust="qfq",
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取，直接返回预加载数据"""
-        result = {}
-        for symbol in symbols:
-            if symbol in self._daily:
-                result[symbol] = self.get_stock_daily(symbol, start_date, end_date, count, adjust)
-        return result
-
-    def get_valuation(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
-        """估值数据暂不支持"""
-        return pd.DataFrame()
-
-    def get_index_daily(self, index_symbol, start_date=None, end_date=None, count=None) -> pd.DataFrame:
-        """指数日线暂不支持"""
-        return pd.DataFrame()
-
-    def get_index_valuation(self, index_symbol, start_date=None, end_date=None) -> pd.DataFrame:
-        """指数估值暂不支持"""
-        return pd.DataFrame()
-
-    def get_industry_classification(self, symbols: List[str]) -> pd.DataFrame:
-        """行业分类暂不支持"""
-        return pd.DataFrame()
+@dataclass
+class FactorResult:
+    """因子计算结果"""
+    df: pd.DataFrame
+    errors: List[dict] = field(default_factory=list)
 
 
 class FactorComputer:
     """因子计算器
 
     使用 FactorRegistry 批量计算因子。
-    数据通过 CachedDataSource 预加载，避免重复 API 请求。
+    数据通过 DataLoader 预加载，避免重复 API 请求。
     """
 
     def __init__(
@@ -117,30 +54,29 @@ class FactorComputer:
         self,
         date: str,
         symbols: List[str],
-        daily_data: Optional[Dict[str, pd.DataFrame]] = None,
-    ) -> pd.DataFrame:
+        data_loader=None,
+    ) -> FactorResult:
         """计算所有因子
 
         Args:
             date: 目标日期 (YYYY-MM-DD)
             symbols: 股票列表
-            daily_data: 预加载的日线数据，如果为 None 则从 API 实时拉取
+            data_loader: DataLoader 实例（已调用 load_all），如果为 None 则从 API 实时拉取
 
         Returns:
-            DataFrame: date, symbol, factor1, factor2, ...
+            FactorResult: 包含因子 DataFrame 和错误信息列表
         """
         logger.info("Computing %d factors for %d symbols on %s",
                     len(self.factor_names), len(symbols), date)
 
-        cached_ds = None
         old_ds = None
 
-        if daily_data:
-            cached_ds = CachedDataSource(daily_data)
+        if data_loader:
             from ..core.interface import DataSourceContext
             old_ds = DataSourceContext.get_data_source()
-            DataSourceContext.set_data_source(cached_ds)
+            DataSourceContext.set_data_source(data_loader)
 
+        errors = []
         try:
             results = FactorRegistry.compute_factors_batch(
                 names=self.factor_names,
@@ -148,43 +84,49 @@ class FactorComputer:
                 end_date=date,
                 count=self.lookback_days,
             )
+        except Exception as e:
+            logger.error("FactorRegistry.compute_factors_batch failed: %s", e)
+            results = {}
+            for name in self.factor_names:
+                errors.append({"factor": name, "error": str(e)})
         finally:
-            if cached_ds and old_ds:
+            if data_loader and old_ds:
+                from ..core.interface import DataSourceContext
                 DataSourceContext.set_data_source(old_ds)
 
-        merged = self._merge_results(results, date)
+        merged = self._merge_results(results, date, symbols)
 
-        if merged.empty:
+        if merged.empty and not errors:
             logger.warning("No factor results computed")
-            return merged
+        elif merged.empty and errors:
+            logger.warning("All factors failed: %s", errors[:5])
 
-        if self.postprocess.get("winsorize", {}).get("enabled"):
-            merged = self._winsorize(merged)
+        if not merged.empty:
+            merged = self._apply_postprocess(merged)
 
-        if self.postprocess.get("standardize", {}).get("enabled"):
-            merged = self._standardize(merged)
+        logger.info("Factor computation complete: %d rows, %d columns, %d errors",
+                    len(merged), len(merged.columns), len(errors))
 
-        logger.info("Factor computation complete: %d rows, %d columns",
-                    len(merged), len(merged.columns))
+        return FactorResult(df=merged, errors=errors)
 
-        return merged
-
-    def _merge_results(self, results: dict, date: str) -> pd.DataFrame:
+    def _merge_results(self, results: dict, date: str, symbols: List[str]) -> pd.DataFrame:
         """将 FactorRegistry 返回的 dict 合并为一个 DataFrame
 
         FactorRegistry.compute_factors_batch 返回:
             {
-                "ma_5": DataFrame(index=date, columns=symbols),
+                "ma_5": DataFrame(index=Date, columns=Symbols),
+                "macd": DataFrame(index=Date, columns=["macd_dif_000001.SZ", ...]),
                 ...
             }
 
         转换为:
-            DataFrame: date, symbol, ma_5, ...
+            DataFrame: date, symbol, ma_5, macd_dif, macd_dea, macd_hist, ...
         """
         if not results:
             return pd.DataFrame()
 
         all_data = {}
+        symbol_set = set(symbols)
 
         for factor_name, df in results.items():
             if df is None or (isinstance(df, pd.DataFrame) and df.empty):
@@ -196,64 +138,134 @@ class FactorComputer:
             if not isinstance(df, pd.DataFrame):
                 continue
 
-            symbols = df.columns.tolist()
-            is_multi_col = len(symbols) > 1
+            columns = df.columns.tolist()
 
-            for symbol in symbols:
-                factor_col_name = factor_name
+            if len(columns) == 0:
+                continue
 
-                series = df[symbol]
-                if len(series) == 0:
-                    continue
-                last_value = series.iloc[-1]
+            is_multi_col = self._detect_multi_column(columns, symbol_set)
 
-                key = (date, symbol)
-                if key not in all_data:
-                    all_data[key] = {"date": date, "symbol": symbol}
-                all_data[key][factor_col_name] = last_value
+            if len(df) == 0:
+                continue
+
+            last_row = df.iloc[-1]
+
+            if is_multi_col:
+                for col in columns:
+                    subcol, symbol = self._parse_multi_column(col, symbol_set)
+                    if symbol is None:
+                        continue
+                    key = (date, symbol)
+                    if key not in all_data:
+                        all_data[key] = {"date": date, "symbol": symbol}
+                    all_data[key][subcol] = last_row[col]
+            else:
+                for col in columns:
+                    if col not in symbol_set:
+                        continue
+                    key = (date, col)
+                    if key not in all_data:
+                        all_data[key] = {"date": date, "symbol": col}
+                    all_data[key][factor_name] = last_row[col]
 
         if not all_data:
             return pd.DataFrame()
 
-        result_df = pd.DataFrame(list(all_data.values()))
+        return pd.DataFrame(list(all_data.values()))
 
-        return result_df
+    def _detect_multi_column(self, columns: List[str], symbol_set: set) -> bool:
+        """判断是否为多列因子（如 macd → macd_dif, macd_dea, macd_hist）
 
-    def _winsorize(self, df: pd.DataFrame) -> pd.DataFrame:
-        """截面 winsorize"""
-        if df.empty:
-            return df
+        多列因子的列名格式为: {subcol}_{symbol}
+        单列因子的列名格式为: {symbol}
+        """
+        if len(columns) <= 1:
+            return False
 
+        for col in columns:
+            parts = col.rsplit("_", 1)
+            if len(parts) == 2 and parts[1] in symbol_set:
+                return True
+
+        return False
+
+    def _parse_multi_column(self, col: str, symbol_set: set):
+        """解析多列因子的列名，返回 (subcol, symbol)
+
+        例如: "macd_dif_000001.SZ" → ("macd_dif", "000001.SZ")
+        """
+        parts = col.rsplit("_", 1)
+        if len(parts) == 2 and parts[1] in symbol_set:
+            return parts[0], parts[1]
+        return col, None
+
+    def _apply_postprocess(self, df: pd.DataFrame) -> pd.DataFrame:
+        """应用后处理（winsorize + standardize），使用截面批量方法"""
         factor_cols = self._get_factor_cols(df)
         if not factor_cols:
             return df
 
-        df = df.copy()
+        if self.postprocess.get("winsorize", {}).get("enabled"):
+            df = self._winsorize_cs(df, factor_cols)
 
-        for col in factor_cols:
-            series = df[["symbol", col]].set_index("symbol")[col]
-            series = self.preprocessor.winsorize(series, n=3.0)
-            df[col] = series.values
-
-        return df
-
-    def _standardize(self, df: pd.DataFrame) -> pd.DataFrame:
-        """截面 standardize"""
-        if df.empty:
-            return df
-
-        factor_cols = self._get_factor_cols(df)
-        if not factor_cols:
-            return df
-
-        df = df.copy()
-
-        for col in factor_cols:
-            series = df[["symbol", col]].set_index("symbol")[col]
-            series = self.preprocessor.standardize(series)
-            df[col] = series.values
+        if self.postprocess.get("standardize", {}).get("enabled"):
+            df = self._standardize_cs(df, factor_cols)
 
         return df
+
+    def _winsorize_cs(self, df: pd.DataFrame, factor_cols: List[str]) -> pd.DataFrame:
+        """截面 winsorize，使用 Preprocessor.winsorize_cs 批量处理"""
+        n = self.postprocess.get("winsorize", {}).get("n", 3.0)
+
+        wide = df.pivot(index="date", columns="symbol", values=factor_cols)
+
+        if wide.columns.nlevels > 1:
+            for col in factor_cols:
+                if col in wide.columns:
+                    wide[col] = self.preprocessor.winsorize_cs(wide[col], n=n)
+        else:
+            wide = self.preprocessor.winsorize_cs(wide, n=n)
+
+        long = wide.stack(dropna=False).reset_index()
+        long.columns = ["date", "symbol"] + factor_cols
+
+        meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols]
+        if meta_cols:
+            long = long.merge(df[["date", "symbol"] + meta_cols].drop_duplicates(),
+                              on=["date", "symbol"], how="left")
+
+        return long
+
+    def _standardize_cs(self, df: pd.DataFrame, factor_cols: List[str]) -> pd.DataFrame:
+        """截面 standardize，使用 Preprocessor.standardize_cs 批量处理"""
+        method = self.postprocess.get("standardize", {}).get("method", "zscore")
+        winsorize_first = self.postprocess.get("winsorize", {}).get("enabled", True)
+        winsorize_n = self.postprocess.get("winsorize", {}).get("n", 3.0)
+
+        wide = df.pivot(index="date", columns="symbol", values=factor_cols)
+
+        if wide.columns.nlevels > 1:
+            for col in factor_cols:
+                if col in wide.columns:
+                    wide[col] = self.preprocessor.standardize_cs(
+                        wide[col], method=method,
+                        winsorize_first=winsorize_first, winsorize_n=winsorize_n,
+                    )
+        else:
+            wide = self.preprocessor.standardize_cs(
+                wide, method=method,
+                winsorize_first=winsorize_first, winsorize_n=winsorize_n,
+            )
+
+        long = wide.stack(dropna=False).reset_index()
+        long.columns = ["date", "symbol"] + factor_cols
+
+        meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols]
+        if meta_cols:
+            long = long.merge(df[["date", "symbol"] + meta_cols].drop_duplicates(),
+                              on=["date", "symbol"], how="left")
+
+        return long
 
     def _get_factor_cols(self, df: pd.DataFrame) -> List[str]:
         """获取因子列（排除 date, symbol 和 raw_ 前缀列）"""

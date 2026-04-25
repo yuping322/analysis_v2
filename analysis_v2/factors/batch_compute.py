@@ -53,20 +53,26 @@ def compute_macd(
     price_col: str = "close"
 ) -> pd.DataFrame:
     """计算MACD"""
-    def _macd_group(x):
-        dif, dea, hist = macd(x, fast, slow, signal)
-        return dif, dea, hist
-
     result = df[["date", "symbol"]].copy()
     grouped = df.groupby("symbol")[price_col]
 
-    dif_series = grouped.transform(lambda x: macd(x, fast, slow, signal)[0])
-    dea_series = grouped.transform(lambda x: macd(x, fast, slow, signal)[1])
-    hist_series = grouped.transform(lambda x: macd(x, fast, slow, signal)[2])
+    def _macd_compute(x):
+        macd_result = macd(x, fast, slow, signal)
+        if isinstance(macd_result, pd.DataFrame):
+            return pd.Series({"dif": macd_result["dif"].iloc[-1], "dea": macd_result["dea"].iloc[-1], "hist": macd_result["macd"].iloc[-1]})
+        else:
+            ema_fast = x.ewm(span=fast, adjust=False).mean()
+            ema_slow = x.ewm(span=slow, adjust=False).mean()
+            dif = ema_fast - ema_slow
+            dea = dif.ewm(span=signal, adjust=False).mean()
+            hist = 2 * (dif - dea)
+            return pd.Series({"dif": dif.iloc[-1], "dea": dea.iloc[-1], "hist": hist.iloc[-1]})
 
-    result["macd_dif"] = dif_series
-    result["macd_dea"] = dea_series
-    result["macd_hist"] = hist_series
+    macd_results = grouped.apply(_macd_compute)
+
+    result["macd_dif"] = macd_results["dif"].values
+    result["macd_dea"] = macd_results["dea"].values
+    result["macd_hist"] = macd_results["hist"].values
     return result
 
 

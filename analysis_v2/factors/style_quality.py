@@ -294,7 +294,7 @@ class MLEVFactor(FactorBase):
 
 @FactorRegistry.register(
     "OperatingCycle",
-    aliases=["OperatingCycle", "营业周期"],
+    aliases=["OperatingCycle"],
 )
 class OperatingCycleFactor(FactorBase):
     name = "OperatingCycle"
@@ -319,7 +319,7 @@ class OperatingCycleFactor(FactorBase):
 
 @FactorRegistry.register(
     "ROAEBITTTM",
-    aliases=["ROAEBITTTM", "总资产报酬率"],
+    aliases=["ROAEBITTTM"],
 )
 class ROAEBITTTMFactor(FactorBase):
     name = "ROAEBITTTM"
@@ -439,7 +439,7 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
 
 @FactorRegistry.register(
     "account_receivable_turnover_rate",
-    aliases=["account_receivable_turnover_rate", "应收账款周转率"],
+    aliases=["account_receivable_turnover_rate"],
 )
 class AccountReceivableTurnoverRateFactor(FactorBase):
     name = "account_receivable_turnover_rate"
@@ -479,7 +479,7 @@ class AccountReceivableTurnoverRateFactor(FactorBase):
 
 @FactorRegistry.register(
     "accounts_payable_turnover_days",
-    aliases=["accounts_payable_turnover_days", "应付账款周转天数"],
+    aliases=["accounts_payable_turnover_days"],
 )
 class AccountsPayableTurnoverDaysFactor(FactorBase):
     name = "accounts_payable_turnover_days"
@@ -888,7 +888,7 @@ class DebtToTangibleEquityRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "equity_ratio",
-    aliases=["equity_to_asset_ratio", "权益资产比"],
+    aliases=["equity_to_asset_ratio"],
 )
 class EquityToAssetRatioFactor(FactorBase):
     name = "equity_ratio"
@@ -916,7 +916,7 @@ class EquityToAssetRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "equity_to_asset_ratio",
-    aliases=["equity_to_asset_ratio", "股东权益比率"],
+    aliases=["equity_to_asset_ratio"],
 )
 class EquityToAssetRatioQualityFactor(FactorBase):
     name = "equity_to_asset_ratio"
@@ -1037,7 +1037,7 @@ class FinancialExpenseRateFactor(FactorBase):
 
 @FactorRegistry.register(
     "financial_liability",
-    aliases=["financial_liability", "财务负债率"],
+    aliases=["financial_liability"],
 )
 class FinancialLiabilityFactor(FactorBase):
     name = "financial_liability"
@@ -1236,7 +1236,7 @@ class IntangibleAssetRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "inventory_turnover_days",
-    aliases=["inventory_turnover_days", "存货周转天数"],
+    aliases=["inventory_turnover_days"],
 )
 class InventoryTurnoverDaysFactor(FactorBase):
     name = "inventory_turnover_days"
@@ -1253,7 +1253,7 @@ class InventoryTurnoverDaysFactor(FactorBase):
 
 @FactorRegistry.register(
     "inventory_turnover_rate",
-    aliases=["inventory_turnover_rate", "存货周转率"],
+    aliases=["inventory_turnover_rate"],
 )
 class InventoryTurnoverRateFactor(FactorBase):
     name = "inventory_turnover_rate"
@@ -1407,7 +1407,7 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "long_term_debt_ratio",
-    aliases=["long_term_debt_to_asset_ratio", "长期负债率"],
+    aliases=["long_term_debt_to_asset_ratio"],
 )
 class LongTermDebtRatioFactor(FactorBase):
     name = "long_term_debt_ratio"
@@ -1445,7 +1445,7 @@ class LongTermDebtRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "long_term_debt_to_asset_ratio",
-    aliases=["long_term_debt_to_asset_ratio", "长期负债与资产总计之比"],
+    aliases=["long_term_debt_to_asset_ratio"],
 )
 class LongTermDebtToAssetRatioQualityFactor(FactorBase):
     name = "long_term_debt_to_asset_ratio"
@@ -1575,7 +1575,7 @@ class MLEVFactor(FactorBase):
 
 @FactorRegistry.register(
     "net_asset_growth_rate",
-    aliases=["net_asset_growth_rate", "净资产增长率"],
+    aliases=["net_asset_growth_rate"],
 )
 class NetAssetGrowthRateFactor(FactorBase):
     name = "net_asset_growth_rate"
@@ -1828,7 +1828,7 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
 
 @FactorRegistry.register(
     "net_profit_ratio",
-    aliases=["net_profit_ratio", "销售净利率"],
+    aliases=["net_profit_ratio"],
 )
 class NetProfitRatioQualityFactor(FactorBase):
     name = "net_profit_ratio"
@@ -2148,7 +2148,7 @@ class QuickRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "rnoa_ttm",
-    aliases=["rnoa_ttm", "经营资产回报率TTM"],
+    aliases=["rnoa_ttm"],
 )
 class RNOATTMQualityFactor(FactorBase):
     name = "rnoa_ttm"

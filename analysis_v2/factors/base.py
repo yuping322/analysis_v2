@@ -140,13 +140,27 @@ class FactorBase(ABC, FetchMixin):
 
         Returns:
             因子值矩阵 (index=Date, columns=Symbols)
+            如果因子返回 DataFrame（如 macd, kdj, boll, adx），会展开为多列
         """
         results = {}
         errors = []
+        is_multi_col = False
+        sub_columns = None
 
         for symbol in symbols:
             try:
-                results[symbol] = self.compute(symbol, end_date=end_date, **kwargs)
+                result = self.compute(symbol, end_date=end_date, **kwargs)
+                if isinstance(result, pd.DataFrame) and not result.empty:
+                    if sub_columns is None:
+                        sub_columns = result.columns.tolist()
+                        is_multi_col = True
+                    for col in sub_columns:
+                        col_name = col
+                        if col_name not in results:
+                            results[col_name] = {}
+                        results[col_name][symbol] = result[col].values
+                else:
+                    results[symbol] = result.values if hasattr(result, 'values') else result
             except Exception as e:
                 if self.error_policy == "strict":
                     raise FactorComputeError(
@@ -162,7 +176,15 @@ class FactorBase(ABC, FetchMixin):
                 self.name, len(errors), len(symbols), errors[:3]
             )
 
-        return pd.DataFrame(results).sort_index()
+        if is_multi_col:
+            frames = []
+            for col_name, symbol_dict in results.items():
+                df = pd.DataFrame(symbol_dict)
+                df.columns = [f"{col_name}_{c}" for c in df.columns]
+                frames.append(df)
+            return pd.concat(frames, axis=1)
+        else:
+            return pd.DataFrame(results).sort_index()
 
     @property
     def data_source(self):
@@ -553,7 +575,7 @@ class ExpressionFactor(FactorBase):
             dif = ema_fast - ema_slow
             dea = dif.ewm(span=signalperiod, adjust=False).mean()
             macd_hist = (dif - dea) * 2
-            return dif
+            return pd.DataFrame({"dif": dif, "dea": dea, "macd": macd_hist}, index=series.index)
 
         def ATR(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
             tr1 = high - low
@@ -578,7 +600,8 @@ class ExpressionFactor(FactorBase):
             tp = (high + low + close) / 3
             ma_tp = tp.rolling(window=timeperiod).mean()
             md = tp.rolling(window=timeperiod).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
-            cci_value = (tp - ma_tp) / (0.015 * md)
+            md_safe = md.replace(0, np.nan)
+            cci_value = (tp - ma_tp) / (0.015 * md_safe)
             return cci_value
 
         def ADX(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
@@ -590,16 +613,19 @@ class ExpressionFactor(FactorBase):
             smoothed_tr = tr_val.ewm(alpha=1 / timeperiod, adjust=False).mean()
             smoothed_plus_dm = plus_dm.ewm(alpha=1 / timeperiod, adjust=False).mean()
             smoothed_minus_dm = minus_dm.ewm(alpha=1 / timeperiod, adjust=False).mean()
-            plus_di = 100 * smoothed_plus_dm / smoothed_tr
-            minus_di = 100 * smoothed_minus_dm / smoothed_tr
-            dx = 100 * abs(plus_di - minus_di) / (plus_di + minus_di)
+            smoothed_tr_safe = smoothed_tr.replace(0, np.nan)
+            plus_di = 100 * smoothed_plus_dm / smoothed_tr_safe
+            minus_di = 100 * smoothed_minus_dm / smoothed_tr_safe
+            di_sum_safe = (plus_di + minus_di).replace(0, np.nan)
+            dx = 100 * abs(plus_di - minus_di) / di_sum_safe
             adx_val = dx.rolling(window=timeperiod).mean()
             return adx_val
 
         def KDJ(high: pd.Series, low: pd.Series, close: pd.Series, n: int = 9, m1: int = 3, m2: int = 3):
             low_n = low.rolling(window=n).min()
             high_n = high.rolling(window=n).max()
-            rsv = (close - low_n) / (high_n - low_n) * 100
+            denom = (high_n - low_n).replace(0, np.nan)
+            rsv = (close - low_n) / denom * 100
             k = rsv.ewm(alpha=1/m1, adjust=False).mean()
             d = k.ewm(alpha=1/m2, adjust=False).mean()
             j = 3 * k - 2 * d
@@ -608,7 +634,8 @@ class ExpressionFactor(FactorBase):
         def WR(high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14) -> pd.Series:
             high_n = high.rolling(window=timeperiod).max()
             low_n = low.rolling(window=timeperiod).min()
-            wr_value = (high_n - close) / (high_n - low_n) * -100
+            denom = (high_n - low_n).replace(0, np.nan)
+            wr_value = (high_n - close) / denom * -100
             return wr_value
 
         cls._expression_funcs = {

@@ -57,9 +57,8 @@ def ts_argmax(series: pd.Series, window: int) -> pd.Series:
         valid = ~np.isnan(x)
         if not valid.any():
             return np.nan
-        valid_x = x[valid]
         valid_idx = np.where(valid)[0]
-        return valid_idx[np.argmax(valid_x)]
+        return valid_idx[np.argmax(x[valid])]
     return series.rolling(window).apply(_argmax_safe, raw=True)
 
 
@@ -69,9 +68,8 @@ def ts_argmin(series: pd.Series, window: int) -> pd.Series:
         valid = ~np.isnan(x)
         if not valid.any():
             return np.nan
-        valid_x = x[valid]
         valid_idx = np.where(valid)[0]
-        return valid_idx[np.argmin(valid_x)]
+        return valid_idx[np.argmin(x[valid])]
     return series.rolling(window).apply(_argmin_safe, raw=True)
 
 
@@ -151,6 +149,13 @@ def _ternary(condition: pd.Series, true_val: pd.Series, false_val: pd.Series) ->
     return pd.Series(np.where(condition, true_val, false_val), index=condition.index)
 
 
+def decay_linear(series: pd.Series, window: int) -> pd.Series:
+    """Weighted moving average with linearly decaying weights."""
+    weights = np.arange(1, window + 1, dtype=float)
+    weights = weights / weights.sum()
+    return series.rolling(window).apply(lambda x: np.dot(x, weights), raw=True)
+
+
 # =====================================================================
 # Alpha101 factors (subset: Alpha001 - Alpha010)
 # =====================================================================
@@ -168,7 +173,7 @@ ALPHA101_EXPR = {
     "alpha010": "Rank(((0 < Min(Delta($close, 1), 4)) ? Delta($close, 1) : ((Max(Delta($close, 1), 4) < 0) ? Delta($close, 1) : (-1*Delta($close, 1)))))",
     "alpha011": "((Ts_Rank($volume, 32)*(1-Rank($close, 32)))*(1-Rank($returns, 32)))",
     "alpha012": "(-1*Ts_Rank(Delay(((($high-$low)/(Ts_Sum($close,5)/5))),2),8))",
-    "alpha013": "((Ts_Rank($volume, 32)*(1-Rank($close, 32)))*(1-Rank($returns, 32)))",
+    "alpha013": "-1 * Rank(Covariance(Rank($close), Rank($volume), 6))",
     "alpha014": "(-1*Corr(Rank($high), Rank($volume), 18))",
     "alpha015": "(-1*Ts_Rank(Rank(Mean($close, 50)), 47))",
     "alpha016": "(Mean($high, 12) - $close)",
@@ -176,7 +181,7 @@ ALPHA101_EXPR = {
     "alpha018": "(-1*Rank(SignedPower(Ts_Max((($high*$low)^0.5)-$close, 16))))",
     "alpha019": "((Rank(($close-Delay($close,7)))^Rank(Ts_Rank(Delay($close,37),5)))*-1)",
     "alpha020": "(-1*Rank($open-Delay($close,4)))",
-    "alpha021": "((-1*Rank(($open-Delay($high,4))))*Rank(($open-Delay($close,4))))*Rank(($open-Delay($low,4))))",
+    "alpha021": "((Rank(Ts_ArgMax(SignedPower(((Returns < 0) ? StdDev(Returns, 20) : Close), 2.), 20)) - 1) * -1)",
     "alpha022": "((-1*Rank(($high-Mean($close,2))))*Rank(($high-$close)))",
     "alpha023": "(SignedPower(Rank((-1*$returns)),3)+(-1*Rank($close)))",
     "alpha024": "(-1*Ts_Rank(Delay(($high-$low),15),20)*Sign(Delta($close,13)))",
@@ -189,7 +194,7 @@ ALPHA101_EXPR = {
     "alpha031": "((-1*Rank(Delay($close,5)))*Delta($close,20)*-1)",
     "alpha032": "((-1*Rank(Ts_Rank($open, 10)))*Rank(Abs(Delta($close, 3))))*-1)",
     "alpha033": "((((1.5*Scale(Scale($close, 2)))+(Rank(Abs(Delta($close, 16))))+(0.5*Scale(Scale($open, 2))))-(3*Min($close,4)))*-1)",
-    "alpha034": "(-1*Max(Ts_Rank(Abs(($close-$open)/$open), 15), Ts_Rank(Abs(Delta($close, 10)/$close)), 9))*-1)",
+    "alpha034": "Mean(Returns, 20) / StdDev(Returns, 20)",
     "alpha035": "((-1*Rank(Ts_Rank(Abs(Delta($close, 12)/$open), 20)))*Sign(Delta($close, 12)))*-1)",
     "alpha036": "((-1*Ts_Rank($close, 13))*Abs(Delta($close, 3)))*-1)",
     "alpha037": "((((1-(Rank(($close-Ts_Max($close,9))/(Ts_Max($close,9)-Ts_Min($close,9)))))-Rank(Delta($close, 3)))+Sign(Scale($high, 6)))*-1)",
@@ -199,7 +204,7 @@ ALPHA101_EXPR = {
     "alpha041": "(Scale(((Ts_Sum($open, 5)*Ts_Sum($close, 5))-Delay((Ts_Sum($open, 5)*Ts_Sum($close, 5)),10)), 10)*-1)",
     "alpha042": "((-1*Rank(Max(($open-$close), 3)))*Rank(Max(($open-$close), 3)))*-1)",
     "alpha043": "((-1*Sign(Rank((($close-Ts_Max($close,6))/(Ts_Max($close,6)-Ts_Min($close,6))))))*($close-$open))*-1)",
-    "alpha044": "(-1*Ts_Max(Rank(Abs(Delta($close, 3))), Ts_Rank(Abs(Ts_Max($close,9)/$close)), 9))*-1)",
+    "alpha044": "-1 * Rank(Ts_Rank(Decay_Linear(Corr(Ts_Rank(Volume, 10), Ts_Rank(Close, 10), 10), 10), 10))",
     "alpha045": "((-1*Rank(Abs(Delta($close, 4))))*($close-$open))*-1)",
     "alpha046": "((-1*Sign(Delta($close, 4))*Ts_Max(Rank(Abs(Delta($close, 4))), 5))*-1)",
     "alpha047": "((-1*(Rank((1/$close))*($close-$open)))*-1)",
@@ -207,8 +212,8 @@ ALPHA101_EXPR = {
     "alpha049": "(-1*(Ts_Rank(Abs($volume)/Mean($volume,20), 20))*-1)",
     "alpha050": "((-1*Ts_Rank(Abs(Delta($close, 4)/$close), 18))*-1)",
     "alpha051": "(-1*(Ts_Rank(($close-$open), 12))*-1)",
-    "alpha052": "((-1*Ts_Rank(Abs(Delta($close, 12)/$close)), 12))*-1)",
-    "alpha053": "((-1*Sign(Delta($close, 7))*(1+Ts_Rank(Total_Return, 250))))*-1)",
+    "alpha052": "Sum(((High + Low) / 2 - Delay((High + Low) / 2, 1)) * 20 / (High + Low), 20)",
+    "alpha053": "-1 * Delta(((1 - (Open / Close)) ^ 2), 3)",
     "alpha054": "(-1*(Sign(Delta($close, 7))*Ts_Min(Rank(Abs(Delta($close, 7))), 3))*-1)",
     "alpha055": "((-1*Ts_Rank(Abs(Delta($close, 12)/$close)), 12))*-1)",
     "alpha056": "(Scale((Ts_Sum($close, 19)-Ts_Sum($close, 20))/20)*-1)",
@@ -238,7 +243,7 @@ ALPHA101_EXPR = {
     "alpha080": "((-1*Ts_Rank(($close/$open), 25))*-1*Ts_Rank($volume/Mean($volume,20), 25))",
     "alpha081": "((-1*Ts_Rank($volume/Mean($volume,20), 30))*-1*Ts_Rank(($close/$open), 30))",
     "alpha082": "((-1*Ts_Rank(($close/$open), 30))*-1*Ts_Rank($volume/Mean($volume,20), 30))",
-    "alpha083": "((-1*Ts_Rank(($close/$open), 8))*-1*Ts_Rank($volume/Mean($volume,20), 8))",
+    "alpha083": "-1 * Rank(Covariance(Rank($high), Rank($volume), 5))",
     "alpha084": "((-1*Ts_Rank($volume/Mean($volume,20), 8))*(Ts_Rank(($close/$open), 8)))",
     "alpha085": "((-1*Ts_Rank($volume/Mean($volume,20), 16))*(Ts_Rank(($close/$open), 16)))",
     "alpha086": "((-1*Ts_Rank($volume/Mean($volume,20), 25))*(Ts_Rank(($close/$open), 25)))",
@@ -571,7 +576,7 @@ class Alpha101_012(FactorBase):
 
 @FactorRegistry.register("alpha101_013", aliases=["alpha013", "Alpha013"])
 class Alpha101_013(FactorBase):
-    """Alpha101 #013: ((Ts_Rank(Volume, 32)*(1-Rank(Close, 32)))*(1-Rank(Returns, 32)))"""
+    """Alpha101 #013: -1 * Rank(Covariance(Rank(Close), Rank(Volume), 6))"""
     name = "alpha101_013"
     category = "alpha101"
     description = "Alpha101 factor 013"
@@ -585,9 +590,8 @@ class Alpha101_013(FactorBase):
 
         close = df["close"].astype(float)
         volume = df["volume"].astype(float)
-        ret = returns(close)
 
-        result = ts_rank(volume, 32) * (1 - close.rank(pct=True)) * (1 - ret.rank(pct=True))
+        result = -1 * covariance(close.rank(pct=True), volume.rank(pct=True), 6).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -760,7 +764,7 @@ class Alpha101_020(FactorBase):
 
 @FactorRegistry.register("alpha101_021", aliases=["alpha021", "Alpha021"])
 class Alpha101_021(FactorBase):
-    """Alpha101 #021: (((-1*Rank((Open-Delay(High,4))))*Rank((Open-Delay(Close,4))))*Rank((Open-Delay(Low,4))))"""
+    """Alpha101 #021: ((Rank(Ts_ArgMax(SignedPower(((Returns < 0) ? StdDev(Returns, 20) : Close), 2.), 20)) - 1) * -1)"""
     name = "alpha101_021"
     category = "alpha101"
     description = "Alpha101 factor 021"
@@ -772,16 +776,13 @@ class Alpha101_021(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
-        open_ = df["open"].astype(float)
-        high = df["high"].astype(float)
         close = df["close"].astype(float)
-        low = df["low"].astype(float)
-
-        result = (
-            (-1 * (open_ - delay(high, 4)).rank(pct=True))
-            * (open_ - delay(close, 4)).rank(pct=True)
-            * (open_ - delay(low, 4)).rank(pct=True)
-        )
+        ret = returns(close)
+        std_ret = ts_std(ret, 20)
+        cond = ret < 0
+        x = _ternary(cond, std_ret, close)
+        x = signed_power(x, 2.0)
+        result = (ts_argmax(x, 20).rank(pct=True) - 1) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1093,7 +1094,7 @@ class Alpha101_033(FactorBase):
 
 @FactorRegistry.register("alpha101_034", aliases=["alpha034", "Alpha034"])
 class Alpha101_034(FactorBase):
-    """Alpha101 #034: (-1*Max(Ts_Rank(Abs((Close-Open)/Open), 15), Ts_Rank(Abs(Delta(Close, 10)/Close)), 9))*-1)"""
+    """Alpha101 #034: Mean(Returns, 20) / StdDev(Returns, 20)"""
     name = "alpha101_034"
     category = "alpha101"
     description = "Alpha101 factor 034"
@@ -1106,11 +1107,9 @@ class Alpha101_034(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        open_ = df["open"].astype(float)
+        ret = returns(close)
 
-        rank1 = ts_rank(safe_divide(abs_val(close - open_), open_), 15)
-        rank2 = ts_rank(abs_val(safe_divide(delta(close, 10), close)), 10)
-        result = -1 * pd.concat([rank1, rank2], axis=1).max(axis=1) * -1
+        result = safe_divide(ts_mean(ret, 20), ts_std(ret, 20))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1342,7 +1341,7 @@ class Alpha101_043(FactorBase):
 
 @FactorRegistry.register("alpha101_044", aliases=["alpha044", "Alpha044"])
 class Alpha101_044(FactorBase):
-    """Alpha101 #044: (-1*Ts_Max(Rank(Abs(Delta(Close, 3))), Ts_Rank(Abs(Ts_Max(Close,9)/Close)), 9))*-1)"""
+    """Alpha101 #044: -1 * Rank(Ts_Rank(Decay_Linear(Corr(Ts_Rank(Volume, 10), Ts_Rank(Close, 10), 10), 10), 10))"""
     name = "alpha101_044"
     category = "alpha101"
     description = "Alpha101 factor 044"
@@ -1355,10 +1354,13 @@ class Alpha101_044(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
+        volume = df["volume"].astype(float)
 
-        rank1 = abs_val(delta(close, 3)).rank(pct=True)
-        rank2 = ts_rank(safe_divide(ts_max(close, 9), close), 9)
-        result = -1 * pd.concat([ts_max(rank1, 5), rank2], axis=1).max(axis=1) * -1
+        vol_rank = ts_rank(volume, 10)
+        close_rank = ts_rank(close, 10)
+        corr_val = correlation(vol_rank, close_rank, 10)
+        decayed = decay_linear(corr_val, 10)
+        result = -1 * ts_rank(decayed, 10).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1531,7 +1533,7 @@ class Alpha101_051(FactorBase):
 
 @FactorRegistry.register("alpha101_052", aliases=["alpha052", "Alpha052"])
 class Alpha101_052(FactorBase):
-    """Alpha101 #052: ((-1*Ts_Rank(Abs(Delta(Close, 12)/Close)), 12))*-1)"""
+    """Alpha101 #052: Sum(((High + Low) / 2 - Delay((High + Low) / 2, 1)) * 20 / (High + Low), 20)"""
     name = "alpha101_052"
     category = "alpha101"
     description = "Alpha101 factor 052"
@@ -1543,9 +1545,13 @@ class Alpha101_052(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
-        close = df["close"].astype(float)
+        high = df["high"].astype(float)
+        low = df["low"].astype(float)
 
-        result = -1 * ts_rank(abs_val(safe_divide(delta(close, 12), close)), 12) * -1
+        hl_mid = (high + low) / 2
+        delta_hl = hl_mid - delay(hl_mid, 1)
+        x = safe_divide(delta_hl * 20, high + low)
+        result = ts_sum(x, 20)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1554,7 +1560,7 @@ class Alpha101_052(FactorBase):
 
 @FactorRegistry.register("alpha101_053", aliases=["alpha053", "Alpha053"])
 class Alpha101_053(FactorBase):
-    """Alpha101 #053: ((-1*Sign(Delta(Close, 7))*(1+Ts_Rank(Total_Return, 250))))*-1)"""
+    """Alpha101 #053: -1 * Delta(((1 - (Open / Close)) ^ 2), 3)"""
     name = "alpha101_053"
     category = "alpha101"
     description = "Alpha101 factor 053"
@@ -1566,11 +1572,11 @@ class Alpha101_053(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
+        open_ = df["open"].astype(float)
         close = df["close"].astype(float)
 
-        ret = returns(close)
-        total_ret = ts_sum(ret, 250)
-        result = -1 * sign(delta(close, 7)) * (1 + total_ret.rank(pct=True)) * -1
+        x = (1 - safe_divide(open_, close)) ** 2
+        result = -1 * delta(x, 3)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -2284,7 +2290,7 @@ class Alpha101_082(FactorBase):
 
 @FactorRegistry.register("alpha101_083", aliases=["alpha083", "Alpha083"])
 class Alpha101_083(FactorBase):
-    """Alpha101 #083: ((-1*Ts_Rank(Close/Open, 8))*-1*Ts_Rank(Volume/Avg_Volume, 8))"""
+    """Alpha101 #083: -1 * Rank(Covariance(Rank(High), Rank(Volume), 5))"""
     name = "alpha101_083"
     category = "alpha101"
     description = "Alpha101 factor 083"
@@ -2296,11 +2302,10 @@ class Alpha101_083(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
-        open_ = df["open"].astype(float)
-        close = df["close"].astype(float)
+        high = df["high"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * ts_rank(safe_divide(close, open_), 8) * -1 * ts_rank(safe_divide(volume, ts_mean(volume, 20)), 8)
+        result = -1 * covariance(high.rank(pct=True), volume.rank(pct=True), 5).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]

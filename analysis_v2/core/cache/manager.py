@@ -38,21 +38,29 @@ class FactorCacheManager:
 
     # ── 写入 ──────────────────────────────────────────────────────
 
-    def put_temp(self, date: str, category: str, data: pd.DataFrame, pid: int | None = None) -> Path:
+    def put_temp(
+        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None
+    ) -> Path:
         """写入临时文件（子进程调用）"""
         return self.store.write_temp(date, category, data, pid)
 
-    def merge(self, date: str, category: str, pids: list[int] | None = None) -> Path:
+    def merge(
+        self, date: str, category: str, pids: list[int] | None = None
+    ) -> Path:
         """合并临时文件（主进程调用）"""
         return self.store.merge(date, category, pids)
 
-    def put(self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None) -> Path:
+    def put(
+        self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None
+    ) -> Path:
         """直接写入（不经过临时文件，适用于单进程场景）"""
         date_dir = self.base_dir / date
         date_dir.mkdir(parents=True, exist_ok=True)
 
         target_path = date_dir / f"{category}.parquet"
-        data.to_parquet(target_path, engine="pyarrow", compression="snappy", index=True)
+        data.to_parquet(
+            target_path, engine="pyarrow", compression="snappy", index=True
+        )
 
         if meta:
             self.store.write_meta(date, meta)
@@ -61,13 +69,23 @@ class FactorCacheManager:
 
     # ── 读取 ──────────────────────────────────────────────────────
 
-    def get(self, date: str, category: str, symbols: list[str] | None = None,
-            factors: list[str] | None = None) -> pd.DataFrame:
+    def get(
+        self,
+        date: str,
+        category: str,
+        symbols: list[str] | None = None,
+        factors: list[str] | None = None,
+    ) -> pd.DataFrame:
         """读取因子数据"""
         return self.store.read(date, category, symbols, factors)
 
-    def get_range(self, start: str, end: str, category: str,
-                  symbols: list[str] | None = None) -> pd.DataFrame:
+    def get_range(
+        self,
+        start: str,
+        end: str,
+        category: str,
+        symbols: list[str] | None = None,
+    ) -> pd.DataFrame:
         """跨日期读取"""
         return self.store.read_range(start, end, category, symbols)
 
@@ -85,7 +103,7 @@ class FactorCacheManager:
             return False
         meta = self.store.read_meta(date)
         if meta is None:
-            return True  # 无元数据也认为可读
+            return True
         return meta.get("status") != "failed"
 
     # ── 元数据 ────────────────────────────────────────────────────
@@ -139,5 +157,7 @@ class FactorCacheManager:
                 meta.unlink()
                 deleted += 1
 
-        logger.info("Invalidated %d files for date=%s category=%s", deleted, date, category)
+        logger.info(
+            "Invalidated %d files for date=%s category=%s", deleted, date, category
+        )
         return deleted

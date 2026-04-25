@@ -25,6 +25,16 @@ from .base import FactorBase, FactorRegistry
 from ..core.utils import safe_divide
 
 
+def _get_col(df: pd.DataFrame, candidates: list[str]):
+    """从 DataFrame 中按候选列名查找并返回 Series。"""
+    if df is None or df.empty:
+        return None
+    for col in candidates:
+        if col in df.columns:
+            return df[col].astype(float)
+    return None
+
+
 def _calc_yoy_growth_quarter_aware(series: pd.Series) -> pd.Series:
     """Calculate YOY growth with quarter-aware alignment using vectorized groupby."""
     if series.empty or len(series) < 2:
@@ -131,7 +141,7 @@ class MomentumFactor(FactorBase):
 
         close = df["close"].astype(float)
 
-        log_returns = np.log(close / close.shift(1))
+        log_returns = np.log(safe_divide(close, close.shift(1)))
         lagged = log_returns.shift(lag)
 
         momentum = lagged.ewm(halflife=halflife).mean()
@@ -210,7 +220,7 @@ class ResidualVolatilityFactor(FactorBase):
 
         daily_std = excess_returns.rolling(window).std()
 
-        cumulative_range = (high_aligned - low_aligned) / close_aligned.shift(1)
+        cumulative_range = safe_divide(high_aligned - low_aligned, close_aligned.shift(1))
         cumulative_range = cumulative_range.rolling(window).mean()
 
         historical_sigma = returns.rolling(window).std()
@@ -582,11 +592,7 @@ class GrowthFactor(FactorBase):
         if fin_df.empty:
             return pd.Series(dtype=float)
 
-        revenue = None
-        for col in ["operating_revenue", "revenue", "营业收入", "营业总收入", "total_revenue"]:
-            if col in fin_df.columns:
-                revenue = fin_df[col].astype(float)
-                break
+        revenue = _get_col(fin_df, ["operating_revenue", "revenue", "营业收入", "营业总收入", "total_revenue"])
         if revenue is None:
             return pd.Series(dtype=float)
 

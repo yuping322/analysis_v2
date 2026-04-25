@@ -16,27 +16,14 @@ import pandas as pd
 
 from .config import DEFAULT_SYMBOLS, LOOKBACK_DAYS
 from .factor_computer import FactorComputer
-from .cache_store import FactorStore
+from .data_loader import DataLoader
+from ..core.cache import FactorStore
 
 
 def _init_data_source():
     """初始化默认数据源"""
     from ..data import init_default_data_source
     init_default_data_source()
-
-
-def _load_daily_data(symbols: List[str], count: int = LOOKBACK_DAYS) -> dict:
-    """加载日线数据
-
-    Returns:
-        Dict[symbol, DataFrame]
-    """
-    from ..data import get_stock_daily_batch
-
-    logger.info("Loading daily data for %d symbols (lookback=%d days)...", len(symbols), count)
-    daily_data = get_stock_daily_batch(symbols, count=count)
-    logger.info("  Loaded %d symbols", len(daily_data))
-    return daily_data
 
 
 logger = logging.getLogger(__name__)
@@ -73,19 +60,29 @@ def run_daily(
         logger.info("Factor cache already exists for %s, skipping. Meta: %s", date, meta)
         return {"status": "already_exists", "date": date, "meta": meta}
 
-    daily_data = _load_daily_data(symbols)
+    logger.info("Step 1: Loading all data...")
+    loader = DataLoader()
+    loader.load_all(date, symbols)
 
-    if not daily_data:
+    if not loader.has_data:
         logger.error("No daily data loaded, aborting")
         return {"status": "error", "reason": "no_daily_data"}
 
     logger.info("Step 2: Computing factors...")
     computer = FactorComputer()
-    factors_df = computer.compute(date, symbols, daily_data)
+    result = computer.compute(date, symbols, data_loader=loader)
+
+    factors_df = result.df
+    errors = result.errors
+
+    if errors:
+        logger.warning("Factor computation errors (%d):", len(errors))
+        for err in errors[:10]:
+            logger.warning("  %s: %s", err.get("factor", "unknown"), err.get("error", ""))
 
     if factors_df.empty:
         logger.error("No factors computed, aborting")
-        return {"status": "error", "reason": "no_factors_computed"}
+        return {"status": "error", "reason": "no_factors_computed", "errors": errors}
 
     logger.info("  Computed %d factors for %d symbols",
                 len([c for c in factors_df.columns if c not in ("date", "symbol")]),
@@ -110,6 +107,7 @@ def run_daily(
         "elapsed": elapsed,
         "symbol_count": meta["symbol_count"],
         "factor_count": meta["factor_count"],
+        "errors": errors,
     }
 
 

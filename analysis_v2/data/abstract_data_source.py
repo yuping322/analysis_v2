@@ -541,47 +541,5 @@ class AbstractDataSource(ABC):
         ...
 
 
-class DataSourceContext:
-    """数据源上下文管理器（单例模式）
-
-    管理全局唯一的数据源实例，所有模块通过 DataSourceContext 获取数据源。
-    支持运行时切换数据源实现。
-    """
-
-    _instance = None
-    _data_source: Optional[AbstractDataSource] = None
-
-    def __new__(cls):
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-        return cls._instance
-
-    @classmethod
-    def set_data_source(cls, data_source: AbstractDataSource) -> None:
-        """设置全局数据源实例
-
-        Args:
-            data_source: AbstractDataSource 的具体实现实例
-        """
-        cls._data_source = data_source
-
-    @classmethod
-    def get_data_source(cls) -> AbstractDataSource:
-        """获取全局数据源实例
-
-        Returns:
-            AbstractDataSource 实例
-
-        Raises:
-            RuntimeError: 如果尚未设置数据源
-        """
-        if cls._data_source is None:
-            raise RuntimeError(
-                "数据源未初始化，请先调用 DataSourceContext.set_data_source()"
-            )
-        return cls._data_source
-
-    @classmethod
-    def reset(cls) -> None:
-        """重置数据源实例"""
-        cls._data_source = None
+# DataSourceContext 统一从 core.interface 导入
+from analysis_v2.core.interface import DataSourceContext  # noqa: F401

@@ -1,11 +1,18 @@
-"""因子存储层：Parquet 读写 + DuckDB 查询 + 文件锁"""
+"""因子存储引擎 - Parquet 读写 + DuckDB 查询 + 文件锁
+
+支持两种模式:
+1. 多进程模式: 子进程写临时文件 → 主进程 DuckDB 合并
+2. 单进程模式: 直接写入 parquet 文件
+"""
 
 import json
 import logging
 import os
+import sys
 import tempfile
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,12 +23,17 @@ logger = logging.getLogger(__name__)
 
 
 class FileLock:
-    """跨进程文件锁，基于 .lock 文件 + fcntl"""
+    """跨进程文件锁，基于 .lock 文件
+
+    Unix: 使用 fcntl.flock()
+    Windows: 使用 msvcrt (仅支持独占锁)
+    """
 
     def __init__(self, lock_path: str | Path, timeout: float = 30.0):
         self.lock_path = Path(lock_path)
         self.timeout = timeout
         self._lock_file = None
+        self._is_windows = sys.platform == "win32"
 
     def acquire(self) -> bool:
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -29,9 +41,14 @@ class FileLock:
         while True:
             try:
                 self._lock_file = open(self.lock_path, "w")
-                import fcntl
+                if self._is_windows:
+                    import msvcrt
 
-                fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    msvcrt.locking(self._lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 self._lock_file.write(str(os.getpid()))
                 self._lock_file.flush()
                 return True
@@ -46,9 +63,20 @@ class FileLock:
 
     def release(self):
         if self._lock_file:
-            import fcntl
+            if self._is_windows:
+                import msvcrt
 
-            fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_UN)
+                try:
+                    msvcrt.locking(self._lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
+            else:
+                import fcntl
+
+                try:
+                    fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_UN)
+                except OSError:
+                    pass
             self._lock_file.close()
             self._lock_file = None
             try:
@@ -67,25 +95,36 @@ class FileLock:
 class FactorStore:
     """因子存储引擎
 
-    写入流程:
+    多进程写入流程:
         1. 每个进程写自己的临时 parquet 文件 (_tmp_{pid}_{category}.parquet)
         2. 写 .done 标记文件
         3. 主进程收集所有 .done，用 DuckDB 合并为最终文件
         4. 合并时加文件锁，防止多个合并进程冲突
 
+    单进程写入流程:
+        直接写入 parquet 文件，原子写入（先写 .tmp 再 rename）
+
     读取流程:
         DuckDB 只读查询最终 parquet 文件
     """
 
-    def __init__(self, base_dir: str | Path, duckdb_threads: int = 4, duckdb_memory: str = "4GB"):
+    def __init__(
+        self,
+        base_dir: str | Path,
+        duckdb_threads: int = 4,
+        duckdb_memory: str = "4GB",
+    ):
         self.base_dir = Path(base_dir)
+        self.base_dir.mkdir(parents=True, exist_ok=True)
         self.duckdb_threads = duckdb_threads
         self.duckdb_memory = duckdb_memory
         self._local = threading.local()
 
-    # ── 写入 ──────────────────────────────────────────────────────
+    # ── 多进程写入 ──────────────────────────────────────────────
 
-    def write_temp(self, date: str, category: str, data: pd.DataFrame, pid: int | None = None) -> Path:
+    def write_temp(
+        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None
+    ) -> Path:
         """写入临时 parquet 文件（每个进程独立调用）"""
         if data.empty:
             logger.warning("Empty data for date=%s category=%s, skipping", date, category)
@@ -97,29 +136,27 @@ class FactorStore:
         pid = pid or os.getpid()
         tmp_path = date_dir / f"_tmp_{pid}_{category}.parquet"
 
-        # 原子写入：先写 .tmp，再 rename
         atomic_path = tmp_path.with_suffix(".parquet.atomic")
         data.to_parquet(atomic_path, engine="pyarrow", compression="snappy", index=True)
         os.replace(atomic_path, tmp_path)
 
-        # 写 .done 标记
         done_path = date_dir / f"_done_{pid}_{category}"
         done_path.touch()
 
         logger.info("Wrote temp file: %s (%d rows)", tmp_path, len(data))
         return tmp_path
 
-    def merge(self, date: str, category: str, pids: list[int] | None = None) -> Path:
+    def merge(
+        self, date: str, category: str, pids: list[int] | None = None
+    ) -> Path:
         """合并临时文件为最终 parquet 文件（主进程调用，加文件锁）"""
         date_dir = self.base_dir / date
         if not date_dir.exists():
             raise FileNotFoundError(f"Date directory not found: {date_dir}")
 
-        # 收集临时文件
         tmp_pattern = f"_tmp_*_{category}.parquet"
         tmp_files = sorted(date_dir.glob(tmp_pattern))
 
-        # 如果指定了 pids，只保留匹配的
         if pids:
             pid_set = set(str(p) for p in pids)
             filtered = []
@@ -134,10 +171,8 @@ class FactorStore:
             logger.warning("No temp files found for date=%s category=%s", date, category)
             return Path("")
 
-        # 检查 .done 标记
         done_files = []
         for tf in tmp_files:
-            # _tmp_{pid}_{category}.parquet -> stem = _tmp_{pid}_{category}
             parts = tf.stem.split("_")
             pid = parts[2] if len(parts) >= 3 else parts[1]
             done_path = date_dir / f"_done_{pid}_{category}"
@@ -147,25 +182,23 @@ class FactorStore:
                 logger.warning("Missing .done marker for %s", tf)
 
         if not done_files:
-            raise RuntimeError(f"No completed temp files for date={date} category={category}")
+            raise RuntimeError(
+                f"No completed temp files for date={date} category={category}"
+            )
 
         target_path = date_dir / f"{category}.parquet"
         lock_path = date_dir / f"_merge_{category}.lock"
 
-        # 加文件锁，防止并发合并
-        with FileLock(lock_path, timeout=60.0) as lock:
+        with FileLock(lock_path, timeout=60.0):
             logger.info("Merging %d temp files -> %s", len(done_files), target_path)
 
-            # DuckDB 合并
             conn = self._get_connection()
             paths_str = ", ".join(f"'{f}'" for f in done_files)
 
-            # 先读取第一个文件获取 schema
             first_df = pd.read_parquet(done_files[0])
             columns = list(first_df.columns)
             index_name = first_df.index.name or "index"
 
-            # 使用 DuckDB UNION ALL 合并
             sql = f"""
                 COPY (
                     SELECT * FROM read_parquet([{paths_str}], union_by_name=true)
@@ -179,7 +212,6 @@ class FactorStore:
                 logger.error("Merge failed: %s", e)
                 raise
 
-            # 清理临时文件
             for tf in done_files:
                 try:
                     tf.unlink()
@@ -196,10 +228,82 @@ class FactorStore:
         logger.info("Merge complete: %s", target_path)
         return target_path
 
-    # ── 读取 ──────────────────────────────────────────────────────
+    # ── 单进程写入 ──────────────────────────────────────────────
 
-    def read(self, date: str, category: str, symbols: list[str] | None = None,
-             factors: list[str] | None = None) -> pd.DataFrame:
+    def write(
+        self, date: str, data: pd.DataFrame, meta: dict | None = None
+    ) -> Path:
+        """直接写入因子结果（单进程模式）
+
+        Args:
+            date: 日期 YYYY-MM-DD
+            data: DataFrame，包含 date 和 symbol 列
+            meta: 元数据
+
+        Returns:
+            写入的文件路径
+        """
+        date_dir = self.base_dir / date
+        date_dir.mkdir(parents=True, exist_ok=True)
+
+        target = date_dir / "factors.parquet"
+
+        tmp = target.with_suffix(".parquet.tmp")
+        data.to_parquet(tmp, index=False, compression="snappy")
+        tmp.rename(target)
+
+        if meta is None:
+            meta = {}
+        meta["date"] = date
+        meta["computed_at"] = datetime.now().isoformat()
+        meta["row_count"] = len(data)
+        meta["factor_count"] = len(
+            [c for c in data.columns if c not in ("date", "symbol")]
+        )
+        meta["columns"] = list(data.columns)
+
+        meta_path = date_dir / "_meta.json"
+        meta_tmp = meta_path.with_suffix(".json.tmp")
+        with open(meta_tmp, "w") as f:
+            json.dump(meta, f, indent=2, default=str)
+        meta_tmp.rename(meta_path)
+
+        logger.info(
+            "Wrote factors: %s (%d rows, %d factors)",
+            target,
+            len(data),
+            meta["factor_count"],
+        )
+        return target
+
+    # ── 直接写入（带 category）──────────────────────────────────
+
+    def put(
+        self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None
+    ) -> Path:
+        """直接写入（不经过临时文件，适用于单进程场景）"""
+        date_dir = self.base_dir / date
+        date_dir.mkdir(parents=True, exist_ok=True)
+
+        target_path = date_dir / f"{category}.parquet"
+        data.to_parquet(
+            target_path, engine="pyarrow", compression="snappy", index=True
+        )
+
+        if meta:
+            self.write_meta(date, meta)
+
+        return target_path
+
+    # ── 读取 ────────────────────────────────────────────────────
+
+    def read(
+        self,
+        date: str,
+        category: str,
+        symbols: list[str] | None = None,
+        factors: list[str] | None = None,
+    ) -> pd.DataFrame:
         """读取因子数据（DuckDB 只读查询）"""
         parquet_path = self.base_dir / date / f"{category}.parquet"
         if not parquet_path.exists():
@@ -222,16 +326,31 @@ class FactorStore:
             logger.error("Query failed: %s", e)
             return pd.DataFrame()
 
-    def read_range(self, start: str, end: str, category: str,
-                   symbols: list[str] | None = None) -> pd.DataFrame:
+    def read_range(
+        self,
+        start: str,
+        end: str,
+        category: str,
+        symbols: list[str] | None = None,
+    ) -> pd.DataFrame:
         """跨日期读取"""
-        date_dirs = sorted(d for d in self.base_dir.iterdir()
-                          if d.is_dir() and start <= d.name <= end)
+        if not self.base_dir.exists():
+            return pd.DataFrame()
+
+        date_dirs = sorted(
+            d
+            for d in self.base_dir.iterdir()
+            if d.is_dir() and start <= d.name <= end
+        )
 
         if not date_dirs:
             return pd.DataFrame()
 
-        paths = [d / f"{category}.parquet" for d in date_dirs if (d / f"{category}.parquet").exists()]
+        paths = [
+            d / f"{category}.parquet"
+            for d in date_dirs
+            if (d / f"{category}.parquet").exists()
+        ]
         if not paths:
             return pd.DataFrame()
 
@@ -250,15 +369,24 @@ class FactorStore:
             logger.error("Range query failed: %s", e)
             return pd.DataFrame()
 
-    # ── 存在性检查 ────────────────────────────────────────────────
+    # ── 存在性检查 ──────────────────────────────────────────────
 
-    def exists(self, date: str, category: str) -> bool:
+    def exists(self, date: str, category: str = "factors") -> bool:
         return (self.base_dir / date / f"{category}.parquet").exists()
 
     def is_complete(self, date: str, categories: list[str]) -> bool:
         return all(self.exists(date, cat) for cat in categories)
 
-    # ── 元数据 ────────────────────────────────────────────────────
+    def is_ready(self, date: str, category: str = "factors") -> bool:
+        """检查是否可读取（文件存在且元数据完整）"""
+        if not self.exists(date, category):
+            return False
+        meta = self.read_meta(date)
+        if meta is None:
+            return True
+        return meta.get("status") != "failed"
+
+    # ── 元数据 ──────────────────────────────────────────────────
 
     def write_meta(self, date: str, meta: dict) -> Path:
         date_dir = self.base_dir / date
@@ -279,22 +407,32 @@ class FactorStore:
         with open(meta_path) as f:
             return json.load(f)
 
-    # ── 工具 ──────────────────────────────────────────────────────
+    # ── 工具 ────────────────────────────────────────────────────
 
     def list_dates(self) -> list[str]:
         if not self.base_dir.exists():
             return []
-        return sorted(d.name for d in self.base_dir.iterdir() if d.is_dir() and d.name[0].isdigit())
+        return sorted(
+            d.name
+            for d in self.base_dir.iterdir()
+            if d.is_dir() and d.name[0].isdigit()
+        )
 
     def list_categories(self, date: str) -> list[str]:
         date_dir = self.base_dir / date
         if not date_dir.exists():
             return []
-        return sorted(f.stem for f in date_dir.glob("*.parquet") if not f.stem.startswith("_"))
+        return sorted(
+            f.stem for f in date_dir.glob("*.parquet") if not f.stem.startswith("_")
+        )
 
     def cleanup_temps(self, date: str | None = None) -> int:
         """清理残留的临时文件"""
-        dirs = [self.base_dir / date] if date else [d for d in self.base_dir.iterdir() if d.is_dir()]
+        dirs = (
+            [self.base_dir / date]
+            if date
+            else [d for d in self.base_dir.iterdir() if d.is_dir()]
+        )
         count = 0
         for d in dirs:
             for f in d.glob("_tmp_*"):
@@ -313,7 +451,55 @@ class FactorStore:
             logger.info("Cleaned up %d temp files", count)
         return count
 
-    # ── 内部方法 ──────────────────────────────────────────────────
+    def delete(self, date: str) -> bool:
+        """删除指定日期的缓存"""
+        date_dir = self.base_dir / date
+        if not date_dir.exists():
+            return False
+        import shutil
+
+        shutil.rmtree(date_dir)
+        logger.info("Deleted factor cache for %s", date)
+        return True
+
+    def invalidate(self, date: str, category: str | None = None) -> int:
+        """删除指定日期/类别的缓存"""
+        date_dir = self.base_dir / date
+        if not date_dir.exists():
+            return 0
+
+        deleted = 0
+        if category:
+            for f in date_dir.glob(f"{category}.parquet"):
+                f.unlink()
+                deleted += 1
+            for f in date_dir.glob(f"_tmp_*_{category}*"):
+                f.unlink()
+                deleted += 1
+            for f in date_dir.glob(f"_done_*_{category}"):
+                f.unlink()
+                deleted += 1
+        else:
+            for f in date_dir.glob("*.parquet"):
+                f.unlink()
+                deleted += 1
+            for f in date_dir.glob("_tmp_*"):
+                f.unlink()
+                deleted += 1
+            for f in date_dir.glob("_done_*"):
+                f.unlink()
+                deleted += 1
+            meta = date_dir / "_meta.json"
+            if meta.exists():
+                meta.unlink()
+                deleted += 1
+
+        logger.info(
+            "Invalidated %d files for date=%s category=%s", deleted, date, category
+        )
+        return deleted
+
+    # ── 内部方法 ────────────────────────────────────────────────
 
     def _get_connection(self) -> duckdb.DuckDBPyConnection:
         if not hasattr(self._local, "conn") or self._local.conn is None:
@@ -322,17 +508,16 @@ class FactorStore:
             self._local.conn.execute(f"SET memory_limit='{self.duckdb_memory}'")
         return self._local.conn
 
-    def _get_index_column(self, conn: duckdb.DuckDBPyConnection, parquet_path: Path) -> str:
+    def _get_index_column(
+        self, conn: duckdb.DuckDBPyConnection, parquet_path: Path
+    ) -> str:
         """获取 parquet 文件的索引列名"""
-        # 读取列名
         df = pd.read_parquet(parquet_path)
         idx_name = df.index.name
         if idx_name:
             return idx_name
-        # pandas 默认的索引列名
         if "__index_level_0__" in df.columns:
             return "__index_level_0__"
-        # 常见索引列名
         for col in ("symbol", "code", "security", "index"):
             if col in df.columns:
                 return col

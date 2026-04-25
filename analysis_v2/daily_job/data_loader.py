@@ -1,11 +1,11 @@
-"""批量数据加载器 - 加载全部数据源
+"""批量数据加载器 - 加载并持有全部数据
 
-每次调用实时加载，不在本层缓存。
+加载后提供 get_* 访问方法，供因子计算直接从内存读取，不发 API 请求。
 """
 
 import logging
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import pandas as pd
 
@@ -32,54 +32,47 @@ logger = logging.getLogger(__name__)
 
 
 class DataLoader:
-    """批量数据加载器
+    """批量数据加载器 - 加载并持有全部数据
 
-    每次调用实时加载所有数据，不在本层做缓存。
+    load_all() 后持有所有数据，并提供 get_* 方法供因子计算直接读取。
     """
 
     def __init__(self):
-        pass
+        self._data: dict = {}
+        self._daily_by_symbol: Dict[str, pd.DataFrame] = {}
+
+    @property
+    def has_data(self) -> bool:
+        """是否已加载数据"""
+        return bool(self._daily_by_symbol)
 
     def load_all(self, date: str, symbols: List[str]) -> dict:
-        """加载所有需要的数据
+        """加载所有需要的数据并建立索引
 
         Returns:
-            {
-                "daily": DataFrame,               # 日线行情
-                "valuation": DataFrame,            # 估值快照
-                "index_daily": DataFrame,         # 指数日线
-                "index_components": DataFrame,    # 指数成分
-                "money_flow": DataFrame,          # 资金流向
-                "north_money": DataFrame,         # 北向资金
-                "north_holdings": DataFrame,      # 北向持股
-                "industry": DataFrame,             # 行业分类
-                "financial": DataFrame,            # 财务报表
-                "finance_indicators": DataFrame,  # 财务指标
-                "dividend": DataFrame,            # 分红送转
-                "stock_info": DataFrame,          # 股票信息
-                "bond_yield": DataFrame,          # 国债收益率
-                "trading_calendar": DatetimeIndex, # 交易日历
-            }
+            完整数据字典
         """
         logger.info("Loading all data sources for date=%s, symbols=%d", date, len(symbols))
 
-        data = {}
-        data["daily"] = self._load_daily(symbols)
-        data["valuation"] = self._load_valuation(date, symbols)
-        data["index_daily"] = self._load_index_daily()
-        data["index_components"] = self._load_index_components(date)
-        data["money_flow"] = self._load_money_flow(symbols)
-        data["north_money"] = self._load_north_money()
-        data["north_holdings"] = self._load_north_holdings(symbols)
-        data["industry"] = self._load_industry(symbols)
-        data["financial"] = self._load_financial(symbols)
-        data["finance_indicators"] = self._load_finance_indicators(symbols)
-        data["dividend"] = self._load_dividend(symbols)
-        data["stock_info"] = self._load_stock_info(symbols)
-        data["bond_yield"] = self._load_bond_yield()
-        data["trading_calendar"] = self._load_trading_calendar()
+        self._data = {}
+        self._data["daily"] = self._load_daily(symbols)
+        self._data["valuation"] = self._load_valuation(date, symbols)
+        self._data["index_daily"] = self._load_index_daily()
+        self._data["index_components"] = self._load_index_components(date)
+        self._data["money_flow"] = self._load_money_flow(symbols)
+        self._data["north_money"] = self._load_north_money()
+        self._data["north_holdings"] = self._load_north_holdings(symbols)
+        self._data["industry"] = self._load_industry(symbols)
+        self._data["financial"] = self._load_financial(symbols)
+        self._data["finance_indicators"] = self._load_finance_indicators(symbols)
+        self._data["dividend"] = self._load_dividend(symbols)
+        self._data["stock_info"] = self._load_stock_info(symbols)
+        self._data["bond_yield"] = self._load_bond_yield()
+        self._data["trading_calendar"] = self._load_trading_calendar()
 
-        for key, df in data.items():
+        self._build_daily_index()
+
+        for key, df in self._data.items():
             if isinstance(df, pd.DataFrame):
                 logger.info("  %s: %d rows", key, len(df))
             elif isinstance(df, pd.DatetimeIndex):
@@ -87,7 +80,227 @@ class DataLoader:
             else:
                 logger.info("  %s: %s", key, type(df).__name__)
 
-        return data
+        return self._data
+
+    def _build_daily_index(self):
+        """从合并的 daily DataFrame 建立按 symbol 索引的字典"""
+        self._daily_by_symbol = {}
+        daily = self._data.get("daily")
+        if daily is None or daily.empty:
+            return
+        if "symbol" not in daily.columns:
+            return
+        for symbol, group in daily.groupby("symbol"):
+            df = group.drop(columns=["symbol"], errors="ignore").copy()
+            if "date" in df.columns:
+                df = df.set_index("date")
+            self._daily_by_symbol[symbol] = df
+
+    # =========================================================================
+    # 数据访问方法（供因子计算使用）
+    # =========================================================================
+
+    def get_stock_daily(
+        self,
+        symbol: str,
+        start_date=None,
+        end_date=None,
+        count=None,
+        adjust="qfq",
+    ) -> pd.DataFrame:
+        """从缓存数据返回日线"""
+        df = self._daily_by_symbol.get(symbol)
+        if df is None or df.empty:
+            return pd.DataFrame()
+        if count is not None and count > 0:
+            df = df.tail(count)
+        return df
+
+    def get_stock_daily_batch(
+        self,
+        symbols: List[str],
+        start_date=None,
+        end_date=None,
+        count=None,
+        adjust="qfq",
+    ) -> Dict[str, pd.DataFrame]:
+        """批量返回日线"""
+        result = {}
+        for symbol in symbols:
+            df = self.get_stock_daily(symbol, start_date, end_date, count, adjust)
+            if not df.empty:
+                result[symbol] = df
+        return result
+
+    def get_valuation(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        """从缓存数据返回估值"""
+        df = self._data.get("valuation")
+        if df is None or df.empty or "symbol" not in df.columns:
+            return pd.DataFrame()
+        mask = df["symbol"] == symbol
+        if start_date is not None:
+            mask = mask & (df.index >= pd.Timestamp(start_date))
+        if end_date is not None:
+            mask = mask & (df.index <= pd.Timestamp(end_date))
+        result = df.loc[mask].copy()
+        if "symbol" in result.columns:
+            result = result.drop(columns=["symbol"])
+        return result
+
+    def get_financial(self, symbol, table, period="quarterly") -> pd.DataFrame:
+        """从缓存数据返回财务报表"""
+        df = self._data.get("financial")
+        if df is None or df.empty:
+            return pd.DataFrame()
+        mask = (df["symbol"] == symbol) & (df["table"] == table)
+        result = df.loc[mask].copy()
+        result = result.drop(columns=["symbol", "table"], errors="ignore")
+        return result
+
+    def get_finance_indicators(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        """从缓存数据返回财务指标"""
+        df = self._data.get("finance_indicators")
+        if df is None or df.empty or "symbol" not in df.columns:
+            return pd.DataFrame()
+        result = df[df["symbol"] == symbol].copy()
+        if "symbol" in result.columns:
+            result = result.drop(columns=["symbol"])
+        return result
+
+    def get_dividend(self, symbol) -> pd.DataFrame:
+        """从缓存数据返回分红"""
+        df = self._data.get("dividend")
+        if df is None or df.empty or "symbol" not in df.columns:
+            return pd.DataFrame()
+        result = df[df["symbol"] == symbol].copy()
+        if "symbol" in result.columns:
+            result = result.drop(columns=["symbol"])
+        return result
+
+    def get_index_daily(self, index_symbol, start_date=None, end_date=None, count=None) -> pd.DataFrame:
+        """从缓存数据返回指数日线"""
+        df = self._data.get("index_daily")
+        if df is None or df.empty or "index_symbol" not in df.columns:
+            return pd.DataFrame()
+        result = df[df["index_symbol"] == index_symbol].copy()
+        if result.empty:
+            return pd.DataFrame()
+        result = result.drop(columns=["index_symbol"], errors="ignore")
+        if count is not None and count > 0:
+            result = result.tail(count)
+        return result
+
+    def get_index_components(self, index_symbol, date) -> List[str]:
+        """从缓存数据返回指数成分"""
+        df = self._data.get("index_components")
+        if df is None or df.empty:
+            return []
+        mask = df["index_symbol"] == index_symbol
+        result = df.loc[mask]
+        if "symbol" in result.columns:
+            return result["symbol"].tolist()
+        return []
+
+    def get_industry_classification(self, symbols: List[str], level=None) -> pd.DataFrame:
+        """从缓存数据返回行业分类"""
+        df = self._data.get("industry")
+        if df is None or df.empty:
+            return pd.DataFrame()
+        if "symbol" in df.columns:
+            return df[df["symbol"].isin(symbols)].copy()
+        return df.copy()
+
+    def get_stock_minute(self, symbol, date, freq="5min") -> pd.DataFrame:
+        """分时数据未加载"""
+        return pd.DataFrame()
+
+    def get_call_auction(self, symbol, date) -> pd.DataFrame:
+        """集合竞价数据未加载"""
+        return pd.DataFrame()
+
+    def get_north_money_holdings(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        """从缓存数据返回北向持股"""
+        df = self._data.get("north_holdings")
+        if df is None or df.empty or "symbol" not in df.columns:
+            return pd.DataFrame()
+        result = df[df["symbol"] == symbol].copy()
+        if "symbol" in result.columns:
+            result = result.drop(columns=["symbol"])
+        return result
+
+    def get_shareholder_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        """股东数据未加载"""
+        return pd.DataFrame()
+
+    def get_analyst_forecast(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        """分析师预测数据未加载"""
+        return pd.DataFrame()
+
+    def get_macro_indicator(self, indicator_type, start_date=None, end_date=None) -> pd.DataFrame:
+        """宏观指标数据未加载"""
+        return pd.DataFrame()
+
+    def get_trading_calendar(self, start_date=None, end_date=None) -> pd.DatetimeIndex:
+        """从缓存数据返回交易日历"""
+        cal = self._data.get("trading_calendar")
+        if cal is None:
+            return pd.DatetimeIndex([])
+        return cal
+
+    def get_stock_info(self, symbol) -> Dict:
+        """从缓存数据返回股票信息"""
+        df = self._data.get("stock_info")
+        if df is None or df.empty:
+            return {}
+        mask = df["symbol"] == symbol
+        result = df.loc[mask]
+        if result.empty:
+            return {}
+        return result.iloc[0].drop("symbol").to_dict()
+
+    def get_bond_yield(self, start_date=None, end_date=None) -> pd.DataFrame:
+        """从缓存数据返回国债收益率"""
+        df = self._data.get("bond_yield")
+        if df is None or df.empty:
+            return pd.DataFrame()
+        return df.copy()
+
+    def get_money_flow(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        """从缓存数据返回资金流向"""
+        df = self._data.get("money_flow")
+        if df is None or df.empty or "symbol" not in df.columns:
+            return pd.DataFrame()
+        result = df[df["symbol"] == symbol].copy()
+        if "symbol" in result.columns:
+            result = result.drop(columns=["symbol"])
+        return result
+
+    def get_north_money(self, start_date=None, end_date=None) -> pd.DataFrame:
+        """从缓存数据返回北向资金"""
+        df = self._data.get("north_money")
+        if df is None or df.empty:
+            return pd.DataFrame()
+        return df.copy()
+
+    def get_index_valuation(self, index_symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        """指数估值未加载"""
+        return pd.DataFrame()
+
+    def get_industry_daily(self, industry_name, start_date=None, end_date=None) -> pd.DataFrame:
+        """行业日线未加载"""
+        return pd.DataFrame()
+
+    def get_industry_list(self, level="sw_l1") -> List[str]:
+        """行业列表未加载"""
+        return []
+
+    def get_margin_trading(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        """融资融券数据未加载"""
+        return pd.DataFrame()
+
+    # =========================================================================
+    # 内部加载方法
+    # =========================================================================
 
     def _load_daily(self, symbols: List[str]) -> pd.DataFrame:
         """加载日线行情"""

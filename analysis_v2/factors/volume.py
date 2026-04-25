@@ -60,7 +60,7 @@ class VOL10Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("vol_20", aliases=["VOL20", "vol20"])
+@FactorRegistry.register("vol_20", aliases=["VOL_MA20", "vol_ma20"])
 class VOL20Factor(FactorBase):
     name = "vol_20"
     category = "volume"
@@ -74,7 +74,7 @@ class VOL20Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("vol_60", aliases=["VOL60", "vol60"])
+@FactorRegistry.register("vol_60", aliases=["VOL_MA60", "vol_ma60"])
 class VOL60Factor(FactorBase):
     name = "vol_60"
     category = "volume"
@@ -88,7 +88,7 @@ class VOL60Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("vol_120", aliases=["VOL120", "vol120"])
+@FactorRegistry.register("vol_120", aliases=["VOL_MA120", "vol_ma120"])
 class VOL120Factor(FactorBase):
     name = "vol_120"
     category = "volume"
@@ -126,7 +126,8 @@ class DAVOL5Factor(FactorBase):
         df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['volume'], 5) / ma(df['volume'], 120)
+        vol_ma_long = ma(df['volume'], 120).replace(0, np.nan)
+        result = ma(df['volume'], 5) / vol_ma_long
         return _trim_result(result, count)
 
 
@@ -140,7 +141,8 @@ class DAVOL10Factor(FactorBase):
         df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['volume'], 10) / ma(df['volume'], 120)
+        vol_ma_long = ma(df['volume'], 120).replace(0, np.nan)
+        result = ma(df['volume'], 10) / vol_ma_long
         return _trim_result(result, count)
 
 
@@ -154,7 +156,8 @@ class DAVOL20Factor(FactorBase):
         df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['volume'], 20) / ma(df['volume'], 120)
+        vol_ma_long = ma(df['volume'], 120).replace(0, np.nan)
+        result = ma(df['volume'], 20) / vol_ma_long
         return _trim_result(result, count)
 
 

@@ -18,6 +18,13 @@ FACTOR_CACHE_DIR = CACHE_DIR / "factors"
 LOOKBACK_DAYS = 250
 MAX_WORKERS = 4
 
+INDICES = [
+    "000300.SH",   # 沪深300
+    "000016.SH",   # 上证50
+    "000905.SH",   # 中证500
+    "399006.SZ",   # 创业板指
+]
+
 DEFAULT_SYMBOLS = [
     "000001.SZ", "000002.SZ", "600000.SH",
 ]
@@ -26,17 +33,15 @@ TECHNICAL_FACTORS = [
     "ma_5", "ma_10", "ma_20",
     "ema_12", "ema_26",
     "rsi_6", "rsi_14",
-    # "macd",  # 返回 DataFrame
-    # "kdj",  # 返回 DataFrame
-    # "boll",  # 返回 DataFrame
+    "macd",  # DataFrame → 展开为 macd_dif, macd_dea, macd_hist
+    "kdj",  # DataFrame → 展开为 kdj_k, kdj_d, kdj_j
+    "boll",  # DataFrame → 展开为 boll_up, boll, boll_down, boll_width
     "atr_14", "atr_6",
-    # "adx_14",  # 返回 DataFrame
+    "adx_14",  # DataFrame → 展开为 adx_14, plus_di_14, minus_di_14
     "volatility_20", "volatility_60",
     "momentum_10",
     "bias_6", "bias_12", "bias_24",
     "obv", "vwap",
-    # "boll_up", "boll_down", "boll_width",  # 从 boll 派生
-    # "aroon_up", "aroon_down",  # 返回 DataFrame
     "mfi_14",
     "emac_10", "emac_20", "emac_60",
     "mac_60", "mac_120",

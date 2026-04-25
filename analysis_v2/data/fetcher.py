@@ -21,7 +21,7 @@ import pandas as pd
 
 from ..core.interface import DataSourceContext, FinancialTable, ReportPeriod
 from ..core.utils import normalize_date
-from .cache import cached_fetch
+from ..core.cache import cached_fetch
 
 
 # ==================== 1. 行情数据 ====================

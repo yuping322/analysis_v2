@@ -76,7 +76,8 @@ class DistanceToHigh20Factor(FactorBase):
             return pd.Series(dtype=float)
         
         high_20 = df['high'].rolling(window=20).max()
-        result = (high_20 - df['close']) / high_20
+        high_20_safe = high_20.replace(0, np.nan)
+        result = (high_20 - df['close']) / high_20_safe
         return _trim_result(result, count)
 
 
@@ -92,7 +93,8 @@ class DistanceToLow20Factor(FactorBase):
             return pd.Series(dtype=float)
         
         low_20 = df['low'].rolling(window=20).min()
-        result = (df['close'] - low_20) / low_20
+        low_20_safe = low_20.replace(0, np.nan)
+        result = (df['close'] - low_20) / low_20_safe
         return _trim_result(result, count)
 
 

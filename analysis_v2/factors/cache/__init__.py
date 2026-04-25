@@ -1,5 +1,8 @@
-"""因子缓存层"""
+"""因子缓存层（已迁移到 core.cache）
 
-from .manager import FactorCacheManager
+向后兼容导出。请使用 core.cache 代替。
+"""
 
-__all__ = ["FactorCacheManager"]
+from analysis_v2.core.cache import FactorCacheManager, FactorStore
+
+__all__ = ["FactorCacheManager", "FactorStore"]

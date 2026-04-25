@@ -6,9 +6,10 @@ Core 模块 - 无外部依赖的纯计算逻辑
 - 工具函数 (safe_divide, validate_ohlcv, extract_ohlcv, normalize_date)
 """
 
-# 接口与类型 (从 data 模块导入，保持向后兼容)
-from analysis_v2.data.abstract_data_source import (
+# 接口与类型 (从 interface 模块导入)
+from .interface import (
     AbstractDataSource as DataSource,
+    AbstractDataSource,
     DataSourceContext,
     FinancialTable,
     ReportPeriod,
