@@ -7,16 +7,29 @@ from ..indicators import ma, ema
 from ..core.utils import safe_divide
 
 
-def _fetch_ohlcv(data_source, symbol, end_date, kwargs):
+def _fetch_ohlcv(data_source, symbol, end_date, kwargs, adjust="qfq"):
     count = kwargs.get("count")
     fetch_count = max(count + 50, 100) if count else 100
-    return data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
+    return data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust=adjust), count
 
 
 def _trim_result(result, count):
     if count is not None and count > 0:
         return result.tail(count)
     return result
+
+
+def _get_money_series(df, data_source, symbol, end_date, kwargs):
+    if "money" in df.columns or "amount" in df.columns:
+        col = "money" if "money" in df.columns else "amount"
+        return df[col].astype(float)
+    
+    fetch_count = kwargs.get("count")
+    fetch_count = max(fetch_count + 50, 100) if fetch_count else 100
+    df_none = data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="none")
+    if df_none.empty:
+        return pd.Series(dtype=float)
+    return (df_none["volume"] * df_none["close"]).astype(float)
 
 
 @FactorRegistry.register("vol_5", aliases=["VOL5", "vol5"])
@@ -284,7 +297,9 @@ class TVMA6Factor(FactorBase):
         df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
+        if money.empty:
+            return pd.Series(dtype=float)
         result = ma(money, 6)
         return _trim_result(result, count)
 
@@ -299,7 +314,9 @@ class TVMA20Factor(FactorBase):
         df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
+        if money.empty:
+            return pd.Series(dtype=float)
         result = ma(money, 20)
         return _trim_result(result, count)
 
@@ -314,7 +331,9 @@ class TVSTD6Factor(FactorBase):
         df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
+        if money.empty:
+            return pd.Series(dtype=float)
         result = money.rolling(window=6).std()
         return _trim_result(result, count)
 
@@ -329,7 +348,9 @@ class TVSTD20Factor(FactorBase):
         df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
+        if money.empty:
+            return pd.Series(dtype=float)
         result = money.rolling(window=20).std()
         return _trim_result(result, count)
 
@@ -344,6 +365,8 @@ class MoneyFlow20Factor(FactorBase):
         df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        money = df['amount'] if 'amount' in df.columns else df['volume'] * df['close']
+        money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
+        if money.empty:
+            return pd.Series(dtype=float)
         result = ma(money, 20)
         return _trim_result(result, count)

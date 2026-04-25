@@ -53,17 +53,25 @@ class NorthFlowRatioFactor(FactorBase):
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         try:
             count = kwargs.get("count")
-            df = self.data_source.get_north_money_holdings(symbol, end_date=end_date)
-            if df.empty:
+            north_df = self.data_source.get_north_money_holdings(symbol, end_date=end_date)
+            if north_df.empty:
                 return pd.Series(dtype=float)
             
-            if "hold_amount" in df.columns and "hold_shares" in df.columns:
-                hold_amount = df["hold_amount"].astype(float)
-                hold_shares = df["hold_shares"].astype(float)
-                avg_price = hold_amount / hold_shares.replace(0, np.nan)
-                result = avg_price.pct_change()
+            if "hold_amount" in north_df.columns and "hold_shares" in north_df.columns:
+                hold_amount = north_df["hold_amount"].astype(float)
+                hold_shares = north_df["hold_shares"].astype(float)
+                
+                ohlcv_count = count + 20 if count else 100
+                ohlcv_df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=ohlcv_count, adjust="qfq")
+                if ohlcv_df.empty:
+                    return pd.Series(dtype=float)
+                
+                close = ohlcv_df["close"].reindex(north_df.index)
+                net_buy_estimate = hold_shares.diff() * close
+                denominator = hold_amount + net_buy_estimate.abs()
+                result = net_buy_estimate / denominator.replace(0, np.nan)
             else:
-                result = pd.Series(np.nan, index=df.index)
+                result = pd.Series(np.nan, index=north_df.index)
             
             if end_date:
                 result = result[result.index <= pd.Timestamp(end_date)]
@@ -157,7 +165,9 @@ class CombinedFactor(FactorBase):
             ranked = df_factors.rank(pct=True, axis=0)
             result = ranked.mean(axis=1)
         elif method == "zscore":
-            standardized = (df_factors - df_factors.mean()) / df_factors.std()
+            mean_vals = df_factors.expanding(min_periods=2).mean().shift(1)
+            std_vals = df_factors.expanding(min_periods=2).std().shift(1)
+            standardized = (df_factors - mean_vals) / std_vals.replace(0, np.nan)
             result = standardized.mean(axis=1)
         elif method == "weighted":
             if weights is None:
@@ -195,17 +205,9 @@ class FactorMomentumFactor(FactorBase):
             return pd.Series(dtype=float)
         
         try:
-            df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
-            if df.empty:
-                return pd.Series(dtype=float)
-            
-            fetch_count = max(lookback + count + 50, lookback + 100) if count else lookback + 100
-            df_full = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-            
-            if df_full.empty:
-                return pd.Series(dtype=float)
-            
-            factor_values = factor.compute(symbol, end_date, **kwargs)
+            count = kwargs.get("count")
+            fetch_count = max(lookback + (count or 0) + 50, lookback + 100)
+            factor_values = factor.compute(symbol, end_date=end_date, count=fetch_count, **kwargs)
             
             if factor_values.empty:
                 return pd.Series(dtype=float)

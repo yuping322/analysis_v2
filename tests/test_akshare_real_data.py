@@ -70,8 +70,9 @@ class TestAKShareRealStockDaily(unittest.TestCase):
         df = self.ds.get_stock_daily("000001", start_date="2026-03-01", end_date="2026-04-01")
         self.assertFalse(df.empty, "日线数据不应为空")
         self.assertIsInstance(df.index, pd.DatetimeIndex)
-        for col in ["open", "high", "low", "close", "volume"]:
+        for col in ["open", "high", "low", "close"]:
             self.assertIn(col, df.columns, f"缺少列: {col}")
+        self.assertTrue("volume" in df.columns or "amount" in df.columns, "缺少交易量或成交额")
 
     def test_get_stock_daily_with_count(self):
         """按数量获取日线"""

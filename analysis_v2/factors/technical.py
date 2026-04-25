@@ -861,7 +861,7 @@ class WVADFactor(FactorBase):
 class MAWVADFactor(FactorBase):
     name = "mawvad"
     category = "technical"
-    description = "移动WVAD"
+    description = "移动WVAD（WVAD的移动平均）"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
@@ -871,7 +871,8 @@ class MAWVADFactor(FactorBase):
         hl = df['high'] - df['low']
         hl = hl.replace(0, np.nan)
         co_vol = (df['close'] - df['open']) / hl * df['volume']
-        result = co_vol.rolling(window=window).sum()
+        wvad_daily = co_vol
+        result = wvad_daily.rolling(window=window).mean()
         return _trim_result(result, count)
 
 

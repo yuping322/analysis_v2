@@ -50,11 +50,21 @@ from . import qlib_alpha
 from . import risk
 from . import advanced
 from . import volume
-from . import basic
-from . import per_share
-from . import sentiment
+from . import technical_talib  # talib 因子注册
+
+# 工厂模块（对外暴露）
+from .factory import (
+    IndicatorFactor,
+    register_factor,
+    create_factor,
+    register_all_talib,
+)
 
 __all__ = [
     "FactorAPI",
     "FactorResult",
+    "IndicatorFactor",
+    "register_factor",
+    "create_factor",
+    "register_all_talib",
 ]

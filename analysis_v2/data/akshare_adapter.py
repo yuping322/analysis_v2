@@ -29,8 +29,9 @@ class AKShareDataSource(AbstractDataSource):
     """AKShare 数据源实现
 
     多数据源策略：
-    - 日线行情：东方财富 (主) → 新浪 API (备)
-    - 指数行情：新浪 API
+    - 股票日线：腾讯 API (stock_zh_a_hist_tx)
+    - 指数日线：腾讯 API (stock_zh_index_daily_tx)
+    - 分时数据：腾讯 API (stock_zh_a_minute)
     - 行业数据：同花顺
     - 股票信息：巨潮资讯
     - 行情快照：新浪 API
@@ -96,49 +97,40 @@ class AKShareDataSource(AbstractDataSource):
                 df[col] = pd.to_numeric(df[col], errors="coerce")
         return df
 
-    # ==================== 新浪 API 直连 ====================
+    # ==================== 腾讯 API ====================
 
-    def _fetch_sina_daily(
+    def _fetch_tx_daily(
         self,
         symbol: str,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         adjust: str = "qfq",
     ) -> pd.DataFrame:
-        """通过新浪 API 获取日线数据（东方财富备选）"""
+        """通过腾讯 API 获取日线数据"""
         try:
             code = self._normalize_symbol(symbol)
             prefix = "sh" if code.startswith("6") else "sz"
-            sina_symbol = f"{prefix}{code}"
+            tx_symbol = f"{prefix}{code}"
 
-            url = "https://quotes.sina.cn/cn/api/jsonp_v2.php/var/CN_MarketDataService.getKLineData"
-            params = {
-                "symbol": sina_symbol,
-                "scale": "240",
-                "ma": "no",
-                "datalen": "1000",
-            }
+            ak_adjust = "" if adjust == "none" else adjust
 
-            resp = requests.get(url, params=params, timeout=15, proxies={"http": None, "https": None})
-            text = resp.text
+            df = ak.stock_zh_a_hist_tx(
+                symbol=tx_symbol,
+                start_date=self._normalize_date(start_date) if start_date else "19000101",
+                end_date=self._normalize_date(end_date) if end_date else "20500101",
+                adjust=ak_adjust,
+            )
 
-            match = re.search(r"\((.*)\)", text, re.DOTALL)
-            if not match:
+            if df is None or df.empty:
                 return pd.DataFrame()
 
-            import json
-            data = json.loads(match.group(1))
-            if not data:
-                return pd.DataFrame()
-
-            df = pd.DataFrame(data)
             df = df.rename(columns={
-                "day": "date",
+                "date": "date",
                 "open": "open",
+                "close": "close",
                 "high": "high",
                 "low": "low",
-                "close": "close",
-                "volume": "volume",
+                "amount": "volume",
             })
 
             df = self._set_datetime_index(df, "date")
@@ -151,7 +143,77 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"_fetch_sina_daily failed for {symbol}: {e}")
+            logger.error(f"_fetch_tx_daily failed for {symbol}: {e}")
+            return pd.DataFrame()
+
+    def _fetch_tx_minute(
+        self,
+        symbol: str,
+        date: str,
+        freq: MinuteFreq = "5min",
+    ) -> pd.DataFrame:
+        """通过腾讯 API 获取分时数据"""
+        try:
+            code = self._normalize_symbol(symbol)
+            prefix = "sh" if code.startswith("6") else "sz"
+            tx_symbol = f"{prefix}{code}"
+
+            freq_map = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
+            period = freq_map.get(freq, "5")
+
+            df = ak.stock_zh_a_minute(symbol=tx_symbol, period=period, adjust="")
+
+            if df is None or df.empty:
+                return pd.DataFrame()
+
+            df = df.rename(columns={
+                "day": "date",
+                "open": "open",
+                "close": "close",
+                "high": "high",
+                "low": "low",
+                "volume": "volume",
+                "amount": "amount",
+            })
+
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+
+            return df.sort_index()
+        except Exception as e:
+            logger.error(f"_fetch_tx_minute failed for {symbol}: {e}")
+            return pd.DataFrame()
+
+    def _fetch_tx_index_daily(
+        self,
+        symbol: str,
+    ) -> pd.DataFrame:
+        """通过腾讯 API 获取指数日线数据（备用）"""
+        try:
+            code = self._normalize_symbol(symbol)
+            prefix = "sh" if code.startswith("000") else "sz"
+            tx_symbol = f"{prefix}{code}"
+
+            df = ak.stock_zh_index_daily_tx(symbol=tx_symbol)
+
+            if df is None or df.empty:
+                return pd.DataFrame()
+
+            df = df.rename(columns={
+                "date": "date",
+                "open": "open",
+                "close": "close",
+                "high": "high",
+                "low": "low",
+                "amount": "volume",
+            })
+
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume"])
+
+            return df.sort_index()
+        except Exception as e:
+            logger.error(f"_fetch_tx_index_daily failed for {symbol}: {e}")
             return pd.DataFrame()
 
     # ==================== 1. 行情数据 ====================
@@ -166,54 +228,16 @@ class AKShareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         """获取单只股票的日线行情数据
 
-        优先使用东方财富，失败则回退到新浪 API。
+        使用腾讯 API。
         """
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-
             if count is not None and start_date is None and end_date is None:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
                 start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
                 start_date = start_dt.strftime("%Y-%m-%d")
 
-            # 尝试东方财富
-            try:
-                ak_start = self._normalize_date(start_date) if start_date else "19700101"
-                ak_end = self._normalize_date(end_date) if end_date else "20500101"
-                ak_adjust = adjust if adjust != "none" else ""
-
-                df = ak.stock_zh_a_hist(
-                    symbol=ak_symbol,
-                    period="daily",
-                    start_date=ak_start,
-                    end_date=ak_end,
-                    adjust=ak_adjust,
-                )
-
-                if df is not None and not df.empty:
-                    col_map = {
-                        "日期": "date",
-                        "开盘": "open",
-                        "最高": "high",
-                        "最低": "low",
-                        "收盘": "close",
-                        "成交量": "volume",
-                        "成交额": "amount",
-                        "换手率": "turnover_rate",
-                    }
-                    df = self._normalize_df_columns(df, col_map)
-                    df = self._set_datetime_index(df, "date")
-                    df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
-
-                    if count is not None:
-                        df = df.tail(count)
-                    return df
-            except Exception as e:
-                logger.warning(f"东方财富 stock_zh_a_hist 失败，回退新浪 API: {e}")
-
-            # 回退到新浪 API
-            df = self._fetch_sina_daily(symbol, start_date, end_date, adjust)
+            df = self._fetch_tx_daily(symbol, start_date, end_date, adjust)
 
             if count is not None and not df.empty:
                 df = df.tail(count)
@@ -248,38 +272,17 @@ class AKShareDataSource(AbstractDataSource):
         date: str,
         freq: MinuteFreq = "5min",
     ) -> pd.DataFrame:
-        """获取单只股票的分时行情数据"""
+        """获取单只股票的分时行情数据
+
+        使用腾讯 API。
+        """
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            freq_map = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
-            ak_period = freq_map.get(freq, "5")
-            ak_date = self._normalize_date(date)
-
-            df = ak.stock_zh_a_hist_min_em(
-                symbol=ak_symbol,
-                period=ak_period,
-                start_date=f"{ak_date} 09:30:00",
-                end_date=f"{ak_date} 15:00:00",
-                adjust="",
-            )
+            df = self._fetch_tx_minute(symbol, date, freq)
 
             if df is None or df.empty:
                 return pd.DataFrame()
 
-            col_map = {
-                "时间": "date",
-                "开盘": "open",
-                "最高": "high",
-                "最低": "low",
-                "收盘": "close",
-                "成交量": "volume",
-                "成交额": "amount",
-            }
-
-            df = self._normalize_df_columns(df, col_map)
-            df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
             return df
         except Exception as e:
             logger.error(f"get_stock_minute failed for {symbol} on {date}: {e}")
@@ -630,14 +633,12 @@ class AKShareDataSource(AbstractDataSource):
         """
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-
             if count is not None and start_date is None and end_date is None:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
                 start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
                 start_date = start_dt.strftime("%Y-%m-%d")
 
-            # 使用新浪 API
+            ak_symbol = self._normalize_symbol(symbol)
             prefix = "sh" if ak_symbol.startswith("000") else "sz"
             df = ak.stock_zh_index_daily(symbol=f"{prefix}{ak_symbol}")
 

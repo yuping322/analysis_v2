@@ -246,7 +246,7 @@ class QueryBuilder:
         Returns:
             {因子名: DataFrame(index=日期, columns=证券)}
         """
-        from ..core.interface import DataSourceContext
+        from ...core.interface import DataSourceContext
 
         data_source = DataSourceContext.get_data_source()
         trading_calendar = data_source.get_trading_calendar(

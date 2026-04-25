@@ -40,6 +40,36 @@ def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
     return None
 
 
+def _calc_yoy_growth(series: pd.Series) -> pd.Series:
+    """Calculate YoY growth with quarter-aware alignment."""
+    if series.empty or len(series) < 2:
+        return pd.Series(dtype=float)
+
+    df = series.to_frame(name="value")
+    df["year"] = df.index.year
+    df["quarter"] = df.index.quarter
+
+    result = pd.Series(dtype=float, index=series.index)
+
+    for idx in df.index:
+        current_year = df.loc[idx, "year"]
+        current_quarter = df.loc[idx, "quarter"]
+
+        same_quarter_prev_year = df[
+            (df["year"] == current_year - 1) & (df["quarter"] == current_quarter)
+        ]
+
+        if len(same_quarter_prev_year) == 0:
+            result.loc[idx] = np.nan
+            continue
+
+        prev_value = same_quarter_prev_year["value"].iloc[-1]
+        curr_value = df.loc[idx, "value"]
+        result.loc[idx] = safe_divide(curr_value - prev_value, np.abs(prev_value))
+
+    return result
+
+
 @FactorRegistry.register("eps", aliases=["EPS", "每股收益"])
 class EPSFactor(FactorBase):
     name = "eps"
@@ -151,7 +181,8 @@ class ROEPctFactor(FactorBase):
             return pd.Series(dtype=float)
 
         avg_equity = (total_equity.loc[common_idx] + total_equity.loc[common_idx].shift(1)) / 2
-        series = safe_divide(net_profit.loc[common_idx], avg_equity) * 100
+        # Annualize quarterly ROE to match indicator path
+        series = safe_divide(net_profit.loc[common_idx], avg_equity) * 4 * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -196,7 +227,8 @@ class ROAPctFactor(FactorBase):
             return pd.Series(dtype=float)
 
         avg_assets = (total_assets.loc[common_idx] + total_assets.loc[common_idx].shift(1)) / 2
-        series = safe_divide(net_profit.loc[common_idx], avg_assets) * 100
+        # Annualize quarterly ROA to match indicator path
+        series = safe_divide(net_profit.loc[common_idx], avg_assets) * 4 * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -302,7 +334,7 @@ class IncNetProfitYOYFactor(FactorBase):
         if net_profit is None:
             return pd.Series(dtype=float)
 
-        series = safe_divide(net_profit - net_profit.shift(4), np.abs(net_profit.shift(4))) * 100
+        series = _calc_yoy_growth(net_profit) * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -328,7 +360,7 @@ class IncRevenueYOYFactor(FactorBase):
         if revenue is None:
             return pd.Series(dtype=float)
 
-        series = safe_divide(revenue - revenue.shift(4), np.abs(revenue.shift(4))) * 100
+        series = _calc_yoy_growth(revenue) * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -356,7 +388,7 @@ class IncTotalRevenueYOYFactor(FactorBase):
         if total_revenue is None:
             return pd.Series(dtype=float)
 
-        series = safe_divide(total_revenue - total_revenue.shift(4), np.abs(total_revenue.shift(4))) * 100
+        series = _calc_yoy_growth(total_revenue) * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -382,7 +414,7 @@ class IncOpProfitYOYFactor(FactorBase):
         if op_profit is None:
             return pd.Series(dtype=float)
 
-        series = safe_divide(op_profit - op_profit.shift(4), np.abs(op_profit.shift(4))) * 100
+        series = _calc_yoy_growth(op_profit) * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]

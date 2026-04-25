@@ -25,6 +25,36 @@ from .base import FactorBase, FactorRegistry
 from ..core.utils import safe_divide
 
 
+def _calc_yoy_growth_quarter_aware(series: pd.Series) -> pd.Series:
+    """Calculate YoY growth with quarter-aware alignment."""
+    if series.empty or len(series) < 2:
+        return pd.Series(dtype=float)
+
+    df = series.to_frame(name="value")
+    df["year"] = df.index.year
+    df["quarter"] = df.index.quarter
+
+    result = pd.Series(dtype=float, index=series.index)
+
+    for idx in df.index:
+        current_year = df.loc[idx, "year"]
+        current_quarter = df.loc[idx, "quarter"]
+
+        same_quarter_prev_year = df[
+            (df["year"] == current_year - 1) & (df["quarter"] == current_quarter)
+        ]
+
+        if len(same_quarter_prev_year) == 0:
+            result.loc[idx] = np.nan
+            continue
+
+        prev_value = same_quarter_prev_year["value"].iloc[-1]
+        curr_value = df.loc[idx, "value"]
+        result.loc[idx] = safe_divide(curr_value - prev_value, np.abs(prev_value))
+
+    return result
+
+
 # =====================================================================
 # Beta因子
 # =====================================================================
@@ -313,7 +343,9 @@ class EarningsYieldFactor(FactorBase):
         net_profit = net_profit.loc[common_idx]
         market_cap = market_cap.loc[common_idx]
 
-        earnings_yield = safe_divide(net_profit, market_cap)
+        # Annualize quarterly net profit for earnings yield
+        annualized_profit = net_profit * 4
+        earnings_yield = safe_divide(annualized_profit, market_cap)
 
         if end_date:
             earnings_yield = earnings_yield[
@@ -565,11 +597,7 @@ class GrowthFactor(FactorBase):
 
         revenue = fin_df["revenue"].astype(float)
 
-        revenue_yoy = revenue - revenue.shift(4)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            growth = safe_divide(
-                revenue_yoy, revenue.abs() + revenue.shift(4).abs()
-            )
+        growth = _calc_yoy_growth_quarter_aware(revenue)
 
         if end_date:
             growth = growth[growth.index <= pd.Timestamp(end_date)]
