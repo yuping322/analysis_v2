@@ -21,10 +21,12 @@ import pandas as pd
 
 from ..core.interface import DataSourceContext, FinancialTable, ReportPeriod
 from ..core.utils import normalize_date
+from .cache import cached_fetch
 
 
 # ==================== 1. 行情数据 ====================
 
+@cached_fetch
 def get_stock_daily(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -60,6 +62,7 @@ def get_stock_daily(
     return ds.get_stock_daily(symbol, start, end, count, adjust)
 
 
+@cached_fetch
 def get_stock_daily_batch(
     symbols: List[str],
     start_date: Optional[Union[str, datetime]] = None,
@@ -151,6 +154,7 @@ def get_call_auction(
 
 # ==================== 2. 估值数据 ====================
 
+@cached_fetch
 def get_valuation(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -321,6 +325,7 @@ def get_dividend(
 
 # ==================== 4. 指数与行业数据 ====================
 
+@cached_fetch
 def get_index_daily(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -355,6 +360,7 @@ def get_index_daily(
     return ds.get_index_daily(symbol, start, end, count)
 
 
+@cached_fetch
 def get_index_components(
     index_symbol: str,
     date: Optional[str] = None,

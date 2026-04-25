@@ -116,12 +116,20 @@ class FactorStore:
             raise FileNotFoundError(f"Date directory not found: {date_dir}")
 
         # 收集临时文件
-        if pids:
-            tmp_pattern = f"_tmp_*_{'|'.join(str(p) for p in pids)}_{category}.parquet"
-        else:
-            tmp_pattern = f"_tmp_*_{category}.parquet"
-
+        tmp_pattern = f"_tmp_*_{category}.parquet"
         tmp_files = sorted(date_dir.glob(tmp_pattern))
+
+        # 如果指定了 pids，只保留匹配的
+        if pids:
+            pid_set = set(str(p) for p in pids)
+            filtered = []
+            for f in tmp_files:
+                parts = f.stem.split("_")
+                pid = parts[2] if len(parts) >= 3 else parts[1]
+                if pid in pid_set:
+                    filtered.append(f)
+            tmp_files = filtered
+
         if not tmp_files:
             logger.warning("No temp files found for date=%s category=%s", date, category)
             return Path("")
@@ -129,7 +137,9 @@ class FactorStore:
         # 检查 .done 标记
         done_files = []
         for tf in tmp_files:
-            pid = tf.stem.split("_")[1]
+            # _tmp_{pid}_{category}.parquet -> stem = _tmp_{pid}_{category}
+            parts = tf.stem.split("_")
+            pid = parts[2] if len(parts) >= 3 else parts[1]
             done_path = date_dir / f"_done_{pid}_{category}"
             if done_path.exists():
                 done_files.append(tf)
@@ -175,7 +185,9 @@ class FactorStore:
                     tf.unlink()
                 except OSError:
                     pass
-                done_path = date_dir / f"_done_{tf.stem.split('_')[1]}_{category}"
+                parts = tf.stem.split("_")
+                pid = parts[2] if len(parts) >= 3 else parts[1]
+                done_path = date_dir / f"_done_{pid}_{category}"
                 try:
                     done_path.unlink()
                 except OSError:
@@ -312,9 +324,16 @@ class FactorStore:
 
     def _get_index_column(self, conn: duckdb.DuckDBPyConnection, parquet_path: Path) -> str:
         """获取 parquet 文件的索引列名"""
-        result = conn.execute(f"SELECT column_name FROM parquet_schema('{parquet_path}') WHERE field_id = -1").fetchall()
-        if result:
-            return result[0][0]
-        # 回退：读取第一行看列名
-        df = pd.read_parquet(parquet_path, nrows=1)
-        return df.index.name or "index"
+        # 读取列名
+        df = pd.read_parquet(parquet_path)
+        idx_name = df.index.name
+        if idx_name:
+            return idx_name
+        # pandas 默认的索引列名
+        if "__index_level_0__" in df.columns:
+            return "__index_level_0__"
+        # 常见索引列名
+        for col in ("symbol", "code", "security", "index"):
+            if col in df.columns:
+                return col
+        return df.columns[0] if len(df.columns) > 0 else "index"

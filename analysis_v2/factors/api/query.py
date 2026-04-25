@@ -168,19 +168,6 @@ class QueryBuilder:
         self._preprocess_steps.append(PreprocessStep("standardize", method=method))
         return self
 
-    def neutralize(self, by: List[str]) -> QueryBuilder:
-        """
-        中性化
-
-        Args:
-            by: 用于中性化的因子列表，如 ["market_cap"]
-
-        Returns:
-            self
-        """
-        self._preprocess_steps.append(PreprocessStep("neutralize", by=by))
-        return self
-
     def filter_nan(self, threshold: float = 0.5) -> QueryBuilder:
         """
         过滤缺失值过多的证券
@@ -267,7 +254,6 @@ class QueryBuilder:
         data_source = DataSourceContext.get_data_source()
         engine = FactorBatchEngine(data_source=data_source)
 
-        is_neutralize = any(s.name == "neutralize" for s in self._preprocess_steps)
         is_rank = any(s.name == "rank" for s in self._preprocess_steps)
         is_standardize = any(s.name == "standardize" for s in self._preprocess_steps)
 
@@ -275,7 +261,6 @@ class QueryBuilder:
             names=factors,
             symbols=securities,
             end_date=self._end_date,
-            is_neutralize=is_neutralize,
             is_rank=is_rank,
             is_standardize=is_standardize,
         )
@@ -370,12 +355,6 @@ class QueryBuilder:
                     k: Preprocessor.standardize_cs(v, method=method)
                     for k, v in result.items()
                 }
-            elif step.name == "neutralize":
-                by = step.kwargs.get("by", [])
-                if by:
-                    neutralize_factors = {k: v for k, v in result.items() if k in by}
-                    if neutralize_factors:
-                        result = neutralize(result, neutralize_factors=list(neutralize_factors.values()))
             elif step.name == "filter_nan":
                 threshold = step.kwargs.get("threshold", 0.5)
                 result = self._filter_nan(result, threshold)

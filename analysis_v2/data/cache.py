@@ -1,0 +1,115 @@
+"""数据读取缓存层"""
+
+import hashlib
+import json
+import logging
+import threading
+import time
+from typing import Any
+
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+
+class DataCache:
+    """进程内数据缓存，带 TTL 和容量限制
+
+    用于缓存行情、估值等重复读取的数据。
+    """
+
+    def __init__(self, max_items: int = 1000, ttl_seconds: int = 3600):
+        self.max_items = max_items
+        self.ttl_seconds = ttl_seconds
+        self._cache: dict[str, tuple[float, Any]] = {}
+        self._lock = threading.Lock()
+        self._hits = 0
+        self._misses = 0
+
+    def get(self, key: str) -> Any | None:
+        with self._lock:
+            if key not in self._cache:
+                self._misses += 1
+                return None
+
+            ts, value = self._cache[key]
+            if time.time() - ts > self.ttl_seconds:
+                del self._cache[key]
+                self._misses += 1
+                return None
+
+            self._hits += 1
+            logger.debug("Cache hit: %s", key[:60])
+            return value
+
+    def put(self, key: str, value: Any) -> None:
+        with self._lock:
+            if len(self._cache) >= self.max_items:
+                self._evict_oldest()
+            self._cache[key] = (time.time(), value)
+
+    def invalidate(self, key: str | None = None) -> int:
+        with self._lock:
+            if key:
+                return self._cache.pop(key, None) is not None
+            count = len(self._cache)
+            self._cache.clear()
+            return count
+
+    @property
+    def hit_rate(self) -> float:
+        total = self._hits + self._misses
+        return self._hits / total if total > 0 else 0.0
+
+    @property
+    def size(self) -> int:
+        return len(self._cache)
+
+    def stats(self) -> dict:
+        return {
+            "size": self.size,
+            "hits": self._hits,
+            "misses": self._misses,
+            "hit_rate": round(self.hit_rate, 4),
+        }
+
+    def _evict_oldest(self) -> None:
+        oldest_key = min(self._cache, key=lambda k: self._cache[k][0])
+        del self._cache[oldest_key]
+
+
+def make_cache_key(func_name: str, **kwargs) -> str:
+    """生成缓存 key"""
+    parts = {"func": func_name}
+    for k, v in sorted(kwargs.items()):
+        if isinstance(v, pd.DataFrame):
+            continue
+        if isinstance(v, list):
+            parts[k] = tuple(sorted(v)) if v else ()
+        else:
+            parts[k] = v
+    raw = json.dumps(parts, sort_keys=True, default=str)
+    return f"data:{hashlib.md5(raw.encode()).hexdigest()[:16]}"
+
+
+_global_cache = DataCache(max_items=2000, ttl_seconds=7200)
+
+
+def get_data_cache() -> DataCache:
+    return _global_cache
+
+
+def cached_fetch(func):
+    """装饰器：缓存数据获取函数的结果"""
+    def wrapper(*args, **kwargs):
+        key = make_cache_key(func.__name__, **kwargs)
+        result = _global_cache.get(key)
+        if result is not None:
+            return result.copy() if isinstance(result, pd.DataFrame) else result
+
+        result = func(*args, **kwargs)
+        if result is not None and not (isinstance(result, pd.DataFrame) and result.empty):
+            _global_cache.put(key, result)
+        return result
+
+    return wrapper

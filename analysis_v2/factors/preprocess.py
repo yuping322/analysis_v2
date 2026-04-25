@@ -380,7 +380,7 @@ class Preprocessor:
 # ── 向后兼容的别名 ────────────────────────────────────────────────
 
 winsorize_med = winsorize_series
-standardlize = standardize_series
+standardize_alias = standardize_series
 
 __all__ = [
     "Preprocessor",
@@ -392,5 +392,5 @@ __all__ = [
     "neutralize_cross_section",
     "cross_sectional_rank",
     "winsorize_med",
-    "standardlize",
+    "standardize_alias",
 ]

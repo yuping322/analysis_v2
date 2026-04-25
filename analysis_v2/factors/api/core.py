@@ -55,7 +55,6 @@ class FactorAPI:
         winsorize: bool = False,
         winsorize_scale: float = 3.0,
         standardize: bool = False,
-        neutralize_by: Optional[List[str]] = None,
     ) -> FactorResult:
         """
         获取因子数据
@@ -69,7 +68,6 @@ class FactorAPI:
             winsorize: 是否去极值
             winsorize_scale: MAD 倍数
             standardize: 是否标准化
-            neutralize_by: 中性化因子列表
 
         Returns:
             FactorResult 结果对象
@@ -87,8 +85,6 @@ class FactorAPI:
             builder.winsorize(scale=winsorize_scale)
         if standardize:
             builder.standardize()
-        if neutralize_by:
-            builder.neutralize(by=neutralize_by)
 
         return builder.run()
 

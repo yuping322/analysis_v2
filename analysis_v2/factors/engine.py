@@ -5,7 +5,7 @@ import pandas as pd
 import numpy as np
 import logging
 from typing import List, Optional, Dict, Any
-from .base import FactorRegistry, FactorCache
+from .base import FactorRegistry
 from .processors import CrossSectionalProcessor
 
 logger = logging.getLogger(__name__)

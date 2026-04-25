@@ -8,73 +8,8 @@ import numpy as np
 import ast
 import logging
 import threading
-from functools import lru_cache
 
 logger = logging.getLogger(__name__)
-
-
-class FactorCache:
-    """
-    因子计算缓存层。
-
-    使用 LRU 缓存，避免重复计算相同因子。
-    """
-
-    _cache: Dict[str, pd.Series] = {}
-    _lock = threading.RLock()
-    _max_size = 1000
-
-    @classmethod
-    def get(cls, key: str) -> Optional[pd.Series]:
-        with cls._lock:
-            return cls._cache.get(key)
-
-    @classmethod
-    def put(cls, key: str, value: pd.Series) -> None:
-        with cls._lock:
-            if len(cls._cache) >= cls._max_size:
-                oldest_key = next(iter(cls._cache))
-                del cls._cache[oldest_key]
-            cls._cache[key] = value
-
-    @classmethod
-    def clear(cls) -> None:
-        with cls._lock:
-            cls._cache.clear()
-
-    @classmethod
-    def make_key(
-        cls,
-        factor_name: str,
-        symbol: str,
-        end_date: Optional[str],
-        count: int,
-        **kwargs,
-    ) -> str:
-        """生成缓存 key"""
-        params_str = ",".join(f"{k}={v}" for k, v in sorted(kwargs.items()))
-        return f"{factor_name}:{symbol}:{end_date}:{count}:{params_str}"
-
-
-def cached_compute(func):
-    """
-    因子计算缓存装饰器。
-
-    自动缓存因子计算结果，相同参数直接返回缓存。
-    """
-    def wrapper(self, symbol, end_date=None, **kwargs):
-        count = kwargs.get("count", 100)
-        key = FactorCache.make_key(self.name, symbol, end_date, count, **kwargs)
-        cached = FactorCache.get(key)
-        if cached is not None:
-            return cached.copy()
-
-        result = func(self, symbol, end_date=end_date, **kwargs)
-        if not result.empty:
-            FactorCache.put(key, result)
-        return result
-
-    return wrapper
 
 
 class FetchMixin:
