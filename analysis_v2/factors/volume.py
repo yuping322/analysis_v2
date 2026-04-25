@@ -4,19 +4,7 @@ import numpy as np
 
 from .base import FactorBase, FactorRegistry
 from ..indicators import ma, ema
-from ..core.utils import safe_divide
-
-
-def _fetch_ohlcv(data_source, symbol, end_date, kwargs, adjust="qfq"):
-    count = kwargs.get("count")
-    fetch_count = max(count + 50, 100) if count else 100
-    return data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust=adjust), count
-
-
-def _trim_result(result, count):
-    if count is not None and count > 0:
-        return result.tail(count)
-    return result
+from ..core.utils import safe_divide, trim_result as _trim_result
 
 
 def _get_money_series(df, data_source, symbol, end_date, kwargs):
@@ -39,7 +27,7 @@ class VOL5Factor(FactorBase):
     description = "5日成交量均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['volume'], 5)
@@ -53,7 +41,7 @@ class VOL10Factor(FactorBase):
     description = "10日成交量均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['volume'], 10)
@@ -67,7 +55,7 @@ class VOL20Factor(FactorBase):
     description = "20日成交量均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['volume'], 20)
@@ -81,7 +69,7 @@ class VOL60Factor(FactorBase):
     description = "60日成交量均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['volume'], 60)
@@ -95,7 +83,7 @@ class VOL120Factor(FactorBase):
     description = "120日成交量均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['volume'], 120)
@@ -109,7 +97,7 @@ class VOL240Factor(FactorBase):
     description = "240日成交量均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['volume'], 240)
@@ -123,7 +111,7 @@ class DAVOL5Factor(FactorBase):
     description = "5日成交量偏离度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         vol_ma_long = ma(df['volume'], 120).replace(0, np.nan)
@@ -138,7 +126,7 @@ class DAVOL10Factor(FactorBase):
     description = "10日成交量偏离度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         vol_ma_long = ma(df['volume'], 120).replace(0, np.nan)
@@ -153,7 +141,7 @@ class DAVOL20Factor(FactorBase):
     description = "20日成交量偏离度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         vol_ma_long = ma(df['volume'], 120).replace(0, np.nan)
@@ -168,7 +156,7 @@ class VSTD10Factor(FactorBase):
     description = "10日成交量标准差"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = df['volume'].rolling(window=10).std()
@@ -182,7 +170,7 @@ class VSTD20Factor(FactorBase):
     description = "20日成交量标准差"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = df['volume'].rolling(window=20).std()
@@ -196,7 +184,7 @@ class VROC6Factor(FactorBase):
     description = "6日成交量变动率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = safe_divide(df['volume'] - df['volume'].shift(6), df['volume'].shift(6)) * 100
@@ -210,7 +198,7 @@ class VROC12Factor(FactorBase):
     description = "12日成交量变动率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = safe_divide(df['volume'] - df['volume'].shift(12), df['volume'].shift(12)) * 100
@@ -224,7 +212,7 @@ class VEMA5Factor(FactorBase):
     description = "5日成交量指数移动平均"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ema(df['volume'], 5)
@@ -238,7 +226,7 @@ class VEMA10Factor(FactorBase):
     description = "10日成交量指数移动平均"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ema(df['volume'], 10)
@@ -252,7 +240,7 @@ class VEMA12Factor(FactorBase):
     description = "12日成交量指数移动平均"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ema(df['volume'], 12)
@@ -266,7 +254,7 @@ class VEMA26Factor(FactorBase):
     description = "26日成交量指数移动平均"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ema(df['volume'], 26)
@@ -280,7 +268,7 @@ class VOSCFactor(FactorBase):
     description = "成交量震荡指标"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         vema12 = ema(df['volume'], 12)
@@ -297,7 +285,7 @@ class TVMA6Factor(FactorBase):
     description = "6日成交额均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
@@ -314,7 +302,7 @@ class TVMA20Factor(FactorBase):
     description = "20日成交额均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
@@ -331,7 +319,7 @@ class TVSTD6Factor(FactorBase):
     description = "6日成交额标准差"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
@@ -348,7 +336,7 @@ class TVSTD20Factor(FactorBase):
     description = "20日成交额标准差"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
@@ -365,7 +353,7 @@ class MoneyFlow20Factor(FactorBase):
     description = "20日资金流均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self.data_source, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)

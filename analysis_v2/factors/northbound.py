@@ -6,12 +6,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-
-
-def _trim_result(result, count):
-    if count is not None and count > 0:
-        return result.tail(count)
-    return result
+from ..core.utils import trim_result as _trim_result
 
 
 @FactorRegistry.register("north_net_inflow", aliases=["NORTH_NET_INFLOW"])

@@ -16,22 +16,35 @@ class VolumeBreakoutSignal(SignalBase):
     """
     成交量突破信号
     
-    成交量 > 平均成交量 * multiplier 买入
-    成交量 < 平均成交量 / multiplier 卖出
+    检测成交量相对均量的异常波动。
+    
+    direction 参数控制检测方向:
+        - "both" (默认): 同时检测放量和缩量
+        - "surge": 只检测放量 (成交量 > 均量 * multiplier)
+        - "shrink": 只检测缩量 (成交量 < 均量 / multiplier)
     
     使用示例:
-        signal = VolumeBreakoutSignal(window=20, multiplier=2)
+        # 双向检测
+        signal = VolumeBreakoutSignal(window=20, multiplier=2.0)
+        
+        # 只检测放量
+        signal = VolumeBreakoutSignal(window=20, multiplier=1.5, direction="surge")
+        
+        # 只检测缩量
+        signal = VolumeBreakoutSignal(window=20, multiplier=2.0, direction="shrink")
+        
         result = signal.detect("000001.SZ")
     """
     
     name = "volume_breakout"
     signal_type = "breakthrough"
-    description = "成交量突破信号"
+    description = "成交量突破信号（放量/缩量）"
     
-    def __init__(self, window: int = 20, multiplier: float = 2.0, data_source=None):
+    def __init__(self, window: int = 20, multiplier: float = 2.0, direction: str = "both", data_source=None):
         super().__init__(data_source)
         self.window = window
         self.multiplier = multiplier
+        self.direction = direction
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测成交量突破信号"""
@@ -50,30 +63,37 @@ class VolumeBreakoutSignal(SignalBase):
             if pd.isna(avg_volume.iloc[i]) or avg_volume.iloc[i] == 0:
                 continue
             
-            if volume.iloc[i] > avg_volume.iloc[i] * self.multiplier:
+            ratio = volume.iloc[i] / avg_volume.iloc[i]
+            
+            # 放量检测
+            if self.direction in ("both", "surge") and ratio > self.multiplier:
                 signals.append({
                     'date': date,
-                    'type': 'volume_breakout_up',
+                    'type': 'volume_surge',
                     'direction': 'buy',
-                    'strength': min((volume.iloc[i] / avg_volume.iloc[i] - 1) / (self.multiplier - 1), 1.0),
+                    'strength': min((ratio - self.multiplier) / self.multiplier, 1.0),
                     'metadata': {
                         'volume': volume.iloc[i],
                         'avg_volume': avg_volume.iloc[i],
-                        'ratio': volume.iloc[i] / avg_volume.iloc[i],
-                        'window': self.window
+                        'ratio': ratio,
+                        'window': self.window,
+                        'multiplier': self.multiplier
                     }
                 })
-            elif volume.iloc[i] < avg_volume.iloc[i] / self.multiplier:
+            
+            # 缩量检测
+            elif self.direction in ("both", "shrink") and ratio < 1 / self.multiplier:
                 signals.append({
                     'date': date,
-                    'type': 'volume_breakout_down',
+                    'type': 'volume_shrink',
                     'direction': 'sell',
-                    'strength': min((1 - volume.iloc[i] / avg_volume.iloc[i]) / (1 - 1 / self.multiplier), 1.0),
+                    'strength': min((1 - ratio) / (1 - 1 / self.multiplier), 1.0),
                     'metadata': {
                         'volume': volume.iloc[i],
                         'avg_volume': avg_volume.iloc[i],
-                        'ratio': volume.iloc[i] / avg_volume.iloc[i],
-                        'window': self.window
+                        'ratio': ratio,
+                        'window': self.window,
+                        'multiplier': self.multiplier
                     }
                 })
         
@@ -208,116 +228,6 @@ class HighLowSignal(SignalBase):
                         'level': prev_low.iloc[i],
                         'current_price': close.iloc[i],
                         'window': self.window
-                    }
-                })
-        
-        return pd.DataFrame(signals)
-
-
-class VolumeSurgeSignal(SignalBase):
-    """
-    放量信号
-    
-    成交量 > 平均成交量 * multiplier
-    
-    使用示例:
-        signal = VolumeSurgeSignal(window=20, multiplier=1.5)
-        result = signal.detect("000001.SZ")
-    """
-    
-    name = "volume_surge"
-    signal_type = "breakthrough"
-    description = "放量信号（成交量突破均量的倍数）"
-    
-    def __init__(self, window: int = 20, multiplier: float = 1.5, data_source=None):
-        super().__init__(data_source)
-        self.window = window
-        self.multiplier = multiplier
-    
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
-        
-        if df.empty or len(df) < self.window:
-            return pd.DataFrame()
-        
-        volume = df['volume']
-        avg_volume = volume.rolling(window=self.window).mean()
-        
-        signals = []
-        for i in range(self.window, len(df)):
-            date = df.index[i] if 'date' not in df.columns else df['date'].iloc[i]
-            
-            if pd.isna(avg_volume.iloc[i]) or avg_volume.iloc[i] == 0:
-                continue
-            
-            if volume.iloc[i] > avg_volume.iloc[i] * self.multiplier:
-                ratio = volume.iloc[i] / avg_volume.iloc[i]
-                signals.append({
-                    'date': date,
-                    'type': 'volume_surge',
-                    'direction': 'buy',
-                    'strength': min((ratio - self.multiplier) / (self.multiplier * 2 - self.multiplier), 1.0),
-                    'metadata': {
-                        'volume': volume.iloc[i],
-                        'avg_volume': avg_volume.iloc[i],
-                        'ratio': ratio,
-                        'window': self.window,
-                        'multiplier': self.multiplier
-                    }
-                })
-        
-        return pd.DataFrame(signals)
-
-
-class VolumeShrinkSignal(SignalBase):
-    """
-    缩量信号
-    
-    成交量 < 平均成交量 / multiplier
-    
-    使用示例:
-        signal = VolumeShrinkSignal(window=20, multiplier=2)
-        result = signal.detect("000001.SZ")
-    """
-    
-    name = "volume_shrink"
-    signal_type = "breakthrough"
-    description = "缩量信号（成交量低于均量的比例）"
-    
-    def __init__(self, window: int = 20, multiplier: float = 2.0, data_source=None):
-        super().__init__(data_source)
-        self.window = window
-        self.multiplier = multiplier
-    
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
-        
-        if df.empty or len(df) < self.window:
-            return pd.DataFrame()
-        
-        volume = df['volume']
-        avg_volume = volume.rolling(window=self.window).mean()
-        
-        signals = []
-        for i in range(self.window, len(df)):
-            date = df.index[i] if 'date' not in df.columns else df['date'].iloc[i]
-            
-            if pd.isna(avg_volume.iloc[i]) or avg_volume.iloc[i] == 0:
-                continue
-            
-            if volume.iloc[i] < avg_volume.iloc[i] / self.multiplier:
-                ratio = volume.iloc[i] / avg_volume.iloc[i]
-                signals.append({
-                    'date': date,
-                    'type': 'volume_shrink',
-                    'direction': 'sell',
-                    'strength': min((1 - ratio) / (1 - 1 / self.multiplier), 1.0),
-                    'metadata': {
-                        'volume': volume.iloc[i],
-                        'avg_volume': avg_volume.iloc[i],
-                        'ratio': ratio,
-                        'window': self.window,
-                        'multiplier': self.multiplier
                     }
                 })
         

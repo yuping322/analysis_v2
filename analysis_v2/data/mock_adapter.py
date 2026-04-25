@@ -16,7 +16,7 @@ import hashlib
 import numpy as np
 import pandas as pd
 
-from ..core.interface import (
+from .abstract_data_source import (
     AbstractDataSource,
     FinancialTable,
     ReportPeriod,
@@ -1576,6 +1576,184 @@ class MockDataSource(AbstractDataSource):
             "short_sell": np.round(short_sell, 2),
         }, index=pd.DatetimeIndex(dates))
 
+    def get_analyst_forecast(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取分析师盈利预测数据（Mock）
+
+        分析师预测特征:
+        - 预测机构数通常在 5-30 家
+        - EPS 预测有年度递增趋势
+        - 预测区间有上下限
+        """
+        if start_date and end_date:
+            dates = pd.date_range(start=start_date, end=end_date, freq="QE")
+        elif start_date:
+            dates = pd.date_range(start=start_date, periods=12, freq="QE")
+        elif end_date:
+            dates = pd.date_range(end=end_date, periods=12, freq="QE")
+        else:
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="QE")
+
+        n = len(dates)
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "analyst_forecast")
+        chars = self._get_stock_characteristics(symbol)
+
+        # 预测年度
+        current_year = datetime.now().year
+        years = np.array([current_year + i for i in range(n)])
+
+        # 预测机构数：5-30 家
+        num_analysts = rng.randint(5, 31, n)
+
+        # EPS 预测：基于市值和 PE 反推
+        target_pe = 20.0
+        base_eps = chars["base_price"] / target_pe
+        eps_mean = base_eps * (1 + 0.10 * np.arange(n)) * rng.uniform(0.9, 1.1, n)
+        eps_mean = np.clip(eps_mean, -2.0, 10.0)
+
+        # 预测区间
+        eps_std = np.abs(eps_mean) * rng.uniform(0.1, 0.3, n)
+        eps_min = eps_mean - eps_std
+        eps_max = eps_mean + eps_std
+
+        return pd.DataFrame({
+            "year": years,
+            "num_analysts": num_analysts,
+            "eps_mean": np.round(eps_mean, 4),
+            "eps_min": np.round(eps_min, 4),
+            "eps_max": np.round(eps_max, 4),
+        }, index=pd.DatetimeIndex(dates))
+
+    def get_shareholder_data(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取股东人数及户均持股数据（Mock）
+
+        股东数据特征:
+        - 股东人数有趋势性（筹码集中/分散）
+        - 户均持股与股东人数成反比
+        - 数据通常按季度更新
+        """
+        if start_date and end_date:
+            dates = pd.date_range(start=start_date, end=end_date, freq="QE")
+        elif start_date:
+            dates = pd.date_range(start=start_date, periods=20, freq="QE")
+        elif end_date:
+            dates = pd.date_range(end=end_date, periods=20, freq="QE")
+        else:
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="QE")
+
+        n = len(dates)
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "shareholder")
+        chars = self._get_stock_characteristics(symbol)
+
+        # 股东人数：与市值相关，小盘股股东少，大盘股股东多
+        base_shareholders = int(chars["market_cap"] / 1e8 * rng.uniform(0.5, 2.0))
+        base_shareholders = np.clip(base_shareholders, 10000, 500000)
+
+        # 股东人数有趋势性（筹码集中或分散）
+        target_change = rng.uniform(-0.05, 0.05)  # 每季度变化比例
+        num_shareholders = np.zeros(n, dtype=int)
+        num_shareholders[0] = base_shareholders
+        for i in range(1, n):
+            change = int(base_shareholders * target_change) + rng.randint(-5000, 5000)
+            num_shareholders[i] = max(5000, num_shareholders[i - 1] + change)
+
+        # 股东人数变化比例
+        num_shareholders_change = np.zeros(n)
+        for i in range(1, n):
+            num_shareholders_change[i] = (num_shareholders[i] - num_shareholders[i - 1]) / num_shareholders[i - 1] * 100
+
+        # 户均持股数 = 总股本 / 股东人数
+        total_shares = chars["market_cap"] / chars["base_price"] if chars["base_price"] > 0 else 1e10
+        avg_hold_shares = total_shares / num_shareholders
+        avg_hold_shares = np.clip(avg_hold_shares, 1000, 1000000)
+
+        return pd.DataFrame({
+            "num_shareholders": num_shareholders,
+            "num_shareholders_change": np.round(num_shareholders_change, 2),
+            "avg_hold_shares": np.round(avg_hold_shares, 0).astype(int),
+        }, index=pd.DatetimeIndex(dates))
+
+    def get_macro_indicator(
+        self,
+        indicator_type: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取宏观经济指标数据（Mock）
+
+        宏观指标特征:
+        - SHIBOR: 货币市场利率，1.5%-3.5%
+        - CPI: 消费者物价指数，同比变化 -1% 到 3%
+        - PPI: 生产者物价指数，同比变化 -5% 到 8%
+        - PMI: 采购经理指数，45-55（50 为荣枯线）
+        """
+        if start_date and end_date:
+            dates = pd.date_range(start=start_date, end=end_date, freq="ME")
+        elif start_date:
+            dates = pd.date_range(start=start_date, periods=60, freq="ME")
+        elif end_date:
+            dates = pd.date_range(end=end_date, periods=60, freq="ME")
+        else:
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=60, freq="ME")
+
+        n = len(dates)
+        rng = self._get_symbol_rng(f"macro_{indicator_type}", "global")
+
+        if indicator_type == "shibor":
+            # SHIBOR 隔夜/1周等，这里返回综合值
+            base = rng.uniform(1.8, 2.5)
+            values = np.zeros(n)
+            values[0] = base
+            for i in range(1, n):
+                values[i] = values[i - 1] + 0.1 * (2.2 - values[i - 1]) + rng.normal(0, 0.05)
+            values = np.clip(values, 1.0, 4.0)
+            return pd.DataFrame({"shibor": np.round(values, 4)}, index=pd.DatetimeIndex(dates))
+
+        elif indicator_type == "cpi":
+            # CPI 同比
+            base = rng.uniform(0.5, 2.0)
+            values = np.zeros(n)
+            values[0] = base
+            for i in range(1, n):
+                values[i] = values[i - 1] + 0.05 * (1.5 - values[i - 1]) + rng.normal(0, 0.15)
+            values = np.clip(values, -1.0, 4.0)
+            return pd.DataFrame({"cpi_yoy": np.round(values, 2)}, index=pd.DatetimeIndex(dates))
+
+        elif indicator_type == "ppi":
+            # PPI 同比
+            base = rng.uniform(-2.0, 3.0)
+            values = np.zeros(n)
+            values[0] = base
+            for i in range(1, n):
+                values[i] = values[i - 1] + 0.08 * (0.5 - values[i - 1]) + rng.normal(0, 0.3)
+            values = np.clip(values, -5.0, 10.0)
+            return pd.DataFrame({"ppi_yoy": np.round(values, 2)}, index=pd.DatetimeIndex(dates))
+
+        elif indicator_type == "pmi":
+            # PMI
+            base = rng.uniform(48, 52)
+            values = np.zeros(n)
+            values[0] = base
+            for i in range(1, n):
+                values[i] = values[i - 1] + 0.1 * (50.5 - values[i - 1]) + rng.normal(0, 0.5)
+            values = np.clip(values, 45.0, 55.0)
+            return pd.DataFrame({"pmi": np.round(values, 2)}, index=pd.DatetimeIndex(dates))
+
+        else:
+            # 未知指标，返回空
+            return pd.DataFrame()
+
 
 def init_mock_data_source(seed: int = 42) -> None:
     """
@@ -1585,7 +1763,7 @@ def init_mock_data_source(seed: int = 42) -> None:
         from analysis_v2.data.mock_adapter import init_mock_data_source
         init_mock_data_source()
     """
-    from ..core.interface import DataSourceContext
+    from .abstract_data_source import DataSourceContext
 
     adapter = MockDataSource(seed=seed)
     DataSourceContext.set_data_source(adapter)

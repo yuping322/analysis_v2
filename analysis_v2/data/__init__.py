@@ -1,9 +1,6 @@
 """
 Data 模块 - 数据适配层与便捷获取函数
 
-此模块是唯一依赖 jk2bt.data 的地方。
-所有其他模块通过 DataSource 接口使用数据。
-
 使用方式:
     from analysis_v2.data import init_data_source
     init_data_source()
@@ -22,13 +19,13 @@ from .abstract_data_source import (
     IndustryLevel,
 )
 
-# DataSourceContext 统一从 core.interface 导入
-from analysis_v2.core.interface import DataSourceContext
+# DataSourceContext 已从 abstract_data_source 导入
+from .abstract_data_source import DataSourceContext
 
-# 数据源适配器
-from .jk2bt_data_adapter import (
-    Jk2btDataAdapter,
-    init_data_source,
+# 数据源适配器（AKShare）
+from .akshare_adapter import (
+    AKShareDataSource,
+    init_akshare_data_source as init_data_source,
 )
 
 # 便捷数据获取函数
@@ -68,14 +65,6 @@ from .fetcher import (
     get_ohlcv_batch,
 )
 
-def init_default_data_source():
-    """初始化默认数据源（AKShare）"""
-    try:
-        from .akshare_adapter import init_akshare_data_source
-        init_akshare_data_source()
-    except ImportError:
-        init_data_source()
-
 
 __all__ = [
     # 抽象接口
@@ -87,9 +76,8 @@ __all__ = [
     "MinuteFreq",
     "IndustryLevel",
     # 适配器
-    "Jk2btDataAdapter",
+    "AKShareDataSource",
     "init_data_source",
-    "init_default_data_source",
     # 行情数据
     "get_stock_daily",
     "get_stock_daily_batch",

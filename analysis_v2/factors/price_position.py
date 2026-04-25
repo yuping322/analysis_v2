@@ -8,18 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-
-
-def _fetch_ohlcv(self, symbol, end_date, kwargs):
-    count = kwargs.get("count")
-    fetch_count = max(count + 50, 100) if count else 100
-    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
-
-
-def _trim_result(result, count):
-    if count is not None and count > 0:
-        return result.tail(count)
-    return result
+from ..core.utils import trim_result as _trim_result
 
 
 @FactorRegistry.register("percentile_20", aliases=["PERCENTILE_20"])
@@ -29,7 +18,7 @@ class Percentile20Factor(FactorBase):
     description = "20日价格分位数（当前价格在20日区间中的位置）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -50,7 +39,7 @@ class Percentile60Factor(FactorBase):
     description = "60日价格分位数"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -71,7 +60,7 @@ class DistanceToHigh20Factor(FactorBase):
     description = "距离20日高点的幅度"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -88,7 +77,7 @@ class DistanceToLow20Factor(FactorBase):
     description = "距离20日低点的幅度"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -105,7 +94,7 @@ class BreakoutStrength20Factor(FactorBase):
     description = "ATR归一化突破强度"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -123,7 +112,7 @@ class MaxDrawdown20Factor(FactorBase):
     description = "20日最大回撤"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         

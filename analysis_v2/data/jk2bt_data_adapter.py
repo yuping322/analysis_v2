@@ -14,7 +14,7 @@ from datetime import datetime
 import warnings
 import pandas as pd
 
-from ..core.interface import AbstractDataSource, FinancialTable, ReportPeriod
+from .abstract_data_source import AbstractDataSource, FinancialTable, ReportPeriod
 
 
 class Jk2btDataAdapter(AbstractDataSource):
@@ -460,6 +460,63 @@ class Jk2btDataAdapter(AbstractDataSource):
             warnings.warn("get_margin_trading not available in jk2bt.data")
             return pd.DataFrame()
 
+    def get_analyst_forecast(
+        self,
+        symbol: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> pd.DataFrame:
+        """获取分析师盈利预测数据"""
+        self._require_available()
+        
+        try:
+            from jk2bt.data.finance.analyst_forecast import get_analyst_forecast
+            df = get_analyst_forecast(symbol, start=start_date, end=end_date)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return self._normalize_analyst_forecast(df)
+        except ImportError:
+            warnings.warn("get_analyst_forecast not available in jk2bt.data")
+            return pd.DataFrame()
+
+    def get_shareholder_data(
+        self,
+        symbol: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> pd.DataFrame:
+        """获取股东人数及户均持股数据"""
+        self._require_available()
+        
+        try:
+            from jk2bt.data.finance.shareholder import get_shareholder_data
+            df = get_shareholder_data(symbol, start=start_date, end=end_date)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return self._normalize_shareholder_data(df)
+        except ImportError:
+            warnings.warn("get_shareholder_data not available in jk2bt.data")
+            return pd.DataFrame()
+
+    def get_macro_indicator(
+        self,
+        indicator_type: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> pd.DataFrame:
+        """获取宏观经济指标数据"""
+        self._require_available()
+        
+        try:
+            from jk2bt.data.macro import get_macro_indicator
+            df = get_macro_indicator(indicator_type, start=start_date, end=end_date)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return self._normalize_macro_indicator(df)
+        except ImportError:
+            warnings.warn("get_macro_indicator not available in jk2bt.data")
+            return pd.DataFrame()
+
     def get_limit_list(
         self,
         symbol: str,
@@ -699,6 +756,45 @@ class Jk2btDataAdapter(AbstractDataSource):
         """标准化融资融券数据"""
         return self._normalize_ohlcv(df)
 
+    def _normalize_analyst_forecast(self, df: pd.DataFrame) -> pd.DataFrame:
+        """标准化分析师预测数据"""
+        if df is None or df.empty:
+            return pd.DataFrame()
+        
+        df = df.copy()
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.set_index("date")
+        
+        df.index = pd.DatetimeIndex(df.index)
+        return df.sort_index()
+
+    def _normalize_shareholder_data(self, df: pd.DataFrame) -> pd.DataFrame:
+        """标准化股东数据"""
+        if df is None or df.empty:
+            return pd.DataFrame()
+        
+        df = df.copy()
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.set_index("date")
+        
+        df.index = pd.DatetimeIndex(df.index)
+        return df.sort_index()
+
+    def _normalize_macro_indicator(self, df: pd.DataFrame) -> pd.DataFrame:
+        """标准化宏观指标数据"""
+        if df is None or df.empty:
+            return pd.DataFrame()
+        
+        df = df.copy()
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.set_index("date")
+        
+        df.index = pd.DatetimeIndex(df.index)
+        return df.sort_index()
+
     def _normalize_limit_list(self, df: pd.DataFrame) -> pd.DataFrame:
         """标准化涨跌停数据"""
         return self._normalize_ohlcv(df)
@@ -712,7 +808,7 @@ def init_data_source() -> None:
         from analysis_v2.data.jk2bt_data_adapter import init_data_source
         init_data_source()
     """
-    from ..core.interface import DataSourceContext
+    from .abstract_data_source import DataSourceContext
     
     adapter = Jk2btDataAdapter()
     DataSourceContext.set_data_source(adapter)

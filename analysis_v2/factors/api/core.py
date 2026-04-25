@@ -196,7 +196,7 @@ class FactorAPI:
         Returns:
             DataFrame，index=股票代码，columns=因子名
         """
-        from ...core.interface import DataSourceContext
+        from ...data.abstract_data_source import DataSourceContext
 
         data_source = DataSourceContext.get_data_source()
 
@@ -252,7 +252,7 @@ class FactorAPI:
         Returns:
             DataFrame，index=日期，columns=分位数组合 (Q1, Q2, Q3, Q4, Q5)
         """
-        from ...core.interface import DataSourceContext
+        from ...data.abstract_data_source import DataSourceContext
 
         if periods is None:
             periods = [1, 5, 10]

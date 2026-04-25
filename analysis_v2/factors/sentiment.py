@@ -6,28 +6,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide
-
-
-def _fetch_ohlcv(self, symbol, end_date, kwargs):
-    """Fetch OHLCV data respecting kwargs count with warmup buffer."""
-    count = kwargs.get("count")
-    fetch_count = max(count + 50, 100) if count else 100
-    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
-
-
-def _fetch_turnover(self, symbol, end_date, kwargs):
-    """Fetch turnover data (uses get_stock_daily which includes turnover_rate)."""
-    count = kwargs.get("count")
-    fetch_count = max(count + 50, 100) if count else 100
-    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
-
-
-def _trim_result(result, count):
-    """Trim result to requested count."""
-    if count is not None and count > 0:
-        return result.tail(count)
-    return result
+from ..core.utils import safe_divide, trim_result as _trim_result
 
 
 @FactorRegistry.register("ar", aliases=["AR", "ar_indicator"])
@@ -37,7 +16,7 @@ class ARFactor(FactorBase):
     description = "人气指标 = N日内(最高价-开市价)之和 / N日内(开市价-最低价)之和 * 100"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
@@ -53,7 +32,7 @@ class ARBRFactor(FactorBase):
     description = "ARBR = AR - BR"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
@@ -75,7 +54,7 @@ class AverageTurnover120dFactor(FactorBase):
     description = "120日平均换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_turnover(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -90,7 +69,7 @@ class AverageTurnover20dFactor(FactorBase):
     description = "20日平均换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_turnover(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -105,7 +84,7 @@ class AverageTurnover60dFactor(FactorBase):
     description = "60日平均换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_turnover(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -120,7 +99,7 @@ class BRFactor(FactorBase):
     description = "意愿指标 = N日内(最高价-昨日收盘价)之和 / N日内(昨日收盘价-最低价)之和 * 100"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
@@ -138,7 +117,7 @@ class ShareTurnover20dFactor(FactorBase):
     description = "20日股份换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_turnover(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -153,7 +132,7 @@ class ShareTurnover60dFactor(FactorBase):
     description = "60日股份换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_turnover(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -168,7 +147,7 @@ class TurnoverVolatilityFactor(FactorBase):
     description = "换手率相对波动率 = 20个交易日个股换手率的标准差"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:

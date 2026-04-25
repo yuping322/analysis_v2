@@ -204,6 +204,13 @@ def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
     return _csr(df)
 
 
+def trim_result(result, count):
+    """Trim result to requested count."""
+    if count is not None and count > 0:
+        return result.tail(count)
+    return result
+
+
 def neutralize(
     factor_df: pd.DataFrame, 
     industry_series: pd.Series, 

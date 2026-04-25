@@ -8,20 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-
-
-def _fetch_ohlcv(self, symbol, end_date, kwargs):
-    """Fetch OHLCV data respecting kwargs count with warmup buffer."""
-    count = kwargs.get("count")
-    fetch_count = max(count + 50, 250) if count else 300
-    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
-
-
-def _trim_result(result, count):
-    """Trim result to requested count."""
-    if count is not None and count > 0:
-        return result.tail(count)
-    return result
+from ..core.utils import trim_result as _trim_result
 
 
 def _safe_ema(series, span):
@@ -47,7 +34,7 @@ class AroonUp25Factor(FactorBase):
     description = "Aroon指标上轨，N=25"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
         if df.empty:
             return pd.Series(dtype=float)
         window = 25
@@ -63,7 +50,7 @@ class AroonDown25Factor(FactorBase):
     description = "Aroon指标下轨，N=25"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
         if df.empty:
             return pd.Series(dtype=float)
         window = 25
@@ -83,7 +70,7 @@ class MASSFactor(FactorBase):
     description = "梅斯线 = MASS(N1=9, N2=25, M=6)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
         if df.empty:
             return pd.Series(dtype=float)
         n1, n2, m = 9, 25, 6
@@ -105,7 +92,7 @@ class Rank1mFactor(FactorBase):
     description = "1减去过去一个月收益率排名与股票总数的比值（单股票滚动百分位近似）"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
         if df.empty:
             return pd.Series(dtype=float)
         window = 20
@@ -122,88 +109,9 @@ class Rank1mFactor(FactorBase):
         return _trim_result(result, count)
 
 
-# =============================================================================
-# ROC变动速率
-# =============================================================================
-
-@FactorRegistry.register("roc_6", aliases=["ROC6"])
-class ROC6Factor(FactorBase):
-    name = "roc_6"
-    category = "momentum"
-    description = "6日变动速率"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = (df['close'] - df['close'].shift(6)) / df['close'].shift(6) * 100
-        return _trim_result(result, count)
-
-
-@FactorRegistry.register("roc_12", aliases=["ROC12"])
-class ROC12Factor(FactorBase):
-    name = "roc_12"
-    category = "momentum"
-    description = "12日变动速率"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = (df['close'] - df['close'].shift(12)) / df['close'].shift(12) * 100
-        return _trim_result(result, count)
-
-
-@FactorRegistry.register("roc_20", aliases=["ROC20"])
-class ROC20Factor(FactorBase):
-    name = "roc_20"
-    category = "momentum"
-    description = "20日变动速率"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = (df['close'] - df['close'].shift(20)) / df['close'].shift(20) * 100
-        return _trim_result(result, count)
-
-
-@FactorRegistry.register("roc_60", aliases=["ROC60"])
-class ROC60Factor(FactorBase):
-    name = "roc_60"
-    category = "momentum"
-    description = "60日变动速率"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = (df['close'] - df['close'].shift(60)) / df['close'].shift(60) * 100
-        return _trim_result(result, count)
-
-
-@FactorRegistry.register("roc_120", aliases=["ROC120"])
-class ROC120Factor(FactorBase):
-    name = "roc_120"
-    category = "momentum"
-    description = "120日变动速率"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = (df['close'] - df['close'].shift(120)) / df['close'].shift(120) * 100
-        return _trim_result(result, count)
-
-
 __all__ = [
     "AroonUp25Factor",
     "AroonDown25Factor",
     "MASSFactor",
     "Rank1mFactor",
-    "ROC6Factor",
-    "ROC12Factor",
-    "ROC20Factor",
-    "ROC60Factor",
-    "ROC120Factor",
 ]

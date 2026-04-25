@@ -1,13 +1,18 @@
 """
-Core 模块 - 无外部依赖的纯计算逻辑
+Core 模块 - 工具函数、类型定义与接口重导出
 
 包含:
-- 类型定义
+- 接口与类型定义 (重导出自 data.abstract_data_source)
+- 数据结构 (types)
 - 工具函数 (safe_divide, validate_ohlcv, extract_ohlcv, normalize_date)
+- 缓存管理 (cache)
+
+注意: AbstractDataSource 和 DataSourceContext 定义在 data.abstract_data_source 中，
+此处为方便调用而重导出。
 """
 
-# 接口与类型 (从 interface 模块导入)
-from .interface import (
+# 接口与类型 (从 data.abstract_data_source 模块导入)
+from ..data.abstract_data_source import (
     AbstractDataSource as DataSource,
     AbstractDataSource,
     DataSourceContext,

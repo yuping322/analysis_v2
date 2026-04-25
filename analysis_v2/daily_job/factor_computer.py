@@ -10,7 +10,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
-from ..factors import FactorRegistry
+from ..factors.base import FactorRegistry
 from ..factors.preprocess import Preprocessor
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ class FactorComputer:
         old_ds = None
 
         if data_loader:
-            from ..core.interface import DataSourceContext
+            from ..data.abstract_data_source import DataSourceContext
             old_ds = DataSourceContext.get_data_source()
             DataSourceContext.set_data_source(data_loader)
 
@@ -91,7 +91,7 @@ class FactorComputer:
                 errors.append({"factor": name, "error": str(e)})
         finally:
             if data_loader and old_ds:
-                from ..core.interface import DataSourceContext
+                from ..data.abstract_data_source import DataSourceContext
                 DataSourceContext.set_data_source(old_ds)
 
         merged = self._merge_results(results, date, symbols)

@@ -14,7 +14,7 @@ from typing import List, Optional
 
 import pandas as pd
 
-from .config import DEFAULT_SYMBOLS, LOOKBACK_DAYS
+from .config import DEFAULT_SYMBOLS, LOOKBACK_DAYS, FACTOR_CACHE_DIR
 from .factor_computer import FactorComputer
 from .data_loader import DataLoader
 from ..core.cache import FactorStore
@@ -22,8 +22,8 @@ from ..core.cache import FactorStore
 
 def _init_data_source():
     """初始化默认数据源"""
-    from ..data import init_default_data_source
-    init_default_data_source()
+    from ..data import init_data_source
+    init_data_source()
 
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ def run_daily(
     logger.info("日批因子计算: date=%s, symbols=%d", date, len(symbols))
     logger.info("=" * 60)
 
-    store = FactorStore()
+    store = FactorStore(FACTOR_CACHE_DIR)
 
     if store.exists(date) and not force_refresh:
         meta = store.read_meta(date)

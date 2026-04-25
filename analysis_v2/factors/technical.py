@@ -8,24 +8,11 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
+from ..core.utils import trim_result as _trim_result
 from ..indicators import (
     ma, ema, macd, rsi, kdj, boll, atr, obv,
     bias, roc, momentum, adx, dmi, mfi
 )
-
-
-def _fetch_ohlcv(self, symbol, end_date, kwargs):
-    """Fetch OHLCV data respecting kwargs count with warmup buffer."""
-    count = kwargs.get("count")
-    fetch_count = max(count + 50, 100) if count else 100
-    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
-
-
-def _trim_result(result, count):
-    """Trim result to requested count."""
-    if count is not None and count > 0:
-        return result.tail(count)
-    return result
 
 
 def _plrc_slope(close_series, window):
@@ -47,7 +34,7 @@ class MA5Factor(FactorBase):
     description = "5日移动平均线"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 5)
@@ -61,7 +48,7 @@ class MA10Factor(FactorBase):
     description = "10日移动平均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 10)
@@ -75,7 +62,7 @@ class MA20Factor(FactorBase):
     description = "20日移动平均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 20)
@@ -89,7 +76,7 @@ class EMA12Factor(FactorBase):
     description = "12日指数移动平均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ema(df['close'], 12)
@@ -103,7 +90,7 @@ class EMA26Factor(FactorBase):
     description = "26日指数移动平均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ema(df['close'], 26)
@@ -117,7 +104,7 @@ class MACDFactor(FactorBase):
     description = "MACD指标"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.DataFrame()
 
@@ -137,7 +124,7 @@ class RSI6Factor(FactorBase):
     description = "6日RSI"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = rsi(df['close'], 6)
@@ -151,7 +138,7 @@ class RSI14Factor(FactorBase):
     description = "14日RSI"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = rsi(df['close'], 14)
@@ -165,7 +152,7 @@ class KDJFactor(FactorBase):
     description = "KDJ指标"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.DataFrame()
 
@@ -185,7 +172,7 @@ class BollFactor(FactorBase):
     description = "布林带"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.DataFrame()
 
@@ -205,7 +192,7 @@ class ATR14Factor(FactorBase):
     description = "14日平均真实波幅"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = atr(df['high'], df['low'], df['close'], 14)
@@ -219,7 +206,7 @@ class AroonDownFactor(FactorBase):
     description = "阿隆下降指标"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         window = 25
@@ -242,7 +229,7 @@ class MAC60Factor(FactorBase):
     description = "60日长周期均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 60)
@@ -256,7 +243,7 @@ class MAC120Factor(FactorBase):
     description = "120日长周期均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 120)
@@ -270,7 +257,7 @@ class AverageShareTurnoverAnnualFactor(FactorBase):
     description = "年均换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -286,7 +273,7 @@ class ShareTurnoverMonthlyFactor(FactorBase):
     description = "月均换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -302,13 +289,11 @@ class BollUpFactor(FactorBase):
     description = "布林带上轨"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        ma20 = ma(df['close'], 20)
-        std20 = df['close'].rolling(window=20).std()
-        result = ma20 + 2 * std20
-        return _trim_result(result, count)
+        upper, mid, lower = boll(df['close'])
+        return _trim_result(upper, count)
 
 
 @FactorRegistry.register("boll_down", aliases=["BOLL_DOWN"])
@@ -318,13 +303,11 @@ class BollDownFactor(FactorBase):
     description = "布林带下轨"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        ma20 = ma(df['close'], 20)
-        std20 = df['close'].rolling(window=20).std()
-        result = ma20 - 2 * std20
-        return _trim_result(result, count)
+        upper, mid, lower = boll(df['close'])
+        return _trim_result(lower, count)
 
 
 @FactorRegistry.register("atr_6", aliases=["ATR6", "atr6"])
@@ -334,16 +317,10 @@ class ATR6Factor(FactorBase):
     description = "6日ATR"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        prev_close = df['close'].shift(1)
-        tr = pd.concat([
-            df['high'] - df['low'],
-            (df['high'] - prev_close).abs(),
-            (df['low'] - prev_close).abs()
-        ], axis=1).max(axis=1)
-        result = ema(tr, 6)
+        result = atr(df['high'], df['low'], df['close'], 6)
         return _trim_result(result, count)
 
 
@@ -354,15 +331,12 @@ class BollWidthFactor(FactorBase):
     description = "布林带宽度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        ma20 = ma(df['close'], 20)
-        std20 = df['close'].rolling(window=20).std()
-        boll_up = ma20 + 2 * std20
-        boll_down = ma20 - 2 * std20
-        ma20_safe = ma20.replace(0, np.nan)
-        result = (boll_up - boll_down) / ma20_safe
+        upper, mid, lower = boll(df['close'])
+        mid_safe = mid.replace(0, np.nan)
+        result = (upper - lower) / mid_safe
         return _trim_result(result, count)
 
 
@@ -373,7 +347,7 @@ class VolRatioFactor(FactorBase):
     description = "成交量比率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         window = 5
@@ -389,7 +363,7 @@ class VWAPFactor(FactorBase):
     description = "成交量加权平均价"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         window = 20
@@ -407,7 +381,7 @@ class AmountRatioFactor(FactorBase):
     description = "成交额比率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -415,4 +389,92 @@ class AmountRatioFactor(FactorBase):
         window = 5
         tr_ma = df['turnover_rate'].rolling(window=window).mean()
         result = df['turnover_rate'] / tr_ma
+        return _trim_result(result, count)
+
+
+# =============================================================================
+# ROC变动速率（统一使用 indicators.roc）
+# =============================================================================
+
+@FactorRegistry.register("roc_6", aliases=["ROC6"])
+class ROC6Factor(FactorBase):
+    name = "roc_6"
+    category = "technical"
+    description = "6日变动速率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = roc(df['close'], 6)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("roc_10", aliases=["ROC_10"])
+class ROC10Factor(FactorBase):
+    name = "roc_10"
+    category = "technical"
+    description = "10日变动速率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = roc(df['close'], 10)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("roc_12", aliases=["ROC12"])
+class ROC12Factor(FactorBase):
+    name = "roc_12"
+    category = "technical"
+    description = "12日变动速率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = roc(df['close'], 12)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("roc_20", aliases=["ROC20"])
+class ROC20Factor(FactorBase):
+    name = "roc_20"
+    category = "technical"
+    description = "20日变动速率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = roc(df['close'], 20)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("roc_60", aliases=["ROC60"])
+class ROC60Factor(FactorBase):
+    name = "roc_60"
+    category = "technical"
+    description = "60日变动速率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = roc(df['close'], 60)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("roc_120", aliases=["ROC120"])
+class ROC120Factor(FactorBase):
+    name = "roc_120"
+    category = "technical"
+    description = "120日变动速率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = roc(df['close'], 120)
         return _trim_result(result, count)

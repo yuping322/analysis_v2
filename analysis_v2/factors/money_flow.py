@@ -8,18 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-
-
-def _fetch_ohlcv(self, symbol, end_date, kwargs):
-    count = kwargs.get("count")
-    fetch_count = max(count + 50, 100) if count else 100
-    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
-
-
-def _trim_result(result, count):
-    if count is not None and count > 0:
-        return result.tail(count)
-    return result
+from ..core.utils import trim_result as _trim_result
 
 
 @FactorRegistry.register("cmf_20", aliases=["CMF_20", "cmf"])
@@ -29,7 +18,7 @@ class CMF20Factor(FactorBase):
     description = "Chaikin Money Flow（20日资金流向）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -51,7 +40,7 @@ class ForceIndexFactor(FactorBase):
     description = "强力指数（价格变化方向与成交量的结合）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -66,7 +55,7 @@ class ForceIndexMAFactor(FactorBase):
     description = "强力指数均线（13日EMA平滑）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -82,7 +71,7 @@ class VWMA20Factor(FactorBase):
     description = "20日成交量加权移动平均"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -98,7 +87,7 @@ class PriceVWMARatioFactor(FactorBase):
     description = "价格相对VWMA的偏离度"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -115,7 +104,7 @@ class OBVSlopeFactor(FactorBase):
     description = "OBV近5日斜率（变化量）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         

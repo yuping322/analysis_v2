@@ -17,7 +17,7 @@ import pandas as pd
 import numpy as np
 from scipy import stats
 
-from analysis_v2.core.interface import AbstractDataSource, DataSourceContext
+from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 from analysis_v2.core.utils import safe_divide
 
 

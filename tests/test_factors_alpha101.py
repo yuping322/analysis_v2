@@ -10,7 +10,7 @@ import unittest
 import time
 import pandas as pd
 from analysis_v2.data.akshare_adapter import AKShareDataSource
-from analysis_v2.core.interface import DataSourceContext
+from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.factors.base import FactorRegistry
 
 

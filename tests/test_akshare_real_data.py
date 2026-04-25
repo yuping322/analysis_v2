@@ -334,12 +334,12 @@ class TestAKShareRealDataSourceContext(unittest.TestCase):
     """真实测试：数据源上下文管理"""
 
     def tearDown(self):
-        from analysis_v2.core.interface import DataSourceContext
+        from analysis_v2.data.abstract_data_source import DataSourceContext
         DataSourceContext.reset()
 
     def test_set_and_get_data_source(self):
         """测试设置和获取数据源"""
-        from analysis_v2.core.interface import DataSourceContext
+        from analysis_v2.data.abstract_data_source import DataSourceContext
         ds = AKShareDataSource()
         DataSourceContext.set_data_source(ds)
         retrieved = DataSourceContext.get_data_source()
@@ -347,7 +347,7 @@ class TestAKShareRealDataSourceContext(unittest.TestCase):
 
     def test_init_akshare_data_source(self):
         """测试初始化函数"""
-        from analysis_v2.core.interface import DataSourceContext
+        from analysis_v2.data.abstract_data_source import DataSourceContext
         from analysis_v2.data.akshare_adapter import init_akshare_data_source
         init_akshare_data_source()
         ds = DataSourceContext.get_data_source()

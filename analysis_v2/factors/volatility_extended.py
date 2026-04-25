@@ -8,18 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-
-
-def _fetch_ohlcv(self, symbol, end_date, kwargs):
-    count = kwargs.get("count")
-    fetch_count = max(count + 50, 100) if count else 100
-    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
-
-
-def _trim_result(result, count):
-    if count is not None and count > 0:
-        return result.tail(count)
-    return result
+from ..core.utils import trim_result as _trim_result
 
 
 @FactorRegistry.register("atr_norm", aliases=["ATR_NORM"])
@@ -29,7 +18,7 @@ class ATRNormFactor(FactorBase):
     description = "ATR标准化（ATR相对价格水平）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -46,7 +35,7 @@ class ParkinsonVol20Factor(FactorBase):
     description = "Parkinson波动率（基于高低价的高效波动率估计）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -64,7 +53,7 @@ class GarmanKlassVol20Factor(FactorBase):
     description = "Garman-Klass波动率（基于OHLC的高效波动率估计）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -88,7 +77,7 @@ class DownsideRiskFactor(FactorBase):
     description = "下行风险（仅计算负收益的标准差）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -110,7 +99,7 @@ class VaR95_20Factor(FactorBase):
     description = "20日95% VaR（在险价值）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         

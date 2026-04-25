@@ -13,7 +13,7 @@ import pandas as pd
 import akshare as ak
 import requests
 
-from ..core.interface import (
+from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
     FinancialTable,
@@ -1326,5 +1326,5 @@ class AKShareDataSource(AbstractDataSource):
 
 def init_akshare_data_source() -> None:
     """初始化 AKShare 数据源"""
-    from ..core.interface import DataSourceContext
+    from .abstract_data_source import DataSourceContext
     DataSourceContext.set_data_source(AKShareDataSource())

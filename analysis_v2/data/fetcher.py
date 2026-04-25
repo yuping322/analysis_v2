@@ -19,7 +19,7 @@ from typing import List, Optional, Union, Dict, Literal
 from datetime import datetime
 import pandas as pd
 
-from ..core.interface import DataSourceContext, FinancialTable, ReportPeriod
+from .abstract_data_source import DataSourceContext, FinancialTable, ReportPeriod
 from ..core.utils import normalize_date
 from ..core.cache import cached_fetch
 

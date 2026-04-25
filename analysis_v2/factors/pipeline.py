@@ -58,7 +58,7 @@ class FactorPipeline:
         self.data_source = data_source
         if data_source is None:
             try:
-                from ..core.interface import DataSourceContext
+                from ..data.abstract_data_source import DataSourceContext
                 self.data_source = DataSourceContext.get_data_source()
             except RuntimeError:
                 self.data_source = None

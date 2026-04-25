@@ -35,7 +35,7 @@ analysis_v2 - 独立的技术分析、因子计算、信号检测和风控模块
 """
 
 # 数据源初始化
-from .data.jk2bt_data_adapter import init_data_source
+from .data import init_data_source
 
 # 便捷数据获取
 from .data.fetcher import (

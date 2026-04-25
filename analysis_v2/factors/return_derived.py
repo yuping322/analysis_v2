@@ -8,18 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-
-
-def _fetch_ohlcv(self, symbol, end_date, kwargs):
-    count = kwargs.get("count")
-    fetch_count = max(count + 50, 100) if count else 100
-    return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
-
-
-def _trim_result(result, count):
-    if count is not None and count > 0:
-        return result.tail(count)
-    return result
+from ..core.utils import trim_result as _trim_result
 
 
 @FactorRegistry.register("log_return_1", aliases=["LOG_RET_1"])
@@ -29,7 +18,7 @@ class LogReturn1Factor(FactorBase):
     description = "日对数收益率"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -44,7 +33,7 @@ class LogReturn5Factor(FactorBase):
     description = "5日对数收益率"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -59,7 +48,7 @@ class PriceChange1Factor(FactorBase):
     description = "1日涨跌幅"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -74,26 +63,11 @@ class PriceChange5Factor(FactorBase):
     description = "5日涨跌幅"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
         result = df['close'].pct_change(5)
-        return _trim_result(result, count)
-
-
-@FactorRegistry.register("roc_10", aliases=["ROC_10"])
-class ROC10Factor(FactorBase):
-    name = "roc_10"
-    category = "return_derived"
-    description = "10日变化率"
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
-        if df.empty:
-            return pd.Series(dtype=float)
-        
-        result = (df['close'] - df['close'].shift(10)) / df['close'].shift(10)
         return _trim_result(result, count)
 
 
@@ -104,7 +78,7 @@ class Reversal10Factor(FactorBase):
     description = "10日反转信号（过去10日涨幅的反向）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -120,7 +94,7 @@ class MomentumAccelerationFactor(FactorBase):
     description = "短期动量与长期动量之差（5日 vs 20日）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -137,7 +111,7 @@ class PriceMomentumStrengthFactor(FactorBase):
     description = "价格动量强度（20日收益率的绝对值）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = _fetch_ohlcv(self, symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
         

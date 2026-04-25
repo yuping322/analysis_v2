@@ -36,7 +36,7 @@ Factors 模块 - 因子计算
 """
 
 # 统一对外 API
-from .api import FactorAPI, FactorResult
+from .api import FactorAPI, FactorResult, CachedFactorAPI, CachedQueryBuilder
 
 # 内部导入：触发因子注册，但不对外暴露
 from . import technical
@@ -89,6 +89,8 @@ from .pipeline import FactorPipeline, PostProcessStep
 __all__ = [
     "FactorAPI",
     "FactorResult",
+    "CachedFactorAPI",
+    "CachedQueryBuilder",
     "IndicatorFactor",
     "register_factor",
     "create_factor",

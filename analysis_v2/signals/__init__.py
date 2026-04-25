@@ -8,7 +8,7 @@ from .base import SignalBase, SignalDetector
 from .cross import MACrossSignal, MACDSignal, RSISignal
 from .breakthrough import (
     BreakoutSignal, BollingerBreakoutSignal, VolumeBreakoutSignal,
-    HighLowSignal, VolumeSurgeSignal, VolumeShrinkSignal
+    HighLowSignal,
 )
 from .divergence import RSIDivergenceSignal, MACDDivergenceSignal
 from .extreme import KDJSignal, WRSignal, CCISignal
@@ -49,8 +49,6 @@ __all__ = [
     "BollingerBreakoutSignal",
     "VolumeBreakoutSignal",
     "HighLowSignal",
-    "VolumeSurgeSignal",
-    "VolumeShrinkSignal",
     "RSIDivergenceSignal",
     "MACDDivergenceSignal",
     "KDJSignal",

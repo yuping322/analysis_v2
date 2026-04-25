@@ -18,7 +18,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide
+from ..core.utils import safe_divide, trim_result
 
 
 def _compute_rolling_beta(
@@ -335,13 +335,8 @@ class CombinedFactor(FactorBase):
         else:
             result = df_factors.mean(axis=1)
         
-        def _trim_result(result, count):
-            if count is not None and count > 0:
-                return result.tail(count)
-            return result
-            
         count = kwargs.get("count")
-        return _trim_result(result, count)
+        return trim_result(result, count)
 
 
 @FactorRegistry.register("factor_momentum", aliases=["FACTOR_MOMENTUM"])
@@ -377,12 +372,7 @@ class FactorMomentumFactor(FactorBase):
             result = safe_divide(factor_values - factor_past, factor_past.abs())
             result = result.replace([np.inf, -np.inf], np.nan)
             
-            def _trim_result(result, count):
-                if count is not None and count > 0:
-                    return result.tail(count)
-                return result
-                
-            return _trim_result(result, count)
+            return trim_result(result, count)
         except Exception:
             return pd.Series(dtype=float)
 

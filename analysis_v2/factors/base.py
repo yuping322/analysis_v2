@@ -189,8 +189,25 @@ class FactorBase(ABC, FetchMixin):
     @property
     def data_source(self):
         """获取数据源"""
-        from ..core.interface import DataSourceContext
+        from ..data.abstract_data_source import DataSourceContext
         return DataSourceContext.get_data_source()
+
+    def _fetch_ohlcv(
+        self,
+        symbol: str,
+        end_date: Optional[str],
+        kwargs: dict,
+        default_count: int = 100,
+        warmup: int = 50,
+    ) -> tuple:
+        """Fetch OHLCV data with warmup buffer.
+        
+        Returns:
+            (DataFrame, count) tuple
+        """
+        count = kwargs.get("count")
+        fetch_count = max(count + warmup, default_count) if count else default_count
+        return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
 
 
 class ExpressionFactor(FactorBase):
