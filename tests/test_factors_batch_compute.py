@@ -687,12 +687,12 @@ class TestComputeVolRatio:
         assert len(result) == 0
 
     def test_uses_amount_when_volume_missing(self):
+        """当 volume 缺失时，应抛出明确的错误信息"""
         df = _make_single_symbol_df(n=50)
         df = df.drop(columns=["volume"])
         df["amount"] = df["close"] * 1000
-        result = compute_vol_ratio(df, short_window=5, long_window=20)
-        assert "vol_ratio_5_20" in result.columns
-        assert not result["vol_ratio_5_20"].dropna().empty
+        with pytest.raises(ValueError, match="requires 'volume' column"):
+            compute_vol_ratio(df, short_window=5, long_window=20)
 
 
 # ============================================================

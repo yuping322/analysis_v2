@@ -20,9 +20,10 @@
 
 后处理标准流程:
     1. winsorize（去极值）
-    2. neutralize（行业+市值中性化，size 因子自动跳过）
+    2. neutralize（行业+市值中性化，白名单控制，跳过 size 因子）
     3. standardize（标准化）
     4. rank（截面排名，可选）
+    5. filter_nan（过滤缺失值过多的证券，可选）
 """
 
 import logging
@@ -41,7 +42,7 @@ from .preprocess import (
 
 logger = logging.getLogger(__name__)
 
-from .industry import NEUTRALIZE_SKIP_FACTORS
+from .industry import NEUTRALIZE_SKIP_FACTORS, NEUTRALIZE_ENABLED_FACTORS
 
 
 class PostProcessStep:
@@ -62,8 +63,9 @@ class FactorPipeline:
     3. 中性化数据准备（行业、市值）
 
     中性化策略:
-    - 自动对所有因子做行业+市值中性化
-    - size 和 non_linear_size 因子跳过中性化（它们是中性化的自变量）
+    - 使用白名单 NEUTRALIZE_ENABLED_FACTORS 控制需要中性化的因子
+    - 白名单为空时，对所有因子做行业+市值中性化（跳过 size 相关因子）
+    - 白名单非空时，仅对白名单中的因子做中性化（仍跳过 size 相关因子）
     - 中性化在 winsorize 之后、standardize 之前执行
     """
 
@@ -82,6 +84,8 @@ class FactorPipeline:
         symbols: List[str],
         end_date: Optional[str] = None,
         postprocess: Optional[List[PostProcessStep]] = None,
+        start_date: Optional[str] = None,
+        forward_fill: bool = False,
     ) -> Dict[str, pd.DataFrame]:
         """
         执行完整的因子计算管道
@@ -91,6 +95,9 @@ class FactorPipeline:
             symbols: 股票代码列表
             end_date: 结束日期
             postprocess: 后处理步骤列表（中性化自动执行，无需显式指定）
+            start_date: 起始日期（用于中性化数据准备）
+            forward_fill: 是否将结果 forward-fill 到交易日历，
+                          确保非交易日的查询也有值
 
         Returns:
             {factor_name: DataFrame(index=Date, columns=Symbols)}
@@ -100,9 +107,43 @@ class FactorPipeline:
 
         # 2. 应用后处理（截面）
         if postprocess:
-            results = self._apply_postprocess(results, factors, postprocess)
+            results = self._apply_postprocess(results, factors, postprocess, start_date)
+
+        # 3. forward-fill 到交易日历
+        if forward_fill:
+            results = self._apply_forward_fill(results, start_date, end_date)
 
         return results
+
+    def _apply_forward_fill(
+        self,
+        results: Dict[str, pd.DataFrame],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> Dict[str, pd.DataFrame]:
+        """对因子结果应用 forward-fill，确保非交易日也有值"""
+        from ..core.utils import forward_fill_to_calendar
+
+        if self.data_source is None:
+            return results
+
+        try:
+            cal = self.data_source.get_trading_calendar(
+                start_date=start_date, end_date=end_date
+            )
+        except Exception:
+            cal = None
+
+        if cal is None or len(cal) == 0:
+            return results
+
+        filled = {}
+        for name, df in results.items():
+            if df is not None and not df.empty:
+                filled[name] = forward_fill_to_calendar(df, cal)
+            else:
+                filled[name] = df
+        return filled
 
     # ── 计算层 ──────────────────────────────────────────────────────
 
@@ -128,14 +169,16 @@ class FactorPipeline:
         results: Dict[str, pd.DataFrame],
         factor_names: List[str],
         steps: List[PostProcessStep],
+        start_date: Optional[str] = None,
     ) -> Dict[str, pd.DataFrame]:
         """统一后处理 — 唯一后处理入口
 
         标准流程: winsorize → neutralize → standardize → rank
-        中性化自动执行，无需在 steps 中显式指定。
+        中性化自动执行，使用白名单 NEUTRALIZE_ENABLED_FACTORS 控制。
+        白名单为空时对所有因子中性化（跳过 size 相关因子）。
         """
         # 准备中性化数据（行业、市值）
-        industry_series, size_df = self._prepare_neutralize_data(results)
+        industry_series, size_df = self._prepare_neutralize_data(results, start_date)
 
         processed = {}
         for name, df in results.items():
@@ -146,6 +189,13 @@ class FactorPipeline:
                     temp_df = winsorize_cross_section(
                         temp_df, n=step.kwargs.get("scale", 3.0)
                     )
+                elif step.name == "neutralize":
+                    # 中性化：移动到 winsorize 之后、standardize 之前
+                    if self._should_neutralize(name):
+                        if industry_series is not None and size_df is not None:
+                            temp_df = neutralize_cross_section(
+                                temp_df, industry_series, size_df
+                            )
                 elif step.name == "standardize":
                     method = step.kwargs.get("method", "zscore")
                     winsorize_first = step.kwargs.get("winsorize_first", True)
@@ -155,19 +205,52 @@ class FactorPipeline:
                 elif step.name == "rank":
                     temp_df = cross_sectional_rank(temp_df)
 
-            # 中性化：自动执行，跳过 size 相关因子
-            if name not in NEUTRALIZE_SKIP_FACTORS and industry_series is not None and size_df is not None:
-                temp_df = neutralize_cross_section(
-                    temp_df, industry_series, size_df
-                )
-
             processed[name] = temp_df
 
+        # filter_nan: 全局操作，移除缺失值过多的证券
+        for step in steps:
+            if step.name == "filter_nan":
+                threshold = step.kwargs.get("threshold", 0.5)
+                processed = self._filter_nan(processed, threshold)
+                break
+
         return processed
+
+    def _should_neutralize(self, factor_name: str) -> bool:
+        """判断因子是否需要中性化（白名单控制）"""
+        if factor_name in NEUTRALIZE_SKIP_FACTORS:
+            return False
+        if not NEUTRALIZE_ENABLED_FACTORS:
+            return True
+        return factor_name in NEUTRALIZE_ENABLED_FACTORS
+
+    def _filter_nan(
+        self,
+        results: Dict[str, pd.DataFrame],
+        threshold: float = 0.5,
+    ) -> Dict[str, pd.DataFrame]:
+        """过滤缺失值过多的证券"""
+        if not results:
+            return results
+
+        first_df = next(iter(results.values()), None)
+        if first_df is None or first_df.empty:
+            return results
+
+        valid_cols = []
+        for col in first_df.columns:
+            nan_ratio = sum(df[col].isna().sum() for df in results.values()) / (
+                sum(len(df) for df in results.values()) + 1e-10
+            )
+            if nan_ratio <= threshold:
+                valid_cols.append(col)
+
+        return {name: df[valid_cols] for name, df in results.items() if valid_cols}
 
     def _prepare_neutralize_data(
         self,
         results: Dict[str, pd.DataFrame],
+        start_date: Optional[str] = None,
     ) -> tuple:
         """准备中性化所需数据（行业、市值）"""
         # 从第一个 DataFrame 提取 symbols（假设所有因子 symbols 一致）
@@ -206,6 +289,10 @@ class FactorPipeline:
                     size_df = pd.DataFrame(size_matrix)
                 elif isinstance(size_data, pd.DataFrame):
                     size_df = size_data
+
+                # 使用 start_date 过滤市值数据
+                if size_df is not None and start_date is not None:
+                    size_df = size_df[size_df.index >= start_date]
             except Exception as e:
                 logger.warning("Failed to load market cap data: %s", e)
 

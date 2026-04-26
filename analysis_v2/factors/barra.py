@@ -247,7 +247,7 @@ class ResidualVolatilityFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "liquidity_barra", aliases=["liquidity_barra", "liquidity", "流动性"],
+    "liquidity_barra", aliases=["流动性"],
 )
 class LiquidityBarraFactor(FactorBase):
     """流动性因子：0.35*月换手对数 + 0.35*季换手对数 + 0.30*年换手对数。"""

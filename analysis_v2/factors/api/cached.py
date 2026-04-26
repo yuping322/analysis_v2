@@ -148,6 +148,7 @@ class CachedFactorAPI:
         winsorize: bool = False,
         winsorize_scale: float = 3.0,
         standardize: bool = False,
+        forward_fill: bool = False,
     ) -> FactorResult:
         """
         从缓存读取因子数据，接口与 FactorAPI.get_factors 完全一致。
@@ -161,6 +162,7 @@ class CachedFactorAPI:
             winsorize: 是否去极值
             winsorize_scale: MAD 倍数
             standardize: 是否标准化
+            forward_fill: 是否 forward-fill 非交易日
         """
         builder = self.query()
         builder.securities(*securities)
@@ -180,7 +182,49 @@ class CachedFactorAPI:
         if standardize:
             builder.standardize()
 
-        return builder.run()
+        result = builder.run()
+
+        if forward_fill and result.data:
+            result = self._forward_fill_result(result, start_date, end_date)
+
+        return result
+
+    def _forward_fill_result(
+        self,
+        result: FactorResult,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> FactorResult:
+        """对缓存结果应用 forward-fill"""
+        from ...core.utils import forward_fill_to_calendar
+        from ...data.abstract_data_source import DataSourceContext
+
+        try:
+            ds = DataSourceContext.get_data_source()
+            cal = ds.get_trading_calendar(start_date=start_date, end_date=end_date)
+        except Exception:
+            return result
+
+        if cal is None or len(cal) == 0:
+            return result
+
+        filled = {}
+        for name, df in result.data.items():
+            if df is not None and not df.empty:
+                filled[name] = forward_fill_to_calendar(df, cal)
+            else:
+                filled[name] = df
+
+        import datetime
+        dates = [d.strftime("%Y-%m-%d") if isinstance(d, (pd.Timestamp, datetime.date)) else str(d)
+                 for d in cal]
+        return FactorResult(
+            data=filled,
+            securities=result.securities,
+            factors=result.factors,
+            dates=dates,
+            metadata=result.metadata,
+        )
 
     # ── 链式查询 ──────────────────────────────────────────────────
 

@@ -99,9 +99,18 @@ def _kama(close: pd.Series, period: int = 20) -> pd.Series:
     """
     Kaufman Adaptive Moving Average (numba accelerated)
     """
-    result = _kama_numba(close.values.astype(float), period)
-    if not isinstance(result, np.ndarray) or result.size == 0:
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    try:
+        result = _kama_numba(close.values.astype(float), period)
+        if not isinstance(result, np.ndarray) or result.size == 0:
+            logger.debug("KAMA: numba returned invalid result, using pure Python fallback")
+            result = _kama_python(close.values, period)
+    except Exception:
+        logger.debug("KAMA: numba unavailable, using pure Python fallback")
         result = _kama_python(close.values, period)
+    
     return pd.Series(result, index=close.index)
 
 

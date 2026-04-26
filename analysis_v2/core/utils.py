@@ -235,3 +235,42 @@ def neutralize(
     """
     from ..factors.preprocess import neutralize_cross_section
     return neutralize_cross_section(factor_df, industry_series, size_df)
+
+
+def forward_fill_to_calendar(
+    data: Union[pd.DataFrame, pd.Series],
+    trading_calendar: pd.DatetimeIndex,
+    ffill_limit: int = 10,
+) -> Union[pd.DataFrame, pd.Series]:
+    """
+    将只包含交易日的数据向前填充到完整日历（含非交易日）。
+
+    当因子的时间序列只包含交易日索引时，调用方可以使用此函数
+    将结果 reindex 到包含所有日期的日历上，非交易日使用前一个
+    交易日的值填充（forward-fill），避免在非交易日的查询中返回空值。
+
+    Args:
+        data: DataFrame/Series，index 为交易日 DatetimeIndex
+        trading_calendar: 目标日期范围，通常来自 get_trading_calendar()
+        ffill_limit: 最大连续填充天数，超过此限制的非交易日保留 NaN。
+                     设为 None 表示不限制。
+
+    Returns:
+        与 input 同类型的 DataFrame/Series，index 为 trading_calendar
+
+    示例:
+        cal = data_source.get_trading_calendar("2024-01-01", "2024-12-31")
+        result = forward_fill_to_calendar(factor_series, cal)
+    """
+    if data is None or (hasattr(data, "empty") and data.empty):
+        return data
+    if trading_calendar is None or len(trading_calendar) == 0:
+        return data
+
+    target = pd.DatetimeIndex(trading_calendar)
+    result = data.reindex(target)
+    if ffill_limit is not None:
+        result = result.ffill(limit=ffill_limit)
+    else:
+        result = result.ffill()
+    return result

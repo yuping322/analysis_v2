@@ -384,9 +384,9 @@ class AmountRatioFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         window = 5
-        vol_ma = df['volume'].rolling(window=window).mean()
-        vol_ma = vol_ma.replace(0, np.nan)
-        result = df['volume'] / vol_ma
+        amount_ma = df['amount'].rolling(window=window).mean()
+        amount_ma = amount_ma.replace(0, np.nan)
+        result = df['amount'] / amount_ma
         return _trim_result(result, count)
 
 

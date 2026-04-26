@@ -70,6 +70,11 @@ class IndicatorFactor(FactorBase):
         self._output_names = output_names or ["value"]
         self._default_count = default_count
 
+    @property
+    def params(self) -> Dict[str, Any]:
+        """返回因子可调参数"""
+        return self._params
+
     def compute(
         self,
         symbol: str,
@@ -356,6 +361,7 @@ def register_all_talib(
             inputs=inputs,
             category=category,
             default_count=default_count,
+            description=f"TA-Lib {raw} 指标因子",
         )
         registered.append(wrapper_name)
 

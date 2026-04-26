@@ -1,7 +1,7 @@
 """AKShare 数据源实现
 
 基于 AKShare 开源库的数据源适配器，
-对接东方财富、新浪、同花顺、巨潮等多数据源。
+对接东方财富、新浪、同花顺、巨潮资讯等多数据源。
 """
 
 import logging
@@ -23,6 +23,28 @@ from ..core.utils import safe_divide
 from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
 
 logger = logging.getLogger(__name__)
+
+
+RETRYABLE_EXCEPTIONS = (
+    ConnectionError,
+    TimeoutError,
+    OSError,
+)
+
+def _classify_error(e: Exception) -> str:
+    """分类错误类型
+
+    Returns:
+        "retryable" - 网络超时等可重试错误
+        "api_error" - API接口变更或数据格式错误
+        "unknown" - 其他未知错误
+    """
+    if isinstance(e, RETRYABLE_EXCEPTIONS):
+        return "retryable"
+    elif isinstance(e, (KeyError, ValueError, TypeError, IndexError)):
+        return "api_error"
+    else:
+        return "unknown"
 
 
 class AKShareDataSource(AbstractDataSource):
@@ -53,6 +75,45 @@ class AKShareDataSource(AbstractDataSource):
         """检查数据源是否可用，不可用则抛出异常"""
         if not self._available:
             raise RuntimeError("akshare is not available, please install it: pip install akshare")
+
+    def _estimate_start_date(self, count: int) -> Optional[str]:
+        """用实际交易日历估算回溯起始日期，替代 BDay 估算。
+
+        先尝试从 get_trading_calendar 获取交易日历，按 count*2 取起始日期；
+        若日历不可用，回退到 pd.offsets.BDay。
+        """
+        end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
+        try:
+            cal = self.get_trading_calendar(end_date=end_date)
+            if len(cal) > 0:
+                target_count = count * 2
+                if len(cal) >= target_count:
+                    return cal[-target_count].strftime("%Y-%m-%d")
+                elif len(cal) > 0:
+                    return cal[0].strftime("%Y-%m-%d")
+        except Exception:
+            pass
+        start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
+        return start_dt.strftime("%Y-%m-%d")
+
+    def _warn_non_trading_day(self, date_str: str) -> None:
+        """校验日期是否为交易日，非交易日则记 warning"""
+        try:
+            dt = pd.Timestamp(date_str)
+            cal = self.get_trading_calendar(
+                start_date=(dt - pd.Timedelta(days=7)).strftime("%Y-%m-%d"),
+                end_date=(dt + pd.Timedelta(days=7)).strftime("%Y-%m-%d"),
+            )
+            if len(cal) > 0 and dt not in cal:
+                # 查找最近的交易日
+                nearest = min(cal, key=lambda d: abs((d - dt).days)) if len(cal) else None
+                nearest_str = nearest.strftime("%Y-%m-%d") if nearest is not None else "unknown"
+                logger.warning(
+                    f"end_date={date_str} is not a trading day, "
+                    f"using nearest trading day data (nearest: {nearest_str})"
+                )
+        except Exception:
+            pass
 
     # ==================== 辅助方法 ====================
 
@@ -167,7 +228,11 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"_fetch_tx_daily failed for {symbol}: {e}")
+            error_type = _classify_error(e)
+            if error_type == "retryable":
+                logger.warning(f"_fetch_tx_daily failed for {symbol} (retryable): {e}")
+            else:
+                logger.error(f"_fetch_tx_daily failed for {symbol} ({error_type}): {e}")
             return pd.DataFrame()
 
     def _fetch_sina_daily(
@@ -327,8 +392,10 @@ class AKShareDataSource(AbstractDataSource):
         try:
             if count is not None and start_date is None and end_date is None:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
-                start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
-                start_date = start_dt.strftime("%Y-%m-%d")
+                start_date = self._estimate_start_date(count)
+
+            if end_date is not None:
+                self._warn_non_trading_day(end_date)
 
             df = self._fetch_sina_daily(symbol, start_date, end_date, adjust)
 
@@ -834,8 +901,10 @@ class AKShareDataSource(AbstractDataSource):
         try:
             if count is not None and start_date is None and end_date is None:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
-                start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
-                start_date = start_dt.strftime("%Y-%m-%d")
+                start_date = self._estimate_start_date(count)
+
+            if end_date is not None:
+                self._warn_non_trading_day(end_date)
 
             ak_symbol = self._normalize_symbol(symbol)
             prefix = "sh" if ak_symbol.startswith("000") else "sz"

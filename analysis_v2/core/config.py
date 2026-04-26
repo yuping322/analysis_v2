@@ -177,7 +177,7 @@ QLIB_ENABLED = sys.version_info < (3, 13) and get_env("QLIB_ENABLED", "true").lo
 
 JK2BT_API_KEY = get_env("JK2BT_API_KEY", "")
 JK2BT_DATA_LICENSE = get_env("JK2BT_DATA_LICENSE", "")
-JK2BT_USE_FALLBACK = get_env("JK2BT_USE_FALLBACK", "true").lower() == "true"
+# NOTE: JK2BT_USE_FALLBACK removed - was defined but never read anywhere in codebase
 
 # =====================================================================
 # 12. Daily Job 配置
@@ -219,7 +219,7 @@ __all__ = [
     # Feature Flags
     "WINSORIZE_FIRST", "QLIB_ENABLED",
     # 商业数据源
-    "JK2BT_API_KEY", "JK2BT_DATA_LICENSE", "JK2BT_USE_FALLBACK",
+    "JK2BT_API_KEY", "JK2BT_DATA_LICENSE",
     # Daily Job
     "LOOKBACK_DAYS", "MAX_WORKERS",
 ]

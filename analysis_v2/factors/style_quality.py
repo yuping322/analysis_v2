@@ -304,10 +304,7 @@ class MLEVFactor(FactorBase):
         result = safe_divide(non_current_liab, denominator)
         return _apply_filter(result, end_date, **kwargs)
 
-@FactorRegistry.register(
-    "OperatingCycle",
-    aliases=["OperatingCycle"],
-)
+@FactorRegistry.register("OperatingCycle")
 class OperatingCycleFactor(FactorBase):
     name = "OperatingCycle"
     category = "quality"
@@ -329,10 +326,7 @@ class OperatingCycleFactor(FactorBase):
         result = ar_days.loc[common_idx] + inv_days.loc[common_idx]
         return _apply_filter(result, end_date, **kwargs)
 
-@FactorRegistry.register(
-    "ROAEBITTTM",
-    aliases=["ROAEBITTTM"],
-)
+@FactorRegistry.register("ROAEBITTTM")
 class ROAEBITTTMFactor(FactorBase):
     name = "ROAEBITTTM"
     category = "quality"
@@ -1300,10 +1294,7 @@ class LeverageQualityFactor(FactorBase):
 
         return ratio
 
-@FactorRegistry.register(
-    "liquidity",
-    aliases=["liquidity"],
-)
+@FactorRegistry.register("liquidity")
 class LiquidityFactor(FactorBase):
     name = "liquidity"
     category = "quality"

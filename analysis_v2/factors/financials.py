@@ -4,11 +4,14 @@
 from __future__ import annotations
 
 from typing import Optional
+import logging
 import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
 from ..core.utils import safe_divide, calc_ttm
+
+logger = logging.getLogger(__name__)
 
 
 def _ttm(series: pd.Series) -> pd.Series:
@@ -287,7 +290,11 @@ class AdjustedProfitFactor(FactorBase):
             net_profit = _get_col(income, ["net_profit", "净利润"])
             if net_profit is None:
                 return pd.Series(dtype=float)
-            # No deducted non-recurring profit data; use net_profit as fallback
+            logger.warning(
+                "adjusted_profit: 扣非净利润数据缺失，使用净利润替代。"
+                "两者差异可能很大（非经常性损益可达数亿），因子值仅供参考。symbol=%s",
+                symbol
+            )
             adjusted = net_profit
 
         if end_date:
@@ -1431,7 +1438,7 @@ class NetAssetPerShareFactor(FactorBase):
 
         return series
 
-@FactorRegistry.register("net_assets_per_share", aliases=["net_assets", "net_asset_per_share", "每股净资产", "BPS"])
+@FactorRegistry.register("net_assets_per_share", aliases=["net_assets", "每股净资产", "BPS"])
 class NetAssetsPerShareFactor(FactorBase):
     name = "net_assets_per_share"
     category = "financial"
@@ -2084,7 +2091,7 @@ class OperatingCostTTMFactor(FactorBase):
 
 @FactorRegistry.register(
     "operating_cycle",
-    aliases=["OperatingCycle", "operating_cycle", "营业周期"],
+    aliases=["营业周期"],
 )
 class OperatingCycleFactor(FactorBase):
     name = "operating_cycle"
@@ -2555,7 +2562,6 @@ class RNOATTMFactor(FactorBase):
 
 @FactorRegistry.register(
     "roa_ebit_ttm",
-    aliases=["ROAEBITTTM", "roa_ebit_ttm"],
 )
 class ROAEBITTTMFactor(FactorBase):
     name = "roa_ebit_ttm"

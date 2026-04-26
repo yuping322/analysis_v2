@@ -178,10 +178,17 @@ class FactorBase(ABC, FetchMixin):
                     results[symbol] = pd.Series(dtype=float)
 
         if errors and self.error_policy == "tolerant":
+            error_count = len(errors)
+            total_count = len(symbols)
             logger.warning(
                 "Factor '%s' computed with %d/%d errors. First 3: %s",
-                self.name, len(errors), len(symbols), errors[:3]
+                self.name, error_count, total_count, errors[:3]
             )
+            if error_count > 3:
+                logger.debug(
+                    "Factor '%s' full error list (%d errors): %s",
+                    self.name, error_count, errors
+                )
 
         if is_multi_col:
             frames = []
@@ -209,6 +216,11 @@ class FactorBase(ABC, FetchMixin):
                 return pd.DataFrame()
             
             return pd.concat(series_list, axis=1).sort_index()
+
+    @property
+    def params(self) -> Dict[str, Any]:
+        """返回因子可调参数（子类可重写）"""
+        return {}
 
     @property
     def data_source(self):
@@ -722,6 +734,19 @@ class FactorRegistry:
         return cls._register_direct(name, factor_or_cls, aliases, **kwargs)
 
     @classmethod
+    def _register_alias_locked(cls, alias_lower: str, canonical: str):
+        """线程安全的别名注册，检测并警告冲突，跳过自我引用"""
+        if alias_lower == canonical:
+            return  # 自我引用（别名键与因子名完全相同），避免冗余
+        existing = cls._aliases.get(alias_lower)
+        if existing is not None and existing != canonical:
+            logger.warning(
+                "Alias conflict: '%s' was mapped to '%s', now overwritten by '%s'",
+                alias_lower, existing, canonical
+            )
+        cls._aliases[alias_lower] = canonical
+
+    @classmethod
     def _register_decorator(cls, name: str, aliases: Optional[List[str]] = None):
         """装饰器模式：注册因子类"""
         def decorator(factor_class: type) -> type:
@@ -731,10 +756,11 @@ class FactorRegistry:
                 factor.aliases = []
             with cls._lock:
                 cls._factors[name] = factor
-                cls._aliases[name.lower()] = name
+                if name.lower() != name:
+                    cls._register_alias_locked(name.lower(), name)
                 if aliases:
                     for alias in aliases:
-                        cls._aliases[alias.lower()] = name
+                        cls._register_alias_locked(alias.lower(), name)
             return factor_class
         return decorator
 
@@ -765,10 +791,11 @@ class FactorRegistry:
 
         with cls._lock:
             cls._factors[name] = instance
-            cls._aliases[name.lower()] = name
+            if name.lower() != name:
+                cls._register_alias_locked(name.lower(), name)
             if aliases:
                 for alias in aliases:
-                    cls._aliases[alias.lower()] = name
+                    cls._register_alias_locked(alias.lower(), name)
         return instance
 
     @classmethod
@@ -816,11 +843,12 @@ class FactorRegistry:
 
         with cls._lock:
             cls._factors[name] = factor
-            cls._aliases[name.lower()] = name
+            if name.lower() != name:
+                cls._register_alias_locked(name.lower(), name)
 
             if aliases:
                 for alias in aliases:
-                    cls._aliases[alias.lower()] = name
+                    cls._register_alias_locked(alias.lower(), name)
 
         return factor
 
@@ -878,19 +906,35 @@ class FactorRegistry:
         names: List[str],
         symbols: List[str],
         end_date: Optional[str] = None,
+        collect_errors: bool = False,
         **kwargs
     ) -> Dict[str, pd.DataFrame]:
         """
         批量计算多个因子
-        返回字典: {factor_name: DataFrame(index=Date, columns=Symbols)}
+
+        Args:
+            names: 因子名称列表
+            symbols: 股票代码列表
+            end_date: 结束日期
+            collect_errors: 如果为True，返回结果中包含错误报告
+
+        Returns:
+            如果 collect_errors=False: {factor_name: DataFrame}
+            如果 collect_errors=True: {"results": {factor_name: DataFrame}, "errors": [{"factor": str, "symbol": str, "error": str}]}
         """
         results = {}
+        errors = []
         for name in names:
             try:
                 results[name] = cls.compute_batch(name, symbols, end_date=end_date, **kwargs)
-            except Exception:
+            except Exception as e:
                 logger.warning("Factor '%s' compute failed for symbols=%s, end_date=%s", name, symbols, end_date)
                 results[name] = pd.DataFrame()
+                if collect_errors:
+                    errors.append({"factor": name, "symbol": "ALL", "error": str(e)})
+
+        if collect_errors:
+            return {"results": results, "errors": errors}
         return results
 
     @classmethod

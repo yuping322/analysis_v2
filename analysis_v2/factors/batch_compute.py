@@ -248,12 +248,17 @@ def compute_vol_ratio(df: pd.DataFrame, short_window: int = 5, long_window: int 
         - 新浪API: volume=成交量(股), amount=成交额(元)
         - 腾讯API: 无volume，通过 amount/close 推算
         - 两种API的 volume 值在量级上是等价的（都是股数）
-        - fallback逻辑保证兼容性
     """
     result = df[["date", "symbol"]].copy()
-    vol_col = "volume" if "volume" in df.columns else "amount"
 
-    grouped = df.groupby("symbol")[vol_col]
+    if "volume" not in df.columns:
+        raise ValueError(
+            f"compute_vol_ratio requires 'volume' column (unit: shares), "
+            f"but got columns: {list(df.columns)}. "
+            f"'amount' (unit: currency) is not a valid substitute due to different dimensions."
+        )
+
+    grouped = df.groupby("symbol")["volume"]
     vol_short = grouped.transform(lambda x: x.rolling(short_window).mean())
     vol_long = grouped.transform(lambda x: x.rolling(long_window).mean())
 

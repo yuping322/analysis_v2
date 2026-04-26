@@ -46,6 +46,7 @@ class QueryBuilder:
         self._count: Optional[int] = None
         self._preprocess_steps: List[PostProcessStep] = []
         self._force_update: bool = False
+        self._forward_fill: bool = False
 
     def securities(self, *codes: str) -> QueryBuilder:
         """
@@ -170,6 +171,16 @@ class QueryBuilder:
         self._preprocess_steps.append(PostProcessStep("filter_nan", threshold=threshold))
         return self
 
+    def forward_fill(self) -> QueryBuilder:
+        """
+        启用 forward-fill，非交易日使用上一交易日值填充。
+
+        Returns:
+            self
+        """
+        self._forward_fill = True
+        return self
+
     # --- 执行 ---
 
     def run(self) -> FactorResult:
@@ -198,6 +209,8 @@ class QueryBuilder:
             symbols=securities,
             end_date=self._end_date,
             postprocess=self._preprocess_steps if self._preprocess_steps else None,
+            start_date=self._start_date,
+            forward_fill=self._forward_fill,
         )
 
         # 构建结果

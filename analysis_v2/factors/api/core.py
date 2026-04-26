@@ -55,6 +55,7 @@ class FactorAPI:
         winsorize: bool = False,
         winsorize_scale: float = 3.0,
         standardize: bool = False,
+        forward_fill: bool = False,
     ) -> FactorResult:
         """
         获取因子数据
@@ -68,6 +69,7 @@ class FactorAPI:
             winsorize: 是否去极值
             winsorize_scale: MAD 倍数
             standardize: 是否标准化
+            forward_fill: 是否 forward-fill 非交易日
 
         Returns:
             FactorResult 结果对象
@@ -85,6 +87,8 @@ class FactorAPI:
             builder.winsorize(scale=winsorize_scale)
         if standardize:
             builder.standardize()
+        if forward_fill:
+            builder.forward_fill()
 
         return builder.run()
 

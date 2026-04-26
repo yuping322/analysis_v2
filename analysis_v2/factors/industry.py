@@ -194,6 +194,8 @@ def _make_industry_class(industry_name: str, industry_key: str) -> Type[Industry
         (IndustryDummyFactor,),
         {
             'industry_name': industry_name,
+            'category': 'industry',
+            'description': f'申万一级行业因子: {industry_name} (1=属于该行业, 0=不属于)',
         }
     )
 
@@ -215,6 +217,10 @@ del _register_industry_factors
 
 # 行业因子集合 — 不做后处理（winsorize/neutralize/standardize）
 INDUSTRY_FACTORS: set[str] = set(SHENWAN_L1_INDUSTRIES.values())
+
+# 中性化白名单 — 只有在此集合中的因子才会被中性化
+# 空集合 = 所有因子都中性化（默认行为）
+NEUTRALIZE_ENABLED_FACTORS: set[str] = set()
 
 # 中性化跳过因子 — 它们本身就是中性化的自变量
 NEUTRALIZE_SKIP_FACTORS: set[str] = {"size", "non_linear_size"}

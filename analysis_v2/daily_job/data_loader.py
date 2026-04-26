@@ -58,24 +58,58 @@ class DataLoader(AbstractDataSource):
         logger.info("Loading all data sources for date=%s, symbols=%d", date, len(symbols))
 
         self._data = {}
+        load_stats = {"success": 0, "partial": 0, "failed": 0, "details": []}
+
         self._data["daily"] = self._load_daily(symbols)
+        self._track_load(load_stats, "daily", self._data["daily"], len(symbols))
+
         self._data["valuation"] = self._load_valuation(date, symbols)
+        self._track_load(load_stats, "valuation", self._data["valuation"], len(symbols))
+
         self._data["index_daily"] = self._load_index_daily()
+        self._track_load(load_stats, "index_daily", self._data["index_daily"], len(INDICES))
+
         self._data["index_components"] = self._load_index_components(date)
+        self._track_load(load_stats, "index_components", self._data["index_components"], len(INDICES))
+
         self._data["money_flow"] = self._load_money_flow(symbols)
+        self._track_load(load_stats, "money_flow", self._data["money_flow"], len(symbols))
+
         self._data["north_money"] = self._load_north_money()
+        self._track_load(load_stats, "north_money", self._data["north_money"], 1)
+
         self._data["north_holdings"] = self._load_north_holdings(symbols)
+        self._track_load(load_stats, "north_holdings", self._data["north_holdings"], len(symbols))
+
         self._data["industry"] = self._load_industry(symbols)
+        self._track_load(load_stats, "industry", self._data["industry"], len(symbols))
+
         self._data["financial"] = self._load_financial(symbols)
+        self._track_load(load_stats, "financial", self._data["financial"], len(symbols) * 3)
+
         self._data["finance_indicators"] = self._load_finance_indicators(symbols)
+        self._track_load(load_stats, "finance_indicators", self._data["finance_indicators"], len(symbols))
+
         self._data["dividend"] = self._load_dividend(symbols)
+        self._track_load(load_stats, "dividend", self._data["dividend"], len(symbols))
+
         self._data["stock_info"] = self._load_stock_info(symbols)
+        self._track_load(load_stats, "stock_info", self._data["stock_info"], len(symbols))
+
         self._data["bond_yield"] = self._load_bond_yield()
+        self._track_load(load_stats, "bond_yield", self._data["bond_yield"], 1)
+
         self._data["trading_calendar"] = self._load_trading_calendar()
+        self._track_load(load_stats, "trading_calendar", self._data["trading_calendar"], 1)
+
         self._data["shareholder"] = self._load_shareholder_data(symbols)
+        self._track_load(load_stats, "shareholder", self._data["shareholder"], len(symbols))
+
         self._data["analyst_forecast"] = self._load_analyst_forecast(symbols)
+        self._track_load(load_stats, "analyst_forecast", self._data["analyst_forecast"], len(symbols))
 
         self._build_daily_index()
+        self._log_load_summary(load_stats)
 
         for key, df in self._data.items():
             if isinstance(df, pd.DataFrame):
@@ -86,6 +120,46 @@ class DataLoader(AbstractDataSource):
                 logger.info("  %s: %s", key, type(df).__name__)
 
         return self._data
+
+    def _track_load(self, stats: dict, name: str, data, expected_count: int) -> None:
+        """跟踪数据加载状态"""
+        if isinstance(data, pd.DataFrame):
+            if data.empty:
+                stats["failed"] += 1
+                stats["details"].append(f"  {name}: 0/{expected_count} (empty)")
+            else:
+                actual = len(data["symbol"].unique()) if "symbol" in data.columns else 1
+                if actual < expected_count:
+                    stats["partial"] += 1
+                    stats["details"].append(f"  {name}: {actual}/{expected_count} (partial)")
+                else:
+                    stats["success"] += 1
+                    stats["details"].append(f"  {name}: {actual}/{expected_count} (ok)")
+        elif isinstance(data, pd.DatetimeIndex):
+            if len(data) == 0:
+                stats["failed"] += 1
+                stats["details"].append(f"  {name}: empty")
+            else:
+                stats["success"] += 1
+                stats["details"].append(f"  {name}: {len(data)} dates")
+        else:
+            stats["failed"] += 1
+            stats["details"].append(f"  {name}: invalid type")
+
+    def _log_load_summary(self, stats: dict) -> None:
+        """输出加载汇总报告"""
+        total = stats["success"] + stats["partial"] + stats["failed"]
+        logger.info(
+            "Data loading complete: %d/%d sources loaded "
+            "(%d success, %d partial, %d failed)",
+            stats["success"] + stats["partial"],
+            total,
+            stats["success"],
+            stats["partial"],
+            stats["failed"]
+        )
+        if stats["failed"] > 0 or stats["partial"] > 0:
+            logger.info("Load details:\n%s", "\n".join(stats["details"]))
 
     def _build_daily_index(self):
         """从合并的 daily DataFrame 建立按 symbol 索引的字典"""
