@@ -65,6 +65,7 @@ from . import qlib_factors
 from . import analyst
 from . import events
 from . import macro
+from . import industry
 
 from . import intraday
 from . import intraday_volatility

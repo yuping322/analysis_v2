@@ -41,8 +41,7 @@ from .preprocess import (
 
 logger = logging.getLogger(__name__)
 
-# Barra 风格因子中不做中性化的因子（它们本身就是中性化的自变量）
-NEUTRALIZE_SKIP_FACTORS = {"size", "non_linear_size"}
+from analysis_v2.core.config import NEUTRALIZE_SKIP_FACTORS
 
 
 class PostProcessStep:

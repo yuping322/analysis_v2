@@ -94,7 +94,9 @@ def make_cache_key(func_name: str, **kwargs) -> str:
     return f"data:{hashlib.md5(raw.encode()).hexdigest()[:16]}"
 
 
-_global_cache = DataCache(max_items=2000, ttl_seconds=7200)
+from analysis_v2.core.config import DATA_CACHE_MAX_ITEMS, DATA_CACHE_TTL_SECONDS
+
+_global_cache = DataCache(max_items=DATA_CACHE_MAX_ITEMS, ttl_seconds=DATA_CACHE_TTL_SECONDS)
 
 
 def get_data_cache() -> DataCache:

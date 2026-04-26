@@ -37,14 +37,13 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+from analysis_v2.core.config import LOG_LEVEL, LOG_FORMAT, PROJECT_ROOT, FACTOR_CACHE_DIR
+
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    level=logging.DEBUG if LOG_LEVEL == "DEBUG" else logging.INFO,
+    format=LOG_FORMAT,
 )
 logger = logging.getLogger("example.factor_reader")
-
-PROJECT_ROOT = Path(__file__).parent.parent
-FACTOR_CACHE_DIR = PROJECT_ROOT / "data_cache" / "factors"
 
 
 def _init() -> None:

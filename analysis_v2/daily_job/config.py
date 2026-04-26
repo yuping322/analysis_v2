@@ -3,39 +3,28 @@
 定义要计算的因子列表和后处理配置。
 因子来自 factors 模块的注册表。
 
+基础配置（指数、标的）来自 core.config。
+
 查询可用因子:
     from analysis_v2.factors import FactorRegistry
     factors = FactorRegistry.list_factors()
 """
 
-from pathlib import Path
+from ..core.config import (
+    DEFAULT_SYMBOLS, INDICES,
+    LOOKBACK_DAYS, MAX_WORKERS,
+)
 
-PROJECT_ROOT = Path(__file__).parent.parent.parent
-CACHE_DIR = PROJECT_ROOT / "data_cache"
-RAW_CACHE_DIR = CACHE_DIR / "raw"
-FACTOR_CACHE_DIR = CACHE_DIR / "factors"
-
-LOOKBACK_DAYS = 250
-MAX_WORKERS = 4
-
-INDICES = [
-    "000300.SH",   # 沪深300
-    "000016.SH",   # 上证50
-    "000905.SH",   # 中证500
-    "399006.SZ",   # 创业板指
-]
-
-DEFAULT_SYMBOLS = [
-    "000001.SZ", "000002.SZ", "600000.SH",
-]
+LOOKBACK_DAYS = LOOKBACK_DAYS
+MAX_WORKERS = MAX_WORKERS
 
 TECHNICAL_FACTORS = [
     "ma_5", "ma_10", "ma_20",
     "ema_12", "ema_26",
     "rsi_6", "rsi_14",
-    "macd",  # DataFrame → 展开为 macd_dif, macd_dea, macd_hist
-    "kdj",  # DataFrame → 展开为 kdj_k, kdj_d, kdj_j
-    "boll",  # DataFrame → 展开为 boll_up, boll, boll_down, boll_width
+    "macd",  # DataFrame -> 展开为 macd_dif, macd_dea, macd_hist
+    "kdj",  # DataFrame -> 展开为 kdj_k, kdj_d, kdj_j
+    "boll",  # DataFrame -> 展开为 boll_up, boll, boll_down, boll_width
     "atr_14", "atr_6",
     "mac_60", "mac_120",
     "vol_ratio", "amount_ratio",
@@ -85,8 +74,8 @@ ALL_FACTORS = (
 )
 
 POSTPROCESS = {
-    "winsorize": {"enabled": True, "n": 3.0},
-    "standardize": {"enabled": True, "method": "zscore"},
+    "winsorize": {"enabled": True},
+    "standardize": {"enabled": True},
     "rank": {"enabled": False},
 }
 

@@ -30,11 +30,11 @@ CNE6_STYLE_FACTORS = [
 ]
 
 INDEX_MAP = {
-    "hs300": "000300.XSHG",
-    "csi500": "000905.XSHG",
-    "csi1000": "000852.XSHG",
-    "zz800": "000906.XSHG",
-    "zzqz": "000985.XSHG",
+    "hs300": "000300.SH",
+    "csi500": "000905.SH",
+    "csi1000": "000852.SH",
+    "zz800": "000906.SH",
+    "zzqz": "000985.SH",
 }
 
 
@@ -305,7 +305,7 @@ def compute_style_factor_returns_real(
     if factors is None:
         factors = CNE6_STYLE_FACTORS.copy()
 
-    index_code = INDEX_MAP.get(universe, "000300.XSHG")
+    index_code = INDEX_MAP.get(universe, "000300.SH")
 
     if end_date is None:
         end_date = pd.Timestamp.now().strftime("%Y-%m-%d")
@@ -484,7 +484,7 @@ def _calculate_beta(
         start_str = start_dt.strftime("%Y-%m-%d")
 
         index_df = data_source.get_index_daily(
-            "000300.XSHG",
+            "000300.SH",
             start_date=start_str,
             end_date=date_str,
         )

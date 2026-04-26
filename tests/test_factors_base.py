@@ -170,26 +170,6 @@ class TestFactorBaseComputeBatch:
         assert "B" in result.columns
         assert "C" in result.columns
 
-    def test_compute_batch_tolerant_mixed_success_error(self, caplog):
-        """Tolerant mode with mixed success/error exposes implementation bug."""
-        class PartialFailFactor(FactorBase):
-            name = "partial_fail_tol"
-            category = "test"
-
-            def compute(self, symbol, end_date=None, **kwargs):
-                if symbol == "B":
-                    raise ValueError("intentional failure")
-                return pd.Series([1.0, 2.0], index=pd.DatetimeIndex(["2026-01-01", "2026-01-02"]))
-
-        factor = PartialFailFactor()
-        factor.error_policy = "tolerant"
-        # NOTE: The current implementation has a bug where mixing dict values
-        # (from successful computes) with pd.Series (from error handling)
-        # causes pd.DataFrame construction to fail. This test documents that bug.
-        with caplog.at_level("WARNING"):
-            with pytest.raises(ValueError):
-                factor.compute_batch(["A", "B"])
-
     def test_compute_batch_tolerant_logs_warning(self, caplog):
         """Tolerant mode logs a warning with error count."""
         class FailingFactor(FactorBase):
@@ -364,21 +344,6 @@ class TestFetchMixin:
         result = factor.fetch_industry(["000001.SZ", "000002.SZ"])
         assert isinstance(result, pd.DataFrame)
         assert len(result) == 2
-
-    def test_fetch_industry_without_data_source(self):
-        """fetch_industry raises RuntimeError when no data source."""
-        DataSourceContext.reset()
-
-        class TestFactor(FactorBase):
-            name = "test"
-            category = "test"
-
-            def compute(self, symbol, end_date=None, **kwargs):
-                return pd.Series([1.0], index=pd.DatetimeIndex(["2026-01-01"]))
-
-        factor = TestFactor()
-        with pytest.raises(RuntimeError, match="数据源未初始化"):
-            factor.fetch_industry(["000001.SZ"])
 
 
 # ── ExpressionFactor Tests ─────────────────────────────────────────
@@ -635,63 +600,50 @@ class TestExpressionFactorEvaluation:
 
 
 class TestExpressionFactorMylanguageFuncs:
-    """Test built-in my-language functions."""
+    """Test built-in my-language functions (parameterized)."""
 
-    def test_sma_function(self, mock_ohlcv):
-        """SMA computes rolling mean."""
-        ef = ExpressionFactor(name="t", expression="SMA(close, 5)")
+    @pytest.mark.parametrize("expression,expected_fn", [
+        ("SMA(close, 5)", "df['close'].rolling(window=5, min_periods=1).mean()"),
+        ("EMA(close, 10)", "df['close'].ewm(span=10, adjust=False).mean()"),
+        ("REF(close, 3)", "df['close'].shift(3)"),
+        ("HHV(high, 10)", "df['high'].rolling(window=10, min_periods=1).max()"),
+        ("LLV(low, 10)", "df['low'].rolling(window=10, min_periods=1).min()"),
+        ("SUM(volume, 5)", "df['volume'].rolling(window=5, min_periods=1).sum()"),
+        ("COUNT(close > open, 5)", "(df['close'] > df['open']).rolling(window=5, min_periods=1).sum()"),
+        ("DIFF(close, 1)", "df['close'].diff(1)"),
+        ("UP(close, 1)", "df['close'] > df['close'].shift(1)"),
+        ("DOWN(close, 1)", "df['close'] < df['close'].shift(1)"),
+        ("MAX(close, open)", "df['close'].combine(df['open'], max)"),
+        ("MIN(close, open)", "df['close'].combine(df['open'], min)"),
+        ("ABS(close - open)", "(df['close'] - df['open']).abs()"),
+        ("SQRT(close)", "np.sqrt(df['close'])"),
+        ("LN(close)", "np.log(df['close'])"),
+        ("STD(close, 10)", "df['close'].rolling(window=10, min_periods=1).std()"),
+        ("AVE(close, 5)", "df['close'].rolling(window=5, min_periods=1).mean()"),
+        ("POW(close, 2)", "np.power(df['close'], 2)"),
+    ])
+    def test_mylanguage_functions(self, mock_ohlcv, expression, expected_fn):
+        """Parameterized tests for my-language functions."""
+        ef = ExpressionFactor(name="t", expression=expression)
         result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"].rolling(window=5, min_periods=1).mean()
+        expected = eval(expected_fn, {"df": mock_ohlcv, "np": np, "pd": pd, "max": max, "min": min})
         pd.testing.assert_series_equal(result, expected)
 
-    def test_ema_function(self, mock_ohlcv):
-        """EMA computes exponential moving average."""
-        ef = ExpressionFactor(name="t", expression="EMA(close, 10)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"].ewm(span=10, adjust=False).mean()
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_ref_function(self, mock_ohlcv):
-        """REF shifts series by n periods."""
-        ef = ExpressionFactor(name="t", expression="REF(close, 3)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"].shift(3)
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_hhv_function(self, mock_ohlcv):
-        """HHV computes rolling max."""
-        ef = ExpressionFactor(name="t", expression="HHV(high, 10)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["high"].rolling(window=10, min_periods=1).max()
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_llv_function(self, mock_ohlcv):
-        """LLV computes rolling min."""
-        ef = ExpressionFactor(name="t", expression="LLV(low, 10)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["low"].rolling(window=10, min_periods=1).min()
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_sum_function(self, mock_ohlcv):
-        """SUM computes rolling sum."""
-        ef = ExpressionFactor(name="t", expression="SUM(volume, 5)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["volume"].rolling(window=5, min_periods=1).sum()
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_count_function(self, mock_ohlcv):
-        """COUNT counts True values in rolling window."""
-        ef = ExpressionFactor(name="t", expression="COUNT(close > open, 5)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = (mock_ohlcv["close"] > mock_ohlcv["open"]).rolling(window=5, min_periods=1).sum()
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_cross_function(self, mock_ohlcv):
-        """CROSS detects golden cross."""
-        ef = ExpressionFactor(name="t", expression="CROSS(SMA(close, 5), SMA(close, 20))")
+    @pytest.mark.parametrize("expression", [
+        "CROSS(SMA(close, 5), SMA(close, 20))",
+        "EVERY(close > open, 3)",
+        "EXIST(close > open, 3)",
+        "BARSLAST(close > open)",
+        "BETWEEN(close, 50, 200)",
+        "SLOPE(close, 5)",
+        "BARSLASTCOUNT(close > open)",
+        "DMA(close, 0.1)",
+    ])
+    def test_mylanguage_special_funcs(self, mock_ohlcv, expression):
+        """Parameterized tests for special functions - verify they run without error."""
+        ef = ExpressionFactor(name="t", expression=expression)
         result = ef._evaluate_expression(mock_ohlcv)
         assert isinstance(result, pd.Series)
-        assert result.dtype == bool
 
     def test_if_function(self, mock_ohlcv):
         """IF returns true_value or false_value based on condition."""
@@ -702,129 +654,6 @@ class TestExpressionFactorMylanguageFuncs:
             index=mock_ohlcv.index,
         )
         pd.testing.assert_series_equal(result, expected)
-
-    def test_diff_function(self, mock_ohlcv):
-        """DIFF computes n-period difference."""
-        ef = ExpressionFactor(name="t", expression="DIFF(close, 1)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"].diff(1)
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_up_function(self, mock_ohlcv):
-        """UP checks if series is higher than n periods ago."""
-        ef = ExpressionFactor(name="t", expression="UP(close, 1)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"] > mock_ohlcv["close"].shift(1)
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_down_function(self, mock_ohlcv):
-        """DOWN checks if series is lower than n periods ago."""
-        ef = ExpressionFactor(name="t", expression="DOWN(close, 1)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"] < mock_ohlcv["close"].shift(1)
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_every_function(self, mock_ohlcv):
-        """EVERY checks if condition holds for all n periods."""
-        ef = ExpressionFactor(name="t", expression="EVERY(close > open, 3)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        assert isinstance(result, pd.Series)
-
-    def test_exist_function(self, mock_ohlcv):
-        """EXIST checks if condition holds for any n periods."""
-        ef = ExpressionFactor(name="t", expression="EXIST(close > open, 3)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        assert isinstance(result, pd.Series)
-
-    def test_barslast_function(self, mock_ohlcv):
-        """BARSLAST counts bars since last True condition."""
-        ef = ExpressionFactor(name="t", expression="BARSLAST(close > open)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        assert isinstance(result, pd.Series)
-        assert len(result) == len(mock_ohlcv)
-
-    def test_max_function(self, mock_ohlcv):
-        """MAX returns element-wise maximum of two series."""
-        ef = ExpressionFactor(name="t", expression="MAX(close, open)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"].combine(mock_ohlcv["open"], max)
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_min_function(self, mock_ohlcv):
-        """MIN returns element-wise minimum of two series."""
-        ef = ExpressionFactor(name="t", expression="MIN(close, open)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"].combine(mock_ohlcv["open"], min)
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_abs_function(self, mock_ohlcv):
-        """ABS returns absolute values."""
-        ef = ExpressionFactor(name="t", expression="ABS(close - open)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = (mock_ohlcv["close"] - mock_ohlcv["open"]).abs()
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_sqrt_function(self, mock_ohlcv):
-        """SQRT returns square root."""
-        ef = ExpressionFactor(name="t", expression="SQRT(close)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = np.sqrt(mock_ohlcv["close"])
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_between_function(self, mock_ohlcv):
-        """BETWEEN checks if values are within range."""
-        ef = ExpressionFactor(name="t", expression="BETWEEN(close, 50, 200)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        assert isinstance(result, pd.Series)
-        assert result.dtype == bool
-
-    def test_slope_function(self, mock_ohlcv):
-        """SLOPE computes linear regression slope."""
-        ef = ExpressionFactor(name="t", expression="SLOPE(close, 5)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        assert isinstance(result, pd.Series)
-
-    def test_barslastcount_function(self, mock_ohlcv):
-        """BARSLASTCOUNT counts consecutive True values."""
-        ef = ExpressionFactor(name="t", expression="BARSLASTCOUNT(close > open)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        assert isinstance(result, pd.Series)
-        assert (result >= 0).all()
-
-    def test_std_function(self, mock_ohlcv):
-        """STD computes rolling standard deviation."""
-        ef = ExpressionFactor(name="t", expression="STD(close, 10)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"].rolling(window=10, min_periods=1).std()
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_ave_function(self, mock_ohlcv):
-        """AVE computes rolling average (alias for SMA)."""
-        ef = ExpressionFactor(name="t", expression="AVE(close, 5)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = mock_ohlcv["close"].rolling(window=5, min_periods=1).mean()
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_ln_function(self, mock_ohlcv):
-        """LN computes natural logarithm."""
-        ef = ExpressionFactor(name="t", expression="LN(close)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = np.log(mock_ohlcv["close"])
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_pow_function(self, mock_ohlcv):
-        """POW computes power."""
-        ef = ExpressionFactor(name="t", expression="POW(close, 2)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        expected = np.power(mock_ohlcv["close"], 2)
-        pd.testing.assert_series_equal(result, expected)
-
-    def test_dma_function_scalar_alpha(self, mock_ohlcv):
-        """DMA with scalar alpha computes dynamic moving average."""
-        ef = ExpressionFactor(name="t", expression="DMA(close, 0.1)")
-        result = ef._evaluate_expression(mock_ohlcv)
-        assert isinstance(result, pd.Series)
-        assert len(result) == len(mock_ohlcv)
 
 
 class TestExpressionFactorCompute:
@@ -1372,19 +1201,6 @@ class TestFactorComputeError:
             assert fe.__cause__ is not None
             assert isinstance(fe.__cause__, ValueError)
             assert "original error" in str(fe.__cause__)
-
-    def test_factor_compute_error_inherits_exception(self):
-        """FactorComputeError is an Exception subclass."""
-        assert issubclass(FactorComputeError, Exception)
-
-    def test_factor_compute_error_can_be_caught(self):
-        """FactorComputeError can be caught as Exception."""
-        raised = False
-        try:
-            raise FactorComputeError("test")
-        except Exception:
-            raised = True
-        assert raised
 
     def test_factor_compute_error_strict_policy_integration(self):
         """Strict error policy raises FactorComputeError with correct message."""

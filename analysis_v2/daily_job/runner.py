@@ -14,7 +14,10 @@ from typing import List, Optional
 
 import pandas as pd
 
-from .config import DEFAULT_SYMBOLS, LOOKBACK_DAYS, FACTOR_CACHE_DIR
+from analysis_v2.core.config import (
+    DEFAULT_SYMBOLS, LOOKBACK_DAYS, FACTOR_CACHE_DIR,
+    LOG_LEVEL, LOG_FORMAT,
+)
 from .factor_computer import FactorComputer
 from .data_loader import DataLoader
 from ..core.cache import FactorStore
@@ -116,8 +119,8 @@ def main():
     args = parser.parse_args()
 
     logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        level=logging.DEBUG if LOG_LEVEL == "DEBUG" else logging.INFO,
+        format=LOG_FORMAT,
     )
 
     date = args.date or datetime.now().strftime("%Y-%m-%d")

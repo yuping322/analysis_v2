@@ -61,14 +61,15 @@ def _print_table(df: pd.DataFrame) -> None:
     for row in rows:
         print("  ".join(_pad(row[i], col_widths[i]) for i in range(len(cols))))
 
+from analysis_v2.core.config import LOG_LEVEL, LOG_FORMAT
+
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    level=logging.DEBUG if LOG_LEVEL == "DEBUG" else logging.INFO,
+    format=LOG_FORMAT,
 )
 logger = logging.getLogger("cli")
 
-PROJECT_ROOT = Path(__file__).parent.parent
-FACTOR_CACHE_DIR = PROJECT_ROOT / "data_cache" / "factors"
+from analysis_v2.core.config import PROJECT_ROOT, FACTOR_CACHE_DIR
 
 
 def _init() -> None:

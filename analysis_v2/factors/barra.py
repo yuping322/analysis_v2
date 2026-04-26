@@ -67,7 +67,7 @@ class BetaFactor(FactorBase):
         end_date: Optional[str] = None,
         window: int = 252,
         halflife: int = 63,
-        index_code: str = "000300.XSHG",
+        index_code: str = "000300.SH",
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")
@@ -178,7 +178,7 @@ class ResidualVolatilityFactor(FactorBase):
         symbol: str,
         end_date: Optional[str] = None,
         window: int = 252,
-        index_code: str = "000300.XSHG",
+        index_code: str = "000300.SH",
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")

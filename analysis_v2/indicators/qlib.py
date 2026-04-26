@@ -26,7 +26,7 @@ Qlib Alpha158/360 因子提取器
 import os
 import shutil
 import sys
-import tempfile
+from analysis_v2.core.config import TEMP_DIR, QLIB_ENABLED
 import warnings
 from pathlib import Path
 from typing import Optional, List, Dict, Union
@@ -233,11 +233,6 @@ class QlibFactorExtractor:
         """
         从 OHLCV 数据提取单个 Qlib 因子
 
-        Args:
-            ohlcv: OHLCV 数据，索引为日期，必须包含 open/high/low/close/volume 列
-            factor_name: 因子名称（如 'BETA10', 'RSI10'）
-            factor_set: 因子集名称
-
         Returns:
             因子值 Series，索引为日期
         """
@@ -247,7 +242,7 @@ class QlibFactorExtractor:
         if factor_set not in cls.SUPPORTED_SETS:
             raise ValueError(f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}")
 
-        tmpdir = tempfile.mkdtemp(prefix='qlib_extract_')
+        tmpdir = tempfile.mkdtemp(prefix='qlib_extract_', dir=TEMP_DIR)
         try:
             qlib_dir = Path(tmpdir) / 'qlib_data'
             _build_qlib_dataset(ohlcv, qlib_dir)
@@ -306,7 +301,7 @@ class QlibFactorExtractor:
         if factor_set not in cls.SUPPORTED_SETS:
             raise ValueError(f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}")
 
-        tmpdir = tempfile.mkdtemp(prefix='qlib_extract_')
+        tmpdir = tempfile.mkdtemp(prefix='qlib_extract_', dir=TEMP_DIR)
         try:
             qlib_dir = Path(tmpdir) / 'qlib_data'
             _build_qlib_dataset(ohlcv, qlib_dir)

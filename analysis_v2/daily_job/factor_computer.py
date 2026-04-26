@@ -16,8 +16,14 @@ from ..factors.preprocess import Preprocessor, neutralize_cross_section
 
 logger = logging.getLogger(__name__)
 
-# Barra 风格因子中不做中性化的因子（它们本身就是中性化的自变量）
-NEUTRALIZE_SKIP_FACTORS = {"size", "non_linear_size"}
+from analysis_v2.core.config import NEUTRALIZE_SKIP_FACTORS
+
+# 申万一级28个行业因子名（不做后处理）
+try:
+    from ..factors.industry import get_industry_factor_names
+    INDUSTRY_FACTORS = set(get_industry_factor_names())
+except ImportError:
+    INDUSTRY_FACTORS = set()
 
 
 @dataclass
@@ -217,24 +223,29 @@ class FactorComputer:
         """应用后处理（winsorize → neutralize → standardize）
 
         标准流程:
-            1. winsorize（去极值）
-            2. neutralize（行业+市值中性化，size 因子跳过）
-            3. standardize（标准化）
+            1. winsorize（去极值，skip size和industry因子）
+            2. neutralize（行业+市值中性化，skip size和industry因子）
+            3. standardize（标准化，skip industry因子）
         """
         factor_cols = self._get_factor_cols(df)
         if not factor_cols:
             return df
 
-        if self.postprocess.get("winsorize", {}).get("enabled"):
-            df = self._winsorize_cs(df, factor_cols)
+        skip_postprocess = NEUTRALIZE_SKIP_FACTORS | INDUSTRY_FACTORS
 
-        # 中性化：自动执行，跳过 size 相关因子
-        neutralize_cols = [c for c in factor_cols if c not in NEUTRALIZE_SKIP_FACTORS]
+        if self.postprocess.get("winsorize", {}).get("enabled"):
+            winsorize_cols = [c for c in factor_cols if c not in skip_postprocess]
+            if winsorize_cols:
+                df = self._winsorize_cs(df, winsorize_cols)
+
+        neutralize_cols = [c for c in factor_cols if c not in skip_postprocess]
         if neutralize_cols:
             df = self._neutralize_cs(df, neutralize_cols, symbols, date)
 
         if self.postprocess.get("standardize", {}).get("enabled"):
-            df = self._standardize_cs(df, factor_cols)
+            standardize_cols = [c for c in factor_cols if c not in INDUSTRY_FACTORS]
+            if standardize_cols:
+                df = self._standardize_cs(df, standardize_cols)
 
         return df
 

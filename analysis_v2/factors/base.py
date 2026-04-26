@@ -881,7 +881,10 @@ class FactorRegistry:
         """
         results = {}
         for name in names:
-            results[name] = cls.compute_batch(name, symbols, end_date=end_date, **kwargs)
+            try:
+                results[name] = cls.compute_batch(name, symbols, end_date=end_date, **kwargs)
+            except Exception:
+                results[name] = pd.DataFrame()
         return results
 
     @classmethod

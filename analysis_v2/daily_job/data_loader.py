@@ -94,6 +94,12 @@ class DataLoader:
             df = group.drop(columns=["symbol"], errors="ignore").copy()
             if "date" in df.columns:
                 df = df.set_index("date")
+            elif df.index.name == "date":
+                pass
+            else:
+                df = df.reset_index()
+                if "date" in df.columns:
+                    df = df.set_index("date")
             self._daily_by_symbol[symbol] = df
 
     # =========================================================================
@@ -343,16 +349,20 @@ class DataLoader:
                 continue
             df = df.copy()
             df["symbol"] = symbol
+            if df.index.name == "date" and "date" not in df.columns:
+                df = df.reset_index()
+            elif "date" not in df.columns:
+                df = df.reset_index()
+                if df.columns[0] == "index":
+                    df.rename(columns={"index": "date"}, inplace=True)
             rows.append(df)
 
         if not rows:
             return pd.DataFrame()
 
-        combined = pd.concat(rows, ignore_index=True)
-        if combined.index.name == "date" or "date" not in combined.columns:
-            combined = combined.reset_index()
-            if "date" not in combined.columns and combined.columns[0] == "index":
-                combined = combined.rename(columns={"index": "date"})
+        combined = pd.concat(rows, ignore_index=False)
+        if "date" not in combined.columns and combined.columns[0] == "index":
+            combined = combined.rename(columns={"index": "date"})
         return combined
 
     def _load_valuation(self, date: str, symbols: List[str]) -> pd.DataFrame:

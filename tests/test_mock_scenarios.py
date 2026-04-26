@@ -1,5 +1,10 @@
 """Mock 数据场景测试 - 节假日、停牌、缺失数据
 
+This file tests factor resilience to bad data scenarios including holidays,
+suspensions, and missing data. It uses mocked indicators to avoid heavy
+dependencies (TA-Lib, akshare, etc.) and focuses on verifying that factors
+handle edge cases gracefully without crashing.
+
 测试所有因子在以下场景下的表现:
 1. 节假日场景 - 交易日历排除中国法定节假日
 2. 停牌场景 - 股票停牌期间无行情数据
@@ -119,9 +124,6 @@ try:
     register_all_talib()
 except Exception:
     pass
-
-# Save all registered factors at module load time (before any test clears them)
-_ALL_REGISTERED_FACTORS = FactorRegistry.list_factors()
 
 
 # ── 中国A股法定节假日（2020-2026简化版）──────────────────────────
@@ -511,7 +513,7 @@ class TestSuspensionScenarios:
         # 停牌场景下允许部分因子失败，但不应全部失败
         non_skipped = len(results["passed"]) + len(results["failed"])
         fail_rate = len(results["failed"]) / max(non_skipped, 1)
-        assert fail_rate < 0.5, f"Too many factors failed in suspension scenario: {results['failed'][:5]}"
+        assert fail_rate < 0.3, f"Too many factors failed in suspension scenario: {results['failed'][:5]}"
 
     def test_non_suspended_stock_normal(self, suspension_data_source):
         """未停牌的股票数据应正常"""
@@ -566,7 +568,7 @@ class TestMissingDataScenarios:
         # 缺失数据场景下允许部分因子失败
         non_skipped = len(results["passed"]) + len(results["failed"])
         fail_rate = len(results["failed"]) / max(non_skipped, 1)
-        assert fail_rate < 0.5, f"Too many factors failed in missing data scenario: {results['failed'][:5]}"
+        assert fail_rate < 0.3, f"Too many factors failed in missing data scenario: {results['failed'][:5]}"
 
 
 # ── 综合场景: 所有场景组合测试 ────────────────────────────────────
@@ -677,7 +679,7 @@ class TestCombinedScenarios:
         # 综合场景下，失败率应控制在合理范围
         non_skipped = len(results["passed"]) + len(results["failed"])
         fail_rate = len(results["failed"]) / max(non_skipped, 1)
-        assert fail_rate < 0.3, f"Too many factors failed in combined scenario ({fail_rate:.1%}): {results['failed'][:5]}"
+        assert fail_rate < 0.2, f"Too many factors failed in combined scenario ({fail_rate:.1%}): {results['failed'][:5]}"
 
 
 # ── 边缘场景测试 ──────────────────────────────────────────────────
@@ -748,7 +750,7 @@ class TestEdgeCases:
         
         # 空数据下允许部分因子抛出异常，但大部分应优雅处理
         fail_rate = len(results["failed"]) / max(len(registered_factors), 1)
-        assert fail_rate < 0.8, f"Too many factors crashed with empty data: {results['failed'][:5]}"
+        assert fail_rate < 0.5, f"Too many factors crashed with empty data: {results['failed'][:5]}"
 
     def test_factors_with_short_data(self, holiday_data_source, registered_factors):
         """所有因子在极短数据（仅5天）下应正常处理"""
@@ -810,7 +812,7 @@ class TestBatchFactorComputation:
         
         # Allow some failures due to pandas compatibility
         fail_rate = len(failed) / max(len(test_factors), 1)
-        assert fail_rate < 0.5, f"Batch compute failed: {failed[:3]}"
+        assert fail_rate < 0.3, f"Batch compute failed: {failed[:3]}"
 
     def test_batch_compute_with_suspensions(self, suspension_data_source, registered_factors):
         """批量计算因子在停牌场景下应正常"""
@@ -900,7 +902,7 @@ class TestOHLCVMissingData:
         # OHLCV 缺失场景下，允许部分因子产生高 NaN 比例，但不应该崩溃
         non_skipped = len(results["passed"]) + len(results["failed"])
         fail_rate = len(results["failed"]) / max(non_skipped, 1)
-        assert fail_rate < 0.5, f"Too many factors crashed with OHLCV missing: {results['failed'][:5]}"
+        assert fail_rate < 0.3, f"Too many factors crashed with OHLCV missing: {results['failed'][:5]}"
 
 
 class TestMultipleSuspensions:
@@ -965,7 +967,7 @@ class TestMultipleSuspensions:
         
         non_skipped = len(results["passed"]) + len(results["failed"])
         fail_rate = len(results["failed"]) / max(non_skipped, 1)
-        assert fail_rate < 0.5, f"Too many factors failed with multiple suspensions: {results['failed'][:5]}"
+        assert fail_rate < 0.3, f"Too many factors failed with multiple suspensions: {results['failed'][:5]}"
 
 
 class TestFullSuspensionWindow:
@@ -1022,7 +1024,7 @@ class TestFullSuspensionWindow:
         # 完全停牌场景下，因子可能返回空结果或部分 NaN，但不应该崩溃
         non_skipped = len(results["passed"]) + len(results["failed"])
         fail_rate = len(results["failed"]) / max(non_skipped, 1)
-        assert fail_rate < 0.5, f"Too many factors crashed with full suspension: {results['failed'][:5]}"
+        assert fail_rate < 0.3, f"Too many factors crashed with full suspension: {results['failed'][:5]}"
 
 
 class TestStrictErrorPolicy:
