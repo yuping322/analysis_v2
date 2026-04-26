@@ -4,6 +4,8 @@
 
 ## 1. 顶层架构图
 
+### 1.1 系统分层架构
+
 ```mermaid
 graph TB
     subgraph 上游数据提供商
@@ -17,10 +19,11 @@ graph TB
     subgraph 数据源适配层
         AK[AKShareDataSource<br/>akshare_adapter.py]
         Mock[MockDataSource<br/>mock_adapter.py]
+        JK2BT[jk2bt_data_adapter.py]
     end
 
     subgraph 抽象接口层
-        ADS[AbstractDataSource<br/>abstract_data_source.py]
+        ADS[AbstractDataSource<br/>abstract_data_source.py<br/>25个抽象方法]
     end
 
     subgraph 数据加载层
@@ -28,7 +31,8 @@ graph TB
     end
 
     subgraph 因子计算层
-        FR[FactorRegistry<br/>factors/base.py]
+        FR[FactorRegistry<br/>factors/base.py<br/>注册表类]
+        FB[FactorBase<br/>因子基类]
         Factors[各类因子实现<br/>factors/*.py]
     end
 
@@ -44,15 +48,43 @@ graph TB
 
     AK --> ADS
     Mock --> ADS
+    JK2BT --> ADS
 
     ADS --> DL
+    ADS --> FB
     ADS --> Factors
 
-    DL --> Factors
-    FR --> Factors
-
+    DL --> FR
+    FR --> FB
+    FB --> Factors
     Factors --> API
 ```
+
+### 1.2 因子类继承体系
+
+```mermaid
+graph TB
+    subgraph 因子继承体系
+        ABC[ABC<br/>抽象基类]
+        FetchMixin[FetchMixin<br/>数据获取Mixin]
+        FactorBase[FactorBase<br/>因子基类]
+        ExpressionFactor[ExpressionFactor<br/>表达式因子]
+        Factors[具体因子实现<br/>factors/*.py]
+    end
+
+    ABC --> FetchMixin
+    ABC --> FactorBase
+    FetchMixin --> FactorBase
+    FactorBase --> ExpressionFactor
+    FactorBase --> Factors
+```
+
+**继承关系说明：**
+- `ABC`: Python 内置抽象基类
+- `FetchMixin`: 数据获取能力复用，提供 `fetch_ohlcv()`, `fetch_valuation()` 等方法
+- `FactorBase`: 所有因子的基类，定义 `compute()` 抽象方法
+- `FactorRegistry`: **独立的注册表类**，不继承 `FactorBase`，通过装饰器模式注册因子
+- `ExpressionFactor`: 支持表达式语言的因子基类
 
 ## 2. 抽象数据源接口分类
 
@@ -80,8 +112,8 @@ graph LR
         E1[get_bond_yield]
         E2[get_market_spot]
         E3[get_money_flow]
-        E4[get_north_money]
-        E5[get_north_money_holdings]
+        E4[get_north_money_holdings]
+        E5[get_north_money]
         E6[get_analyst_forecast]
         E7[get_shareholder_data]
         E8[get_macro_indicator]
@@ -99,19 +131,24 @@ graph LR
 ```mermaid
 graph LR
     subgraph 技术因子
-        T1[ma_5, ma_10, ma_20<br/>ma_60, ma_120]
+        T1[ma_5, ma_10, ma_20<br/>mac_60, mac_120]
         T2[ema_12, ema_26]
         T3[macd<br/>macd_dif/dea/hist]
         T4[rsi_6, rsi_14]
         T5[kdj<br/>kdj_k/d/j]
         T6[boll<br/>boll_upper/mid/lower]
         T7[atr_6, atr_14]
-        T8[aroon_down, aroon_up_25<br/>aroon_down_25]
+        T8[aroon_down<br/>仅用low字段]
         T9[roc_6, roc_10, roc_12<br/>roc_20, roc_60, roc_120]
         T10[boll_up, boll_down<br/>boll_width]
         T11[vol_ratio]
         T12[vwap]
         T13[amount_ratio]
+        T14[bias_5, bias_6, bias_10<br/>bias_12, bias_20, bias_24<br/>bias_60]
+        T15[emac_10, emac_12, emac_20<br/>emac_26, emac_60, emac_120]
+        T16[momentum_10]
+        T17[macdc]
+        T18[aroon_up_25<br/>aroon_down_25]
     end
 
     T1 --> OHLCV[get_stock_daily<br/>close]
@@ -121,12 +158,17 @@ graph LR
     T5 --> OHLCV2[get_stock_daily<br/>high/low/close]
     T6 --> OHLCV
     T7 --> OHLCV2
-    T8 --> OHLCV3[get_stock_daily<br/>high/low]
+    T8 --> LOW[get_stock_daily<br/>low]
     T9 --> OHLCV
     T10 --> OHLCV
     T11 --> VOL[get_stock_daily<br/>volume]
     T12 --> OHLCV4[get_stock_daily<br/>close/volume]
     T13 --> TURN[get_stock_daily<br/>turnover_rate]
+    T14 --> OHLCV
+    T15 --> OHLCV
+    T16 --> OHLCV
+    T17 --> OHLCV
+    T18 --> LOW
 ```
 
 ### 3.2 成交量因子 (volume) → get_stock_daily
@@ -342,6 +384,40 @@ graph LR
     A1 --> AF[get_analyst_forecast<br/>eps_mean/num_analysts<br/>...]
 ```
 
+### 3.14 Qlib Alpha 因子 → get_stock_daily
+
+```mermaid
+graph LR
+    subgraph Alpha101 (101个因子)
+        A101_1[alpha101_001 ~ alpha101_030<br/>主要使用close]
+        A101_2[alpha101_031 ~ alpha101_060<br/>混合价格+成交量]
+        A101_3[alpha101_061 ~ alpha101_101<br/>大量使用open/close/volume组合]
+    end
+
+    subgraph Alpha191 (191个因子)
+        A191_1[alpha191_001 ~ alpha191_070<br/>完整实现：close, high, low, volume, vwap]
+        A191_2[alpha191_071 ~ alpha191_191<br/>占位符实现，仅用close]
+    end
+
+    A101_1 --> OHLCV[get_stock_daily<br/>close/open/high/low/volume]
+    A101_2 --> OHLCV
+    A101_3 --> OHLCV
+    A191_1 --> OHLCV2[get_stock_daily<br/>含amount(vwap计算)]
+    A191_2 --> CLOSE[get_stock_daily<br/>close]
+```
+
+**Alpha101 因子数据源依赖统计：**
+| 依赖字段 | 使用因子数 |
+|---------|-----------|
+| close | ~100% |
+| open | ~40% |
+| volume | ~35% |
+| high | ~10% |
+| low | ~5% |
+
+**Alpha191 新增字段：**
+- `amount`: 用于 VWAP 计算（alpha191_007, 008, 011, 012, 015, 035, 038, 040, 043, 044, 054, 058, 061, 070）
+
 ## 4. 上游数据源映射
 
 ```mermaid
@@ -352,21 +428,21 @@ graph LR
         A3[get_index_daily] --> TX3[腾讯 API<br/>stock_zh_index_daily_tx]
 
         B1[get_valuation] --> EM1[东方财富<br/>stock_value_em]
-        B2[get_market_spot] --> EM2[东方财富<br/>stock_zh_a_spot_em]
+        B2[get_market_spot] --> SINA1[新浪财经<br/>stock_zh_a_spot]
         B3[get_north_money] --> EM3[东方财富<br/>stock_hsgt_hist_em]
-        B4[get_north_money_holdings] --> EM4[东方财富<br/>stock_hsgt_stock_em]
+        B4[get_north_money_holdings] --> EM4[东方财富<br/>stock_hsgt_individual_em]
         B5[get_money_flow] --> EM5[东方财富<br/>stock_individual_fund_flow]
 
-        C1[get_financial] --> SINA1[新浪财经<br/>stock_financial_report_sina]
-        C2[get_finance_indicators] --> SINA2[新浪财经<br/>stock_financial_analysis_indicator]
+        C1[get_financial] --> SINA2[新浪财经<br/>stock_financial_report_sina]
+        C2[get_finance_indicators] --> SINA3[新浪财经<br/>stock_financial_analysis_indicator]
 
         D1[get_industry_list] --> THS1[同花顺<br/>stock_board_industry_name_ths]
-        D2[get_industry_daily] --> THS2[同花顺<br/>stock_board_industry_hist_ths]
-        D3[get_industry_classification] --> THS3[同花顺<br/>stock_board_industry_cons_ths]
+        D2[get_industry_daily] --> THS2[同花顺<br/>stock_board_industry_index_ths]
+        D3[get_industry_classification] --> JC1[巨潮资讯<br/>stock_profile_cninfo]
 
-        E1[get_stock_info] --> JC1[巨潮资讯<br/>stock_profile_cninfo]
+        E1[get_stock_info] --> JC2[巨潮资讯<br/>stock_profile_cninfo]
         E2[get_trading_calendar] --> AK1[AKShare 内置<br/>tool_trade_date_hist_sina]
-        E3[get_bond_yield] --> AK2[AKShare 内置<br/>bond_china_yield]
+        E3[get_bond_yield] --> AK2[AKShare 内置<br/>bond_zh_us_rate]
         E4[get_macro_indicator] --> AK3[AKShare 内置<br/>macro_china_shibor_all]
     end
 ```
@@ -392,19 +468,22 @@ graph TB
     end
 
     subgraph 因子类别
-        TEC[技术因子<br/>~30个]
+        TEC[技术因子<br/>44个]
         VOL[成交量因子<br/>~20个]
         VAL[估值因子<br/>~10个]
-        FIN[财务因子<br/>~80个]
-        GRO[成长因子<br/>~5个]
-        BAR[Barra因子<br/>~10个]
-        MOM[动量因子<br/>~5个]
-        SEN[情绪因子<br/>~10个]
+        FIN[财务因子<br/>~85个]
+        GRO[成长因子<br/>3个]
+        BAR[Barra因子<br/>11个]
+        MOM[动量因子<br/>25个]
+        SEN[情绪因子<br/>16个]
         MF[资金流因子<br/>~6个]
         NOR[北向因子<br/>~4个]
-        MAC[宏观因子<br/>~2个]
-        INT[日内因子<br/>~5个]
-        ANA[分析师因子<br/>~3个]
+        MAC[宏观因子<br/>1个]
+        INT[日内因子<br/>28个]
+        ANA[分析师因子<br/>2个]
+        QLIB[Qlib Alpha<br/>292个]
+        SQ[风格质量<br/>75个]
+        OTHER[其他因子<br/>~40个]
     end
 
     TX_API --> AK_DS
@@ -429,6 +508,9 @@ graph TB
     DS --> |get_stock_daily<br/>get_macro_indicator| MAC
     DS --> |get_stock_minute| INT
     DS --> |get_analyst_forecast| ANA
+    DS --> |get_stock_daily| QLIB
+    DS --> |get_stock_daily| SQ
+    DS --> |get_stock_daily| OTHER
 ```
 
 ## 6. 每日批量计算数据流
@@ -483,18 +565,28 @@ sequenceDiagram
 
 ## 7. 数据源方法详细说明
 
-| 方法名 | 数据类别 | 返回列 | 上游API | 因子使用示例 |
-|--------|---------|--------|---------|-------------|
-| `get_stock_daily` | 股票日线 | open, high, low, close, volume, amount, turnover_rate | 腾讯 stock_zh_a_hist_tx | ma_5, rsi_14, vol_5, beta |
-| `get_stock_minute` | 股票分钟线 | open, high, low, close, volume, amount | 腾讯 stock_zh_a_minute | intraday_volatility |
-| `get_valuation` | 估值数据 | pe_ratio, pb_ratio, ps_ratio, pcf_ratio, market_cap, circulating_market_cap | 东方财富 stock_value_em | pe_ratio, market_cap, size |
-| `get_financial` | 财务报表 | 利润表/资产负债表/现金流量表各科目 | 新浪财经 stock_financial_report_sina | roe, eps, revenue_growth |
-| `get_finance_indicators` | 财务指标 | roe, roa, gross_profit_margin, ... | 新浪财经 stock_financial_analysis_indicator | roe_pct, eps |
-| `get_index_daily` | 指数日线 | open, high, low, close, volume | 腾讯 stock_zh_index_daily_tx | beta, residual_volatility |
-| `get_north_money_holdings` | 北向持仓 | hold_shares, hold_ratio, hold_amount | 东方财富 stock_hsgt_stock_em | north_net_inflow |
-| `get_money_flow` | 资金流向 | net_inflow, net_inflow_small/medium/large/super | 东方财富 stock_individual_fund_flow | money_flow_20 |
-| `get_macro_indicator` | 宏观指标 | shibor, cpi, ppi, pmi | AKShare macro_china_* | shibor_beta |
-| `get_analyst_forecast` | 分析师预测 | eps_mean, num_analysts, ... | AKShare stock_analyst_detail_em | analyst_eps_forecast |
+| 方法名 | 参数 | 数据类别 | 返回列 | 上游API | 因子使用示例 |
+|--------|------|---------|--------|---------|-------------|
+| `get_stock_daily` | symbol, end_date, count?, adjust? | 股票日线 | open, high, low, close, volume, amount, turnover_rate | 腾讯 stock_zh_a_hist_tx | ma_5, rsi_14, vol_5, beta |
+| `get_stock_minute` | symbol, end_date, freq? | 股票分钟线 | open, high, low, close, volume, amount | 腾讯 stock_zh_a_minute | intraday_volatility |
+| `get_valuation` | symbol, end_date? | 估值数据 | pe_ratio, pb_ratio, ps_ratio, pcf_ratio, market_cap, circulating_market_cap | 东方财富 stock_value_em | pe_ratio, market_cap, size |
+| `get_financial` | symbol, table, period? | 财务报表 | 利润表/资产负债表/现金流量表各科目 | 新浪财经 stock_financial_report_sina | roe, eps, revenue_growth |
+| `get_finance_indicators` | symbol, end_date? | 财务指标 | roe, roa, gross_profit_margin, ... | 新浪财经 stock_financial_analysis_indicator | roe_pct, eps |
+| `get_index_daily` | index_symbol, end_date? | 指数日线 | open, high, low, close, volume | 腾讯 stock_zh_index_daily_tx | beta, residual_volatility |
+| `get_north_money_holdings` | end_date? | 北向持仓 | hold_shares, hold_ratio, hold_amount | 东方财富 stock_hsgt_individual_em | north_net_inflow |
+| `get_north_money` | end_date? | 北向资金流 | north_inflow, south_inflow | 东方财富 stock_hsgt_hist_em | north_momentum |
+| `get_money_flow` | symbol, end_date? | 资金流向 | net_inflow, net_inflow_small/medium/large/super | 东方财富 stock_individual_fund_flow | money_flow_20 |
+| `get_industry_list` | level? (默认sw_l1) | 行业列表 | industry_code, industry_name | 同花顺 stock_board_industry_name_ths | industry分类 |
+| `get_industry_classification` | symbols, level? | 行业分类 | industry_code, industry_name | 巨潮资讯 stock_profile_cninfo | 行业中性化 |
+| `get_macro_indicator` | indicator_type | 宏观指标 | shibor, cpi, ppi, pmi | AKShare macro_china_* | shibor_beta |
+| `get_analyst_forecast` | symbol | 分析师预测 | eps_mean, num_analysts, rating | AKShare stock_analyst_detail_em | analyst_eps_forecast |
+
+**参数说明：**
+- `count?`: 最近N个交易日，与 start_date/end_date 互斥
+- `adjust?`: 复权类型 ("qfq"|"hfq"|"none")，默认"qfq"
+- `period?`: 报告周期 ("quarterly"|"annual"|"ttm")，默认"quarterly"
+- `table`: 报表类型 ("income"|"balance"|"cashflow")
+- `level?`: 行业级别 ("sw_l1"|"sw_l2"|"sw_l3")，默认"sw_l1"
 
 ## 8. 关键文件清单
 
@@ -502,23 +594,51 @@ sequenceDiagram
 |---------|------|
 | `analysis_v2/data/abstract_data_source.py` | 数据源抽象接口定义（25个方法） |
 | `analysis_v2/data/akshare_adapter.py` | AKShare 数据源实现 |
+| `analysis_v2/data/fetcher.py` | 通用数据获取器 |
+| `analysis_v2/data/jk2bt_data_adapter.py` | 极简数据适配器 |
 | `analysis_v2/data/mock_adapter.py` | Mock 数据源实现（测试用） |
 | `analysis_v2/factors/base.py` | 因子基类与注册表 |
-| `analysis_v2/factors/technical.py` | 技术因子（~30个） |
+| `analysis_v2/factors/technical.py` | 技术因子（44个） |
 | `analysis_v2/factors/volume.py` | 成交量因子（~20个） |
 | `analysis_v2/factors/style_value.py` | 估值因子（~10个） |
 | `analysis_v2/factors/financials.py` | 财务因子（~80个） |
 | `analysis_v2/factors/style_growth.py` | 成长因子（~5个） |
 | `analysis_v2/factors/barra.py` | Barra 风格因子（~10个） |
-| `analysis_v2/factors/momentum.py` | 动量因子（~5个） |
-| `analysis_v2/factors/sentiment.py` | 情绪因子（~10个） |
+| `analysis_v2/factors/momentum.py` | 动量因子（25个） |
+| `analysis_v2/factors/sentiment.py` | 情绪因子（16个） |
 | `analysis_v2/factors/money_flow.py` | 资金流因子（~6个） |
 | `analysis_v2/factors/northbound.py` | 北向资金因子（~4个） |
 | `analysis_v2/factors/macro.py` | 宏观因子（~2个） |
-| `analysis_v2/factors/intraday*.py` | 日内因子（~5个） |
+| `analysis_v2/factors/intraday*.py` | 日内因子（28个，6个文件） |
 | `analysis_v2/factors/analyst.py` | 分析师因子（~3个） |
+| `analysis_v2/factors/qlib_alpha.py` | Qlib Alpha因子（292个） |
+| `analysis_v2/factors/style_quality.py` | 风格质量因子（75个） |
+| `analysis_v2/factors/candlestick.py` | K线形态因子 |
+| `analysis_v2/factors/custom.py` | 自定义因子 |
+| `analysis_v2/factors/events.py` | 事件驱动因子 |
+| `analysis_v2/factors/risk.py` | 风险因子 |
+| `analysis_v2/factors/volatility_extended.py` | 波动率扩展因子 |
+| `analysis_v2/factors/price_position.py` | 价格位置因子 |
+| `analysis_v2/factors/return_derived.py` | 收益衍生因子 |
+| `analysis_v2/factors/trend_efficiency.py` | 趋势效率因子 |
+| `analysis_v2/factors/volume_extended.py` | 成交量扩展因子 |
+| `analysis_v2/factors/batch_compute.py` | 批量因子计算 |
+| `analysis_v2/factors/factory.py` | 因子工厂 |
+| `analysis_v2/factors/industry.py` | 行业因子 |
+| `analysis_v2/factors/pipeline.py` | 因子流水线 |
+| `analysis_v2/factors/preprocess.py` | 因子预处理 |
+| `analysis_v2/factors/processors.py` | 因子处理器 |
+| `analysis_v2/factors/qlib_factors.py` | Qlib因子封装 |
 | `analysis_v2/daily_job/data_loader.py` | 批量数据加载器 |
 | `analysis_v2/daily_job/factor_computer.py` | 批量因子计算器 |
+| `analysis_v2/daily_job/runner.py` | 每日任务运行器 |
+| `analysis_v2/daily_job/config.py` | 任务配置 |
+| `analysis_v2/core/config.py` | 核心配置 |
+| `analysis_v2/core/types.py` | 核心类型定义 |
+| `analysis_v2/core/utils.py` | 核心工具函数 |
+| `analysis_v2/indicators/` | 技术指标模块 |
+| `analysis_v2/signals/` | 信号生成模块 |
+| `analysis_v2/risk/` | 风险计算模块 |
 
 ---
 

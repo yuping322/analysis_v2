@@ -41,7 +41,7 @@ from .preprocess import (
 
 logger = logging.getLogger(__name__)
 
-from analysis_v2.core.config import NEUTRALIZE_SKIP_FACTORS
+from .industry import NEUTRALIZE_SKIP_FACTORS
 
 
 class PostProcessStep:

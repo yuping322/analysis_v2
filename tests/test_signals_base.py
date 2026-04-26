@@ -95,6 +95,9 @@ class MockDataSource(AbstractDataSource):
     def get_valuation(self, symbol, start_date=None, end_date=None):
         return pd.DataFrame()
 
+    def get_valuation_batch(self, symbols, start_date=None, end_date=None):
+        return {}
+
     def get_index_valuation(self, index_symbol, start_date=None, end_date=None):
         return pd.DataFrame()
 

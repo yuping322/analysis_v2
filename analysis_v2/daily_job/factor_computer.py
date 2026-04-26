@@ -13,17 +13,9 @@ import numpy as np
 
 from ..factors.base import FactorRegistry
 from ..factors.preprocess import Preprocessor, neutralize_cross_section
+from ..factors.industry import INDUSTRY_FACTORS, NEUTRALIZE_SKIP_FACTORS, SKIP_NEUTRALIZE_FACTORS
 
 logger = logging.getLogger(__name__)
-
-from analysis_v2.core.config import NEUTRALIZE_SKIP_FACTORS
-
-# 申万一级28个行业因子名（不做后处理）
-try:
-    from ..factors.industry import get_industry_factor_names
-    INDUSTRY_FACTORS = set(get_industry_factor_names())
-except ImportError:
-    INDUSTRY_FACTORS = set()
 
 
 @dataclass
@@ -231,7 +223,7 @@ class FactorComputer:
         if not factor_cols:
             return df
 
-        skip_postprocess = NEUTRALIZE_SKIP_FACTORS | INDUSTRY_FACTORS
+        skip_postprocess = SKIP_NEUTRALIZE_FACTORS
 
         if self.postprocess.get("winsorize", {}).get("enabled"):
             winsorize_cols = [c for c in factor_cols if c not in skip_postprocess]

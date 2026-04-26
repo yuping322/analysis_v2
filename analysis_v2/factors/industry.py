@@ -208,3 +208,42 @@ def _register_industry_factors():
 
 _register_industry_factors()
 del _register_industry_factors
+
+
+# =====================================================================
+# 导出常量（供 factor_computer、pipeline 等模块导入）
+# =====================================================================
+
+# 行业因子集合 — 不做后处理（winsorize/neutralize/standardize）
+INDUSTRY_FACTORS: set[str] = set(SHENWAN_L1_INDUSTRIES.values())
+
+# 中性化跳过因子 — 它们本身就是中性化的自变量
+NEUTRALIZE_SKIP_FACTORS: set[str] = {"size", "non_linear_size"}
+
+# 所有跳过中性化的因子（size + 行业）
+SKIP_NEUTRALIZE_FACTORS: set[str] = NEUTRALIZE_SKIP_FACTORS | INDUSTRY_FACTORS
+
+
+def is_industry_factor(name: str) -> bool:
+    """判断是否为行业因子"""
+    return name in INDUSTRY_FACTORS
+
+
+def detect_unknown_industries(
+    industry_data: pd.DataFrame,
+) -> set[str]:
+    """
+    检测数据源中未映射的行业名
+
+    Args:
+        industry_data: 行业分类数据，需包含 'industry' 列
+
+    Returns:
+        未在 SHENWAN_L1_INDUSTRIES 中定义的行业名集合
+    """
+    if industry_data.empty or "industry" not in industry_data.columns:
+        return set()
+
+    known = set(SHENWAN_L1_INDUSTRIES.keys())
+    actual = set(industry_data["industry"].dropna().unique())
+    return actual - known

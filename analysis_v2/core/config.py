@@ -8,16 +8,29 @@
 - 交易日历: 年/月/季交易日数
 - 指数与标的: 默认指数、默认股票、指数映射
 - 数据源: 默认数据源、复权类型、行业分类级别
+
+环境变量自动注入:
+    所有配置项自动从环境变量读取，前缀为 ANALYSIS_
+    例如: ANALYSIS_DATA_CACHE_MAX_ITEMS=500
+         ANALYSIS_LOG_LEVEL=DEBUG
+         ANALYSIS_DUCKDB_THREADS=8
 """
 
 import os
 from pathlib import Path
+from typing import Any
+
+ENV_PREFIX = "ANALYSIS_"
+
+def get_env(name: str, default: Any) -> Any:
+    """从环境变量读取配置，自动添加前缀"""
+    return os.getenv(f"{ENV_PREFIX}{name}", default)
 
 # =====================================================================
 # 0. 环境配置
 # =====================================================================
 
-ENV = os.getenv("ENV", "prod")
+ENV = get_env("ENV", "prod")
 IS_DEV = ENV == "dev"
 IS_PROD = ENV == "prod"
 
@@ -52,7 +65,7 @@ TIMEZONE = "Asia/Shanghai"
 # =====================================================================
 
 # 默认基准指数（沪深300）
-DEFAULT_BENCHMARK_INDEX = "000300.XSHG"
+DEFAULT_BENCHMARK_INDEX = "000300.SH"
 
 # 主要指数列表
 INDICES = [
@@ -69,11 +82,11 @@ DEFAULT_SYMBOLS = [
 
 # 指数代码映射（universe -> index code）
 INDEX_MAP = {
-    "hs300": "000300.XSHG",
-    "csi500": "000905.XSHG",
-    "csi1000": "000852.XSHG",
-    "zz800": "000906.XSHG",
-    "zzqz": "000985.XSHG",
+    "hs300": "000300.SH",
+    "csi500": "000905.SH",
+    "csi1000": "000852.SH",
+    "zz800": "000906.SH",
+    "zzqz": "000985.SH",
 }
 
 # 指数中文名称映射
@@ -91,7 +104,7 @@ INDEX_NAME_MAP = {
 # =====================================================================
 
 # 默认数据源: "akshare" | "jk2bt"
-DEFAULT_DATA_SOURCE = os.getenv("DEFAULT_DATA_SOURCE", "akshare")
+DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "akshare")
 
 # 默认复权类型
 DEFAULT_ADJUST_TYPE = "qfq"
@@ -104,51 +117,51 @@ DEFAULT_INDUSTRY_LEVEL = "sw_l1"
 # =====================================================================
 
 # API 超时配置（秒）
-API_CONNECT_TIMEOUT = int(os.getenv("API_CONNECT_TIMEOUT", "10"))
-API_READ_TIMEOUT = int(os.getenv("API_READ_TIMEOUT", "30"))
-API_REQUEST_TIMEOUT = int(os.getenv("API_REQUEST_TIMEOUT", "15"))
+API_CONNECT_TIMEOUT = int(get_env("API_CONNECT_TIMEOUT", "10"))
+API_READ_TIMEOUT = int(get_env("API_READ_TIMEOUT", "30"))
+API_REQUEST_TIMEOUT = int(get_env("API_REQUEST_TIMEOUT", "15"))
 
 # API 重试配置
-API_RETRY_MAX_ATTEMPTS = int(os.getenv("API_RETRY_MAX_ATTEMPTS", "3"))
-API_RETRY_DELAY = float(os.getenv("API_RETRY_DELAY", "1.0"))
+API_RETRY_MAX_ATTEMPTS = int(get_env("API_RETRY_MAX_ATTEMPTS", "3"))
+API_RETRY_DELAY = float(get_env("API_RETRY_DELAY", "1.0"))
 
 # API 速率限制（秒）
-API_RATE_LIMIT_DELAY = float(os.getenv("API_RATE_LIMIT_DELAY", "0.1"))
+API_RATE_LIMIT_DELAY = float(get_env("API_RATE_LIMIT_DELAY", "0.1"))
 
 # API 批次大小
-API_BATCH_SIZE = int(os.getenv("API_BATCH_SIZE", "50"))
+API_BATCH_SIZE = int(get_env("API_BATCH_SIZE", "50"))
 
 # =====================================================================
 # 6. DuckDB 配置
 # =====================================================================
 
-DUCKDB_THREADS = int(os.getenv("DUCKDB_THREADS", "4"))
-DUCKDB_MEMORY = os.getenv("DUCKDB_MEMORY", "4GB")
-DUCKDB_DATABASE_MODE = os.getenv("DUCKDB_DATABASE_MODE", ":memory:")
+DUCKDB_THREADS = int(get_env("DUCKDB_THREADS", "4"))
+DUCKDB_MEMORY = get_env("DUCKDB_MEMORY", "4GB")
+DUCKDB_DATABASE_MODE = get_env("DUCKDB_DATABASE_MODE", ":memory:")
 
 # =====================================================================
 # 7. 文件锁配置
 # =====================================================================
 
-FILE_LOCK_TIMEOUT = float(os.getenv("FILE_LOCK_TIMEOUT", "30.0"))
-MERGE_LOCK_TIMEOUT = float(os.getenv("MERGE_LOCK_TIMEOUT", "60.0"))
+FILE_LOCK_TIMEOUT = float(get_env("FILE_LOCK_TIMEOUT", "30.0"))
+MERGE_LOCK_TIMEOUT = float(get_env("MERGE_LOCK_TIMEOUT", "60.0"))
 
 # =====================================================================
 # 8. 缓存配置
 # =====================================================================
 
-DATA_CACHE_MAX_ITEMS = int(os.getenv("DATA_CACHE_MAX_ITEMS", "2000"))
-DATA_CACHE_TTL_SECONDS = int(os.getenv("DATA_CACHE_TTL_SECONDS", "7200"))
+DATA_CACHE_MAX_ITEMS = int(get_env("DATA_CACHE_MAX_ITEMS", "2000"))
+DATA_CACHE_TTL_SECONDS = int(get_env("DATA_CACHE_TTL_SECONDS", "7200"))
 
 # =====================================================================
 # 9. 日志配置
 # =====================================================================
 
-LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
+LOG_LEVEL = get_env("LOG_LEVEL", "INFO")
 LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 LOG_TO_CONSOLE = True
-LOG_TO_FILE = os.getenv("LOG_TO_FILE", "false").lower() == "true"
+LOG_TO_FILE = get_env("LOG_TO_FILE", "false").lower() == "true"
 LOG_MAX_BYTES = 10 * 1024 * 1024
 LOG_BACKUP_COUNT = 5
 
@@ -156,23 +169,20 @@ LOG_BACKUP_COUNT = 5
 # 10. Feature Flags
 # =====================================================================
 
-# 中性化时跳过的因子（这些因子本身已经是行业/市值中性化的）
-NEUTRALIZE_SKIP_FACTORS = {"size", "non_linear_size"}
-
 # Winsorize 是否在 Standardize 之前执行
 WINSORIZE_FIRST = True
 
 # Qlib 支持（Python < 3.13）
 import sys
-QLIB_ENABLED = sys.version_info < (3, 13) and os.getenv("QLIB_ENABLED", "true").lower() == "true"
+QLIB_ENABLED = sys.version_info < (3, 13) and get_env("QLIB_ENABLED", "true").lower() == "true"
 
 # =====================================================================
 # 11. 商业数据源配置 (jk2bt)
 # =====================================================================
 
-JK2BT_API_KEY = os.getenv("JK2BT_API_KEY", "")
-JK2BT_DATA_LICENSE = os.getenv("JK2BT_DATA_LICENSE", "")
-JK2BT_USE_FALLBACK = os.getenv("JK2BT_USE_FALLBACK", "true").lower() == "true"
+JK2BT_API_KEY = get_env("JK2BT_API_KEY", "")
+JK2BT_DATA_LICENSE = get_env("JK2BT_DATA_LICENSE", "")
+JK2BT_USE_FALLBACK = get_env("JK2BT_USE_FALLBACK", "true").lower() == "true"
 
 # =====================================================================
 # 12. Daily Job 配置
@@ -212,7 +222,7 @@ __all__ = [
     "LOG_LEVEL", "LOG_FORMAT", "LOG_DATE_FORMAT", "LOG_TO_CONSOLE", "LOG_TO_FILE",
     "LOG_MAX_BYTES", "LOG_BACKUP_COUNT",
     # Feature Flags
-    "NEUTRALIZE_SKIP_FACTORS", "WINSORIZE_FIRST", "QLIB_ENABLED",
+    "WINSORIZE_FIRST", "QLIB_ENABLED",
     # 商业数据源
     "JK2BT_API_KEY", "JK2BT_DATA_LICENSE", "JK2BT_USE_FALLBACK",
     # Daily Job

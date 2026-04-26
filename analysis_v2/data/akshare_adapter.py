@@ -106,7 +106,19 @@ class AKShareDataSource(AbstractDataSource):
         end_date: Optional[str] = None,
         adjust: str = "qfq",
     ) -> pd.DataFrame:
-        """通过腾讯 API 获取日线数据"""
+        """通过腾讯 API 获取日线数据（备用数据源）
+
+        腾讯 API 返回字段: date, open, close, high, low, amount
+        - amount: 成交额，单位是 万元
+        - 无 volume (成交量) 字段
+
+        注意：由于腾讯API没有成交量，我们通过 amount / close 推算 volume
+        推算公式: volume ≈ amount(万元) * 10000 / close(元) = amount * 10000 / close 股
+        这与成交额 = 成交量 * 成交单价 的关系是等价的
+
+        Returns:
+            DataFrame with columns: date(index), open, high, low, close, volume, amount
+        """
         try:
             code = self._normalize_symbol(symbol)
             prefix = "sh" if code.startswith("6") else "sz"
@@ -124,17 +136,26 @@ class AKShareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
 
+            if "amount" not in df.columns:
+                logger.warning(f"腾讯API返回数据缺少amount字段: {symbol}")
+                return pd.DataFrame()
+
             df = df.rename(columns={
                 "date": "date",
                 "open": "open",
                 "close": "close",
                 "high": "high",
                 "low": "low",
-                "amount": "volume",
             })
 
+            # 腾讯API的amount单位是万元，转换为元
+            # 同时推算volume: volume = amount(万元) * 10000 / close(元) = amount * 10000 / close 股
+            # 注意：这里我们保留 amount 为万元单位，volume 推算值单位是 股
+            df["amount"] = df["amount"] * 10000  # 万元 -> 元
+            df["volume"] = (df["amount"] / df["close"]).astype(int)  # 推算成交量(股)
+
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume"])
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -144,6 +165,59 @@ class AKShareDataSource(AbstractDataSource):
             return df.sort_index()
         except Exception as e:
             logger.error(f"_fetch_tx_daily failed for {symbol}: {e}")
+            return pd.DataFrame()
+
+    def _fetch_sina_daily(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        adjust: str = "qfq",
+    ) -> pd.DataFrame:
+        """通过新浪 API 获取日线数据（主数据源）
+
+        新浪 API 返回字段: date, open, high, low, close, volume, amount
+        - volume: 成交量，单位是 股
+        - amount: 成交额，单位是 元
+
+        新浪API提供完整的OHLCVA数据，优先使用此数据源。
+
+        Returns:
+            DataFrame with columns: date(index), open, high, low, close, volume, amount
+        """
+        try:
+            code = self._normalize_symbol(symbol)
+            prefix = "sh" if code.startswith("6") else "sz"
+            sina_symbol = f"{prefix}{code}"
+
+            # 新浪API复权参数: qfq=前复权, hfq=后复权, 空=不复权
+            adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
+            adj = adj_map.get(adjust, "qfq")
+
+            df = ak.stock_zh_a_daily(symbol=sina_symbol, adjust=adj)
+
+            if df is None or df.empty:
+                return pd.DataFrame()
+
+            # 新浪API返回：date, open, high, low, close, volume, amount, outstanding_share, turnover
+            # 只保留标准OHLCVA列，过滤掉额外列
+            standard_cols = ["open", "high", "low", "close", "volume", "amount"]
+            extra_cols = [col for col in df.columns if col not in standard_cols and col != "date"]
+            if extra_cols:
+                df = df.drop(columns=extra_cols)
+
+            # 确保列类型正确
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+
+            return df.sort_index()
+        except Exception as e:
+            logger.error(f"_fetch_sina_daily failed for {symbol}: {e}")
             return pd.DataFrame()
 
     def _fetch_tx_minute(
@@ -228,7 +302,10 @@ class AKShareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         """获取单只股票的日线行情数据
 
-        使用腾讯 API。
+        优先使用新浪API（完整OHLCVA数据），腾讯API作为备用。
+        新浪返回: date, open, high, low, close, volume, amount
+        - volume: 成交量(股)
+        - amount: 成交额(元)
         """
         self._require_available()
         try:
@@ -237,7 +314,13 @@ class AKShareDataSource(AbstractDataSource):
                 start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
                 start_date = start_dt.strftime("%Y-%m-%d")
 
-            df = self._fetch_tx_daily(symbol, start_date, end_date, adjust)
+            # 优先使用新浪API
+            df = self._fetch_sina_daily(symbol, start_date, end_date, adjust)
+
+            # 如果新浪API失败，尝试腾讯API（备用）
+            if df.empty:
+                logger.warning(f"新浪API获取失败，尝试腾讯API备用: {symbol}")
+                df = self._fetch_tx_daily(symbol, start_date, end_date, adjust)
 
             if count is not None and not df.empty:
                 df = df.tail(count)
@@ -352,6 +435,39 @@ class AKShareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_valuation failed for {symbol}: {e}")
             return pd.DataFrame()
+
+    def get_valuation_batch(
+        self,
+        symbols: List[str],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> Dict[str, pd.DataFrame]:
+        """批量获取多只股票的估值数据"""
+        import threading
+        result = {}
+        lock = threading.Lock()
+
+        def fetch_one(symbol: str):
+            try:
+                df = self.get_valuation(symbol, start_date, end_date)
+                with lock:
+                    result[symbol] = df
+            except Exception as e:
+                logger.error(f"get_valuation_batch failed for {symbol}: {e}")
+                with lock:
+                    result[symbol] = pd.DataFrame()
+
+        threads = []
+        for symbol in symbols:
+            t = threading.Thread(target=fetch_one, args=(symbol,))
+            t.start()
+            threads.append(t)
+            time.sleep(0.05)
+
+        for t in threads:
+            t.join()
+
+        return result
 
     def get_index_valuation(
         self,

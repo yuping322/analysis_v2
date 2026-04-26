@@ -143,8 +143,17 @@ def main():
         print("未能获取到行业数据")
         return
 
-    print(f"成功获取 {len(industries)} 个行业\n")
+    print(f"成功获取 {len(industries)} 个行业")
 
+    # 检测未映射的行业
+    from analysis_v2.factors.industry import detect_unknown_industries
+    import pandas as pd
+    test_df = pd.DataFrame({"industry": list(industries.keys())})
+    unknown = detect_unknown_industries(test_df)
+    if unknown:
+        print(f"\n警告: 以下行业未在映射表中定义: {unknown}")
+
+    print()
     print_factor_library(industries, args.level)
     print_factor_ic_base(industries)
     print_industry_dict(industries, args.level)

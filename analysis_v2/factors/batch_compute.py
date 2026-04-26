@@ -241,7 +241,15 @@ def compute_obv(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_vol_ratio(df: pd.DataFrame, short_window: int = 5, long_window: int = 20) -> pd.DataFrame:
-    """计算成交量比率"""
+    """计算成交量比率
+
+    Note:
+        volume 和 amount 的关系：
+        - 新浪API: volume=成交量(股), amount=成交额(元)
+        - 腾讯API: 无volume，通过 amount/close 推算
+        - 两种API的 volume 值在量级上是等价的（都是股数）
+        - fallback逻辑保证兼容性
+    """
     result = df[["date", "symbol"]].copy()
     vol_col = "volume" if "volume" in df.columns else "amount"
 

@@ -59,13 +59,15 @@ from .fetcher import (
     get_money_flow,
     get_north_money,
     get_north_money_holdings,
+    get_analyst_forecast,
     # 辅助数据
     get_trading_calendar,
     get_stock_info,
     get_ah_premium,
     get_margin_trading,
     get_limit_list,
-    # 别名 (向后兼容)
+    get_shareholder_data,
+    # 别名
     get_ohlcv,
     get_ohlcv_batch,
 )
@@ -106,12 +108,14 @@ __all__ = [
     "get_money_flow",
     "get_north_money",
     "get_north_money_holdings",
+    "get_analyst_forecast",
     # 辅助数据
     "get_trading_calendar",
     "get_stock_info",
     "get_ah_premium",
     "get_margin_trading",
     "get_limit_list",
+    "get_shareholder_data",
     # 别名
     "get_ohlcv",
     "get_ohlcv_batch",

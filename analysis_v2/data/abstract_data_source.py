@@ -48,13 +48,13 @@ class AbstractDataSource(ABC):
 
         Returns:
             DataFrame，index 为 DatetimeIndex，列包括:
-                - open: 开盘价
-                - high: 最高价
-                - low: 最低价
-                - close: 收盘价
-                - volume: 成交量
-                - amount: 成交额
-                - turnover_rate: 换手率
+                - open: 开盘价 (float64)
+                - high: 最高价 (float64)
+                - low: 最低价 (float64)
+                - close: 收盘价 (float64)
+                - volume: 成交量，单位为股 (float64)
+                - amount: 成交额，单位为元 (float64)
+                - turnover_rate: 换手率，小数格式如0.05表示5% (float64, 如数据源提供)
         """
         ...
 
@@ -155,6 +155,26 @@ class AbstractDataSource(ABC):
                 - pcf_ratio: 市现率
                 - market_cap: 总市值
                 - circulating_market_cap: 流通市值
+        """
+        ...
+
+    @abstractmethod
+    def get_valuation_batch(
+        self,
+        symbols: List[str],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> Dict[str, pd.DataFrame]:
+        """批量获取多只股票的估值数据
+
+        Args:
+            symbols: 股票代码列表
+            start_date: 开始日期，格式 "YYYY-MM-DD"
+            end_date: 结束日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            Dict[str, DataFrame]，key 为股票代码，value 为估值 DataFrame，
+            列结构与 get_valuation 相同。
         """
         ...
 

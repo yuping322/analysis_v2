@@ -80,9 +80,11 @@ class DataCache:
         del self._cache[oldest_key]
 
 
-def make_cache_key(func_name: str, **kwargs) -> str:
+def make_cache_key(func_name: str, *args, **kwargs) -> str:
     """生成缓存 key"""
     parts = {"func": func_name}
+    for i, v in enumerate(args):
+        parts[f"arg_{i}"] = v
     for k, v in sorted(kwargs.items()):
         if isinstance(v, pd.DataFrame):
             continue
@@ -106,7 +108,7 @@ def get_data_cache() -> DataCache:
 def cached_fetch(func):
     """装饰器：缓存数据获取函数的结果"""
     def wrapper(*args, **kwargs):
-        key = make_cache_key(func.__name__, **kwargs)
+        key = make_cache_key(func.__name__, *args, **kwargs)
         result = _global_cache.get(key)
         if result is not None:
             return result.copy() if isinstance(result, pd.DataFrame) else result

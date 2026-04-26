@@ -590,6 +590,15 @@ class MockDataSource(AbstractDataSource):
             "circulating_market_cap": np.round(circulating_cap, 2),
         }, index=pd.DatetimeIndex(dates))
 
+    def get_valuation_batch(
+        self,
+        symbols: List[str],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> Dict[str, pd.DataFrame]:
+        """批量获取多只股票的估值数据"""
+        return {s: self.get_valuation(s, start_date, end_date) for s in symbols}
+
     def get_index_valuation(
         self,
         index_symbol: str,

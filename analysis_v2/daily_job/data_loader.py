@@ -25,6 +25,8 @@ from ..data import (
     get_stock_info,
     get_bond_yield,
     get_trading_calendar,
+    get_shareholder_data,
+    get_analyst_forecast,
 )
 from .config import LOOKBACK_DAYS, INDICES
 
@@ -69,6 +71,8 @@ class DataLoader:
         self._data["stock_info"] = self._load_stock_info(symbols)
         self._data["bond_yield"] = self._load_bond_yield()
         self._data["trading_calendar"] = self._load_trading_calendar()
+        self._data["shareholder"] = self._load_shareholder_data(symbols)
+        self._data["analyst_forecast"] = self._load_analyst_forecast(symbols)
 
         self._build_daily_index()
 
@@ -235,12 +239,24 @@ class DataLoader:
         return result
 
     def get_shareholder_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
-        """股东数据未加载"""
-        return pd.DataFrame()
+        """从缓存数据返回股东数据"""
+        df = self._data.get("shareholder")
+        if df is None or df.empty or "symbol" not in df.columns:
+            return pd.DataFrame()
+        result = df[df["symbol"] == symbol].copy()
+        if "symbol" in result.columns:
+            result = result.drop(columns=["symbol"])
+        return result
 
     def get_analyst_forecast(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
-        """分析师预测数据未加载"""
-        return pd.DataFrame()
+        """从缓存数据返回分析师预测数据"""
+        df = self._data.get("analyst_forecast")
+        if df is None or df.empty or "symbol" not in df.columns:
+            return pd.DataFrame()
+        result = df[df["symbol"] == symbol].copy()
+        if "symbol" in result.columns:
+            result = result.drop(columns=["symbol"])
+        return result
 
     def get_macro_indicator(self, indicator_type, start_date=None, end_date=None) -> pd.DataFrame:
         """宏观指标数据未加载"""
@@ -448,6 +464,42 @@ class DataLoader:
             return pd.DataFrame()
         return pd.concat(rows, ignore_index=True)
 
+    def _load_shareholder_data(self, symbols: List[str]) -> pd.DataFrame:
+        """加载股东数据"""
+        logger.info("Loading shareholder data for %d symbols", len(symbols))
+        rows = []
+        for symbol in symbols:
+            try:
+                df = get_shareholder_data(symbol)
+                if df is not None and not df.empty:
+                    df = df.copy()
+                    df["symbol"] = symbol
+                    rows.append(df)
+            except Exception as e:
+                logger.debug("Failed to load shareholder data for %s: %s", symbol, e)
+
+        if not rows:
+            return pd.DataFrame()
+        return pd.concat(rows, ignore_index=True)
+
+    def _load_analyst_forecast(self, symbols: List[str]) -> pd.DataFrame:
+        """加载分析师盈利预测数据"""
+        logger.info("Loading analyst forecast for %d symbols", len(symbols))
+        rows = []
+        for symbol in symbols:
+            try:
+                df = get_analyst_forecast(symbol)
+                if df is not None and not df.empty:
+                    df = df.copy()
+                    df["symbol"] = symbol
+                    rows.append(df)
+            except Exception as e:
+                logger.debug("Failed to load analyst forecast for %s: %s", symbol, e)
+
+        if not rows:
+            return pd.DataFrame()
+        return pd.concat(rows, ignore_index=True)
+
     def _load_north_money(self) -> pd.DataFrame:
         """加载北向资金"""
         logger.info("Loading north money")
@@ -571,6 +623,34 @@ class DataLoader:
                 return df.copy()
         except Exception as e:
             logger.warning("Failed to load bond yield: %s", e)
+        return pd.DataFrame()
+
+    def _load_macro_indicator(self) -> pd.DataFrame:
+        """加载宏观指标数据（SHIBOR、CPI等）"""
+        logger.info("Loading macro indicators")
+        try:
+            shibor_df = get_macro_indicator("shibor")
+            cpi_df = get_macro_indicator("cpi")
+
+            if shibor_df is None and cpi_df is None:
+                return pd.DataFrame()
+
+            result = pd.DataFrame()
+
+            if shibor_df is not None and not shibor_df.empty:
+                shibor_df = shibor_df.rename(columns={"shibor": "SHIBOR"})
+                result = shibor_df
+
+            if cpi_df is not None and not cpi_df.empty:
+                cpi_df = cpi_df.rename(columns={"cpi": "CPI"})
+                if result.empty:
+                    result = cpi_df
+                else:
+                    result = result.join(cpi_df, how="outer")
+
+            return result
+        except Exception as e:
+            logger.warning("Failed to load macro indicator: %s", e)
         return pd.DataFrame()
 
     def _load_trading_calendar(self) -> pd.DatetimeIndex:

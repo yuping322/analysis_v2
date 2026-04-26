@@ -645,6 +645,54 @@ def get_limit_list(
     return ds.get_limit_list(symbol, start, end)
 
 
+def get_shareholder_data(
+    symbol: str,
+    start_date: Optional[Union[str, datetime]] = None,
+    end_date: Optional[Union[str, datetime]] = None,
+) -> pd.DataFrame:
+    """
+    获取股东人数及户均持股数据
+    
+    用途: 股东人数变化因子、筹码分布分析
+    
+    Returns:
+        DataFrame，包含 date, num_shareholders, num_shareholders_change, avg_hold_shares
+    """
+    ds = DataSourceContext.get_data_source()
+    start = normalize_date(start_date)
+    end = normalize_date(end_date)
+    return ds.get_shareholder_data(symbol, start, end)
+
+
+def get_analyst_forecast(
+    symbol: str,
+    start_date: Optional[Union[str, datetime]] = None,
+    end_date: Optional[Union[str, datetime]] = None,
+) -> pd.DataFrame:
+    """
+    获取分析师盈利预测数据（一致预期）
+
+    用途: 分析师因子、盈利预期变化、评级调整
+
+    Args:
+        symbol: 股票代码
+        start_date: 开始日期，格式 "YYYY-MM-DD"
+        end_date: 结束日期，格式 "YYYY-MM-DD"
+
+    Returns:
+        DataFrame，index 为 DatetimeIndex，列包括:
+            - year: 预测年度 (int)
+            - num_analysts: 预测机构数
+            - eps_mean: 每股收益均值
+            - eps_min: 每股收益最小值
+            - eps_max: 每股收益最大值
+    """
+    ds = DataSourceContext.get_data_source()
+    start = normalize_date(start_date)
+    end = normalize_date(end_date)
+    return ds.get_analyst_forecast(symbol, start, end)
+
+
 # ==================== 别名函数 (向后兼容) ====================
 
 def get_ohlcv(
@@ -660,6 +708,28 @@ def get_ohlcv(
     用途: 技术因子、Barra因子、RSRS、所有需要 OHLCV 的计算
     """
     return get_stock_daily(symbol, start_date, end_date, count, adjust)
+
+
+def get_macro_indicator(
+    indicator_type: str,
+    start_date: Optional[Union[str, datetime]] = None,
+    end_date: Optional[Union[str, datetime]] = None,
+) -> pd.DataFrame:
+    """
+    获取宏观经济指标数据
+
+    Args:
+        indicator_type: 指标类型，如 "shibor", "cpi", "ppi", "pmi"
+        start_date: 开始日期
+        end_date: 结束日期
+
+    Returns:
+        DataFrame，index 为 DatetimeIndex，列为对应指标值
+    """
+    ds = DataSourceContext.get_data_source()
+    start = normalize_date(start_date)
+    end = normalize_date(end_date)
+    return ds.get_macro_indicator(indicator_type, start, end)
 
 
 def get_ohlcv_batch(
