@@ -48,6 +48,7 @@ from typing import Dict, List, Optional
 import pandas as pd
 
 from ...core.cache import FactorStore
+from ..preprocess import winsorize_series, standardize_series
 from .result import FactorResult
 
 logger = logging.getLogger(__name__)
@@ -96,34 +97,6 @@ def _expand_factors(factors: List[str]) -> List[str]:
 def _resolve_factor_name(cache_col: str) -> str:
     """将缓存列名映射回因子注册名"""
     return _SUBCOL_TO_PARENT.get(cache_col, cache_col)
-
-
-def _winsorize_series(s: pd.Series, scale: float = 3.0) -> pd.Series:
-    """单序列 MAD 去极值"""
-    median = s.median()
-    mad = (s - median).abs().median()
-    if mad == 0 or pd.isna(mad):
-        return s
-    upper = median + scale * 1.4826 * mad
-    lower = median - scale * 1.4826 * mad
-    return s.clip(lower, upper)
-
-
-def _standardize_series(s: pd.Series, method: str = "zscore") -> pd.Series:
-    """单序列标准化"""
-    if method == "zscore":
-        mean = s.mean()
-        std = s.std()
-        if std and std != 0:
-            return (s - mean) / std
-        return s - mean
-    elif method == "minmax":
-        min_val = s.min()
-        max_val = s.max()
-        if max_val > min_val:
-            return (s - min_val) / (max_val - min_val)
-        return s
-    return s
 
 
 class CachedFactorAPI:
@@ -547,12 +520,12 @@ class CachedQueryBuilder:
             if step.name == "winsorize":
                 scale = step.kwargs.get("scale", 3.0)
                 for name, df in data.items():
-                    data[name] = df.apply(lambda col: _winsorize_series(col, scale))
+                    data[name] = df.apply(lambda col: winsorize_series(col, n=scale))
 
             elif step.name == "standardize":
                 method = step.kwargs.get("method", "zscore")
                 for name, df in data.items():
-                    data[name] = df.apply(lambda col: _standardize_series(col, method))
+                    data[name] = df.apply(lambda col: standardize_series(col, winsorize=False, method=method))
 
             elif step.name == "filter_nan":
                 threshold = step.kwargs.get("threshold", 0.5)

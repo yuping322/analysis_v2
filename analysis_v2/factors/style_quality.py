@@ -291,13 +291,10 @@ class MLEVFactor(FactorBase):
 
         non_current_liab = balance.get("non_current_liabilities", pd.Series(np.nan, index=balance.index)).astype(float)
 
-        try:
-            valuation = self.data_source.get_valuation(symbol)
-            if valuation.empty or "market_cap" not in valuation.columns:
-                return pd.Series(dtype=float)
-            market_cap = valuation["market_cap"].astype(float)
-        except Exception:
+        valuation = self.data_source.get_valuation(symbol)
+        if valuation.empty or "market_cap" not in valuation.columns:
             return pd.Series(dtype=float)
+        market_cap = valuation["market_cap"].astype(float)
 
         market_cap_aligned = market_cap.reindex(non_current_liab.index).astype(float)
         denominator = non_current_liab + market_cap_aligned
@@ -694,13 +691,10 @@ class CFOToEVFactor(FactorBase):
         total_liab = balance.get("total_liabilities", pd.Series(np.nan, index=balance.index)).astype(float)
         monetary = balance.get("monetary_fund", pd.Series(0.0, index=balance.index)).astype(float)
 
-        try:
-            valuation = self.data_source.get_valuation(symbol)
-            if valuation.empty or "market_cap" not in valuation.columns:
-                return pd.Series(dtype=float)
-            market_cap = valuation["market_cap"].astype(float)
-        except Exception:
+        valuation = self.data_source.get_valuation(symbol)
+        if valuation.empty or "market_cap" not in valuation.columns:
             return pd.Series(dtype=float)
+        market_cap = valuation["market_cap"].astype(float)
 
         common_idx = nocf.index.intersection(total_liab.index).intersection(monetary.index)
         if len(common_idx) < 4:

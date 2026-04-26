@@ -37,11 +37,8 @@ class FetchMixin:
         count: int = 100,
     ) -> Dict[str, pd.DataFrame]:
         """批量获取 OHLCV 数据"""
-        from ..data.fetcher import get_ohlcv
-        results = {}
-        for symbol in symbols:
-            results[symbol] = get_ohlcv(symbol, end_date=end_date, count=count)
-        return results
+        from ..data.fetcher import get_stock_daily_batch
+        return get_stock_daily_batch(symbols, end_date=end_date, count=count)
 
     def fetch_valuation(
         self,
@@ -410,7 +407,6 @@ class ExpressionFactor(FactorBase):
             "C": df["close"],
             "V": df["volume"],
             "np": np,
-            "pd": pd,
             "int": int,
             "float": float,
             "bool": bool,

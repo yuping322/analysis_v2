@@ -961,12 +961,7 @@ class TestDataSourceValidator:
         assert report.passed, report.summary
 
     def test_validate_market_spot_valid_data(self):
-        """验证合规的 Market Spot 数据通过验证
-
-        Note: DataSpec expects index_type="object" but pandas reports
-        type(df.index).__name__ as "Index" for any index type. This is
-        a bug in the spec validation logic, not in the data itself.
-        """
+        """验证合规的 Market Spot 数据通过验证"""
         from analysis_v2.core.field_mapping import DataSourceValidator
         validator = DataSourceValidator()
         ds = self._create_mock_data_source()

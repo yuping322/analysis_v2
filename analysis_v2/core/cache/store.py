@@ -129,6 +129,10 @@ class FactorStore:
         year = date[:4]
         return self.base_dir / year / date
 
+    def get_date_dir(self, date: str) -> Path:
+        """公共方法：获取日期对应的目录"""
+        return self._date_dir(date)
+
     # ── 多进程写入 ──────────────────────────────────────────────
 
     def write_temp(

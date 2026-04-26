@@ -19,11 +19,6 @@ def _ttm(series: pd.Series) -> pd.Series:
     return calc_ttm(series)
 
 
-def _calc_ttm(series: pd.Series) -> pd.Series:
-    """计算TTM：使用核心工具类的去累计逻辑"""
-    return calc_ttm(series)
-
-
 def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
     """从 DataFrame 中按候选列名查找并返回 Series。"""
     if df is None or df.empty: return None
@@ -435,104 +430,6 @@ class CapitalReserveFundPerShareFactor(FactorBase):
 
         return series
 
-
-__all__ = [
-    # TTM 类基础因子
-    "NetWorkingCapitalFactor",
-    "TotalOperatingRevenueTTMFactor",
-    "OperatingProfitTTMFactor",
-    "NetOperateCashFlowTTMFactor",
-    "OperatingRevenueTTMFactor",
-    "SaleExpenseTTMFactor",
-    "GrossProfitTTMFactor",
-    "TotalOperatingCostTTMFactor",
-    "NonOperatingNetProfitTTMFactor",
-    "NetInvestCashFlowTTMFactor",
-    "FinancialExpenseTTMFactor",
-    "AdministrationExpenseTTMFactor",
-    "NetInterestExpenseFactor",
-    "ValueChangeProfitTTMFactor",
-    "TotalProfitTTMFactor",
-    "NetFinanceCashFlowTTMFactor",
-    "NetProfitTTMFactor",
-    "OperateNetIncomeFactor",
-    "EBITDAFactor",
-    "AssetImpairmentLossTTMFactor",
-    "NpParentCompanyOwnersTTMFactor",
-    "OperatingCostTTMFactor",
-    "NonRecurringGainLossFactor",
-    "GoodsSaleCashTTMFactor",
-    # 资产负债类
-    "InterestFreeCurrentLiabilityFactor",
-    "InterestCarryCurrentLiabilityFactor",
-    "EBITFactor",
-    "NetDebtFactor",
-    "RetainedEarningsFactor",
-    "FinancialAssetsFactor",
-    "OperatingAssetsFactor",
-    "FinancialLiabilityFactor",
-    "OperatingLiabilityFactor",
-    # 估值比率类
-    "CashFlowToPriceRatioFactor",
-    "SalesToPriceRatioFactor",
-    # 成长因子扩展
-    "TotalAssetGrowthRateFactor",
-    "NetOperateCashflowGrowthRateFactor",
-    "TotalProfitGrowthRateFactor",
-    "FinancingCashGrowthRateFactor",
-    "NetAssetGrowthRateFactor",
-    "PEGFactor",
-    "IncNetProfitYOYFactor",
-    "IncOpProfitYOYFactor",
-    "IncReturnFactor",
-    "IncRevenueYOYFactor",
-    "IncTotalRevenueYOYFactor",
-    # 每股因子扩展
-    "TotalOperatingRevenuePerShareTTMFactor",
-    "CashAndEquivalentsPerShareFactor",
-    "SurplusReserveFundPerShareFactor",
-    "RetainedProfitPerShareFactor",
-    "OperatingRevenuePerShareTTMFactor",
-    "NetAssetPerShareFactor",
-    "TotalOperatingRevenuePerShareFactor",
-    "RetainedEarningsPerShareFactor",
-    "OperatingProfitPerShareTTMFactor",
-    "EPSTTMFactor",
-    "CashflowPerShareTTMFactor",
-    "OperatingProfitPerShareFactor",
-    "CapitalReserveFundPerShareFactor",
-    "AdjustedProfitFactor",
-    "AdjustedProfitPerShareFactor",
-    "NetOperateCashFlowPerShareFactor",
-    "OperatingRevenuePerShareFactor",
-    "TotalOperatingCostPerShareFactor",
-    "NetAssetsPerShareFactor",
-    # 周转率类
-    "AccountReceivableTurnoverFactor",
-    "AccountsPayableTurnoverDaysFactor",
-    "InventoryTurnoverFactor",
-    "InventoryTurnoverDaysFactor",
-    "TotalAssetTurnoverFactor",
-    "OperatingCycleFactor",
-    # 利润率类
-    "GrossIncomeRatioFactor",
-    "GrossProfitMarginPctFactor",
-    "NetProfitMarginPctFactor",
-    "NetProfitRatioFactor",
-    # ROE/ROA/ROIC
-    "ROEFactor",
-    "ROEPctFactor",
-    "ROATTMFactor",
-    "ROAPctFactor",
-    "ROAEBITTTMFactor",
-    "ROICTTMFactor",
-    "RNOATTMFactor",
-    # 现金流比率
-    "OCFTOOpProfitFactor",
-    "OCFTORevenueFactor",
-    # EPS
-    "EPSFactor",
-]
 
 @FactorRegistry.register("cash_and_equivalents_per_share", aliases=["每股现金及现金等价物余额"])
 class CashAndEquivalentsPerShareFactor(FactorBase):
@@ -1620,17 +1517,14 @@ class NetOperateCashFlowPerShareFactor(FactorBase):
         balance_df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
         ocf = None
-        try:
-            cashflow_df = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-            if not cashflow_df.empty:
-                ocf = _get_col(cashflow_df, [
-                    "经营活动产生的现金流量净额",
-                    "net_operate_cash_flow",
-                    "经营活动现金流量净额",
-                    "operating_cash_flow",
-                ])
-        except Exception:
-            pass
+        cashflow_df = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        if not cashflow_df.empty:
+            ocf = _get_col(cashflow_df, [
+                "经营活动产生的现金流量净额",
+                "net_operate_cash_flow",
+                "经营活动现金流量净额",
+                "operating_cash_flow",
+            ])
 
         if ocf is None:
             return pd.Series(dtype=float)
@@ -3252,4 +3146,103 @@ class ValueChangeProfitTTMFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+
+__all__ = [
+    # TTM 类基础因子
+    "NetWorkingCapitalFactor",
+    "TotalOperatingRevenueTTMFactor",
+    "OperatingProfitTTMFactor",
+    "NetOperateCashFlowTTMFactor",
+    "OperatingRevenueTTMFactor",
+    "SaleExpenseTTMFactor",
+    "GrossProfitTTMFactor",
+    "TotalOperatingCostTTMFactor",
+    "NonOperatingNetProfitTTMFactor",
+    "NetInvestCashFlowTTMFactor",
+    "FinancialExpenseTTMFactor",
+    "AdministrationExpenseTTMFactor",
+    "NetInterestExpenseFactor",
+    "ValueChangeProfitTTMFactor",
+    "TotalProfitTTMFactor",
+    "NetFinanceCashFlowTTMFactor",
+    "NetProfitTTMFactor",
+    "OperateNetIncomeFactor",
+    "EBITDAFactor",
+    "AssetImpairmentLossTTMFactor",
+    "NpParentCompanyOwnersTTMFactor",
+    "OperatingCostTTMFactor",
+    "NonRecurringGainLossFactor",
+    "GoodsSaleCashTTMFactor",
+    # 资产负债类
+    "InterestFreeCurrentLiabilityFactor",
+    "InterestCarryCurrentLiabilityFactor",
+    "EBITFactor",
+    "NetDebtFactor",
+    "RetainedEarningsFactor",
+    "FinancialAssetsFactor",
+    "OperatingAssetsFactor",
+    "FinancialLiabilityFactor",
+    "OperatingLiabilityFactor",
+    # 估值比率类
+    "CashFlowToPriceRatioFactor",
+    "SalesToPriceRatioFactor",
+    # 成长因子扩展
+    "TotalAssetGrowthRateFactor",
+    "NetOperateCashflowGrowthRateFactor",
+    "TotalProfitGrowthRateFactor",
+    "FinancingCashGrowthRateFactor",
+    "NetAssetGrowthRateFactor",
+    "PEGFactor",
+    "IncNetProfitYOYFactor",
+    "IncOpProfitYOYFactor",
+    "IncReturnFactor",
+    "IncRevenueYOYFactor",
+    "IncTotalRevenueYOYFactor",
+    # 每股因子扩展
+    "TotalOperatingRevenuePerShareTTMFactor",
+    "CashAndEquivalentsPerShareFactor",
+    "SurplusReserveFundPerShareFactor",
+    "RetainedProfitPerShareFactor",
+    "OperatingRevenuePerShareTTMFactor",
+    "NetAssetPerShareFactor",
+    "TotalOperatingRevenuePerShareFactor",
+    "RetainedEarningsPerShareFactor",
+    "OperatingProfitPerShareTTMFactor",
+    "EPSTTMFactor",
+    "CashflowPerShareTTMFactor",
+    "OperatingProfitPerShareFactor",
+    "CapitalReserveFundPerShareFactor",
+    "AdjustedProfitFactor",
+    "AdjustedProfitPerShareFactor",
+    "NetOperateCashFlowPerShareFactor",
+    "OperatingRevenuePerShareFactor",
+    "TotalOperatingCostPerShareFactor",
+    "NetAssetsPerShareFactor",
+    # 周转率类
+    "AccountReceivableTurnoverFactor",
+    "AccountsPayableTurnoverDaysFactor",
+    "InventoryTurnoverFactor",
+    "InventoryTurnoverDaysFactor",
+    "TotalAssetTurnoverFactor",
+    "OperatingCycleFactor",
+    # 利润率类
+    "GrossIncomeRatioFactor",
+    "GrossProfitMarginPctFactor",
+    "NetProfitMarginPctFactor",
+    "NetProfitRatioFactor",
+    # ROE/ROA/ROIC
+    "ROEFactor",
+    "ROEPctFactor",
+    "ROATTMFactor",
+    "ROAPctFactor",
+    "ROAEBITTTMFactor",
+    "ROICTTMFactor",
+    "RNOATTMFactor",
+    # 现金流比率
+    "OCFTOOpProfitFactor",
+    "OCFTORevenueFactor",
+    # EPS
+    "EPSFactor",
+]
 
