@@ -47,6 +47,24 @@ def _classify_error(e: Exception) -> str:
         return "unknown"
 
 
+def _log_api_error(action: str, e: Exception, level: str = "error") -> None:
+    """分类并记录API错误
+
+    Args:
+        action: 操作描述 (如 "get_stock_daily for 000001")
+        e: 异常对象
+        level: 默认日志级别 (retryable用warning, api_error用error)
+    """
+    error_type = _classify_error(e)
+    if error_type == "retryable":
+        logger.warning("%s failed (retryable, %s): %s", action, type(e).__name__, e)
+    elif error_type == "api_error":
+        logger.error("%s failed (api_error, %s): %s", action, type(e).__name__, e)
+    else:
+        log_fn = logger.error if level == "error" else logger.warning
+        log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
+
+
 class AKShareDataSource(AbstractDataSource):
     """AKShare 数据源实现
 
@@ -287,7 +305,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"_fetch_sina_daily failed for {symbol}: {e}")
+            _log_api_error(f"_fetch_sina_daily for {symbol}", e)
             return pd.DataFrame()
 
     def _fetch_tx_minute(
@@ -325,7 +343,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"_fetch_tx_minute failed for {symbol}: {e}")
+            _log_api_error(f"_fetch_tx_minute for {symbol}", e)
             return pd.DataFrame()
 
     def _fetch_tx_index_daily(
@@ -368,7 +386,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"_fetch_tx_index_daily failed for {symbol}: {e}")
+            _log_api_error(f"_fetch_tx_index_daily for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 1. 行情数据 ====================
@@ -413,7 +431,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df
         except Exception as e:
-            logger.error(f"get_stock_daily failed for {symbol}: {e}")
+            _log_api_error(f"get_stock_daily for {symbol}", e)
             return pd.DataFrame()
 
     def get_stock_daily_batch(
@@ -431,7 +449,7 @@ class AKShareDataSource(AbstractDataSource):
                 result[symbol] = self.get_stock_daily(symbol, start_date, end_date, count, adjust)
                 time.sleep(0.1)
             except Exception as e:
-                logger.error(f"get_stock_daily_batch failed for {symbol}: {e}")
+                _log_api_error(f"get_stock_daily_batch for {symbol}", e)
                 result[symbol] = pd.DataFrame()
         return result
 
@@ -454,7 +472,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df
         except Exception as e:
-            logger.error(f"get_stock_minute failed for {symbol} on {date}: {e}")
+            _log_api_error(f"get_stock_minute for {symbol} on {date}", e)
             return pd.DataFrame()
 
     def get_call_auction(
@@ -519,7 +537,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"get_valuation failed for {symbol}: {e}")
+            _log_api_error(f"get_valuation for {symbol}", e)
             return pd.DataFrame()
 
     def get_valuation_batch(
@@ -539,7 +557,7 @@ class AKShareDataSource(AbstractDataSource):
                 with lock:
                     result[symbol] = df
             except Exception as e:
-                logger.error(f"get_valuation_batch failed for {symbol}: {e}")
+                _log_api_error(f"get_valuation_batch for {symbol}", e)
                 with lock:
                     result[symbol] = pd.DataFrame()
 
@@ -633,7 +651,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return result.sort_index()
         except Exception as e:
-            logger.error(f"get_index_valuation failed for {index_symbol}: {e}")
+            _log_api_error(f"get_index_valuation for {index_symbol}", e)
             return pd.DataFrame()
 
     # ==================== 3. 财务数据 ====================
@@ -763,7 +781,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"get_financial failed for {symbol}, table={table}: {e}")
+            _log_api_error(f"get_financial for {symbol}, table={table}", e)
             return pd.DataFrame()
 
     def get_finance_indicators(
@@ -829,7 +847,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"get_finance_indicators failed for {symbol}: {e}")
+            _log_api_error(f"get_finance_indicators for {symbol}", e)
             return pd.DataFrame()
 
     def get_dividend(
@@ -881,7 +899,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"get_dividend failed for {symbol}: {e}")
+            _log_api_error(f"get_dividend for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 4. 指数与行业数据 ====================
@@ -925,7 +943,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df
         except Exception as e:
-            logger.error(f"get_index_daily failed for {symbol}: {e}")
+            _log_api_error(f"get_index_daily for {symbol}", e)
             return pd.DataFrame()
 
     def get_index_components(
@@ -955,7 +973,7 @@ class AKShareDataSource(AbstractDataSource):
             codes = df[code_col].tolist()
             return [self._normalize_symbol(c) if isinstance(c, str) and "." in c else str(c) for c in codes]
         except Exception as e:
-            logger.error(f"get_index_components failed for {index_symbol}: {e}")
+            _log_api_error(f"get_index_components for {index_symbol}", e)
             return []
 
     def get_industry_daily(
@@ -988,10 +1006,6 @@ class AKShareDataSource(AbstractDataSource):
 
             if matched.empty:
                 return pd.DataFrame()
-
-            # 获取行业代码
-            code_col = "code" if "code" in df_names.columns else df_names.columns[1]
-            industry_code = str(matched.iloc[0][code_col])
 
             # 获取行业历史数据
             df_hist = ak.stock_board_industry_index_ths(
@@ -1034,7 +1048,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df_hist
         except Exception as e:
-            logger.error(f"get_industry_daily failed for {industry_name}: {e}")
+            _log_api_error(f"get_industry_daily for {industry_name}", e)
             return pd.DataFrame()
 
     def get_industry_list(
@@ -1055,7 +1069,7 @@ class AKShareDataSource(AbstractDataSource):
             name_col = "name" if "name" in df.columns else df.columns[0]
             return df[name_col].dropna().unique().tolist()
         except Exception as e:
-            logger.error(f"get_industry_list failed for level={level}: {e}")
+            _log_api_error(f"get_industry_list for level={level}", e)
             return []
 
     def get_industry_classification(
@@ -1091,7 +1105,7 @@ class AKShareDataSource(AbstractDataSource):
                             "name": company_name,
                         })
                 except Exception as e:
-                    logger.warning(f"stock_profile_cninfo failed for {symbol}: {e}")
+                    _log_api_error(f"stock_profile_cninfo for {symbol}", e)
                     rows.append({
                         "symbol": symbol,
                         "industry": None,
@@ -1103,7 +1117,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return pd.DataFrame(rows)
         except Exception as e:
-            logger.error(f"get_industry_classification failed: {e}")
+            _log_api_error("get_industry_classification", e)
             return pd.DataFrame()
 
     # ==================== 5. 宏观与情绪数据 ====================
@@ -1147,7 +1161,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df
         except Exception as e:
-            logger.error(f"get_bond_yield failed: {e}")
+            _log_api_error("get_bond_yield", e)
             return pd.DataFrame()
 
     def get_market_spot(
@@ -1198,7 +1212,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df
         except Exception as e:
-            logger.error(f"get_market_spot failed for {date}: {e}")
+            _log_api_error(f"get_market_spot for {date}", e)
             return pd.DataFrame()
 
     def get_money_flow(
@@ -1238,7 +1252,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df
         except Exception as e:
-            logger.error(f"get_money_flow failed for {symbol}: {e}")
+            _log_api_error(f"get_money_flow for {symbol}", e)
             return pd.DataFrame()
 
     def get_north_money(
@@ -1276,7 +1290,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df
         except Exception as e:
-            logger.error(f"get_north_money failed: {e}")
+            _log_api_error("get_north_money", e)
             return pd.DataFrame()
 
     def get_north_money_holdings(
@@ -1316,7 +1330,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df
         except Exception as e:
-            logger.error(f"get_north_money_holdings failed for {symbol}: {e}")
+            _log_api_error(f"get_north_money_holdings for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 6. 辅助数据 ====================
@@ -1353,7 +1367,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return pd.DatetimeIndex(dates)
         except Exception as e:
-            logger.error(f"get_trading_calendar failed: {e}")
+            _log_api_error("get_trading_calendar", e)
             return pd.DatetimeIndex([])
 
     def get_stock_info(
@@ -1398,7 +1412,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return info_dict
         except Exception as e:
-            logger.error(f"get_stock_info failed for {symbol}: {e}")
+            _log_api_error(f"get_stock_info for {symbol}", e)
             return {}
 
     def get_margin_trading(
@@ -1470,7 +1484,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df
         except Exception as e:
-            logger.error(f"get_margin_trading failed for {symbol}: {e}")
+            _log_api_error(f"get_margin_trading for {symbol}", e)
             return pd.DataFrame()
 
     def get_analyst_forecast(
@@ -1503,7 +1517,7 @@ class AKShareDataSource(AbstractDataSource):
             df = self._to_numeric_cols(df, ["year", "num_analysts", "eps_mean", "eps_min", "eps_max"])
             return df
         except Exception as e:
-            logger.error(f"get_analyst_forecast failed for {symbol}: {e}")
+            _log_api_error(f"get_analyst_forecast for {symbol}", e)
             return pd.DataFrame()
 
     def get_shareholder_data(
@@ -1549,7 +1563,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"get_shareholder_data failed for {symbol}: {e}")
+            _log_api_error(f"get_shareholder_data for {symbol}", e)
             return pd.DataFrame()
 
     def get_macro_indicator(
@@ -1587,7 +1601,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error(f"get_macro_indicator failed for {indicator_type}: {e}")
+            _log_api_error(f"get_macro_indicator for {indicator_type}", e)
             return pd.DataFrame()
 
 

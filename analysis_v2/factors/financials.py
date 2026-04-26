@@ -287,15 +287,13 @@ class AdjustedProfitFactor(FactorBase):
         ])
 
         if adjusted is None:
+            logger.warning(
+                "adjusted_profit: 扣非净利润数据缺失，返回NaN。symbol=%s", symbol
+            )
             net_profit = _get_col(income, ["net_profit", "净利润"])
             if net_profit is None:
                 return pd.Series(dtype=float)
-            logger.warning(
-                "adjusted_profit: 扣非净利润数据缺失，使用净利润替代。"
-                "两者差异可能很大（非经常性损益可达数亿），因子值仅供参考。symbol=%s",
-                symbol
-            )
-            adjusted = net_profit
+            return pd.Series(np.nan, index=net_profit.index)
 
         if end_date:
             adjusted = adjusted[adjusted.index <= pd.Timestamp(end_date)]
@@ -1968,7 +1966,6 @@ class OCFTOOpProfitFactor(FactorBase):
             pass
 
         if ocf is None:
-            # No cash flow data available; return NaN rather than using inaccurate proxy
             ocf = pd.Series(np.nan, index=op_profit.index)
 
         series = safe_divide(ocf, op_profit)
@@ -2014,7 +2011,6 @@ class OCFTORevenueFactor(FactorBase):
             pass
 
         if ocf is None:
-            # No cash flow data available; return NaN rather than using inaccurate proxy
             ocf = pd.Series(np.nan, index=revenue.index)
 
         series = safe_divide(ocf, revenue)

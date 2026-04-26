@@ -3,9 +3,12 @@
 
 基于 core.indicators 实现的技术因子
 """
+import logging
 from typing import Optional
 import pandas as pd
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 from .base import FactorBase, FactorRegistry
 from ..core.utils import trim_result as _trim_result
@@ -383,10 +386,17 @@ class AmountRatioFactor(FactorBase):
         df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        window = 5
-        amount_ma = df['amount'].rolling(window=window).mean()
-        amount_ma = amount_ma.replace(0, np.nan)
-        result = df['amount'] / amount_ma
+        if "amount" not in df.columns:
+            logger.warning("amount_ratio: 'amount' column missing, fallback to volume. symbol=%s", symbol)
+            if "volume" not in df.columns:
+                return pd.Series(dtype=float)
+            vol_ma = df['volume'].rolling(window=5).mean()
+            vol_ma = vol_ma.replace(0, np.nan)
+            result = df['volume'] / vol_ma
+        else:
+            amount_ma = df['amount'].rolling(window=5).mean()
+            amount_ma = amount_ma.replace(0, np.nan)
+            result = df['amount'] / amount_ma
         return _trim_result(result, count)
 
 
