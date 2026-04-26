@@ -8,9 +8,16 @@ TA-Lib 通用封装器
 - 保留原始索引
 """
 
-import sys
-import talib
-import talib.abstract
+try:
+    import talib
+    import talib.abstract
+    _TALIB_AVAILABLE = True
+except ImportError:
+    _TALIB_AVAILABLE = False
+    import logging
+    logging.getLogger(__name__).warning(
+        "TA-Lib not installed, talib_wrapper functions will not be available"
+    )
 import pandas as pd
 import numpy as np
 from functools import wraps
@@ -82,19 +89,20 @@ def create_wrapper(func_name):
 
 # ==================== 动态生成所有 talib_xxx 函数 ====================
 
-# 获取所有 TA-Lib 函数名 (排除内部函数和常量)
-_talib_functions = [
-    name for name in dir(talib)
-    if not name.startswith('_')
-    and callable(getattr(talib, name))
-    and 'talib' in str(getattr(talib, name).__module__)
-]
+if _TALIB_AVAILABLE:
+    # 获取所有 TA-Lib 函数名 (排除内部函数和常量)
+    _talib_functions = [
+        name for name in dir(talib)
+        if not name.startswith('_')
+        and callable(getattr(talib, name))
+        and 'talib' in str(getattr(talib, name).__module__)
+    ]
 
-for _func_name in _talib_functions:
-    _wrapped_name = f"talib_{_func_name}"
-    _wrapped_func = create_wrapper(_func_name)
-    globals()[_wrapped_name] = _wrapped_func
-    __all__.append(_wrapped_name)
+    for _func_name in _talib_functions:
+        _wrapped_name = f"talib_{_func_name}"
+        _wrapped_func = create_wrapper(_func_name)
+        globals()[_wrapped_name] = _wrapped_func
+        __all__.append(_wrapped_name)
 
-# 清理临时变量
-del _func_name, _wrapped_name, _wrapped_func, _talib_functions
+    # 清理临时变量
+    del _func_name, _wrapped_name, _wrapped_func, _talib_functions

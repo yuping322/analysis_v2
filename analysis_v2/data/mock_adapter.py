@@ -11,7 +11,7 @@ Mock 数据源适配器
 - 行情数据包含合理的涨跌停、量能变化
 """
 from typing import List, Optional, Dict
-from datetime import datetime, timedelta
+from datetime import datetime
 import hashlib
 import numpy as np
 import pandas as pd
@@ -671,13 +671,13 @@ class MockDataSource(AbstractDataSource):
         # 确定报告期
         if period == "quarterly":
             n = 20
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="QE-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="Q-DEC")
         elif period == "annual":
             n = 10
             dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="YE")
         else:  # ttm
             n = 20
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="QE-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="Q-DEC")
 
         # 基础营收（根据市值反推，市值 = PE * 净利润，净利润 = 营收 * 净利率）
         info = self.get_stock_info(symbol)
@@ -822,13 +822,13 @@ class MockDataSource(AbstractDataSource):
         - 各行业有不同的指标中枢
         """
         if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="QE-DEC")
+            dates = pd.date_range(start=start_date, end=end_date, freq="Q-DEC")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=20, freq="QE-DEC")
+            dates = pd.date_range(start=start_date, periods=20, freq="Q-DEC")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=20, freq="QE-DEC")
+            dates = pd.date_range(end=end_date, periods=20, freq="Q-DEC")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="QE-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="Q-DEC")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)
@@ -1623,13 +1623,13 @@ class MockDataSource(AbstractDataSource):
         - 预测区间有上下限
         """
         if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="QE-DEC")
+            dates = pd.date_range(start=start_date, end=end_date, freq="Q-DEC")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=12, freq="QE-DEC")
+            dates = pd.date_range(start=start_date, periods=12, freq="Q-DEC")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=12, freq="QE-DEC")
+            dates = pd.date_range(end=end_date, periods=12, freq="Q-DEC")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="QE-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="Q-DEC")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)
@@ -1676,13 +1676,13 @@ class MockDataSource(AbstractDataSource):
         - 数据通常按季度更新
         """
         if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="QE-DEC")
+            dates = pd.date_range(start=start_date, end=end_date, freq="Q-DEC")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=20, freq="QE-DEC")
+            dates = pd.date_range(start=start_date, periods=20, freq="Q-DEC")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=20, freq="QE-DEC")
+            dates = pd.date_range(end=end_date, periods=20, freq="Q-DEC")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="QE-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="Q-DEC")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)
@@ -1726,11 +1726,30 @@ class MockDataSource(AbstractDataSource):
         """获取宏观经济指标数据（Mock）
 
         宏观指标特征:
-        - SHIBOR: 货币市场利率，1.5%-3.5%
-        - CPI: 消费者物价指数，同比变化 -1% 到 3%
-        - PPI: 生产者物价指数，同比变化 -5% 到 8%
-        - PMI: 采购经理指数，45-55（50 为荣枯线）
+        - SHIBOR: 货币市场利率，1.5%-3.5%（日度数据）
+        - CPI: 消费者物价指数，同比变化 -1% 到 3%（月度数据）
+        - PPI: 生产者物价指数，同比变化 -5% 到 8%（月度数据）
+        - PMI: 采购经理指数，45-55（50 为荣枯线）（月度数据）
         """
+        if indicator_type == "shibor":
+            if start_date and end_date:
+                dates = pd.date_range(start=start_date, end=end_date, freq="B")
+            elif start_date:
+                dates = pd.date_range(start=start_date, periods=500, freq="B")
+            elif end_date:
+                dates = pd.date_range(end=end_date, periods=500, freq="B")
+            else:
+                dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=500, freq="B")
+            n = len(dates)
+            rng = self._get_symbol_rng(f"macro_{indicator_type}", "global")
+            base = rng.uniform(1.8, 2.5)
+            values = np.zeros(n)
+            values[0] = base
+            for i in range(1, n):
+                values[i] = values[i - 1] + 0.1 * (2.2 - values[i - 1]) + rng.normal(0, 0.02)
+            values = np.clip(values, 1.0, 4.0)
+            return pd.DataFrame({"shibor": np.round(values, 4)}, index=pd.DatetimeIndex(dates))
+
         if start_date and end_date:
             dates = pd.date_range(start=start_date, end=end_date, freq="ME")
         elif start_date:
@@ -1743,17 +1762,7 @@ class MockDataSource(AbstractDataSource):
         n = len(dates)
         rng = self._get_symbol_rng(f"macro_{indicator_type}", "global")
 
-        if indicator_type == "shibor":
-            # SHIBOR 隔夜/1周等，这里返回综合值
-            base = rng.uniform(1.8, 2.5)
-            values = np.zeros(n)
-            values[0] = base
-            for i in range(1, n):
-                values[i] = values[i - 1] + 0.1 * (2.2 - values[i - 1]) + rng.normal(0, 0.05)
-            values = np.clip(values, 1.0, 4.0)
-            return pd.DataFrame({"shibor": np.round(values, 4)}, index=pd.DatetimeIndex(dates))
-
-        elif indicator_type == "cpi":
+        if indicator_type == "cpi":
             # CPI 同比
             base = rng.uniform(0.5, 2.0)
             values = np.zeros(n)

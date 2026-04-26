@@ -48,6 +48,24 @@ from .utils import (
     compute_returns,
 )
 
+from .field_mapping import (
+    DataSourceValidator,
+    ValidationReport,
+    DataSpec,
+    CheckResult,
+    apply_field_mapping,
+    get_df_column_set,
+    require_columns,
+    get_missing_columns,
+    get_optional_columns,
+    resolve_volume_or_amount,
+    validate_ohlcva_columns,
+    standardize_ohlcva,
+    STANDARD_COLUMNS,
+    FIELD_UNITS,
+    FIELD_TYPES,
+)
+
 __all__ = [
     # 配置模块
     "config",
@@ -75,4 +93,20 @@ __all__ = [
     "ensure_dataframe",
     "rolling_window",
     "compute_returns",
+    # field_mapping
+    "DataSourceValidator",
+    "ValidationReport",
+    "DataSpec",
+    "CheckResult",
+    "apply_field_mapping",
+    "get_df_column_set",
+    "require_columns",
+    "get_missing_columns",
+    "get_optional_columns",
+    "resolve_volume_or_amount",
+    "validate_ohlcva_columns",
+    "standardize_ohlcva",
+    "STANDARD_COLUMNS",
+    "FIELD_UNITS",
+    "FIELD_TYPES",
 ]

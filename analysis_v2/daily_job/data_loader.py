@@ -28,12 +28,13 @@ from ..data import (
     get_shareholder_data,
     get_analyst_forecast,
 )
+from ..data.abstract_data_source import AbstractDataSource
 from .config import LOOKBACK_DAYS, INDICES
 
 logger = logging.getLogger(__name__)
 
 
-class DataLoader:
+class DataLoader(AbstractDataSource):
     """批量数据加载器 - 加载并持有全部数据
 
     load_all() 后持有所有数据，并提供 get_* 方法供因子计算直接读取。
@@ -157,6 +158,10 @@ class DataLoader:
             result = result.drop(columns=["symbol"])
         return result
 
+    def get_valuation_batch(self, symbols: List[str], start_date=None, end_date=None) -> Dict[str, pd.DataFrame]:
+        """批量获取多只股票的估值数据"""
+        return {s: self.get_valuation(s, start_date=start_date, end_date=end_date) for s in symbols}
+
     def get_financial(self, symbol, table, period="quarterly") -> pd.DataFrame:
         """从缓存数据返回财务报表"""
         df = self._data.get("financial")
@@ -165,6 +170,8 @@ class DataLoader:
         mask = (df["symbol"] == symbol) & (df["table"] == table)
         result = df.loc[mask].copy()
         result = result.drop(columns=["symbol", "table"], errors="ignore")
+        if "date" in result.columns and not isinstance(result.index, pd.DatetimeIndex):
+            result = result.set_index("date")
         return result
 
     def get_finance_indicators(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
@@ -226,6 +233,10 @@ class DataLoader:
 
     def get_call_auction(self, symbol, date) -> pd.DataFrame:
         """集合竞价数据未加载"""
+        return pd.DataFrame()
+
+    def get_market_spot(self, date: str) -> pd.DataFrame:
+        """全市场行情快照未加载"""
         return pd.DataFrame()
 
     def get_north_money_holdings(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
@@ -382,21 +393,8 @@ class DataLoader:
         return combined
 
     def _load_valuation(self, date: str, symbols: List[str]) -> pd.DataFrame:
-        """加载估值数据"""
+        """加载估值数据 - 使用 get_valuation 获取每只股票的完整估值数据"""
         logger.info("Loading valuation data for %d symbols", len(symbols))
-        try:
-            spot = get_market_spot(date=date)
-            if spot is not None and not spot.empty:
-                spot = spot.reset_index()
-                if "symbol" not in spot.columns and "index" in spot.columns:
-                    spot = spot.rename(columns={"index": "symbol"})
-                spot["date"] = date
-                if "symbol" in spot.columns:
-                    spot = spot[spot["symbol"].isin(symbols)]
-                return spot
-        except Exception as e:
-            logger.warning("market_spot failed: %s", e)
-
         rows = []
         for symbol in symbols:
             try:
@@ -410,7 +408,7 @@ class DataLoader:
 
         if not rows:
             return pd.DataFrame()
-        return pd.concat(rows, ignore_index=True)
+        return pd.concat(rows, ignore_index=False)
 
     def _load_index_daily(self) -> pd.DataFrame:
         """加载指数日线"""

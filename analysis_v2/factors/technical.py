@@ -10,8 +10,7 @@ import numpy as np
 from .base import FactorBase, FactorRegistry
 from ..core.utils import trim_result as _trim_result
 from ..indicators import (
-    ma, ema, macd, rsi, kdj, boll, atr, obv,
-    bias, roc, momentum, adx, dmi, mfi
+    ma, ema, macd, rsi, kdj, boll, atr, roc, momentum
 )
 
 
@@ -384,11 +383,10 @@ class AmountRatioFactor(FactorBase):
         df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
         if df.empty:
             return pd.Series(dtype=float)
-        if 'turnover_rate' not in df.columns:
-            return pd.Series(dtype=float)
         window = 5
-        tr_ma = df['turnover_rate'].rolling(window=window).mean()
-        result = df['turnover_rate'] / tr_ma
+        vol_ma = df['volume'].rolling(window=window).mean()
+        vol_ma = vol_ma.replace(0, np.nan)
+        result = df['volume'] / vol_ma
         return _trim_result(result, count)
 
 

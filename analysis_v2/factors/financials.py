@@ -3,7 +3,7 @@
 """
 from __future__ import annotations
 
-from typing import Optional, List, Dict, Any
+from typing import Optional
 import pandas as pd
 import numpy as np
 
@@ -57,8 +57,8 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     field_map = {
         "资产总计": "total_assets", "负债合计": "total_liabilities",
-        "股东权益合计": "total_equity", "所有者权益合计": "total_equity",
-        "归属于母公司股东权益合计": "equity_parent", "流动资产合计": "current_assets",
+        "股东权益": "total_equity", "股东权益合计": "total_equity", "所有者权益合计": "total_equity",
+        "归属于母公司股东权益合计": "equity_parent", "归属于母公司股东的权益": "equity_parent", "流动资产合计": "current_assets",
         "流动资产": "current_assets", "流动负债合计": "current_liabilities",
         "流动负债": "current_liabilities", "存货": "inventory",
         "应收账款": "accounts_receivable", "应付账款": "accounts_payable",
@@ -738,8 +738,19 @@ class EPSFactor(FactorBase):
         if income.empty:
             return pd.Series(dtype=float)
 
+        eps_col = _get_col(income, ["每股收益", "eps", "basic_eps"])
+        if eps_col is not None:
+            series = eps_col
+            if end_date:
+                series = series[series.index <= pd.Timestamp(end_date)]
+            count = kwargs.get("count")
+            if count is not None and count > 0:
+                series = series.tail(count)
+            return series
+
         net_profit = _get_col(income, ["net_profit", "净利润"])
-        total_shares = _get_col(income, ["total_shares", "总股本", "期末总股本"])
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        total_shares = _get_total_shares(income, balance)
 
         if net_profit is None or total_shares is None:
             return pd.Series(dtype=float)
@@ -2696,11 +2707,13 @@ class ROEFactor(FactorBase):
         if income.empty or balance.empty:
             return pd.Series(dtype=float)
 
-        if "net_profit" not in income.columns or "total_equity" not in balance.columns:
+        net_profit = _get_col(income, ["net_profit", "净利润"])
+        if net_profit is None:
             return pd.Series(dtype=float)
 
-        net_profit = income["net_profit"].astype(float)
-        equity = balance["total_equity"].astype(float)
+        equity = _get_col(balance, ["total_equity", "equity_parent", "归属于母公司股东的权益"])
+        if equity is None:
+            return pd.Series(dtype=float)
 
         common_idx = net_profit.index.intersection(equity.index)
         if len(common_idx) == 0:

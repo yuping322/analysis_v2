@@ -43,11 +43,9 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional
 
 import pandas as pd
-import numpy as np
 
 from ...core.cache import FactorStore
 from .result import FactorResult

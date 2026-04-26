@@ -5,7 +5,6 @@
 """
 from typing import Optional, Tuple
 import pandas as pd
-import numpy as np
 
 from .base import SignalBase
 from ..indicators import rsi, macd

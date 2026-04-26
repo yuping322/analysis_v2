@@ -200,10 +200,10 @@ class FactorAPI:
 
         data_source = DataSourceContext.get_data_source()
 
-        stocks = data_source.get_index_component("000300.SH", date=date)
-        if stocks is None or stocks.empty:
-            stocks = data_source.get_all_stocks(date=date)
-        if stocks is not None and len(stocks) > count:
+        stocks = data_source.get_index_components("000300.SH", date=date)
+        if stocks is None or len(stocks) == 0:
+            return pd.DataFrame()
+        if len(stocks) > count:
             stocks = stocks[:count]
 
         if factors is None:
@@ -272,9 +272,9 @@ class FactorAPI:
         if factor_instance is None:
             raise KeyError(f"Factor '{factor}' not found")
 
-        stocks = data_source.get_index_component("000300.SH", date=date)
-        if stocks is None or stocks.empty:
-            stocks = data_source.get_all_stocks(date=date)
+        stocks = data_source.get_index_components("000300.SH", date=date)
+        if stocks is None or len(stocks) == 0:
+            return pd.DataFrame()
 
         factor_values = {}
         returns = {}

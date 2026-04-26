@@ -3,11 +3,11 @@
 
 示例信号实现，展示如何基于 core.indicators 构建
 """
-from typing import Optional, Tuple
+from typing import Optional
 import pandas as pd
 
 from .base import SignalBase
-from ..indicators import ma, ema, cross_up, cross_down
+from ..indicators import ma, ema, cross_up, cross_down, macd, rsi
 from ..data.fetcher import get_ohlcv
 
 

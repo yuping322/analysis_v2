@@ -15,7 +15,6 @@ Main functions:
 from typing import Optional, List, Dict, Tuple, Union, Literal
 import pandas as pd
 import numpy as np
-from scipy import stats
 
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 from ..core.utils import safe_divide, trim_result as _trim_result

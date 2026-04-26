@@ -6,12 +6,10 @@
 
 import logging
 import time
-import re
 from typing import Optional, List, Dict
 
 import pandas as pd
 import akshare as ak
-import requests
 
 from .abstract_data_source import (
     AbstractDataSource,
@@ -21,6 +19,8 @@ from .abstract_data_source import (
     MinuteFreq,
     IndustryLevel,
 )
+from ..core.utils import safe_divide
+from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
 
 logger = logging.getLogger(__name__)
 
@@ -29,12 +29,16 @@ class AKShareDataSource(AbstractDataSource):
     """AKShare 数据源实现
 
     多数据源策略：
-    - 股票日线：腾讯 API (stock_zh_a_hist_tx)
+    - 股票日线：新浪 API (主) + 腾讯 API (备用)
     - 指数日线：腾讯 API (stock_zh_index_daily_tx)
     - 分时数据：腾讯 API (stock_zh_a_minute)
     - 行业数据：同花顺
     - 股票信息：巨潮资讯
     - 行情快照：新浪 API
+
+    数据源字段说明：
+    - 新浪API返回: volume(股), amount(元) - 完整数据
+    - 腾讯API返回: 只有amount(万元)，volume通过 amount/close 推算
     """
 
     def __init__(self):
@@ -149,10 +153,9 @@ class AKShareDataSource(AbstractDataSource):
             })
 
             # 腾讯API的amount单位是万元，转换为元
-            # 同时推算volume: volume = amount(万元) * 10000 / close(元) = amount * 10000 / close 股
-            # 注意：这里我们保留 amount 为万元单位，volume 推算值单位是 股
+            # 同时推算volume: volume = amount / close 股 (使用safe_divide避免除零)
             df["amount"] = df["amount"] * 10000  # 万元 -> 元
-            df["volume"] = (df["amount"] / df["close"]).astype(int)  # 推算成交量(股)
+            df["volume"] = safe_divide(df["amount"], df["close"]).fillna(0).astype(int)
 
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
@@ -201,19 +204,21 @@ class AKShareDataSource(AbstractDataSource):
 
             # 新浪API返回：date, open, high, low, close, volume, amount, outstanding_share, turnover
             # 只保留标准OHLCVA列，过滤掉额外列
-            standard_cols = ["open", "high", "low", "close", "volume", "amount"]
+            standard_cols = ["open", "high", "low", "close", "volume", "amount", "turnover"]
             extra_cols = [col for col in df.columns if col not in standard_cols and col != "date"]
             if extra_cols:
                 df = df.drop(columns=extra_cols)
 
             # 确保列类型正确
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover"])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
                 df = df[df.index <= pd.Timestamp(end_date)]
+
+            df = df.rename(columns={"turnover": "turnover_rate"})
 
             return df.sort_index()
         except Exception as e:
@@ -262,7 +267,14 @@ class AKShareDataSource(AbstractDataSource):
         self,
         symbol: str,
     ) -> pd.DataFrame:
-        """通过腾讯 API 获取指数日线数据（备用）"""
+        """通过腾讯 API 获取指数日线数据（备用）
+
+        腾讯指数API返回: date, open, close, high, low, amount
+        - amount: 成交额，单位是 万元
+        - 无 volume (成交量) 字段
+
+        指数的 volume 需要推算：volume = amount / close
+        """
         try:
             code = self._normalize_symbol(symbol)
             prefix = "sh" if code.startswith("000") else "sz"
@@ -279,11 +291,15 @@ class AKShareDataSource(AbstractDataSource):
                 "close": "close",
                 "high": "high",
                 "low": "low",
-                "amount": "volume",
             })
 
+            # 腾讯API的amount单位是万元，转换为元
+            # 指数的 volume 推算：volume = amount / close (点数换算)
+            df["amount"] = df["amount"] * 10000  # 万元 -> 元
+            df["volume"] = safe_divide(df["amount"], df["close"]).fillna(0).astype(int)
+
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume"])
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
 
             return df.sort_index()
         except Exception as e:
@@ -314,16 +330,19 @@ class AKShareDataSource(AbstractDataSource):
                 start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
                 start_date = start_dt.strftime("%Y-%m-%d")
 
-            # 优先使用新浪API
             df = self._fetch_sina_daily(symbol, start_date, end_date, adjust)
 
-            # 如果新浪API失败，尝试腾讯API（备用）
             if df.empty:
                 logger.warning(f"新浪API获取失败，尝试腾讯API备用: {symbol}")
                 df = self._fetch_tx_daily(symbol, start_date, end_date, adjust)
 
             if count is not None and not df.empty:
                 df = df.tail(count)
+
+            require_columns(df, "open", "high", "low", "close", "amount")
+            vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
+            if vol_col is not None and vol_col != "volume":
+                df = df.rename(columns={vol_col: "volume"})
 
             return df
         except Exception as e:
@@ -611,6 +630,70 @@ class AKShareDataSource(AbstractDataSource):
                 if col not in exclude_cols:
                     df[col] = pd.to_numeric(df[col], errors="coerce")
 
+            # 字段标准化映射
+            if table == "income":
+                field_map = {
+                    "净利润": "net_profit",
+                    "归属于母公司股东的净利润": "net_profit_parent",
+                    "归母净利润": "net_profit_parent",
+                    "营业总收入": "total_revenue",
+                    "营业收入": "operating_revenue",
+                    "利润总额": "total_profit",
+                    "营业利润": "operating_profit",
+                    "营业成本": "operating_cost",
+                    "销售费用": "sale_expense",
+                    "管理费用": "admin_expense",
+                    "财务费用": "financial_expense",
+                    "资产减值损失": "asset_impairment_loss",
+                    "所得税费用": "income_tax_expense",
+                    "利息支出": "interest_expense",
+                    "每股收益": "eps",
+                    "扣除非经常性损益后的净利润": "adjusted_net_profit",
+                }
+                for old, new in field_map.items():
+                    if old in df.columns:
+                        df[new] = df[old]
+            elif table == "balance":
+                field_map = {
+                    "资产总计": "total_assets",
+                    "负债合计": "total_liabilities",
+                    "股东权益合计": "total_equity",
+                    "所有者权益合计": "total_equity",
+                    "归属于母公司股东权益合计": "equity_parent",
+                    "流动资产合计": "current_assets",
+                    "流动资产": "current_assets",
+                    "流动负债合计": "current_liabilities",
+                    "流动负债": "current_liabilities",
+                    "存货": "inventory",
+                    "应收账款": "accounts_receivable",
+                    "应付账款": "accounts_payable",
+                    "应收票据": "notes_receivable",
+                    "应付票据": "notes_payable",
+                    "预收账款": "advance_receipts",
+                    "合同负债": "contract_liability",
+                    "非流动负债合计": "non_current_liabilities",
+                    "非流动负债": "non_current_liabilities",
+                    "非流动资产合计": "non_current_assets",
+                    "预付账款": "prepayments",
+                    "长期借款": "long_term_debt",
+                    "应付债券": "bonds_payable",
+                    "货币资金": "cash_equivalents",
+                    "固定资产": "fixed_assets",
+                    "总股本": "total_shares",
+                    "实收资本(或股本)": "total_shares",
+                }
+                for old, new in field_map.items():
+                    if old in df.columns:
+                        df[new] = df[old]
+            elif table == "cashflow":
+                field_map = {
+                    "经营活动产生的现金流量净额": "net_operate_cash_flow",
+                    "销售商品、提供劳务收到的现金": "goods_service_cash",
+                }
+                for old, new in field_map.items():
+                    if old in df.columns:
+                        df[new] = df[old]
+
             return df.sort_index()
         except Exception as e:
             logger.error(f"get_financial failed for {symbol}, table={table}: {e}")
@@ -633,7 +716,7 @@ class AKShareDataSource(AbstractDataSource):
             # 确定起始年份
             start_year = "2015"
             if start_date:
-                start_year = start_date[:4]
+                start_year = pd.Timestamp(start_date).strftime('%Y')
 
             df = ak.stock_financial_analysis_indicator(symbol=ak_symbol, start_year=start_year)
 

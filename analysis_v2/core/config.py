@@ -75,11 +75,6 @@ INDICES = [
     "399006.SZ",   # 创业板指
 ]
 
-# 默认股票列表（用于测试/演示）
-DEFAULT_SYMBOLS = [
-    "000001.SZ", "000002.SZ", "600000.SH",
-]
-
 # 指数代码映射（universe -> index code）
 INDEX_MAP = {
     "hs300": "000300.SH",
@@ -205,7 +200,7 @@ __all__ = [
     "TRADING_DAYS_PER_YEAR", "TRADING_DAYS_PER_MONTH", "TRADING_DAYS_PER_QUARTER",
     "TIMEZONE",
     # 指数与标的
-    "DEFAULT_BENCHMARK_INDEX", "INDICES", "DEFAULT_SYMBOLS", "INDEX_MAP", "INDEX_NAME_MAP",
+    "DEFAULT_BENCHMARK_INDEX", "INDICES", "INDEX_MAP", "INDEX_NAME_MAP",
     # 数据源
     "DEFAULT_DATA_SOURCE", "DEFAULT_ADJUST_TYPE", "DEFAULT_INDUSTRY_LEVEL",
     # API 配置

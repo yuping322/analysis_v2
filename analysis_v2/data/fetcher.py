@@ -185,6 +185,7 @@ def get_valuation(
     return ds.get_valuation(symbol, start, end)
 
 
+@cached_fetch
 def get_index_valuation(
     index_symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -213,6 +214,7 @@ def get_index_valuation(
 
 # ==================== 3. 财务数据 ====================
 
+@cached_fetch
 def get_financial(
     symbol: str,
     table: FinancialTable,
@@ -264,6 +266,7 @@ def get_financial(
     return ds.get_financial(symbol, table, period)
 
 
+@cached_fetch
 def get_finance_indicators(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -299,6 +302,7 @@ def get_finance_indicators(
     return ds.get_finance_indicators(symbol, start, end)
 
 
+@cached_fetch
 def get_dividend(
     symbol: str,
 ) -> pd.DataFrame:
@@ -381,6 +385,7 @@ def get_index_components(
     return ds.get_index_components(index_symbol, date)
 
 
+@cached_fetch
 def get_industry_daily(
     industry_name: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -413,6 +418,7 @@ def get_industry_daily(
     return ds.get_industry_daily(industry_name, start, end)
 
 
+@cached_fetch
 def get_industry_list(
     level: Literal["sw_l1", "sw_l2", "sw_l3"] = "sw_l1",
 ) -> List[str]:
@@ -434,6 +440,7 @@ def get_industry_list(
     return ds.get_industry_list(level)
 
 
+@cached_fetch
 def get_industry_classification(
     symbols: Optional[List[str]] = None,
     level: Literal["sw_l1", "sw_l2", "sw_l3"] = "sw_l1",
@@ -464,6 +471,7 @@ def get_industry_classification(
 
 # ==================== 5. 宏观与情绪数据 ====================
 
+@cached_fetch
 def get_bond_yield(
     start_date: Optional[Union[str, datetime]] = None,
     end_date: Optional[Union[str, datetime]] = None,
@@ -482,6 +490,7 @@ def get_bond_yield(
     return ds.get_bond_yield(start, end)
 
 
+@cached_fetch
 def get_market_spot(
     date: Optional[str] = None,
 ) -> pd.DataFrame:
@@ -499,6 +508,7 @@ def get_market_spot(
     return ds.get_market_spot(date)
 
 
+@cached_fetch
 def get_money_flow(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -518,6 +528,7 @@ def get_money_flow(
     return ds.get_money_flow(symbol, start, end)
 
 
+@cached_fetch
 def get_north_money(
     start_date: Optional[Union[str, datetime]] = None,
     end_date: Optional[Union[str, datetime]] = None,
@@ -536,6 +547,7 @@ def get_north_money(
     return ds.get_north_money(start, end)
 
 
+@cached_fetch
 def get_north_money_holdings(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -557,6 +569,7 @@ def get_north_money_holdings(
 
 # ==================== 6. 辅助数据 ====================
 
+@cached_fetch
 def get_trading_calendar(
     start_date: Optional[Union[str, datetime]] = None,
     end_date: Optional[Union[str, datetime]] = None,
@@ -572,6 +585,7 @@ def get_trading_calendar(
     return ds.get_trading_calendar(start, end)
 
 
+@cached_fetch
 def get_stock_info(
     symbol: str,
 ) -> Dict:
@@ -587,6 +601,7 @@ def get_stock_info(
     return ds.get_stock_info(symbol)
 
 
+@cached_fetch
 def get_ah_premium(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -606,6 +621,7 @@ def get_ah_premium(
     return ds.get_ah_premium(symbol, start, end)
 
 
+@cached_fetch
 def get_margin_trading(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -626,6 +642,7 @@ def get_margin_trading(
     return ds.get_margin_trading(symbol, start, end)
 
 
+@cached_fetch
 def get_limit_list(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -645,6 +662,7 @@ def get_limit_list(
     return ds.get_limit_list(symbol, start, end)
 
 
+@cached_fetch
 def get_shareholder_data(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -664,6 +682,7 @@ def get_shareholder_data(
     return ds.get_shareholder_data(symbol, start, end)
 
 
+@cached_fetch
 def get_analyst_forecast(
     symbol: str,
     start_date: Optional[Union[str, datetime]] = None,
@@ -710,6 +729,7 @@ def get_ohlcv(
     return get_stock_daily(symbol, start_date, end_date, count, adjust)
 
 
+@cached_fetch
 def get_macro_indicator(
     indicator_type: str,
     start_date: Optional[Union[str, datetime]] = None,

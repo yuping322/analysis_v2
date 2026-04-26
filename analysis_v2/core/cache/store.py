@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import pandas as pd
 
 from analysis_v2.core.config import DUCKDB_THREADS, DUCKDB_MEMORY, FILE_LOCK_TIMEOUT, MERGE_LOCK_TIMEOUT
 

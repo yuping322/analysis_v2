@@ -10,7 +10,7 @@ GS-Quant 风格因子计算函数
 3. 依赖 scipy, statsmodels（可选依赖）
 """
 
-from typing import Optional, Union
+from typing import Optional
 import numpy as np
 import pandas as pd
 

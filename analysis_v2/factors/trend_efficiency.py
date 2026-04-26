@@ -99,4 +99,34 @@ def _kama(close: pd.Series, period: int = 20) -> pd.Series:
     """
     Kaufman Adaptive Moving Average (numba accelerated)
     """
-    return pd.Series(_kama_numba(close.values.astype(float), period), index=close.index)
+    result = _kama_numba(close.values.astype(float), period)
+    if not isinstance(result, np.ndarray) or result.size == 0:
+        result = _kama_python(close.values, period)
+    return pd.Series(result, index=close.index)
+
+
+def _kama_python(close: np.ndarray, period: int) -> np.ndarray:
+    """
+    Pure Python fallback for KAMA when numba is unavailable.
+    """
+    n = len(close)
+    kama = np.full(n, np.nan)
+
+    change = np.abs(close[period:] - close[:n-period])
+
+    volatility = np.zeros(n)
+    for i in range(1, n):
+        volatility[i] = volatility[i-1] + np.abs(close[i] - close[i-1])
+    vol_diff = volatility[period:] - volatility[:n-period]
+
+    er = change / (vol_diff + 1e-12)
+    fast_sc = 2.0 / 3.0
+    slow_sc = 2.0 / 31.0
+    smoothing = er * (fast_sc - slow_sc) + slow_sc
+    smoothing_sq = smoothing * smoothing
+
+    kama[period - 1] = close[period - 1]
+    for i in range(period, n):
+        kama[i] = kama[i-1] + smoothing_sq[i-period] * (close[i] - kama[i-1])
+
+    return kama

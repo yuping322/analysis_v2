@@ -15,9 +15,10 @@ from typing import List, Optional
 import pandas as pd
 
 from analysis_v2.core.config import (
-    DEFAULT_SYMBOLS, LOOKBACK_DAYS, FACTOR_CACHE_DIR,
+    LOOKBACK_DAYS, FACTOR_CACHE_DIR,
     LOG_LEVEL, LOG_FORMAT,
 )
+from .config import DEFAULT_SYMBOLS
 from .factor_computer import FactorComputer
 from .data_loader import DataLoader
 from ..core.cache import FactorStore
@@ -50,7 +51,7 @@ def run_daily(
 
     store = FactorStore(FACTOR_CACHE_DIR)
 
-    if store.exists(date) and not force_refresh:
+    if store.exists(date, category="factors") and not force_refresh:
         meta = store.read_meta(date)
         logger.info("Factor cache already exists for %s, skipping. Meta: %s", date, meta)
         return {"status": "already_exists", "date": date, "meta": meta}

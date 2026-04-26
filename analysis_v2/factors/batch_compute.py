@@ -13,7 +13,7 @@ import numpy as np
 from ..indicators.indicators import (
     ma, ema, rsi, macd, volatility as vol_func,
     momentum as momentum_func, roc, adx, atr,
-    obv, boll, kdj, cci, mfi, bias, highest, lowest,
+    obv, boll, kdj, cci, bias, highest, lowest,
     vwma
 )
 

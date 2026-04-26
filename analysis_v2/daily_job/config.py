@@ -11,12 +11,16 @@
 """
 
 from ..core.config import (
-    DEFAULT_SYMBOLS, INDICES,
+    INDICES,
     LOOKBACK_DAYS, MAX_WORKERS,
 )
 
 LOOKBACK_DAYS = LOOKBACK_DAYS
 MAX_WORKERS = MAX_WORKERS
+
+DEFAULT_SYMBOLS = [
+    "000001.SZ", "000002.SZ", "600000.SH",
+]
 
 TECHNICAL_FACTORS = [
     "ma_5", "ma_10", "ma_20",

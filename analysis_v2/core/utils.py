@@ -44,10 +44,10 @@ def safe_divide(
 def validate_ohlcv(df: pd.DataFrame) -> bool:
     """
     验证OHLCV数据格式
-    
+
     Args:
         df: 待验证的DataFrame
-    
+
     Returns:
         是否包含必需的列
     """
@@ -60,23 +60,23 @@ def validate_ohlcv(df: pd.DataFrame) -> bool:
 
 def extract_ohlcv(df: pd.DataFrame) -> dict[str, pd.Series]:
     """
-    从DataFrame提取OHLCV列
-    
+    从DataFrame提取OHLCV列（包括amount）
+
     自动处理列名大小写差异
-    
+
     Args:
         df: 包含OHLCV数据的DataFrame
-    
+
     Returns:
         包含各列的字典
     """
     result = {}
     col_map = {col.lower(): col for col in df.columns}
-    
+
     for name in ['open', 'high', 'low', 'close', 'volume']:
         if name in col_map:
             result[name] = df[col_map[name]]
-    
+
     return result
 
 

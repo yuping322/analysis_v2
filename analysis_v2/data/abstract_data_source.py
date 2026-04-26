@@ -6,7 +6,6 @@
 
 from abc import ABC, abstractmethod
 from typing import Optional, List, Dict, Literal
-from datetime import datetime
 import pandas as pd
 
 # 类型定义
@@ -21,7 +20,7 @@ class AbstractDataSource(ABC):
     """数据源抽象基类
 
     定义所有指标计算所需的数据接口。
-    子类必须实现全部 25 个抽象方法。
+    子类必须实现全部抽象方法。
     """
 
     # =========================================================================

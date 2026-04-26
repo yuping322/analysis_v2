@@ -5,19 +5,13 @@ import numpy as np
 from .base import FactorBase, FactorRegistry
 from ..indicators import ma, ema
 from ..core.utils import safe_divide, trim_result as _trim_result
+from ..core.field_mapping import resolve_volume_or_amount, require_columns
 
 
 def _get_money_series(df, data_source, symbol, end_date, kwargs):
-    if "money" in df.columns or "amount" in df.columns:
-        col = "money" if "money" in df.columns else "amount"
-        return df[col].astype(float)
-    
-    fetch_count = kwargs.get("count")
-    fetch_count = max(fetch_count + 50, 100) if fetch_count else 100
-    df_none = data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="none")
-    if df_none.empty:
-        return pd.Series(dtype=float)
-    return (df_none["volume"] * df_none["close"]).astype(float)
+    require_columns(df, "amount")
+    col = "money" if "money" in df.columns else resolve_volume_or_amount(df)
+    return df[col].astype(float)
 
 
 @FactorRegistry.register("vol_5", aliases=["VOL5", "vol5"])

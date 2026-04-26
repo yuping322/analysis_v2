@@ -3,7 +3,7 @@
 """
 from __future__ import annotations
 
-from typing import Optional, List, Dict, Any
+from typing import Optional
 import pandas as pd
 import numpy as np
 
@@ -769,16 +769,17 @@ class CurrentRatioFactor(FactorBase):
     description = "流动比率 = 流动资产 / 流动负债"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        if df.empty:
+        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance = _normalize_balance(balance_raw)
+        if balance.empty:
             return pd.Series(dtype=float)
 
-        if "current_assets" not in df.columns or "current_liabilities" not in df.columns:
+        if "current_assets" not in balance.columns or "current_liabilities" not in balance.columns:
             return pd.Series(dtype=float)
 
         ratio = safe_divide(
-            df["current_assets"].astype(float),
-            df["current_liabilities"].astype(float),
+            balance["current_assets"].astype(float),
+            balance["current_liabilities"].astype(float),
         )
 
         if end_date:
@@ -792,7 +793,7 @@ class CurrentRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "debt_to_asset_ratio",
-    aliases=["debt_to_asset_ratio", "债务总资产比"],
+    aliases=["debt_to_asset_ratio", "debt_to_asset", "债务总资产比"],
 )
 class DebtToAssetRatioQualityFactor(FactorBase):
     name = "debt_to_asset_ratio"
@@ -1883,7 +1884,7 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "operating_profit_growth_rate",
-    aliases=["operating_profit_growth_rate", "营业利润增长率"],
+    aliases=["operating_profit_growth_rate", "operating_profit_growth", "营业利润增长率"],
 )
 class OperatingProfitGrowthRateFactor(FactorBase):
     name = "operating_profit_growth_rate"

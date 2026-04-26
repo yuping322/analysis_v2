@@ -2,7 +2,6 @@
 波动率风控模块
 """
 from typing import Optional
-import pandas as pd
 import numpy as np
 
 from ..indicators import atr

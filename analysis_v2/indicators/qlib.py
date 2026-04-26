@@ -26,10 +26,10 @@ Qlib Alpha158/360 因子提取器
 import os
 import shutil
 import sys
-from analysis_v2.core.config import TEMP_DIR, QLIB_ENABLED
-import warnings
+import tempfile
+from analysis_v2.core.config import TEMP_DIR
 from pathlib import Path
-from typing import Optional, List, Dict, Union
+from typing import List, Optional
 
 import numpy as np
 import pandas as pd

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from typing import Optional
 import pandas as pd
-import numpy as np
 
 from .base import FactorBase, FactorRegistry
 from ..core.utils import safe_divide

@@ -2,7 +2,7 @@
 信号检测基类
 """
 from abc import ABC, abstractmethod
-from typing import Optional, List, Dict, Any
+from typing import List, Optional
 import pandas as pd
 
 from ..data.abstract_data_source import AbstractDataSource

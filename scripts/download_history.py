@@ -17,7 +17,7 @@ import pandas as pd
 from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.data.akshare_adapter import AKShareDataSource
 from analysis_v2.daily_job.runner import run_daily
-from analysis_v2.core.config import DEFAULT_SYMBOLS
+from analysis_v2.daily_job.config import DEFAULT_SYMBOLS
 
 logger = logging.getLogger(__name__)
 

@@ -54,7 +54,7 @@ class AverageTurnover120dFactor(FactorBase):
     description = "120日平均换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=130)
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:

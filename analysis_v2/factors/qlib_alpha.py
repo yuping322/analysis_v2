@@ -2968,9 +2968,18 @@ def _sma(series: pd.Series, n: int, m: int) -> pd.Series:
     result = pd.Series(np.nan, index=series.index, dtype=float)
     if len(series) == 0:
         return result
-    result.iloc[0] = series.iloc[0]
-    for i in range(1, len(series)):
-        result.iloc[i] = (m * series.iloc[i] + (n - m) * result.iloc[i - 1]) / n
+    first_pos = series.first_valid_index()
+    if first_pos is None:
+        return result
+    first_loc = series.index.get_loc(first_pos)
+    result.iloc[first_loc] = series.iloc[first_loc]
+    for i in range(first_loc + 1, len(series)):
+        if pd.isna(series.iloc[i]):
+            if not pd.isna(result.iloc[i - 1]):
+                result.iloc[i] = result.iloc[i - 1]
+        else:
+            prev_val = result.iloc[i - 1] if not pd.isna(result.iloc[i - 1]) else series.iloc[i]
+            result.iloc[i] = (m * series.iloc[i] + (n - m) * prev_val) / n
     return result
 
 

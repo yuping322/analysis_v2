@@ -2,7 +2,6 @@
 仓位管理模块
 """
 from typing import Dict, Optional
-import pandas as pd
 import numpy as np
 
 

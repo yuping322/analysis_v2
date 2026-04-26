@@ -92,4 +92,8 @@ __all__ = [
 # 动态添加 talib 函数到 __all__
 __all__.extend(_talib_wrapper.__all__)
 
-del _talib_wrapper, _name
+del _talib_wrapper
+try:
+    del _name
+except NameError:
+    pass

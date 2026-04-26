@@ -88,7 +88,7 @@ class FactorBase(ABC, FetchMixin):
     name: str = ""
     category: str = ""
     description: str = ""
-    aliases: List[str] = []
+    aliases: Optional[List[str]] = None
     
     # 统一错误处理策略: "strict" 严格模式(默认), "tolerant" 容错模式
     error_policy: str = "strict"
@@ -727,6 +727,8 @@ class FactorRegistry:
         def decorator(factor_class: type) -> type:
             factor = factor_class()
             factor.name = name
+            if factor.aliases is None:
+                factor.aliases = []
             with cls._lock:
                 cls._factors[name] = factor
                 cls._aliases[name.lower()] = name
@@ -757,6 +759,9 @@ class FactorRegistry:
         else:
             instance = factor_or_cls
             instance.name = name
+
+        if instance.aliases is None:
+            instance.aliases = []
 
         with cls._lock:
             cls._factors[name] = instance
@@ -884,6 +889,7 @@ class FactorRegistry:
             try:
                 results[name] = cls.compute_batch(name, symbols, end_date=end_date, **kwargs)
             except Exception:
+                logger.warning("Factor '%s' compute failed for symbols=%s, end_date=%s", name, symbols, end_date)
                 results[name] = pd.DataFrame()
         return results
 

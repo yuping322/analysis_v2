@@ -13,7 +13,7 @@ from analysis_v2.indicators.indicators import ma, rsi, macd, boll, kdj, atr
 @pytest.fixture(autouse=True)
 def setup_data_source():
     """每个测试前确保数据源已设置"""
-    ds = MockDataSource()
+    ds = MockDataSource(seed=42)
     DataSourceContext.set_data_source(ds)
     yield
     DataSourceContext.reset()
@@ -87,7 +87,7 @@ def test_multi_input_single_output():
     assert not result.empty, "结果不应为空"
 
 
-def test_consistency():
+def test_consistency(setup_data_source):
     """验证向量化结果与逐 symbol 循环结果一致
 
     使用相同的数据源分别计算，避免 RNG 状态干扰。

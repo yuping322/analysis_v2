@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 import pandas as pd
-import numpy as np
 
 from ..factors.base import FactorRegistry
 from ..factors.preprocess import Preprocessor, neutralize_cross_section

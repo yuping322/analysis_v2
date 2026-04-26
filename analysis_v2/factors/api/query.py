@@ -6,9 +6,8 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Dict, Any, Callable
+from typing import List, Optional, Dict, Any
 import pandas as pd
-import warnings
 
 from ..base import FactorRegistry
 from ..pipeline import FactorPipeline, PostProcessStep
@@ -142,7 +141,7 @@ class QueryBuilder:
         Returns:
             self
         """
-        self._preprocess_steps.append(PreprocessStep("winsorize", scale=scale, axis=axis))
+        self._preprocess_steps.append(PostProcessStep("winsorize", scale=scale, axis=axis))
         return self
 
     def standardize(self, method: str = "zscore") -> QueryBuilder:
@@ -155,7 +154,7 @@ class QueryBuilder:
         Returns:
             self
         """
-        self._preprocess_steps.append(PreprocessStep("standardize", method=method))
+        self._preprocess_steps.append(PostProcessStep("standardize", method=method))
         return self
 
     def filter_nan(self, threshold: float = 0.5) -> QueryBuilder:
@@ -168,7 +167,7 @@ class QueryBuilder:
         Returns:
             self
         """
-        self._preprocess_steps.append(PreprocessStep("filter_nan", threshold=threshold))
+        self._preprocess_steps.append(PostProcessStep("filter_nan", threshold=threshold))
         return self
 
     # --- 执行 ---

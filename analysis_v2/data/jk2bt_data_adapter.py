@@ -15,6 +15,12 @@ import warnings
 import pandas as pd
 
 from .abstract_data_source import AbstractDataSource, FinancialTable, ReportPeriod
+from ..core.field_mapping import (
+    VOLUME_ALIASES,
+    require_columns,
+    get_optional_columns,
+    standardize_ohlcva,
+)
 
 
 class Jk2btDataAdapter(AbstractDataSource):
@@ -540,10 +546,9 @@ class Jk2btDataAdapter(AbstractDataSource):
         """标准化 OHLCV 数据"""
         if df is None or df.empty:
             return pd.DataFrame()
-        
+
         df = df.copy()
-        
-        # 列名映射（支持中文和英文列名）
+
         col_map = {
             "日期": "date", "date": "date", "datetime": "date",
             "开盘": "open", "open": "open",
@@ -554,21 +559,25 @@ class Jk2btDataAdapter(AbstractDataSource):
             "成交额": "amount", "amount": "amount", "money": "amount",
             "换手率": "turnover_rate", "turnover_rate": "turnover_rate",
         }
-        
+
         df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-        
-        # 设置 date 为 index
+
         if "date" in df.columns:
             df["date"] = pd.to_datetime(df["date"])
             df = df.set_index("date")
-        
+
         df.index = pd.DatetimeIndex(df.index)
-        
-        # 数值列转 float
+
         for col in ["open", "high", "low", "close", "volume", "amount", "turnover_rate"]:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
-        
+
+        vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
+        if vol_col is not None and vol_col != "volume":
+            df = df.rename(columns={vol_col: "volume"})
+
+        require_columns(df, "open", "high", "low", "close", "amount")
+
         return df.sort_index()
 
     def _normalize_minute(self, df: pd.DataFrame) -> pd.DataFrame:

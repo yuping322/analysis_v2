@@ -697,6 +697,7 @@ class TestEdgeCases:
             def get_stock_minute(self, *args, **kwargs): return pd.DataFrame()
             def get_call_auction(self, *args, **kwargs): return pd.DataFrame()
             def get_valuation(self, *args, **kwargs): return pd.DataFrame()
+            def get_valuation_batch(self, *args, **kwargs): return {}
             def get_index_valuation(self, *args, **kwargs): return pd.DataFrame()
             def get_financial(self, *args, **kwargs): return pd.DataFrame()
             def get_finance_indicators(self, *args, **kwargs): return pd.DataFrame()
@@ -1047,6 +1048,7 @@ class TestStrictErrorPolicy:
             def get_stock_minute(self, *args, **kwargs): return pd.DataFrame()
             def get_call_auction(self, *args, **kwargs): return pd.DataFrame()
             def get_valuation(self, *args, **kwargs): return pd.DataFrame()
+            def get_valuation_batch(self, *args, **kwargs): return {}
             def get_index_valuation(self, *args, **kwargs): return pd.DataFrame()
             def get_financial(self, *args, **kwargs): return pd.DataFrame()
             def get_finance_indicators(self, *args, **kwargs): return pd.DataFrame()
