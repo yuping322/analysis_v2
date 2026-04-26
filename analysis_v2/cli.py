@@ -4,11 +4,14 @@ analysis_v2 CLI - 因子读取与分析命令行工具
 
 Usage:
     python -m analysis_v2.cli list
+    python -m analysis_v2.cli cache --status          # 查看缓存概览
+    python -m analysis_v2.cli cache --status --date 2026-04-25
     python -m analysis_v2.cli cache --date 2026-04-25
     python -m analysis_v2.cli api --symbols 000001.SZ --factors ma_5,rsi_14
     python -m analysis_v2.cli series --name ma_5 --symbol 000001.SZ
 
     # 添加 --json 获取大模型友好格式
+    python -m analysis_v2.cli cache --status --json
     python -m analysis_v2.cli list --json
     python -m analysis_v2.cli cache --date 2026-04-25 --json
 """
@@ -106,6 +109,41 @@ def read_cached_factors(
     meta = store.read_meta(date)
     logger.info("Cache meta for %s: %s", date, meta)
     return store.read(date, "factors", symbols=symbols, factors=factors)
+
+
+def get_cache_status(date: Optional[str] = None) -> pd.DataFrame:
+    """获取缓存数据概览
+    
+    Args:
+        date: 可选，指定日期筛选
+        
+    Returns:
+        DataFrame with columns: date, symbols, factors, size_kb, status
+    """
+    from analysis_v2.core.cache import FactorStore
+    store = FactorStore(FACTOR_CACHE_DIR)
+    dates = store.list_dates()
+    if not dates:
+        return pd.DataFrame()
+    
+    if date:
+        dates = [d for d in dates if d == date]
+    
+    records = []
+    for d in dates:
+        meta = store.read_meta(d)
+        parquet_path = store._date_dir(d) / "factors.parquet"
+        size_kb = parquet_path.stat().st_size / 1024 if parquet_path.exists() else 0
+        
+        records.append({
+            "date": d,
+            "symbols": meta.get("symbol_count", 0) if meta else 0,
+            "factors": meta.get("factor_count", 0) if meta else 0,
+            "size_kb": round(size_kb, 1),
+            "status": meta.get("status", "unknown") if meta else "unknown",
+        })
+    
+    return pd.DataFrame(records)
 
 
 def read_cached_range(
@@ -260,7 +298,54 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_cache_status(args: argparse.Namespace) -> int:
+    """处理 cache --status 命令，显示缓存数据概览"""
+    df = get_cache_status(date=args.date if args.date else None)
+    
+    if df.empty:
+        print("No cached data available")
+        return 0
+    
+    if args.json:
+        out = {
+            "cache_dir": str(FACTOR_CACHE_DIR),
+            "total_dates": len(df),
+            "total_symbols": int(df["symbols"].sum()),
+            "dates": df.to_dict(orient="records"),
+        }
+        # 添加最新日期的因子列表
+        latest_date = df.iloc[-1]["date"]
+        from analysis_v2.core.cache import FactorStore
+        store = FactorStore(FACTOR_CACHE_DIR)
+        meta = store.read_meta(latest_date)
+        if meta and "columns" in meta:
+            factors = [c for c in meta["columns"] if c not in ("date", "symbol")]
+            out["factors"] = factors
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+    else:
+        print(f"\nCache directory: {FACTOR_CACHE_DIR}")
+        print(f"Total cached dates: {len(df)}")
+        print(f"Date range: {df.iloc[0]['date']} ~ {df.iloc[-1]['date']}")
+        print()
+        _print_table(df)
+        
+        # 显示最新日期的因子列表
+        latest_date = df.iloc[-1]["date"]
+        from analysis_v2.core.cache import FactorStore
+        store = FactorStore(FACTOR_CACHE_DIR)
+        meta = store.read_meta(latest_date)
+        if meta and "columns" in meta:
+            factors = [c for c in meta["columns"] if c not in ("date", "symbol")]
+            print(f"\nFactors (from {latest_date}, {len(factors)} total):")
+            print(", ".join(factors))
+    
+    return 0
+
+
 def cmd_cache(args: argparse.Namespace) -> int:
+    if args.status or (not args.date and not args.start and not args.end):
+        return cmd_cache_status(args)
+    
     symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
     factors = [f.strip() for f in args.factors.split(",")] if args.factors else None
 
@@ -338,6 +423,7 @@ def main() -> int:
     p_cache.add_argument("--end", type=str, help="截止日期")
     p_cache.add_argument("--symbols", type=str, help="股票代码，逗号分隔")
     p_cache.add_argument("--factors", type=str, help="因子名称，逗号分隔")
+    p_cache.add_argument("--status", action="store_true", help="查看缓存数据概览")
     p_cache.add_argument("--json", action="store_true", help="输出 JSON 格式")
 
     # api

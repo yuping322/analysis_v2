@@ -158,9 +158,15 @@ class FactorBase(ABC, FetchMixin):
                         col_name = col
                         if col_name not in results:
                             results[col_name] = {}
-                        results[col_name][symbol] = result[col].values
+                        results[col_name][symbol] = result[col]
                 else:
-                    results[symbol] = result.values if hasattr(result, 'values') else result
+                    # 统一存储为 Series，保留索引信息
+                    if isinstance(result, pd.Series):
+                        results[symbol] = result
+                    elif hasattr(result, 'values'):
+                        results[symbol] = pd.Series(result.values)
+                    else:
+                        results[symbol] = pd.Series(result)
             except Exception as e:
                 if self.error_policy == "strict":
                     raise FactorComputeError(
@@ -168,6 +174,7 @@ class FactorBase(ABC, FetchMixin):
                     ) from e
                 else:
                     errors.append({"symbol": symbol, "error": str(e)})
+                    # 失败时返回空 Series，不设置索引
                     results[symbol] = pd.Series(dtype=float)
 
         if errors and self.error_policy == "tolerant":
@@ -179,12 +186,29 @@ class FactorBase(ABC, FetchMixin):
         if is_multi_col:
             frames = []
             for col_name, symbol_dict in results.items():
+                # 使用 concat 处理不同长度的 Series
                 df = pd.DataFrame(symbol_dict)
                 df.columns = [f"{col_name}_{c}" for c in df.columns]
                 frames.append(df)
             return pd.concat(frames, axis=1)
         else:
-            return pd.DataFrame(results).sort_index()
+            # 使用 concat 而不是 DataFrame 构造函数，避免长度不匹配问题
+            if not results:
+                return pd.DataFrame()
+            
+            # 将所有 Series 转换为 DataFrame 列
+            series_list = []
+            for symbol, series in results.items():
+                if isinstance(series, pd.Series):
+                    series_list.append(series.rename(symbol))
+                else:
+                    # 如果不是 Series，创建单列 DataFrame
+                    series_list.append(pd.Series(series, name=symbol))
+            
+            if not series_list:
+                return pd.DataFrame()
+            
+            return pd.concat(series_list, axis=1).sort_index()
 
     @property
     def data_source(self):

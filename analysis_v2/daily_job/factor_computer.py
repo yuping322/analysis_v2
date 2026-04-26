@@ -9,11 +9,15 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 import pandas as pd
+import numpy as np
 
 from ..factors.base import FactorRegistry
-from ..factors.preprocess import Preprocessor
+from ..factors.preprocess import Preprocessor, neutralize_cross_section
 
 logger = logging.getLogger(__name__)
+
+# Barra 风格因子中不做中性化的因子（它们本身就是中性化的自变量）
+NEUTRALIZE_SKIP_FACTORS = {"size", "non_linear_size"}
 
 
 @dataclass
@@ -28,6 +32,11 @@ class FactorComputer:
 
     使用 FactorRegistry 批量计算因子。
     数据通过 DataLoader 预加载，避免重复 API 请求。
+
+    后处理标准流程:
+        1. winsorize（去极值）
+        2. neutralize（行业+市值中性化，size 因子自动跳过）
+        3. standardize（标准化）
     """
 
     def __init__(
@@ -102,7 +111,7 @@ class FactorComputer:
             logger.warning("All factors failed: %s", errors[:5])
 
         if not merged.empty:
-            merged = self._apply_postprocess(merged)
+            merged = self._apply_postprocess(merged, symbols, date)
 
         logger.info("Factor computation complete: %d rows, %d columns, %d errors",
                     len(merged), len(merged.columns), len(errors))
@@ -110,7 +119,7 @@ class FactorComputer:
         return FactorResult(df=merged, errors=errors)
 
     def _merge_results(self, results: dict, date: str, symbols: List[str]) -> pd.DataFrame:
-        """将 FactorRegistry 返回的 dict 合并为一个 DataFrame
+        """将 FactorRegistry 返回的 dict 合并为一个合并为一个 DataFrame
 
         FactorRegistry.compute_factors_batch 返回:
             {
@@ -199,8 +208,19 @@ class FactorComputer:
             return parts[0], parts[1]
         return col, None
 
-    def _apply_postprocess(self, df: pd.DataFrame) -> pd.DataFrame:
-        """应用后处理（winsorize + standardize），使用截面批量方法"""
+    def _apply_postprocess(
+        self,
+        df: pd.DataFrame,
+        symbols: List[str],
+        date: str,
+    ) -> pd.DataFrame:
+        """应用后处理（winsorize → neutralize → standardize）
+
+        标准流程:
+            1. winsorize（去极值）
+            2. neutralize（行业+市值中性化，size 因子跳过）
+            3. standardize（标准化）
+        """
         factor_cols = self._get_factor_cols(df)
         if not factor_cols:
             return df
@@ -208,10 +228,95 @@ class FactorComputer:
         if self.postprocess.get("winsorize", {}).get("enabled"):
             df = self._winsorize_cs(df, factor_cols)
 
+        # 中性化：自动执行，跳过 size 相关因子
+        neutralize_cols = [c for c in factor_cols if c not in NEUTRALIZE_SKIP_FACTORS]
+        if neutralize_cols:
+            df = self._neutralize_cs(df, neutralize_cols, symbols, date)
+
         if self.postprocess.get("standardize", {}).get("enabled"):
             df = self._standardize_cs(df, factor_cols)
 
         return df
+
+    def _neutralize_cs(
+        self,
+        df: pd.DataFrame,
+        factor_cols: List[str],
+        symbols: List[str],
+        date: str,
+    ) -> pd.DataFrame:
+        """截面中性化（行业+市值）"""
+        # 获取行业分类
+        industry_series = self._get_industry_data(symbols)
+        if industry_series is None:
+            logger.warning("Industry data not available, skipping neutralization")
+            return df
+
+        # 获取市值数据
+        size_df = self._get_size_data(symbols)
+        if size_df is None:
+            logger.warning("Market cap data not available, skipping neutralization")
+            return df
+
+        # 转为宽表格式
+        wide = df.pivot(index="date", columns="symbol", values=factor_cols)
+
+        if wide.columns.nlevels > 1:
+            for col in factor_cols:
+                if col in wide.columns:
+                    wide[col] = neutralize_cross_section(
+                        wide[col], industry_series, size_df
+                    )
+        else:
+            wide = neutralize_cross_section(wide, industry_series, size_df)
+
+        long = wide.stack(dropna=False).reset_index()
+        long.columns = ["date", "symbol"] + factor_cols
+
+        meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")]
+        if meta_cols:
+            long = long.merge(df[["date", "symbol"] + meta_cols].drop_duplicates(),
+                              on=["date", "symbol"], how="left")
+
+        return long
+
+    def _get_industry_data(self, symbols: List[str]) -> Optional[pd.Series]:
+        """获取行业分类数据"""
+        try:
+            from ..data.abstract_data_source import DataSourceContext
+            ds = DataSourceContext.get_data_source()
+            industry = ds.get_industry_classification(symbols)
+            if isinstance(industry, pd.DataFrame):
+                if "symbol" in industry.columns and "industry" in industry.columns:
+                    series = industry.set_index("symbol")["industry"]
+                else:
+                    series = industry.iloc[:, 0]
+                series.index = series.index.astype(str)
+                return series
+            return industry
+        except Exception as e:
+            logger.warning("Failed to load industry classification: %s", e)
+            return None
+
+    def _get_size_data(self, symbols: List[str]) -> Optional[pd.DataFrame]:
+        """获取市值数据"""
+        try:
+            from ..data.abstract_data_source import DataSourceContext
+            ds = DataSourceContext.get_data_source()
+            size_data = ds.get_valuation_batch(symbols)
+            if isinstance(size_data, dict):
+                size_matrix = {}
+                for s, df in size_data.items():
+                    if not df.empty and "market_cap" in df.columns:
+                        size_matrix[s] = df["market_cap"]
+                if size_matrix:
+                    return pd.DataFrame(size_matrix)
+            elif isinstance(size_data, pd.DataFrame):
+                return size_data
+            return None
+        except Exception as e:
+            logger.warning("Failed to load market cap data: %s", e)
+            return None
 
     def _winsorize_cs(self, df: pd.DataFrame, factor_cols: List[str]) -> pd.DataFrame:
         """截面 winsorize，使用 Preprocessor.winsorize_cs 批量处理"""
@@ -229,7 +334,7 @@ class FactorComputer:
         long = wide.stack(dropna=False).reset_index()
         long.columns = ["date", "symbol"] + factor_cols
 
-        meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols]
+        meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")]
         if meta_cols:
             long = long.merge(df[["date", "symbol"] + meta_cols].drop_duplicates(),
                               on=["date", "symbol"], how="left")
@@ -260,7 +365,7 @@ class FactorComputer:
         long = wide.stack(dropna=False).reset_index()
         long.columns = ["date", "symbol"] + factor_cols
 
-        meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols]
+        meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")]
         if meta_cols:
             long = long.merge(df[["date", "symbol"] + meta_cols].drop_duplicates(),
                               on=["date", "symbol"], how="left")

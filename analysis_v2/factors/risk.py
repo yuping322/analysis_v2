@@ -18,7 +18,8 @@ import numpy as np
 from scipy import stats
 
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
-from analysis_v2.core.utils import safe_divide
+from ..core.utils import safe_divide, trim_result as _trim_result
+from .base import FactorBase, FactorRegistry
 
 
 CNE6_STYLE_FACTORS = [
@@ -814,6 +815,207 @@ def eigenvalue_decomposition(
     }
 
 
+
+# ── Sharpe Ratio 夏普比率 ────────────────────────────────────────────
+
+@FactorRegistry.register("sharpe_ratio_20", aliases=["SHARPE_RATIO_20"])
+class SharpeRatio20RiskFactor(FactorBase):
+    name = "sharpe_ratio_20"
+    category = "risk_factors"
+    description = "20日夏普比率 = (Rp - Rf) / Sigma_p"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        rf = 0.03
+        ann_mean = returns.rolling(window=20).mean() * 252
+        ann_std = returns.rolling(window=20).std() * np.sqrt(252)
+        ann_std_safe = ann_std.replace(0, np.nan)
+        result = (ann_mean - rf) / ann_std_safe
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("sharpe_ratio_60", aliases=["SHARPE_RATIO_60"])
+class SharpeRatio60RiskFactor(FactorBase):
+    name = "sharpe_ratio_60"
+    category = "risk_factors"
+    description = "60日夏普比率 = (Rp - Rf) / Sigma_p"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        rf = 0.03
+        ann_mean = returns.rolling(window=60).mean() * 252
+        ann_std = returns.rolling(window=60).std() * np.sqrt(252)
+        ann_std_safe = ann_std.replace(0, np.nan)
+        result = (ann_mean - rf) / ann_std_safe
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("sharpe_ratio_120", aliases=["SHARPE_RATIO_120"])
+class SharpeRatio120RiskFactor(FactorBase):
+    name = "sharpe_ratio_120"
+    category = "risk_factors"
+    description = "120日夏普比率 = (Rp - Rf) / Sigma_p"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        rf = 0.03
+        ann_mean = returns.rolling(window=120).mean() * 252
+        ann_std = returns.rolling(window=120).std() * np.sqrt(252)
+        ann_std_safe = ann_std.replace(0, np.nan)
+        result = (ann_mean - rf) / ann_std_safe
+        return _trim_result(result, count)
+
+
+# ── Variance 方差 ────────────────────────────────────────────────────
+
+@FactorRegistry.register("variance_20", aliases=["VARIANCE_20"])
+class Variance20RiskFactor(FactorBase):
+    name = "variance_20"
+    category = "risk_factors"
+    description = "20日年化收益方差"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=20).var() * 252
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("variance_60", aliases=["VARIANCE_60"])
+class Variance60RiskFactor(FactorBase):
+    name = "variance_60"
+    category = "risk_factors"
+    description = "60日年化收益方差"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=60).var() * 252
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("variance_120", aliases=["VARIANCE_120"])
+class Variance120RiskFactor(FactorBase):
+    name = "variance_120"
+    category = "risk_factors"
+    description = "120日年化收益方差"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=120).var() * 252
+        return _trim_result(result, count)
+
+
+# ── Skewness 偏度 ────────────────────────────────────────────────────
+
+@FactorRegistry.register("skewness_20", aliases=["SKEWNESS_20"])
+class Skewness20RiskFactor(FactorBase):
+    name = "skewness_20"
+    category = "risk_factors"
+    description = "个股收益的20日偏度"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=20).skew()
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("skewness_60", aliases=["SKEWNESS_60"])
+class Skewness60RiskFactor(FactorBase):
+    name = "skewness_60"
+    category = "risk_factors"
+    description = "个股收益的60日偏度"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=60).skew()
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("skewness_120", aliases=["SKEWNESS_120"])
+class Skewness120RiskFactor(FactorBase):
+    name = "skewness_120"
+    category = "risk_factors"
+    description = "个股收益的120日偏度"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=120).skew()
+        return _trim_result(result, count)
+
+
+# ── Kurtosis 峰度 ────────────────────────────────────────────────────
+
+@FactorRegistry.register("kurtosis_20", aliases=["KURTOSIS_20"])
+class Kurtosis20RiskFactor(FactorBase):
+    name = "kurtosis_20"
+    category = "risk_factors"
+    description = "个股收益的20日峰度"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=20).kurt()
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("kurtosis_60", aliases=["KURTOSIS_60"])
+class Kurtosis60RiskFactor(FactorBase):
+    name = "kurtosis_60"
+    category = "risk_factors"
+    description = "个股收益的60日峰度"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=60).kurt()
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("kurtosis_120", aliases=["KURTOSIS_120"])
+class Kurtosis120RiskFactor(FactorBase):
+    name = "kurtosis_120"
+    category = "risk_factors"
+    description = "个股收益的120日峰度"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=120).kurt()
+        return _trim_result(result, count)
+
+
 __all__ = [
     "get_factor_cov",
     "get_factor_variance",
@@ -824,4 +1026,16 @@ __all__ = [
     "eigenvalue_decomposition",
     "compute_factor_covariance",
     "compute_style_factor_returns_real",
+    "SharpeRatio20RiskFactor",
+    "SharpeRatio60RiskFactor",
+    "SharpeRatio120RiskFactor",
+    "Variance20RiskFactor",
+    "Variance60RiskFactor",
+    "Variance120RiskFactor",
+    "Skewness20RiskFactor",
+    "Skewness60RiskFactor",
+    "Skewness120RiskFactor",
+    "Kurtosis20RiskFactor",
+    "Kurtosis60RiskFactor",
+    "Kurtosis120RiskFactor",
 ]

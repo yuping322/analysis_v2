@@ -17,6 +17,12 @@
         postprocess=[PostProcessStep("winsorize"), PostProcessStep("standardize")],
     )
     # result: {factor_name: DataFrame(index=Date, columns=Symbols)}
+
+后处理标准流程:
+    1. winsorize（去极值）
+    2. neutralize（行业+市值中性化，size 因子自动跳过）
+    3. standardize（标准化）
+    4. rank（截面排名，可选）
 """
 
 import logging
@@ -35,6 +41,9 @@ from .preprocess import (
 
 logger = logging.getLogger(__name__)
 
+# Barra 风格因子中不做中性化的因子（它们本身就是中性化的自变量）
+NEUTRALIZE_SKIP_FACTORS = {"size", "non_linear_size"}
+
 
 class PostProcessStep:
     """后处理步骤定义"""
@@ -50,8 +59,13 @@ class FactorPipeline:
 
     职责:
     1. 批量计算因子（唯一批量计算入口）
-    2. 统一后处理（winsorize / standardize / neutralize / rank）
+    2. 统一后处理（winsorize / neutralize / standardize / rank）
     3. 中性化数据准备（行业、市值）
+
+    中性化策略:
+    - 自动对所有因子做行业+市值中性化
+    - size 和 non_linear_size 因子跳过中性化（它们是中性化的自变量）
+    - 中性化在 winsorize 之后、standardize 之前执行
     """
 
     def __init__(self, data_source=None):
@@ -77,7 +91,7 @@ class FactorPipeline:
             factors: 因子名称列表
             symbols: 股票代码列表
             end_date: 结束日期
-            postprocess: 后处理步骤列表
+            postprocess: 后处理步骤列表（中性化自动执行，无需显式指定）
 
         Returns:
             {factor_name: DataFrame(index=Date, columns=Symbols)}
@@ -87,7 +101,7 @@ class FactorPipeline:
 
         # 2. 应用后处理（截面）
         if postprocess:
-            results = self._apply_postprocess(results, postprocess)
+            results = self._apply_postprocess(results, factors, postprocess)
 
         return results
 
@@ -113,11 +127,16 @@ class FactorPipeline:
     def _apply_postprocess(
         self,
         results: Dict[str, pd.DataFrame],
+        factor_names: List[str],
         steps: List[PostProcessStep],
     ) -> Dict[str, pd.DataFrame]:
-        """统一后处理 — 唯一后处理入口"""
-        # 准备中性化数据（如果任一因子需要）
-        industry_series, size_df = self._prepare_neutralize_data(results, steps)
+        """统一后处理 — 唯一后处理入口
+
+        标准流程: winsorize → neutralize → standardize → rank
+        中性化自动执行，无需在 steps 中显式指定。
+        """
+        # 准备中性化数据（行业、市值）
+        industry_series, size_df = self._prepare_neutralize_data(results)
 
         processed = {}
         for name, df in results.items():
@@ -134,13 +153,14 @@ class FactorPipeline:
                     temp_df = standardize_cross_section(
                         temp_df, method=method, winsorize=winsorize_first
                     )
-                elif step.name == "neutralize":
-                    if industry_series is not None and size_df is not None:
-                        temp_df = neutralize_cross_section(
-                            temp_df, industry_series, size_df
-                        )
                 elif step.name == "rank":
                     temp_df = cross_sectional_rank(temp_df)
+
+            # 中性化：自动执行，跳过 size 相关因子
+            if name not in NEUTRALIZE_SKIP_FACTORS and industry_series is not None and size_df is not None:
+                temp_df = neutralize_cross_section(
+                    temp_df, industry_series, size_df
+                )
 
             processed[name] = temp_df
 
@@ -149,12 +169,8 @@ class FactorPipeline:
     def _prepare_neutralize_data(
         self,
         results: Dict[str, pd.DataFrame],
-        steps: List[PostProcessStep],
     ) -> tuple:
         """准备中性化所需数据（行业、市值）"""
-        if not any(s.name == "neutralize" for s in steps):
-            return None, None
-
         # 从第一个 DataFrame 提取 symbols（假设所有因子 symbols 一致）
         first_df = next(iter(results.values()), None)
         if first_df is None or first_df.empty:
@@ -168,7 +184,11 @@ class FactorPipeline:
             try:
                 industry = self.data_source.get_industry_classification(symbols)
                 if isinstance(industry, pd.DataFrame):
-                    industry_series = industry.iloc[:, 0]
+                    if "symbol" in industry.columns and "industry" in industry.columns:
+                        industry_series = industry.set_index("symbol")["industry"]
+                    else:
+                        industry_series = industry.iloc[:, 0]
+                    industry_series.index = industry_series.index.astype(str)
                 else:
                     industry_series = industry
             except Exception as e:

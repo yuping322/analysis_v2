@@ -1135,7 +1135,7 @@ class GoodsServiceCashToOperatingRevenueTTMFactor(FactorBase):
 
 @FactorRegistry.register(
     "gross_income_ratio_ttm",
-    aliases=["gross_income_ratio_ttm", "销售毛利率TTM"],
+    aliases=["gross_income_ratio_ttm", "销售毛利率TTM", "gross_profit_margin"],
 )
 class GrossIncomeRatioTTMQualityFactor(FactorBase):
     name = "gross_income_ratio_ttm"
@@ -1791,7 +1791,7 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
 
 @FactorRegistry.register(
     "net_profit_ratio",
-    aliases=["net_profit_ratio"],
+    aliases=["net_profit_ratio", "net_profit_margin"],
 )
 class NetProfitRatioQualityFactor(FactorBase):
     name = "net_profit_ratio"
@@ -2159,7 +2159,7 @@ class RNOATTMQualityFactor(FactorBase):
 
 @FactorRegistry.register(
     "roa_ttm",
-    aliases=["roa_ttm", "资产回报率TTM"],
+    aliases=["roa_ttm", "资产回报率TTM", "roa"],
 )
 class ROATTMQualityFactor(FactorBase):
     name = "roa_ttm"
@@ -2273,7 +2273,7 @@ class ROETTM8YFactor(FactorBase):
 
 @FactorRegistry.register(
     "roic_ttm",
-    aliases=["roic_ttm", "投资资本回报率TTM"],
+    aliases=["roic_ttm", "投资资本回报率TTM", "roic"],
 )
 class ROICTTMQualityFactor(FactorBase):
     name = "roic_ttm"
@@ -2400,7 +2400,7 @@ class SuperQuickRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "total_asset_turnover_rate",
-    aliases=["total_asset_turnover_rate", "总资产周转率"],
+    aliases=["total_asset_turnover_rate", "总资产周转率", "asset_turnover"],
 )
 class TotalAssetTurnoverRateFactor(FactorBase):
     name = "total_asset_turnover_rate"

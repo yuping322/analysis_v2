@@ -81,6 +81,11 @@ def run_daily(
                 factors_df["symbol"].nunique() if "symbol" in factors_df.columns else 0)
 
     logger.info("Step 3: Writing factor cache...")
+    raw_df = loader.get_raw_data(date, symbols)
+    if not raw_df.empty:
+        factors_df = factors_df.merge(raw_df, on=["date", "symbol"], how="left")
+        logger.info("  Added %d raw columns", len([c for c in factors_df.columns if c.startswith("raw_")]))
+
     meta = {
         "status": "success",
         "symbol_count": int(factors_df["symbol"].nunique()) if "symbol" in factors_df.columns else 0,

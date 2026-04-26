@@ -240,6 +240,32 @@ class DataLoader:
         """宏观指标数据未加载"""
         return pd.DataFrame()
 
+    def get_raw_data(self, date: str, symbols: List[str]) -> pd.DataFrame:
+        """获取指定日期的原始数据（用于缓存，方便后续调试）
+
+        Returns:
+            DataFrame with columns: date, symbol, raw_open, raw_high, raw_low,
+            raw_close, raw_volume, raw_amount, raw_turnover_rate, and other raw fields
+        """
+        rows = []
+        for symbol in symbols:
+            daily = self.get_stock_daily(symbol, count=1)
+            if daily is not None and not daily.empty:
+                row = daily.iloc[-1].to_dict()
+                row["symbol"] = symbol
+                row["date"] = date
+                for k in list(row.keys()):
+                    if k not in ("date", "symbol"):
+                        row[f"raw_{k}"] = row.pop(k)
+                rows.append(row)
+
+        if not rows:
+            return pd.DataFrame()
+
+        df = pd.DataFrame(rows)
+        raw_cols = ["date", "symbol"] + sorted([c for c in df.columns if c.startswith("raw_")])
+        return df[raw_cols]
+
     def get_trading_calendar(self, start_date=None, end_date=None) -> pd.DatetimeIndex:
         """从缓存数据返回交易日历"""
         cal = self._data.get("trading_calendar")

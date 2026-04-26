@@ -478,3 +478,243 @@ class ROC120Factor(FactorBase):
             return pd.Series(dtype=float)
         result = roc(df['close'], 120)
         return _trim_result(result, count)
+
+
+# =============================================================================
+# BIAS乖离率
+# =============================================================================
+
+@FactorRegistry.register("bias_5", aliases=["BIAS5"])
+class BIAS5Factor(FactorBase):
+    name = "bias_5"
+    category = "technical"
+    description = "5日乖离率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma_val = ma(df['close'], 5)
+        result = (df['close'] - ma_val) / ma_val * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("bias_10", aliases=["BIAS10"])
+class BIAS10Factor(FactorBase):
+    name = "bias_10"
+    category = "technical"
+    description = "10日乖离率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma_val = ma(df['close'], 10)
+        result = (df['close'] - ma_val) / ma_val * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("bias_20", aliases=["BIAS20"])
+class BIAS20Factor(FactorBase):
+    name = "bias_20"
+    category = "technical"
+    description = "20日乖离率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma_val = ma(df['close'], 20)
+        result = (df['close'] - ma_val) / ma_val * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("bias_60", aliases=["BIAS60"])
+class BIAS60Factor(FactorBase):
+    name = "bias_60"
+    category = "technical"
+    description = "60日乖离率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma_val = ma(df['close'], 60)
+        result = (df['close'] - ma_val) / ma_val * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("bias_6", aliases=["BIAS6"])
+class BIAS6Factor(FactorBase):
+    name = "bias_6"
+    category = "technical"
+    description = "6日乖离率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma_val = ma(df['close'], 6)
+        result = (df['close'] - ma_val) / ma_val * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("bias_12", aliases=["BIAS12"])
+class BIAS12Factor(FactorBase):
+    name = "bias_12"
+    category = "technical"
+    description = "12日乖离率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma_val = ma(df['close'], 12)
+        result = (df['close'] - ma_val) / ma_val * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("bias_24", aliases=["BIAS24"])
+class BIAS24Factor(FactorBase):
+    name = "bias_24"
+    category = "technical"
+    description = "24日乖离率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma_val = ma(df['close'], 24)
+        result = (df['close'] - ma_val) / ma_val * 100
+        return _trim_result(result, count)
+
+
+# =============================================================================
+# Momentum动量
+# =============================================================================
+
+@FactorRegistry.register("momentum_10", aliases=["MOMENTUM10"])
+class Momentum10Factor(FactorBase):
+    name = "momentum_10"
+    category = "technical"
+    description = "10日动量"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = momentum(df['close'], 10)
+        return _trim_result(result, count)
+
+
+# =============================================================================
+# EMAC 均线比值因子
+# =============================================================================
+
+@FactorRegistry.register("emac_10", aliases=["EMAC10"])
+class EMAC10Factor(FactorBase):
+    name = "emac_10"
+    category = "technical"
+    description = "收盘价与10日EMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ema10 = df['close'].ewm(span=10, adjust=False).mean()
+        result = df['close'] / ema10.replace(0, np.nan)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("emac_12", aliases=["EMAC12"])
+class EMAC12Factor(FactorBase):
+    name = "emac_12"
+    category = "technical"
+    description = "收盘价与12日EMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ema12 = df['close'].ewm(span=12, adjust=False).mean()
+        result = df['close'] / ema12.replace(0, np.nan)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("emac_20", aliases=["EMAC20"])
+class EMAC20Factor(FactorBase):
+    name = "emac_20"
+    category = "technical"
+    description = "收盘价与20日EMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ema20 = df['close'].ewm(span=20, adjust=False).mean()
+        result = df['close'] / ema20.replace(0, np.nan)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("emac_26", aliases=["EMAC26"])
+class EMAC26Factor(FactorBase):
+    name = "emac_26"
+    category = "technical"
+    description = "收盘价与26日EMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ema26 = df['close'].ewm(span=26, adjust=False).mean()
+        result = df['close'] / ema26.replace(0, np.nan)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("emac_120", aliases=["EMAC120"])
+class EMAC120Factor(FactorBase):
+    name = "emac_120"
+    category = "technical"
+    description = "收盘价与120日EMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ema120 = df['close'].ewm(span=120, adjust=False).mean()
+        result = df['close'] / ema120.replace(0, np.nan)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("emac_60", aliases=["EMAC60"])
+class EMAC60Factor(FactorBase):
+    name = "emac_60"
+    category = "technical"
+    description = "收盘价与60日EMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        ema60 = df['close'].ewm(span=60, adjust=False).mean()
+        result = df['close'] / ema60.replace(0, np.nan)
+        return _trim_result(result, count)
+
+
+# =============================================================================
+# MACDC MACD柱状图变化
+# =============================================================================
+
+@FactorRegistry.register("macdc", aliases=["MACDC"])
+class MACDCFactor(FactorBase):
+    name = "macdc"
+    category = "technical"
+    description = "MACD柱状图变化 = MACD柱状图的差值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        dif, dea, hist = macd(df['close'])
+        result = hist - hist.shift(1)
+        return _trim_result(result, count)

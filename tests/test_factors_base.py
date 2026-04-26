@@ -35,9 +35,13 @@ from analysis_v2.data.abstract_data_source import DataSourceContext
 
 # ── Fixtures ────────────────────────────────────────────────────────
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def clear_registry():
-    """Clear the registry before and after each test."""
+    """Clear the registry before and after each test.
+
+    Not autouse=True to avoid affecting other test files that depend
+    on pre-registered factors.
+    """
     FactorRegistry.clear()
     yield
     FactorRegistry.clear()
@@ -1091,6 +1095,11 @@ class TestFactorRegistryGet:
 
 class TestFactorRegistryList:
     """Test list_factors and list_categories."""
+
+    @pytest.fixture(autouse=True)
+    def setup_clear(self, clear_registry):
+        """Clear registry for these tests."""
+        pass
 
     def test_list_factors_returns_all(self):
         """list_factors returns all registered factor names."""

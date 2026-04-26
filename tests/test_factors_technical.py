@@ -19,6 +19,50 @@ class TestTechnicalFactors(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        # 重新注册所有因子（可能被其他测试清除）
+        from analysis_v2.factors.base import FactorRegistry
+        if not FactorRegistry.list_categories():
+            # 重新导入所有因子模块触发注册
+            import importlib
+            import sys
+            factor_mods = [
+                'analysis_v2.factors.technical',
+                'analysis_v2.factors.momentum',
+                'analysis_v2.factors.volume',
+                'analysis_v2.factors.volatility_extended',
+                'analysis_v2.factors.technical_talib',
+                'analysis_v2.factors.style_value',
+                'analysis_v2.factors.style_growth',
+                'analysis_v2.factors.style_quality',
+                'analysis_v2.factors.financials',
+                'analysis_v2.factors.risk',
+                'analysis_v2.factors.barra',
+                'analysis_v2.factors.custom',
+                'analysis_v2.factors.northbound',
+                'analysis_v2.factors.sentiment',
+                'analysis_v2.factors.candlestick',
+                'analysis_v2.factors.money_flow',
+                'analysis_v2.factors.price_position',
+                'analysis_v2.factors.volume_extended',
+                'analysis_v2.factors.trend_efficiency',
+                'analysis_v2.factors.return_derived',
+                'analysis_v2.factors.gs_quant_factors',
+                'analysis_v2.factors.qlib_alpha',
+                'analysis_v2.factors.qlib_factors',
+                'analysis_v2.factors.analyst',
+                'analysis_v2.factors.events',
+                'analysis_v2.factors.macro',
+                'analysis_v2.factors.intraday',
+                'analysis_v2.factors.intraday_volatility',
+                'analysis_v2.factors.intraday_distribution',
+                'analysis_v2.factors.intraday_autocorr',
+                'analysis_v2.factors.intraday_pattern',
+                'analysis_v2.factors.intraday_price_volume',
+            ]
+            for mod_name in factor_mods:
+                if mod_name in sys.modules:
+                    importlib.reload(sys.modules[mod_name])
+
         cls.ds = AKShareDataSource()
         DataSourceContext.set_data_source(cls.ds)
         cls.symbol = "000001"

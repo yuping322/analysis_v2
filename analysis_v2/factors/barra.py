@@ -364,7 +364,7 @@ class EarningsYieldFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "book_to_price", aliases=["book_to_price", "B/P", "账面市值比"]
+    "book_to_price", aliases=["book_to_price", "book_to_market", "B/P", "账面市值比"]
 )
 class BookToPriceFactor(FactorBase):
     """账面市值比：净资产 / 市值。"""

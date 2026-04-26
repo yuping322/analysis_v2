@@ -208,14 +208,11 @@ MAD_TO_STD_CONVERSION = 1.4826
 STANDARDIZE_ENABLED = True
 STANDARDIZE_METHOD = "zscore"
 
-NEUTRALIZE_ENABLED = False
-
 RANK_ENABLED = False
 
 POSTPROCESS = {
     "winsorize": {"enabled": WINSORIZE_ENABLED, "n": WINSORIZE_N},
     "standardize": {"enabled": STANDARDIZE_ENABLED, "method": STANDARDIZE_METHOD},
-    "neutralize": {"enabled": NEUTRALIZE_ENABLED},
     "rank": {"enabled": RANK_ENABLED},
 }
 
@@ -371,11 +368,17 @@ VALUATION_FACTORS = [
 ]
 
 BARRA_FACTORS = [
-    # "beta",  # 需要 get_financial
-    "size", "book_to_price",
-    # "earnings_yield",  # 需要财务数据
-    # "profitability",  # 需要财务数据
-    # "momentum",  # 需要大量历史数据
+    "beta",
+    "momentum",
+    "residual_volatility",
+    "liquidity_barra",
+    "earnings_yield",
+    "book_to_price",
+    "size",
+    "non_linear_size",
+    "profitability",
+    "growth",
+    "leverage",
 ]
 
 MOMENTUM_FACTORS: List[str] = []
@@ -501,10 +504,10 @@ FACTOR_LIBRARY: Dict[str, Dict[str, Any]] = {
             "bias_10": "10日乖离率",
             "bias_20": "20日乖离率",
             "bias_60": "60日乖离率",
-            "emac_10": "10日指数移动平均差",
-            "emac_20": "20日指数移动平均差",
-            "emac_26": "26日指数移动平均差",
-            "emac_60": "60日指数移动平均差",
+            "emac_10": "收盘价与10日EMA比值",
+            "emac_20": "收盘价与20日EMA比值",
+            "emac_26": "收盘价与26日EMA比值",
+            "emac_60": "收盘价与60日EMA比值",
             "roc_6": "6日变动率",
             "roc_12": "12日变动率",
             "roc_20": "20日变动率",
@@ -737,7 +740,6 @@ __all__ = [
     "MAD_TO_STD_CONVERSION",
     "STANDARDIZE_ENABLED",
     "STANDARDIZE_METHOD",
-    "NEUTRALIZE_ENABLED",
     "RANK_ENABLED",
     "POSTPROCESS",
     # 风控

@@ -155,6 +155,124 @@ class TurnoverVolatilityFactor(FactorBase):
         result = df['turnover_rate'].rolling(window=20).std()
         return _trim_result(result, count)
 
+@FactorRegistry.register("psy", aliases=["PSY", "psy_indicator"])
+class PSYFactor(FactorBase):
+    name = "psy"
+    category = "sentiment"
+    description = "心理线指标 = 12日内上涨的天数 / 12 * 100"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        up_days = (df['close'] > df['close'].shift(1)).astype(int)
+        result = up_days.rolling(window=12).sum() / 12 * 100
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("vr", aliases=["VR", "volume_ratio"])
+class VRFactor(FactorBase):
+    name = "vr"
+    category = "sentiment"
+    description = "成交量比率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        window = 26
+        prev_close = df['close'].shift(1)
+        avs = (df['close'] > prev_close).astype(int) * df['volume']
+        bvs = (df['close'] < prev_close).astype(int) * df['volume']
+        cvs = (df['close'] == prev_close).astype(int) * df['volume']
+        numerator = avs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
+        denominator = bvs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
+        result = (numerator / denominator.replace(0, np.nan)) * 100
+        return _trim_result(result, count)
+
+@FactorRegistry.register("wvad", aliases=["WVAD"])
+class WVADFactor(FactorBase):
+    name = "wvad"
+    category = "sentiment"
+    description = "威廉变异离散量"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        window = 6
+        hl = df['high'] - df['low']
+        hl_safe = hl.replace(0, np.nan)
+        co_vol = (df['close'] - df['open']) / hl_safe * df['volume']
+        result = co_vol.rolling(window=window).sum()
+        return _trim_result(result, count)
+
+@FactorRegistry.register("mawvad", aliases=["MAWVAD"])
+class MAWVADFactor(FactorBase):
+    name = "mawvad"
+    category = "sentiment"
+    description = "因子WVAD的6日均值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        window = 6
+        hl = df['high'] - df['low']
+        hl_safe = hl.replace(0, np.nan)
+        co_vol = (df['close'] - df['open']) / hl_safe * df['volume']
+        wvad = co_vol.rolling(window=window).sum()
+        result = wvad.rolling(window=6).mean()
+        return _trim_result(result, count)
+
+@FactorRegistry.register("vdiff", aliases=["VDIFF"])
+class VDIFFFactor(FactorBase):
+    name = "vdiff"
+    category = "sentiment"
+    description = "VMACD中间变量"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        vema12 = df['volume'].ewm(span=12, adjust=False).mean()
+        vema26 = df['volume'].ewm(span=26, adjust=False).mean()
+        result = vema12 - vema26
+        return _trim_result(result, count)
+
+@FactorRegistry.register("vdea", aliases=["VDEA"])
+class VDEAFactor(FactorBase):
+    name = "vdea"
+    category = "sentiment"
+    description = "VMACD中间变量"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        vema12 = df['volume'].ewm(span=12, adjust=False).mean()
+        vema26 = df['volume'].ewm(span=26, adjust=False).mean()
+        vdiff = vema12 - vema26
+        result = vdiff.ewm(span=9, adjust=False).mean()
+        return _trim_result(result, count)
+
+@FactorRegistry.register("vmacd", aliases=["VMACD"])
+class VMACDFactor(FactorBase):
+    name = "vmacd"
+    category = "sentiment"
+    description = "成交量指数平滑异同移动平均线"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        vema12 = df['volume'].ewm(span=12, adjust=False).mean()
+        vema26 = df['volume'].ewm(span=26, adjust=False).mean()
+        vdiff = vema12 - vema26
+        vdea = vdiff.ewm(span=9, adjust=False).mean()
+        result = vdiff - vdea
+        return _trim_result(result, count)
+
 
 __all__ = [
     "ARFactor",
@@ -163,7 +281,13 @@ __all__ = [
     "AverageTurnover20dFactor",
     "AverageTurnover60dFactor",
     "BRFactor",
+    "MAWVADFactor",
     "ShareTurnover20dFactor",
     "ShareTurnover60dFactor",
     "TurnoverVolatilityFactor",
+    "VDEAFactor",
+    "VDIFFFactor",
+    "VMACDFactor",
+    "VRFactor",
+    "WVADFactor",
 ]

@@ -52,11 +52,17 @@ VALUATION_FACTORS = [
 ]
 
 BARRA_FACTORS = [
-    # "beta",  # 需要 get_financial
-    "size", "book_to_price",
-    # "earnings_yield",  # 需要财务数据
-    # "profitability",  # 需要财务数据
-    # "momentum",  # 需要大量历史数据
+    "beta",
+    "momentum",
+    "residual_volatility",
+    "liquidity_barra",
+    "earnings_yield",
+    "book_to_price",
+    "size",
+    "non_linear_size",
+    "profitability",
+    "growth",
+    "leverage",
 ]
 
 MOMENTUM_FACTORS = [
@@ -81,7 +87,6 @@ ALL_FACTORS = (
 POSTPROCESS = {
     "winsorize": {"enabled": True, "n": 3.0},
     "standardize": {"enabled": True, "method": "zscore"},
-    "neutralize": {"enabled": False},
     "rank": {"enabled": False},
 }
 

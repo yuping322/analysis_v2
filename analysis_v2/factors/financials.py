@@ -1059,7 +1059,7 @@ class GrossProfitTTMFactor(FactorBase):
 
         return series
 
-@FactorRegistry.register("inc_net_profit_yoy", aliases=["inc_net_profit_year_on_year", "净利润同比增长%"])
+@FactorRegistry.register("inc_net_profit_yoy", aliases=["inc_net_profit_year_on_year", "net_profit_growth_rate", "净利润同比增长%"])
 class IncNetProfitYOYFactor(FactorBase):
     name = "inc_net_profit_yoy"
     category = "financial"
@@ -1134,7 +1134,7 @@ class IncReturnFactor(FactorBase):
 
         return series
 
-@FactorRegistry.register("inc_revenue_yoy", aliases=["inc_revenue_year_on_year", "营收同比增长%"])
+@FactorRegistry.register("inc_revenue_yoy", aliases=["inc_revenue_year_on_year", "operating_revenue_growth_rate", "营收同比增长%"])
 class IncRevenueYOYFactor(FactorBase):
     name = "inc_revenue_yoy"
     category = "financial"

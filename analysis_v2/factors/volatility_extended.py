@@ -106,3 +106,76 @@ class VaR95_20Factor(FactorBase):
         returns = np.log(df['close'] / df['close'].shift(1))
         result = returns.rolling(window=20).quantile(0.05)
         return _trim_result(result, count)
+
+
+@FactorRegistry.register("volatility_20", aliases=["VOLATILITY_20"])
+class Volatility20Factor(FactorBase):
+    name = "volatility_20"
+    category = "volatility"
+    description = "20日年化波动率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=20).std() * np.sqrt(252)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("volatility_60", aliases=["VOLATILITY_60"])
+class Volatility60Factor(FactorBase):
+    name = "volatility_60"
+    category = "volatility"
+    description = "60日年化波动率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=60).std() * np.sqrt(252)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("volatility_120", aliases=["VOLATILITY_120"])
+class Volatility120Factor(FactorBase):
+    name = "volatility_120"
+    category = "volatility"
+    description = "120日年化波动率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=120).std() * np.sqrt(252)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("volatility_250", aliases=["VOLATILITY_250"])
+class Volatility250Factor(FactorBase):
+    name = "volatility_250"
+    category = "volatility"
+    description = "250日年化波动率"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        if df.empty:
+            return pd.Series(dtype=float)
+        returns = df['close'].pct_change()
+        result = returns.rolling(window=250).std() * np.sqrt(252)
+        return _trim_result(result, count)
+
+
+__all__ = [
+    "ATRNormFactor",
+    "ParkinsonVol20Factor",
+    "GarmanKlassVol20Factor",
+    "DownsideRiskFactor",
+    "VaR95_20Factor",
+    "Volatility20Factor",
+    "Volatility60Factor",
+    "Volatility120Factor",
+    "Volatility250Factor",
+]
