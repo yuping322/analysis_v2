@@ -11,7 +11,7 @@
 | **Optional Date Range** | Yes (start_date, end_date) |
 
 ## Parameter Validation
-asdfasdf
+
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
