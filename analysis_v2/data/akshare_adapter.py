@@ -1466,37 +1466,49 @@ class AKShareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         """获取AH股溢价数据
 
-        使用 ak.ah_market 获取AH股溢价数据。
+        使用 ak.stock_zh_ah_daily 获取AH股溢价历史数据。
         """
         self._require_available()
         try:
-            df = ak.ah_market()
+            ak_symbol = self._normalize_symbol(symbol)
+
+            sd = self._normalize_date(start_date) if start_date else "20200101"
+            ed = self._normalize_date(end_date) if end_date else "20500101"
+
+            df = ak.stock_zh_ah_daily(symbol=ak_symbol, start_date=sd, end_date=ed)
+
             if df is None or df.empty:
                 return pd.DataFrame()
+
             col_map = {
-                "序号": "index",
-                "代码": "symbol",
-                "名称": "name",
-                "最新价": "a_price",
-                "涨跌幅": "change_pct",
-                "今开": "open",
-                "最高": "high",
-                "最低": "low",
-                "昨收": "prev_close",
+                "日期": "date",
+                "A股代码": "a_symbol",
+                "A股简称": "a_name",
+                "A股价格": "a_price",
                 "H股代码": "h_symbol",
-                "H股名称": "h_name",
-                "H股最新价": "h_price",
-                "H股涨跌幅": "h_change_pct",
-                "H股昨收": "h_prev_close",
+                "H股简称": "h_name",
+                "H股价格": "h_price",
+                "AH溢价": "premium",
             }
-            existing_cols = {k: v for k, v in col_map.items() if k in df.columns}
-            df = df.rename(columns=existing_cols)
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"])
-                df = df.set_index("date")
-                df.index = pd.DatetimeIndex(df.index)
-                df = df.sort_index()
-            return df
+
+            df = self._normalize_df_columns(df, col_map)
+
+            keep_cols = [c for c in col_map.values() if c in df.columns]
+            if "date" not in keep_cols:
+                return pd.DataFrame()
+            df = df[keep_cols]
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["a_price", "h_price", "premium"])
+
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+
+            if df.empty:
+                return pd.DataFrame()
+
+            return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_ah_premium for {symbol}", e)
             return pd.DataFrame()
@@ -2100,16 +2112,42 @@ class AKShareDataSource(AbstractDataSource):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.fund_etf_hist_sina(symbol=ak_symbol)
+            sd = start_date if start_date else "20200101"
+            ed = end_date if end_date else pd.Timestamp.today().strftime("%Y-%m-%d")
+
+            df = ak.fund_etf_hist_em(symbol=ak_symbol, period="daily", start_date=sd, end_date=ed)
+
             if df is None or df.empty:
                 return pd.DataFrame()
+
+            col_map = {
+                "日期": "date",
+                "开盘": "open",
+                "最高": "high",
+                "最低": "low",
+                "收盘": "close",
+                "成交量": "volume",
+                "成交额": "amount",
+            }
+
+            df = self._normalize_df_columns(df, col_map)
+
+            keep_cols = [c for c in col_map.values() if c in df.columns]
+            if "date" not in keep_cols:
+                return pd.DataFrame()
+            df = df[keep_cols]
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
                 df = df[df.index <= pd.Timestamp(end_date)]
-            return df
+
+            if df.empty:
+                return pd.DataFrame()
+
+            return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_etf_hist for {symbol}", e)
             return pd.DataFrame()
@@ -2339,10 +2377,46 @@ class AKShareDataSource(AbstractDataSource):
         """前十大股东"""
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_gdfx_free_holding_detail_em(symbol=ak_symbol)
+            symbol_code = self._normalize_symbol(symbol)
+
+            if end_date:
+                date_str = self._normalize_date(end_date)
+            else:
+                date_str = pd.Timestamp.today().strftime("%Y%m%d")
+
+            df = ak.stock_gdfx_holding_detail_em(date=date_str)
+
             if df is None or df.empty:
                 return pd.DataFrame()
+
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
+
+            if df.empty:
+                return pd.DataFrame()
+
+            col_map = {
+                "更新日期": "date",
+                "股东名称": "shareholder_name",
+                "持股数量": "hold_shares",
+                "持股比例": "hold_ratio",
+                "持股变化": "hold_change",
+            }
+
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+                df = df.sort_index()
+
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+
             return df
         except Exception as e:
             _log_api_error(f"get_top_shareholders for {symbol}", e)
@@ -2352,10 +2426,46 @@ class AKShareDataSource(AbstractDataSource):
         """前十大流通股东"""
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_gdfx_free_top_10_em(symbol=ak_symbol)
+            symbol_code = self._normalize_symbol(symbol)
+
+            if end_date:
+                date_str = self._normalize_date(end_date)
+            else:
+                date_str = pd.Timestamp.today().strftime("%Y%m%d")
+
+            df = ak.stock_gdfx_free_holding_detail_em(date=date_str)
+
             if df is None or df.empty:
                 return pd.DataFrame()
+
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
+
+            if df.empty:
+                return pd.DataFrame()
+
+            col_map = {
+                "更新日期": "date",
+                "股东名称": "shareholder_name",
+                "持股数量": "hold_shares",
+                "持股比例": "hold_ratio",
+                "持股变化": "hold_change",
+            }
+
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+                df = df.sort_index()
+
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+
             return df
         except Exception as e:
             _log_api_error(f"get_top10_float_shareholders for {symbol}", e)
@@ -2366,16 +2476,43 @@ class AKShareDataSource(AbstractDataSource):
         self._require_available()
         try:
             symbol_code = self._normalize_symbol(symbol)
-            date_str = "20240331"  # 默认最新季度
-            df = ak.stock_report_fund_hold(symbol="机构持仓", date=date_str)
+
+            if end_date:
+                date_str = end_date.replace("-", "")[:6]
+            else:
+                date_str = pd.Timestamp.today().strftime("%Y%m")[:6]
+
+            df = ak.stock_fund_stock_holder(symbol=symbol_code)
+
             if df is None or df.empty:
                 return pd.DataFrame()
-            # 按 symbol 过滤
-            if "代码" in df.columns:
-                df = df[df["代码"] == symbol_code]
-            elif "SECURITY_CODE" in df.columns:
-                df = df[df["SECURITY_CODE"] == symbol_code]
-            return df
+
+            col_map = {
+                "报告期": "date",
+                "机构数": "inst_count",
+                "机构持股比例": "inst_hold_ratio",
+                "机构持股数量": "inst_hold_shares",
+                "机构持股变化": "inst_hold_change",
+            }
+
+            df = self._normalize_df_columns(df, col_map)
+
+            keep_cols = [c for c in col_map.values() if c in df.columns]
+            if "date" not in keep_cols:
+                return pd.DataFrame()
+            df = df[keep_cols]
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["inst_count", "inst_hold_ratio", "inst_hold_shares", "inst_hold_change"])
+
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+
+            if df.empty:
+                return pd.DataFrame()
+
+            return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_institution_holdings for {symbol}", e)
             return pd.DataFrame()

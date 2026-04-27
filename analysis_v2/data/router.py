@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 _DEFAULT_PRIORITY = {
     "daily_ohlcv": ["eastmoney", "akshare", "lixinger", "efinance"],
     "valuation": ["lixinger", "akshare", "tushare"],
-    "financials": ["lixinger", "akshare", "tushare"],
+    "financials": ["akshare", "lixinger", "tushare"],
     "macro": ["lixinger", "akshare"],
     "trading_events": ["eastmoney", "akshare"],
     "funds": ["eastmoney"],

@@ -333,10 +333,19 @@ class BaoStockDataSource(AbstractDataSource):
         try:
             self._ensure_connected()
             bs_symbol = self._normalize_symbol(symbol)
-            result = self._bs.query_dividend_data(bs_symbol, year="", yearType="report", dividend_type="")
-            df = _bs_result_to_df(result)
-            if df.empty:
+            now = pd.Timestamp.today()
+            all_data = []
+            for year in range(now.year - 10, now.year + 1):
+                result = self._bs.query_dividend_data(bs_symbol, year=str(year), yearType="report", dividendType="")
+                df = _bs_result_to_df(result)
+                if not df.empty:
+                    all_data.append(df)
+            if not all_data:
                 return pd.DataFrame()
+            df = pd.concat(all_data, ignore_index=True)
+            df = df.drop_duplicates()
+            if "dividYear" in df.columns:
+                df = df.sort_values("dividYear").reset_index(drop=True)
             return df
         except Exception as e:
             logger.error(f"get_dividend for {symbol}: {e}")
@@ -368,7 +377,38 @@ class BaoStockDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_index_components(self, index_symbol: str, date: str) -> List[str]:
-        raise NotImplementedError("BaoStock does not support get_index_components")
+        try:
+            self._ensure_connected()
+            code = index_symbol
+            if "." in code:
+                code = code.split(".")[0]
+            code = code.upper()
+            index_map = {
+                "000016": "sz50",
+                "000300": "hs300",
+                "000905": "zz500",
+                "SZ50": "sz50",
+                "HS300": "hs300",
+                "ZZ500": "zz500",
+            }
+            idx_type = index_map.get(code, code.lower())
+            if idx_type == "hs300":
+                result = self._bs.query_hs300_stocks(date=date)
+            elif idx_type == "sz50":
+                result = self._bs.query_sz50_stocks(date=date)
+            elif idx_type == "zz500":
+                result = self._bs.query_zz500_stocks(date=date)
+            else:
+                logger.warning(f"Unsupported index: {index_symbol}")
+                return []
+            df = _bs_result_to_df(result)
+            if df.empty:
+                return []
+            col = "code" if "code" in df.columns else df.columns[0]
+            return df[col].tolist()
+        except Exception as e:
+            logger.error(f"get_index_components for {index_symbol}: {e}")
+            return []
 
     def get_industry_daily(self, industry_name: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_industry_daily")
@@ -377,7 +417,19 @@ class BaoStockDataSource(AbstractDataSource):
         raise NotImplementedError("BaoStock does not support get_industry_list")
 
     def get_industry_classification(self, symbols: List[str], level: IndustryLevel = "sw_l1") -> pd.DataFrame:
-        raise NotImplementedError("BaoStock does not support get_industry_classification")
+        try:
+            self._ensure_connected()
+            result = self._bs.query_stock_industry_data()
+            df = _bs_result_to_df(result)
+            if df.empty:
+                return pd.DataFrame()
+            if symbols:
+                bs_symbols = [self._normalize_symbol(s) for s in symbols]
+                df = df[df["code"].isin(bs_symbols)]
+            return df
+        except Exception as e:
+            logger.error(f"get_industry_classification: {e}")
+            return pd.DataFrame()
 
     # ==================== 5. 宏观与情绪 ====================
 
@@ -403,7 +455,36 @@ class BaoStockDataSource(AbstractDataSource):
         raise NotImplementedError("BaoStock does not support get_shareholder_data")
 
     def get_macro_indicator(self, indicator_type: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        raise NotImplementedError("BaoStock does not support get_macro_indicator")
+        try:
+            self._ensure_connected()
+            indicator_type = indicator_type.lower()
+            if indicator_type in ["deposit_rate", "interest_rate"]:
+                result = self._bs.query_deposit_rate_data()
+            elif indicator_type in ["money_supply", "m2", "m1", "m0"]:
+                level_map = {"m2": "2", "m1": "1", "m0": "0", "money_supply": ""}
+                level = level_map.get(indicator_type, "")
+                result = self._bs.query_money_supply_data_month(level=level)
+            elif indicator_type in ["macro_control", "control"]:
+                result = self._bs.query_macro_control_data()
+            else:
+                logger.warning(f"Unsupported macro indicator type: {indicator_type}")
+                return pd.DataFrame()
+            df = _bs_result_to_df(result)
+            if df.empty:
+                return pd.DataFrame()
+            if "stat_year" in df.columns or "year" in df.columns or "month" in df.columns:
+                date_col = "stat_year" if "stat_year" in df.columns else ("year" if "year" in df.columns else "month")
+                df["date"] = pd.to_datetime(df[date_col].astype(str), errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
+        except Exception as e:
+            logger.error(f"get_macro_indicator for {indicator_type}: {e}")
+            return pd.DataFrame()
 
     # ==================== 6. 辅助数据 ====================
 
@@ -488,7 +569,25 @@ class BaoStockDataSource(AbstractDataSource):
     def get_cpi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
     def get_ppi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
     def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        try:
+            self._ensure_connected()
+            result = self._bs.query_money_supply_data_month(level="")
+            df = _bs_result_to_df(result)
+            if df.empty:
+                return pd.DataFrame()
+            if "stat_year" in df.columns:
+                df["date"] = pd.to_datetime(df["stat_year"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
+        except Exception as e:
+            logger.error(f"get_m2_supply: {e}")
+            return pd.DataFrame()
     def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
     def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
     def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()

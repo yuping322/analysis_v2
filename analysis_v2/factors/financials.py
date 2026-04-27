@@ -409,7 +409,7 @@ class CapitalReserveFundPerShareFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        capital_reserve = _get_col(balance, ["capital_reserve_fund", "资本公积金", "资本公积"])
+        capital_reserve = _get_col(balance, ["capital_reserve", "capital_reserve_fund", "资本公积金", "资本公积"])
         if capital_reserve is None:
             return pd.Series(dtype=float)
 
@@ -508,11 +508,12 @@ class CashflowPerShareTTMFactor(FactorBase):
         if cashflow.empty:
             return pd.Series(dtype=float)
 
-        net_cashflow = _get_col(cashflow, ["现金及现金等价物净增加额", "net_increase_cash", "现金流量净额"])
+        net_cashflow = _get_col(cashflow, ["net_increase_cash", "现金及现金等价物净增加额", "现金流量净额"])
         if net_cashflow is None:
             net_cashflow = _get_col(cashflow, [
-                "经营活动产生的现金流量净额",
+                "operating_cash_flow",
                 "net_operate_cash_flow",
+                "经营活动产生的现金流量净额",
                 "经营活动现金流量净额",
             ])
         if net_cashflow is None:
@@ -719,9 +720,9 @@ class FinancialAssetsFactor(FactorBase):
 
         components = []
         for candidates in [
-            ["monetary_fund", "货币资金"],
+            ["cash_equivalents", "MONETARYFUNDS", "monetary_fund", "货币资金"],
             ["trading_financial_assets", "交易性金融资产"],
-            ["notes_receivable", "应收票据"],
+            ["notes_receivable", "NOTE_RECE", "应收票据"],
             ["interest_receivable", "应收利息"],
             ["dividends_receivable", "应收股利"],
             ["available_for_sale_financial_assets", "可供出售金融资产"],
@@ -793,8 +794,8 @@ class FinancialLiabilityFactor(FactorBase):
 
         ifcl = ifcl_factor.compute(symbol, end_date=None, **kwargs)
 
-        long_term_loan = _get_col(balance, ["long_term_loan", "长期借款"])
-        bonds_payable = _get_col(balance, ["bonds_payable", "应付债券"])
+        long_term_loan = _get_col(balance, ["long_term_debt", "LONG_LOAN", "long_term_loan", "长期借款"])
+        bonds_payable = _get_col(balance, ["bonds_payable", "BOND_PAYABLE", "应付债券"])
 
         interest_debt = current_liability.copy()
         if not ifcl.empty:
@@ -1150,10 +1151,10 @@ class InterestFreeCurrentLiabilityFactor(FactorBase):
 
         components = []
         for candidates in [
-            ["notes_payable", "应付票据"],
-            ["accounts_payable", "应付账款"],
-            ["advance_payments_received", "预收账款", "contract_liability", "合同负债"],
-            ["taxes_payable", "应交税费"],
+            ["notes_payable", "NOTE_PAYABLE", "应付票据"],
+            ["accounts_payable", "ACCOUNTS_PAYABLE", "应付账款"],
+            ["advance_receipts", "contract_liability", "CONTRACT_LIAB", "预收账款", "合同负债"],
+            ["tax_payable", "TAX_PAYABLE", "应交税费"],
             ["interest_payable", "应付利息"],
             ["other_payable", "其他应付款"],
             ["other_current_liability", "其他流动负债"],
@@ -1302,7 +1303,7 @@ class NetAssetPerShareFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        parent_equity = _get_col(balance, ["parent_company_owners_equity", "归属母公司所有者权益合计"])
+        parent_equity = _get_col(balance, ["equity_parent", "total_parent_equity", "parent_company_owners_equity", "归属母公司所有者权益合计"])
         other_equity_instruments = _get_col(balance, ["other_equity_instruments", "其他权益工具"])
 
         if parent_equity is None:
@@ -1384,8 +1385,8 @@ class NetDebtFactor(FactorBase):
             return pd.Series(dtype=float)
 
         short_term_loan = _get_col(balance, ["short_term_loan", "短期借款"])
-        long_term_loan = _get_col(balance, ["long_term_loan", "长期借款"])
-        bonds_payable = _get_col(balance, ["bonds_payable", "应付债券"])
+        long_term_loan = _get_col(balance, ["long_term_debt", "LONG_LOAN", "long_term_loan", "长期借款"])
+        bonds_payable = _get_col(balance, ["bonds_payable", "BOND_PAYABLE", "应付债券"])
 
         components = []
         if short_term_loan is not None:
@@ -1400,9 +1401,7 @@ class NetDebtFactor(FactorBase):
 
         total_debt = pd.concat(components, axis=1).sum(axis=1)
 
-        cash = _get_col(balance, ["monetary_fund", "货币资金"])
-        if cash is None:
-            cash = _get_col(balance, ["cash_and_equivalents", "期末现金及现金等价物余额"])
+        cash = _get_col(balance, ["cash_equivalents", "cash_and_equivalents", "monetary_fund", "货币资金"])
         if cash is None:
             return pd.Series(dtype=float)
 
@@ -1781,8 +1780,8 @@ class NonRecurringGainLossFactor(FactorBase):
             np_parent = _get_col(income, ["net_profit", "净利润"])
 
         deducted = _get_col(income, [
+            "adjusted_net_profit",
             "扣除非经常性损益后的净利润",
-            "deducted_net_profit",
             "扣非净利润",
         ])
 
@@ -2303,8 +2302,8 @@ class RetainedEarningsFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        surplus_reserve = _get_col(balance, ["surplus_reserve_fund", "盈余公积金"])
-        undistributed_profit = _get_col(balance, ["undistributed_profit", "未分配利润"])
+        surplus_reserve = _get_col(balance, ["surplus_reserve", "surplus_reserve_fund", "盈余公积金"])
+        undistributed_profit = _get_col(balance, ["undistributed_profit", "UNASSIGN_RPOFIT", "未分配利润"])
 
         if surplus_reserve is None and undistributed_profit is None:
             return pd.Series(dtype=float)
@@ -2373,7 +2372,7 @@ class RetainedProfitPerShareFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        undistributed = _get_col(balance, ["undistributed_profit", "未分配利润"])
+        undistributed = _get_col(balance, ["undistributed_profit", "UNASSIGN_RPOFIT", "未分配利润"])
         if undistributed is None:
             return pd.Series(dtype=float)
 
@@ -2795,7 +2794,7 @@ class SurplusReserveFundPerShareFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        surplus = _get_col(balance, ["surplus_reserve_fund", "盈余公积金"])
+        surplus = _get_col(balance, ["surplus_reserve", "surplus_reserve_fund", "盈余公积金"])
         if surplus is None:
             return pd.Series(dtype=float)
 
@@ -3134,7 +3133,7 @@ class ValueChangeProfitTTMFactor(FactorBase):
         if income.empty:
             return pd.Series(dtype=float)
 
-        vcp = _get_col(income, ["value_change_profit", "价值变动净收益", "公允价值变动收益"])
+        vcp = _get_col(income, ["fair_value_change_income", "FAIRVALUE_CHANGE_INCOME", "value_change_profit", "价值变动净收益", "公允价值变动收益"])
         if vcp is None:
             return pd.Series(dtype=float)
 

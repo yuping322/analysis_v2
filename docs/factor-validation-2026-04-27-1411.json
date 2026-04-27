@@ -1,0 +1,473 @@
+{
+  "metadata": {
+    "validation_date": "2026-04-27-1411",
+    "test_stock": "000001.XSHE",
+    "test_dates": [
+      "2024-06-15",
+      "2024-09-20",
+      "2024-12-01"
+    ],
+    "random_seed": 42,
+    "total_factors_in_registry": 573,
+    "sampled_factors": 20,
+    "categories_covered": 8
+  },
+  "summary": {
+    "total_sampled": 20,
+    "passed": 10,
+    "with_issues": 10,
+    "import_blocked": 0,
+    "p0_critical": 0,
+    "p1_errors": 10,
+    "p2_warnings": 0
+  },
+  "category_coverage": {
+    "alpha101": {
+      "total": 101,
+      "sampled": 33
+    },
+    "alpha191": {
+      "total": 191,
+      "sampled": 63
+    },
+    "analyst": {
+      "total": 2,
+      "sampled": 1
+    },
+    "barra": {
+      "total": 5,
+      "sampled": 1
+    },
+    "candlestick": {
+      "total": 6,
+      "sampled": 2
+    },
+    "custom": {
+      "total": 3,
+      "sampled": 1
+    },
+    "events": {
+      "total": 2,
+      "sampled": 1
+    },
+    "financial": {
+      "total": 61,
+      "sampled": 20
+    },
+    "intraday": {
+      "total": 28,
+      "sampled": 9
+    },
+    "macro": {
+      "total": 1,
+      "sampled": 1
+    },
+    "momentum": {
+      "total": 26,
+      "sampled": 8
+    },
+    "money_flow": {
+      "total": 6,
+      "sampled": 2
+    },
+    "multi_factor": {
+      "total": 1,
+      "sampled": 1
+    },
+    "northbound": {
+      "total": 4,
+      "sampled": 1
+    },
+    "price_position": {
+      "total": 6,
+      "sampled": 2
+    },
+    "quality": {
+      "total": 3,
+      "sampled": 1
+    },
+    "return_derived": {
+      "total": 7,
+      "sampled": 2
+    },
+    "risk_factors": {
+      "total": 12,
+      "sampled": 4
+    },
+    "sentiment": {
+      "total": 16,
+      "sampled": 5
+    },
+    "technical": {
+      "total": 44,
+      "sampled": 14
+    },
+    "trend_efficiency": {
+      "total": 3,
+      "sampled": 1
+    },
+    "valuation": {
+      "total": 11,
+      "sampled": 3
+    },
+    "volatility": {
+      "total": 9,
+      "sampled": 3
+    },
+    "volume": {
+      "total": 25,
+      "sampled": 8
+    }
+  },
+  "dependency_issues": {},
+  "global_dependencies": {
+    "talib": 1,
+    "scipy": 1
+  },
+  "results": [
+    {
+      "name": "cr_20",
+      "category": "momentum",
+      "file": "momentum.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "davol_5",
+      "category": "volume",
+      "file": "volume.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "garman_klass_vol_20",
+      "category": "volatility",
+      "file": "volatility_extended.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "alpha191_142",
+      "category": "alpha191",
+      "file": "qlib_alpha.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "davol_20",
+      "category": "volume",
+      "file": "volume.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "alpha191_119",
+      "category": "alpha191",
+      "file": "qlib_alpha.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "retained_profit_per_share",
+      "category": "financial",
+      "file": "financials.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "ma_20",
+      "category": "technical",
+      "file": "technical.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "boll_width",
+      "category": "technical",
+      "file": "technical.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "alpha191_102",
+      "category": "alpha191",
+      "file": "qlib_alpha.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "net_profit_margin_pct",
+      "category": "financial",
+      "file": "financials.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "single_day_vpt_6",
+      "category": "momentum",
+      "file": "momentum.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "adjusted_profit_per_share",
+      "category": "financial",
+      "file": "financials.py",
+      "status": "analyzed",
+      "issues": [],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "alpha101_021",
+      "category": "alpha101",
+      "file": "qlib_alpha.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "alpha191_060",
+      "category": "alpha191",
+      "file": "qlib_alpha.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "alpha191_050",
+      "category": "alpha191",
+      "file": "qlib_alpha.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "alpha101_090",
+      "category": "alpha101",
+      "file": "qlib_alpha.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "alpha191_009",
+      "category": "alpha191",
+      "file": "qlib_alpha.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "alpha101_032",
+      "category": "alpha101",
+      "file": "qlib_alpha.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    },
+    {
+      "name": "kurtosis_60",
+      "category": "risk_factors",
+      "file": "risk.py",
+      "status": "analyzed",
+      "issues": [
+        [
+          "P1",
+          "Potential division by zero (volume/amount/std)"
+        ]
+      ],
+      "has_compute": true,
+      "return_annotation": "Series",
+      "has_empty_guard": true,
+      "import_blocked": false,
+      "blocked_by": []
+    }
+  ],
+  "p0_issues": [],
+  "p1_issues": [
+    {
+      "factor": "alpha191_142",
+      "category": "alpha191",
+      "description": "Potential division by zero (volume/amount/std)"
+    },
+    {
+      "factor": "alpha191_119",
+      "category": "alpha191",
+      "description": "Potential division by zero (volume/amount/std)"
+    },
+    {
+      "factor": "alpha191_102",
+      "category": "alpha191",
+      "description": "Potential division by zero (volume/amount/std)"
+    },
+    {
+      "factor": "alpha101_021",
+      "category": "alpha101",
+      "description": "Potential division by zero (volume/amount/std)"
+    },
+    {
+      "factor": "alpha191_060",
+      "category": "alpha191",
+      "description": "Potential division by zero (volume/amount/std)"
+    },
+    {
+      "factor": "alpha191_050",
+      "category": "alpha191",
+      "description": "Potential division by zero (volume/amount/std)"
+    },
+    {
+      "factor": "alpha101_090",
+      "category": "alpha101",
+      "description": "Potential division by zero (volume/amount/std)"
+    },
+    {
+      "factor": "alpha191_009",
+      "category": "alpha191",
+      "description": "Potential division by zero (volume/amount/std)"
+    },
+    {
+      "factor": "alpha101_032",
+      "category": "alpha101",
+      "description": "Potential division by zero (volume/amount/std)"
+    },
+    {
+      "factor": "kurtosis_60",
+      "category": "risk_factors",
+      "description": "Potential division by zero (volume/amount/std)"
+    }
+  ],
+  "p2_issues": []
+}

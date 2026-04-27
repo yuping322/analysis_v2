@@ -715,13 +715,13 @@ class MockDataSource(AbstractDataSource):
         # 确定报告期
         if period == "quarterly":
             n = 20
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="Q-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="QE")
         elif period == "annual":
             n = 10
             dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="YE")
         else:  # ttm
             n = 20
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="Q-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="QE")
 
         # 基础营收（根据市值反推，市值 = PE * 净利润，净利润 = 营收 * 净利率）
         info = self.get_stock_info(symbol)
@@ -866,13 +866,13 @@ class MockDataSource(AbstractDataSource):
         - 各行业有不同的指标中枢
         """
         if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="Q-DEC")
+            dates = pd.date_range(start=start_date, end=end_date, freq="QE")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=20, freq="Q-DEC")
+            dates = pd.date_range(start=start_date, periods=20, freq="QE")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=20, freq="Q-DEC")
+            dates = pd.date_range(end=end_date, periods=20, freq="QE")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="Q-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="QE")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)
@@ -1677,13 +1677,13 @@ class MockDataSource(AbstractDataSource):
         - 预测区间有上下限
         """
         if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="Q-DEC")
+            dates = pd.date_range(start=start_date, end=end_date, freq="QE")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=12, freq="Q-DEC")
+            dates = pd.date_range(start=start_date, periods=12, freq="QE")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=12, freq="Q-DEC")
+            dates = pd.date_range(end=end_date, periods=12, freq="QE")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="Q-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="QE")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)
@@ -1730,13 +1730,13 @@ class MockDataSource(AbstractDataSource):
         - 数据通常按季度更新
         """
         if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="Q-DEC")
+            dates = pd.date_range(start=start_date, end=end_date, freq="QE")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=20, freq="Q-DEC")
+            dates = pd.date_range(start=start_date, periods=20, freq="QE")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=20, freq="Q-DEC")
+            dates = pd.date_range(end=end_date, periods=20, freq="QE")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="Q-DEC")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="QE")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)

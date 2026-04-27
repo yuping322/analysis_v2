@@ -254,11 +254,11 @@ def test_single_row_atr():
     assert result.isna().all()
 
 def test_single_row_obv():
-    """OBV on single row: np.sign(NaN)=0, so OBV=0."""
+    """OBV on single row: direction.iloc[0] is set to 1, so OBV = volume[0]."""
     close = pd.Series([10.0])
     volume = pd.Series([1000])
     result = indicators_mod.obv(close, volume)
-    assert result.iloc[0] == 0.0 or np.isnan(result.iloc[0])
+    assert result.iloc[0] == 1000.0
 
 def test_single_row_sar():
     high = pd.Series([10.5])
