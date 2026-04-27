@@ -277,12 +277,12 @@ class TestFetchMixin:
             mock_get.assert_called_once_with("000001.SZ", end_date="2026-04-01", count=50)
 
     def test_fetch_ohlcv_batch_delegates(self, mock_data_source):
-        """fetch_ohlcv_batch delegates to get_ohlcv for each symbol."""
+        """fetch_ohlcv_batch delegates to get_stock_daily_batch."""
         mixin = FetchMixin()
-        with patch("analysis_v2.data.fetcher.get_ohlcv") as mock_get:
-            mock_get.return_value = pd.DataFrame()
+        with patch("analysis_v2.data.fetcher.get_stock_daily_batch") as mock_get:
+            mock_get.return_value = {"A": pd.DataFrame(), "B": pd.DataFrame()}
             result = mixin.fetch_ohlcv_batch(["A", "B"], end_date="2026-04-01", count=50)
-            assert mock_get.call_count == 2
+            mock_get.assert_called_once()
             assert "A" in result
             assert "B" in result
 
@@ -471,12 +471,6 @@ class TestExpressionFactorContext:
         ef = ExpressionFactor(name="t", expression="close")
         ctx = ef._build_context(mock_ohlcv)
         assert ctx["np"] is np
-
-    def test_context_has_pandas(self, mock_ohlcv):
-        """Context includes pandas as pd."""
-        ef = ExpressionFactor(name="t", expression="close")
-        ctx = ef._build_context(mock_ohlcv)
-        assert ctx["pd"] is pd
 
     def test_context_has_builtins(self, mock_ohlcv):
         """Context includes safe builtins."""

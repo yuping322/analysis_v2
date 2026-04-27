@@ -305,7 +305,7 @@ class AbstractDataSource(ABC):
     def get_index_components(
         self,
         index_symbol: str,
-        date: str,
+        date: Optional[str] = None,
     ) -> List[str]:
         """获取指数在指定日期的成分股列表
 
@@ -362,7 +362,7 @@ class AbstractDataSource(ABC):
     @abstractmethod
     def get_industry_classification(
         self,
-        symbols: List[str],
+        symbols: Optional[List[str]] = None,
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         """获取股票的行业分类信息
@@ -407,7 +407,7 @@ class AbstractDataSource(ABC):
     @abstractmethod
     def get_market_spot(
         self,
-        date: str,
+        date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取指定日期的全市场行情快照
 
@@ -621,6 +621,52 @@ class AbstractDataSource(ABC):
                 - margin_repay: 融资偿还额
                 - short_balance: 融券余量
                 - short_sell: 融券卖出量
+        """
+        ...
+
+    @abstractmethod
+    def get_ah_premium(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取AH股溢价数据
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期，格式 "YYYY-MM-DD"
+            end_date: 结束日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，index 为 DatetimeIndex，列包括:
+                - a_price: A股价
+                - h_price: H股价
+                - exchange_rate: 汇率
+                - premium_rate: 溢价率
+        """
+        ...
+
+    @abstractmethod
+    def get_limit_list(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取涨跌停数据
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期，格式 "YYYY-MM-DD"
+            end_date: 结束日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，index 为 DatetimeIndex，列包括:
+                - limit_type: 涨停/跌停类型
+                - limit_count: 连板次数
+                - open_times: 打开次数
+                - limit_amount: 封单金额
         """
         ...
 

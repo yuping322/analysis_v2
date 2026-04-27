@@ -2628,6 +2628,15 @@ class ROEFactor(FactorBase):
         if count is not None and count > 0:
             result = result.tail(count)
 
+        # Ensure the result has a DatetimeIndex aligned to the requested end_date
+        if end_date and not result.empty:
+            requested_date = pd.Timestamp(end_date)
+            if requested_date != result.index[-1]:
+                # Reindex to include the requested date if it's different
+                new_index = result.index.union([requested_date])
+                result = result.reindex(new_index, method='ffill')
+                result = result[result.index <= requested_date]
+
         return result
 
 @FactorRegistry.register("roe_pct", aliases=["roe_percentage", "ROE%", "净资产收益率%"])

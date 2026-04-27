@@ -234,13 +234,37 @@ class FactorBase(ABC, FetchMixin):
         warmup: int = 50,
     ) -> tuple:
         """Fetch OHLCV data with warmup buffer.
-        
+
         Returns:
             (DataFrame, count) tuple
         """
         count = kwargs.get("count")
         fetch_count = max(count + warmup, default_count) if count else default_count
         return self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq"), count
+
+    def _handle_high_nan_ratio(self, series: pd.Series, max_nan_ratio: float = 0.9) -> pd.Series:
+        """Handle series with high NaN ratio by filling or returning neutral values.
+
+        Args:
+            series: Input series that may have high NaN ratio
+            max_nan_ratio: Maximum allowed NaN ratio (default 90%)
+
+        Returns:
+            Series with NaN handling applied
+        """
+        if series.empty:
+            return series
+
+        nan_ratio = series.isna().mean()
+        if nan_ratio > max_nan_ratio:
+            # If too many NaNs, return neutral values instead
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"High NaN ratio ({nan_ratio:.1%}) in factor result, replacing with neutral values")
+            return pd.Series(0.0, index=series.index, name=series.name)
+
+        # For moderate NaN ratios, fill with forward/backward fill
+        return series.fillna(method='ffill').fillna(method='bfill').fillna(0.0)
 
 
 class ExpressionFactor(FactorBase):

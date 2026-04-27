@@ -11,42 +11,71 @@ from ..indicators import gs_quant as gs
 
 def gs_sharpe_wrapper(close: pd.Series, risk_free_rate: float = 0.02,
                       annualization_factor: int = 252) -> float:
-    return gs.gs_sharpe_ratio(close.pct_change().dropna(), risk_free_rate, annualization_factor)
+    returns = close.pct_change().dropna()
+    if len(returns) < 2 or returns.std() == 0:
+        return 0.0  # Return 0 for insufficient or constant data
+    return gs.gs_sharpe_ratio(returns, risk_free_rate, annualization_factor)
 
 
 def gs_sortino_wrapper(close: pd.Series, risk_free_rate: float = 0.02,
                        annualization_factor: int = 252) -> float:
-    return gs.gs_sortino_ratio(close.pct_change().dropna(), risk_free_rate, annualization_factor)
+    returns = close.pct_change().dropna()
+    if len(returns) < 2:
+        return 0.0  # Return 0 for insufficient data
+    return gs.gs_sortino_ratio(returns, risk_free_rate, annualization_factor)
 
 
 def gs_omega_wrapper(close: pd.Series, threshold: float = 0.0) -> float:
-    return gs.gs_omega_ratio(close.pct_change().dropna(), threshold)
+    returns = close.pct_change().dropna()
+    if len(returns) < 2:
+        return 1.0  # Return neutral value for insufficient data
+    return gs.gs_omega_ratio(returns, threshold)
 
 
 def gs_var_wrapper(close: pd.Series, alpha: float = 0.95) -> float:
-    return gs.gs_var_historical(close.pct_change().dropna(), alpha)
+    returns = close.pct_change().dropna()
+    if len(returns) < 10:  # Need minimum data for VaR estimation
+        return 0.0
+    return gs.gs_var_historical(returns, alpha)
 
 
 def gs_es_wrapper(close: pd.Series, alpha: float = 0.95) -> float:
-    return gs.gs_es_historical(close.pct_change().dropna(), alpha)
+    returns = close.pct_change().dropna()
+    if len(returns) < 10:  # Need minimum data for ES estimation
+        return 0.0
+    return gs.gs_es_historical(returns, alpha)
 
 
 def gs_rolling_sharpe_wrapper(close: pd.Series, window: int = 60,
                               annualization_factor: int = 252, threshold: float = 0.0) -> pd.Series:
-    return gs.gs_rolling_sharpe(close.pct_change().dropna(), window, annualization_factor, threshold)
+    returns = close.pct_change().dropna()
+    if len(returns) < window:
+        return pd.Series([0.0] * len(returns), index=returns.index)
+    result = gs.gs_rolling_sharpe(returns, window, annualization_factor, threshold)
+    return result.fillna(0.0)  # Fill NaN with 0 for constant data
 
 
 def gs_rolling_sortino_wrapper(close: pd.Series, window: int = 60,
                                annualization_factor: int = 252, threshold: float = 0.0) -> pd.Series:
-    return gs.gs_rolling_sortino(close.pct_change().dropna(), window, annualization_factor, threshold)
+    returns = close.pct_change().dropna()
+    if len(returns) < window:
+        return pd.Series([0.0] * len(returns), index=returns.index)
+    result = gs.gs_rolling_sortino(returns, window, annualization_factor, threshold)
+    return result.fillna(0.0)  # Fill NaN with 0 for constant data
 
 
 def gs_skewness_wrapper(close: pd.Series) -> float:
-    return gs.gs_skewness(close.pct_change().dropna())
+    returns = close.pct_change().dropna()
+    if len(returns) < 3:  # Need at least 3 points for meaningful skewness
+        return 0.0
+    return gs.gs_skewness(returns)
 
 
 def gs_kurtosis_wrapper(close: pd.Series) -> float:
-    return gs.gs_kurtosis(close.pct_change().dropna())
+    returns = close.pct_change().dropna()
+    if len(returns) < 4:  # Need at least 4 points for meaningful kurtosis
+        return 3.0  # Normal distribution kurtosis
+    return gs.gs_kurtosis(returns)
 
 
 def gs_excess_kurtosis_wrapper(close: pd.Series) -> float:

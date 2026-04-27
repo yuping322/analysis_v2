@@ -50,8 +50,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_stock_daily(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: Literal["qfq", "hfq", "none"] = "qfq",
     ) -> pd.DataFrame:
@@ -66,8 +66,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_stock_daily_batch(
         self,
         symbols: List[str],
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: Literal["qfq", "hfq", "none"] = "qfq",
     ) -> Dict[str, pd.DataFrame]:
@@ -118,8 +118,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_valuation(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取股票估值数据"""
         self._require_available()
@@ -152,8 +152,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取指数估值数据"""
         self._require_available()
@@ -198,8 +198,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取预计算的财务指标数据"""
         self._require_available()
@@ -239,8 +239,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
         count: Optional[int] = None,
     ) -> pd.DataFrame:
         """获取指数日线数据"""
@@ -268,8 +268,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取行业指数日线数据"""
         self._require_available()
@@ -316,8 +316,8 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取国债收益率数据"""
         self._require_available()
@@ -353,8 +353,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取个股资金流向数据"""
         self._require_available()
@@ -369,8 +369,8 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_north_money(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取北向资金数据"""
         self._require_available()
@@ -386,8 +386,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取北向资金持股数据"""
         self._require_available()
@@ -404,8 +404,8 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DatetimeIndex:
         """获取交易日历"""
         self._require_available()
@@ -434,8 +434,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取AH股溢价数据"""
         self._require_available()
@@ -452,8 +452,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取融资融券数据"""
         self._require_available()
@@ -469,8 +469,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取分析师盈利预测数据"""
         self._require_available()
@@ -488,8 +488,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取股东人数及户均持股数据"""
         self._require_available()
@@ -507,8 +507,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取宏观经济指标数据"""
         self._require_available()
@@ -526,8 +526,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_limit_list(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取涨跌停数据"""
         self._require_available()

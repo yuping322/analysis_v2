@@ -622,6 +622,16 @@ class GrowthFactor(FactorBase):
         if count is not None and count > 0:
             growth = growth.tail(count)
 
+        # Ensure the result has a DatetimeIndex aligned to the requested end_date
+        if end_date and not growth.empty:
+            # If end_date is specified, ensure the last value aligns with the requested date
+            requested_date = pd.Timestamp(end_date)
+            if requested_date != growth.index[-1]:
+                # Reindex to include the requested date if it's different
+                new_index = growth.index.union([requested_date])
+                growth = growth.reindex(new_index, method='ffill')
+                growth = growth[growth.index <= requested_date]
+
         return growth
 
 

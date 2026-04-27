@@ -1604,6 +1604,95 @@ class AKShareDataSource(AbstractDataSource):
             _log_api_error(f"get_macro_indicator for {indicator_type}", e)
             return pd.DataFrame()
 
+    def get_ah_premium(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取AH股溢价数据"""
+        self._require_available()
+        try:
+            # AH股溢价数据通常需要通过特定的接口获取
+            # 这里使用ak.stock_hk_ah_price作为基础数据源
+            df = ak.stock_hk_ah_price()
+
+            if df is None or df.empty:
+                return pd.DataFrame()
+
+            # 处理数据格式
+            df = self._set_datetime_index(df, "日期")
+            df = df.rename(columns={
+                "a股价": "a_price",
+                "h股价": "h_price",
+                "溢价率": "premium_rate",
+                "汇率": "exchange_rate",
+            })
+
+            df = self._to_numeric_cols(df, ["a_price", "h_price", "premium_rate", "exchange_rate"])
+
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+
+            return df.sort_index()
+        except Exception as e:
+            _log_api_error(f"get_ah_premium for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_limit_list(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取涨跌停数据"""
+        self._require_available()
+        try:
+            # 使用ak.stock_zh_a_spot_em获取实时行情，筛选涨跌停数据
+            df = ak.stock_zh_a_spot_em()
+
+            if df is None or df.empty:
+                return pd.DataFrame()
+
+            # 筛选涨跌停股票
+            limit_df = df[
+                (df["涨跌幅"] >= 9.9) |  # 涨停
+                (df["涨跌幅"] <= -9.9)   # 跌停
+            ].copy()
+
+            if limit_df.empty:
+                return pd.DataFrame()
+
+            # 处理数据格式
+            limit_df["日期"] = pd.Timestamp.now().date()
+            limit_df = self._set_datetime_index(limit_df, "日期")
+
+            # 根据涨跌幅判断类型
+            limit_df["limit_type"] = limit_df["涨跌幅"].apply(
+                lambda x: "涨停" if x >= 9.9 else "跌停"
+            )
+
+            # 模拟连板次数、打开次数等（实际需要历史数据）
+            limit_df["limit_count"] = 1  # 简化为1
+            limit_df["open_times"] = 0    # 简化为0
+            limit_df["limit_amount"] = limit_df["成交量"] * limit_df["最新价"] * 100  # 成交金额
+
+            result_df = limit_df[[
+                "limit_type", "limit_count", "open_times", "limit_amount"
+            ]].copy()
+
+            if start_date:
+                result_df = result_df[result_df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                result_df = result_df[result_df.index <= pd.Timestamp(end_date)]
+
+            return result_df.sort_index()
+        except Exception as e:
+            _log_api_error(f"get_limit_list for {symbol}", e)
+            return pd.DataFrame()
+
 
 
 def init_akshare_data_source() -> None:
