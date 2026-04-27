@@ -1986,7 +1986,48 @@ class LixingerDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_repurchase_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
-        return pd.DataFrame()
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            if not start_date:
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            if not end_date:
+                end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
+
+            params = {
+                "stockCode": code,
+                "startDate": start_date,
+                "endDate": end_date,
+                "types": ["gp"],
+            }
+
+            resp = self._query("cn/company/announcement", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+
+            df = pd.DataFrame(data)
+
+            col_map = {
+                "date": "date",
+                "linkText": "title",
+                "linkUrl": "url",
+                "linkType": "link_type",
+                "types": "announcement_types",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+            if "date" not in df.columns:
+                return pd.DataFrame()
+
+            df = self._set_datetime_index(df, "date")
+            return df.sort_index()
+        except Exception as e:
+            logger.error("get_repurchase_data failed for %s: %s", symbol, e)
+            return pd.DataFrame()
 
     def get_performance_forecast(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
         self._require_available()
