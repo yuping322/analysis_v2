@@ -2,7 +2,6 @@
 
 本文档从**接口契约一致性、参数规范、返回值约定、多层接口对齐**的角度对 analysis_v2 代码库进行审查。
 
----asdfasdf---
 
 ## 1. `AbstractDataSource` 契约不完整 — `fetcher.py` 调用了未声明的方法
 
