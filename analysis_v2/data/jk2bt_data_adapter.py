@@ -144,12 +144,29 @@ class Jk2btDataAdapter(AbstractDataSource):
             except Exception:
                 continue
         
+        # Fallback: try get_stock_pe_pb for pe_ratio and pb_ratio
+        if not any("pe_ratio" in d.columns for d in dfs) or not any("pb_ratio" in d.columns for d in dfs):
+            try:
+                pe_pb_df = self._adapter.get_stock_pe_pb(symbol=symbol)
+                if pe_pb_df is not None and not pe_pb_df.empty:
+                    if "pe" in pe_pb_df.columns and not any("pe_ratio" in d.columns for d in dfs):
+                        pe_pb_df = pe_pb_df.rename(columns={"pe": "pe_ratio"})
+                        dfs.append(pe_pb_df[["date", "pe_ratio"]])
+                    if "pb" in pe_pb_df.columns and not any("pb_ratio" in d.columns for d in dfs):
+                        pe_pb_df = pe_pb_df.rename(columns={"pb": "pb_ratio"})
+                        dfs.append(pe_pb_df[["date", "pb_ratio"]])
+            except Exception:
+                pass
+        
         if not dfs:
             return pd.DataFrame()
         
+        # Merge all dataframes on date
         df = dfs[0]
         for other_df in dfs[1:]:
-            df = pd.merge(df, other_df, on="date", how="outer")
+            merge_cols = [c for c in other_df.columns if c != "date" and c not in df.columns]
+            if merge_cols and "date" in other_df.columns:
+                df = pd.merge(df, other_df[["date"] + merge_cols], on="date", how="outer")
         
         return self._normalize_valuation(df)
 
@@ -655,18 +672,32 @@ class Jk2btDataAdapter(AbstractDataSource):
                 "净利润": "net_profit", "归属于母公司股东的净利润": "net_profit_parent",
                 "营业总收入": "total_revenue", "营业收入": "operating_revenue",
                 "营业成本": "operating_cost", "营业利润": "operating_profit",
+                "利润总额": "total_profit", "所得税费用": "income_tax_expense",
+                "销售费用": "sale_expense", "管理费用": "admin_expense",
+                "财务费用": "financial_expense", "研发费用": "research_expense",
+                "基本每股收益": "eps", "稀释每股收益": "diluted_eps",
+                "扣除非经常性损益后的净利润": "adjusted_net_profit",
             }
         elif table == "balance":
             field_map = {
                 "资产总计": "total_assets", "负债合计": "total_liabilities",
                 "股东权益合计": "total_equity", "货币资金": "cash_equivalents",
                 "应收账款": "accounts_receivable", "存货": "inventory",
+                "流动资产合计": "current_assets", "流动负债合计": "current_liabilities",
+                "非流动资产合计": "non_current_assets", "非流动负债合计": "non_current_liabilities",
+                "固定资产": "fixed_assets", "无形资产": "intangible_assets",
+                "短期借款": "short_term_debt", "长期借款": "long_term_debt",
+                "应付账款": "accounts_payable", "预收账款": "advances_from_customers",
+                "股本": "total_shares", "资本公积": "capital_reserve",
+                "盈余公积": "surplus_reserve", "未分配利润": "undistributed_profit",
             }
         elif table == "cashflow":
             field_map = {
                 "经营活动产生的现金流量净额": "net_operate_cash_flow",
                 "投资活动产生的现金流量净额": "net_invest_cash_flow",
                 "筹资活动产生的现金流量净额": "net_finance_cash_flow",
+                "销售商品、提供劳务收到的现金": "goods_service_cash",
+                "现金及现金等价物净增加额": "change_in_cash",
             }
         else:
             field_map = {}
@@ -683,6 +714,22 @@ class Jk2btDataAdapter(AbstractDataSource):
             return pd.DataFrame()
         
         df = df.copy()
+        
+        col_map = {
+            "roe": "roe", "ROE": "roe", "净资产收益率": "roe",
+            "roa": "roa", "ROA": "roa", "总资产收益率": "roa",
+            "gross_profit_margin": "gross_profit_margin", "毛利率": "gross_profit_margin",
+            "net_profit_margin": "net_profit_margin", "净利率": "net_profit_margin",
+            "debt_to_asset": "debt_to_asset", "资产负债率": "debt_to_asset",
+            "current_ratio": "current_ratio", "流动比率": "current_ratio",
+            "quick_ratio": "quick_ratio", "速动比率": "quick_ratio",
+            "asset_turnover": "asset_turnover", "总资产周转率": "asset_turnover",
+            "inventory_turnover": "inventory_turnover", "存货周转率": "inventory_turnover",
+            "receivables_turnover": "receivables_turnover", "应收账款周转率": "receivables_turnover",
+        }
+        
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+        
         if "date" in df.columns:
             df["date"] = pd.to_datetime(df["date"])
             df = df.set_index("date")
@@ -725,6 +772,7 @@ class Jk2btDataAdapter(AbstractDataSource):
             "总市值": "market_cap", "market_cap": "market_cap",
             "市净率": "pb_ratio", "pb_ratio": "pb_ratio",
             "换手率": "turnover_rate", "turnover_rate": "turnover_rate",
+            "市盈率": "pe_ratio", "PE": "pe_ratio", "市盈率-动态": "pe_ratio",
         }
         df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
         

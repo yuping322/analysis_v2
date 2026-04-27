@@ -896,19 +896,23 @@ class AKShareDataSource(AbstractDataSource):
 
             col_map = {
                 "除权除息日": "date",
+                "除权除息日": "ex_date",
                 "派息": "cash_dividend",
                 "送股": "stock_dividend",
                 "转增": "stock_split",
             }
 
             df = self._normalize_df_columns(df, col_map)
-            keep_cols = [c for c in col_map.values() if c in df.columns]
+
+            # 增加 ex_date 别名（与 date 相同）
+            if "date" in df.columns:
+                df["ex_date"] = df["date"]
+
+            keep_cols = ["date", "ex_date", "cash_dividend", "stock_dividend", "stock_split"]
+            keep_cols = [c for c in keep_cols if c in df.columns]
             if "date" not in keep_cols:
-                if "date" in df.columns:
-                    keep_cols = ["date"] + keep_cols
-                else:
-                    logger.warning(f"AKShare get_dividend 缺少日期列: {symbol}")
-                    return pd.DataFrame()
+                logger.warning(f"AKShare get_dividend 缺少日期列: {symbol}")
+                return pd.DataFrame()
             df = df[keep_cols]
 
             # 过滤掉没有除权除息日的记录

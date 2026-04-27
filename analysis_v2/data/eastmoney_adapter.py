@@ -394,12 +394,15 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             col_map = {"除权除息日": "date", "派息": "cash_dividend", "送股": "stock_dividend", "转增": "stock_split"}
             df = self._normalize_df_columns(df, col_map)
-            keep_cols = [c for c in col_map.values() if c in df.columns]
+
+            # 增加 ex_date 别名（与 date 相同）
+            if "date" in df.columns:
+                df["ex_date"] = df["date"]
+
+            keep_cols = ["date", "ex_date", "cash_dividend", "stock_dividend", "stock_split"]
+            keep_cols = [c for c in keep_cols if c in df.columns]
             if "date" not in keep_cols:
-                if "date" in df.columns:
-                    keep_cols = ["date"] + keep_cols
-                else:
-                    return pd.DataFrame()
+                return pd.DataFrame()
             df = df[keep_cols]
             if "date" in df.columns:
                 df = df.dropna(subset=["date"])
@@ -581,7 +584,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_individual_fund_flow(stock=ak_symbol, market=market)
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"日期": "date", "主力净流入-净额": "net_inflow", "主力净流入-净占比": "net_inflow_pct", "小单净流入-净额": "net_inflow_small", "小单净流入-净占比": "net_inflow_small_pct", "中单净流入-净额": "net_inflow_medium", "中单净流入-净占比": "net_inflow_medium_pct", "大单净流入-净额": "net_inflow_large", "大单净流入-净占比": "net_inflow_large_pct", "超大单净流入-净额": "net_inflow_super", "超大单净流入-净占比": "net_inflow_super_pct"}
+            col_map = {"日期": "date", "主力净流入-净额": "net_inflow", "主力净流入-净占比": "net_inflow_ratio", "小单净流入-净额": "net_inflow_small", "小单净流入-净占比": "net_inflow_small_ratio", "中单净流入-净额": "net_inflow_medium", "中单净流入-净占比": "net_inflow_medium_ratio", "大单净流入-净额": "net_inflow_large", "大单净流入-净占比": "net_inflow_large_ratio", "超大单净流入-净额": "net_inflow_super", "超大单净流入-净占比": "net_inflow_super_ratio"}
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["net_inflow", "net_inflow_ratio", "net_inflow_small", "net_inflow_small_ratio", "net_inflow_medium", "net_inflow_medium_ratio", "net_inflow_large", "net_inflow_large_ratio", "net_inflow_super", "net_inflow_super_ratio"])

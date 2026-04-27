@@ -43,7 +43,7 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
         "销售费用": "sale_expense", "管理费用": "admin_expense",
         "财务费用": "financial_expense", "资产减值损失": "asset_impairment_loss",
         "所得税费用": "income_tax_expense", "利息支出": "interest_expense",
-        "每股收益": "eps", "扣除非经常性损益后的净利润": "deducted_net_profit"
+        "每股收益": "eps",         "扣除非经常性损益后的净利润": "adjusted_net_profit"
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
@@ -641,7 +641,7 @@ class EPSFactor(FactorBase):
         if income.empty:
             return pd.Series(dtype=float)
 
-        eps_col = _get_col(income, ["每股收益", "eps", "basic_eps"])
+        eps_col = _get_col(income, ["eps", "basic_eps", "每股收益"])
         if eps_col is not None:
             series = eps_col
             if end_date:

@@ -152,16 +152,14 @@ class LixingerDataSource(AbstractDataSource):
     # ---- 财务指标定义 ----
     # 注意：部分指标对某些股票不可用（如 q.bs.c.t 现金、q.bs.te.t 股东权益）
     _BALANCE_METRICS = [
-        "q.bs.ta.t", "q.bs.fa.t", "q.bs.ar.t", "q.bs.i.t",
-        "q.bs.tl.t", "q.bs.ap.t", "q.bs.dr.t",
-        "q.bs.c.t", "q.bs.te.t", "q.bs.g.t",
-        "q.bs.ca.t", "q.bs.nca.t", "q.bs.cl.t", "q.bs.ncl.t",
+        "q.bs.ta.t", "q.bs.te.t", "q.bs.tl.t",
     ]
     _INCOME_METRICS = [
         "q.ps.toi.t", "q.ps.toc.t", "q.ps.oc.t", "q.ps.op.t",
+        "q.ps.np.t", "q.ps.tp.t",
     ]
     _CASHFLOW_METRICS = [
-        "q.cf.oncf.t", "q.cf.icf.t", "q.cf.fcf.t", "q.cf.cce.t",
+        "q.cf.oncf.t",
     ]
     _VALUATION_METRICS = ["pe_ttm", "pb", "ps_ttm", "pcf_ttm", "mc", "cmc"]
     _INDEX_PE_METRICS = ["pe_ttm.mcw", "pb.mcw"]
@@ -170,28 +168,52 @@ class LixingerDataSource(AbstractDataSource):
     _FINANCIAL_COL_MAP = {
         "date": "date",
         "stockCode": "symbol",
+        # Balance sheet
         "q.bs.ta.t": "total_assets",
-        "q.bs.fa.t": "fixed_assets_net",
+        "q.bs.fa.t": "fixed_assets",
         "q.bs.ar.t": "accounts_receivable",
         "q.bs.i.t": "inventory",
         "q.bs.tl.t": "total_liabilities",
-        "q.bs.ap.t": "trade_and_non_trade_payables",
-        "q.bs.dr.t": "deferred_revenue",
-        "q.bs.c.t": "cash_and_equivalents",
+        "q.bs.ap.t": "accounts_payable",
+        "q.bs.dr.t": "advance_receipts",
+        "q.bs.c.t": "cash_equivalents",
         "q.bs.te.t": "total_equity",
         "q.bs.g.t": "goodwill",
         "q.bs.ca.t": "current_assets",
         "q.bs.nca.t": "non_current_assets",
         "q.bs.cl.t": "current_liabilities",
         "q.bs.ncl.t": "non_current_liabilities",
-        "q.ps.toi.t": "revenue",
-        "q.ps.toc.t": "total_operating_costs",
-        "q.ps.oc.t": "operating_costs",
+        "q.bs.sc.t": "total_shares",
+        "q.bs.ps.t": "capital_reserve",
+        "q.bs.ltd.t": "long_term_debt",
+        "q.bs.bp.t": "bonds_payable",
+        "q.bs.np.t": "notes_payable",
+        "q.bs.ia.t": "intangible_assets",
+        "q.bs.ip.t": "prepayments",
+        "q.bs.pr.t": "notes_receivable",
+        "q.bs.tse.t": "equity_parent",
+        # Income statement
+        "q.ps.toi.t": "operating_revenue",
+        "q.ps.toc.t": "total_operating_cost",
+        "q.ps.oc.t": "operating_cost",
         "q.ps.op.t": "operating_profit",
-        "q.cf.oncf.t": "net_cash_flow_from_operations",
-        "q.cf.icf.t": "net_cash_flow_from_investing",
-        "q.cf.fcf.t": "net_cash_flow_from_financing",
+        "q.ps.np.t": "net_profit",
+        "q.ps.npp.t": "net_profit_parent",
+        "q.ps.tp.t": "total_profit",
+        "q.ps.se.t": "sale_expense",
+        "q.ps.me.t": "admin_expense",
+        "q.ps.fe.t": "financial_expense",
+        "q.ps.ite.t": "income_tax_expense",
+        "q.ps.ail.t": "asset_impairment_loss",
+        "q.ps.eps.t": "eps",
+        "q.ps.dnpp.t": "adjusted_net_profit",
+        # Cash flow
+        "q.cf.oncf.t": "net_operate_cash_flow",
+        "q.cf.icf.t": "net_invest_cash_flow",
+        "q.cf.fcf.t": "net_finance_cash_flow",
         "q.cf.cce.t": "change_in_cash_and_equivalents",
+        "q.cf.ssrc.t": "goods_service_cash",
+        "q.cf.gsrc.t": "goods_sale_cash",
     }
 
     def __init__(self):
@@ -605,6 +627,8 @@ class LixingerDataSource(AbstractDataSource):
             return {s: pd.DataFrame() for s in symbols}
 
         codes = [self._normalize_symbol(s) for s in symbols]
+        # Create mapping from normalized code to original symbol
+        code_to_symbol = {self._normalize_symbol(s): s for s in symbols}
         batch_size = 100
 
         for i in range(0, len(codes), batch_size):
@@ -632,10 +656,12 @@ class LixingerDataSource(AbstractDataSource):
                     result[sym] = pd.DataFrame()
                 continue
 
-            # 按 stockCode/symbol 分组
+            # 按 stockCode/symbol 分组，映射回原始symbol
             if "symbol" in df.columns:
-                for _, group in df.groupby("symbol"):
-                    result[group.name] = self._process_financial_group(group, period)
+                for sym_key, group in df.groupby("symbol"):
+                    # Map normalized code back to original symbol
+                    orig_sym = code_to_symbol.get(sym_key, sym_key)
+                    result[orig_sym] = self._process_financial_group(group, period)
 
             # 填充缺失的股票
             for sym in batch_symbols:
@@ -667,7 +693,7 @@ class LixingerDataSource(AbstractDataSource):
             code = self._normalize_symbol(symbol)
 
             # 理杏仁 fundamental/non_financial 支持的公司收益率等指标
-            metrics = ["ey", "dyr", "pe_ttm", "pb", "roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset", "current_ratio", "quick_ratio", "asset_turnover"]
+            metrics = ["ey", "dyr", "pe_ttm", "pb", "roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset", "current_ratio", "quick_ratio", "asset_turnover", "inventory_turnover", "receivables_turnover"]
             params = {
                 "stockCodes": [code],
                 "metricsList": metrics,
@@ -698,6 +724,8 @@ class LixingerDataSource(AbstractDataSource):
                 "current_ratio": "current_ratio",
                 "quick_ratio": "quick_ratio",
                 "asset_turnover": "asset_turnover",
+                "inventory_turnover": "inventory_turnover",
+                "receivables_turnover": "receivables_turnover",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
@@ -747,6 +775,10 @@ class LixingerDataSource(AbstractDataSource):
                 "bonusSharesFromCapitalReserve": "stock_split",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+            # 增加 ex_date 别名（与 date 相同）
+            if "date" in df.columns:
+                df["ex_date"] = df["date"]
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -1280,7 +1312,7 @@ class LixingerDataSource(AbstractDataSource):
                 },
                 "gdp": {
                     "api": "macro/gdp",
-                    "metrics": ["q.gdp.t", "q.gdp_c.t", "q.gdp_i.t", "q.gdp_g.t", "q.gdp_ex.t"],
+                    "metrics": ["q.gdp.t"],
                 },
                 "money_supply": {
                     "api": "macro/money-supply",
@@ -1296,7 +1328,7 @@ class LixingerDataSource(AbstractDataSource):
                 },
                 "shibor": {
                     "api": "macro/interest-rates",
-                    "metrics": ["shibor_on", "shibor_1w", "shibor_2w", "shibor_1m", "shibor_3m", "shibor_6m", "shibor_9m", "shibor_1y"],
+                    "metrics": ["shibor_on", "shibor_1w", "shibor_2w", "shibor_1m", "shibor_m3", "shibor_6m", "shibor_9m", "shibor_y1"],
                 },
             }
             config = macro_configs.get(indicator_type.lower())

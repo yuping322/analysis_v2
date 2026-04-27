@@ -96,16 +96,22 @@ class BaoStockDataSource(AbstractDataSource):
             adjust_map = {"qfq": "2", "hfq": "1", "none": "3"}
             adj = adjust_map.get(adjust, "2")
             fields = "date,open,high,low,close,volume,amount,turn"
-            start = start_date
-            end = end_date
+
+            # Estimate start_date based on count to avoid fetching all history
             if count is not None and start_date is None:
                 end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
-                start_est = pd.Timestamp(end) - pd.offsets.BDay(count * 2)
-                start = start_est.strftime("%Y-%m-%d")
+                # Use ~252 trading days per year, add 50% buffer
+                estimated_days = int(count * 1.5) + 30
+                start_est = pd.Timestamp(end) - pd.Timedelta(days=estimated_days)
+                start_date = start_est.strftime("%Y-%m-%d")
+
+            start = start_date or "1990-01-01"
+            end = end_date or "2050-01-01"
+
             result = self._bs.query_history_k_data_plus(
                 bs_symbol, fields,
-                start_date=start or "1990-01-01",
-                end_date=end or "2050-01-01",
+                start_date=start,
+                end_date=end,
                 frequency="d", adjustflag=adj,
             )
             df = _bs_result_to_df(result)
@@ -158,11 +164,17 @@ class BaoStockDataSource(AbstractDataSource):
         try:
             self._ensure_connected()
             bs_symbol = self._normalize_symbol(symbol)
+            # BaoStock provides PE/PB/PS/PCF through query_history_k_data_plus
             fields = "date,peTTM,pb,psTTM,pcfTTM"
+
+            # Estimate date range if not provided
+            start = start_date or (pd.Timestamp.today() - pd.Timedelta(days=365*3)).strftime("%Y-%m-%d")
+            end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+
             result = self._bs.query_history_k_data_plus(
                 bs_symbol, fields,
-                start_date=start_date or "1990-01-01",
-                end_date=end_date or "2050-01-01",
+                start_date=start,
+                end_date=end,
                 frequency="d", adjustflag="3",
             )
             df = _bs_result_to_df(result)
@@ -171,6 +183,12 @@ class BaoStockDataSource(AbstractDataSource):
             df = self._set_datetime_index(df, "date")
             df = df.rename(columns={"peTTM": "pe_ratio", "pb": "pb_ratio", "psTTM": "ps_ratio", "pcfTTM": "pcf_ratio"})
             df = self._to_numeric_cols(df, ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio"])
+            # Remove rows where all valuation fields are empty
+            val_cols = [c for c in ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio"] if c in df.columns]
+            if val_cols:
+                df = df.dropna(subset=val_cols, how="all")
+            if df.empty:
+                return pd.DataFrame()
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -193,19 +211,116 @@ class BaoStockDataSource(AbstractDataSource):
             self._ensure_connected()
             bs_symbol = self._normalize_symbol(symbol)
             now = pd.Timestamp.today()
-            year = now.year
-            quarter = 4
-            if table == "income":
-                result = self._bs.query_profit_data(code=bs_symbol, year=year, quarter=quarter)
-            elif table == "balance":
-                result = self._bs.query_balance_data(code=bs_symbol, year=year, quarter=quarter)
-            elif table == "cashflow":
-                result = self._bs.query_cash_flow_data(code=bs_symbol, year=year, quarter=quarter)
-            else:
+
+            # Determine year and quarter based on period
+            if period == "annual":
+                # Get last 3 years of annual data
+                years = [now.year - 1, now.year - 2, now.year - 3]
+                quarters = [4, 4, 4]
+            elif period == "ttm":
+                # Get last 4 quarters for TTM
+                current_q = (now.month - 1) // 3 + 1
+                if current_q == 1:
+                    years = [now.year - 1, now.year - 1, now.year - 1, now.year - 1]
+                    quarters = [1, 2, 3, 4]
+                elif current_q == 2:
+                    years = [now.year - 1, now.year - 1, now.year - 1, now.year]
+                    quarters = [2, 3, 4, 1]
+                elif current_q == 3:
+                    years = [now.year - 1, now.year - 1, now.year, now.year]
+                    quarters = [3, 4, 1, 2]
+                else:
+                    years = [now.year - 1, now.year, now.year, now.year]
+                    quarters = [4, 1, 2, 3]
+            else:  # quarterly
+                # Get last 8 quarters
+                current_q = (now.month - 1) // 3 + 1
+                years = []
+                quarters = []
+                for i in range(8):
+                    q = current_q - i
+                    y = now.year
+                    while q <= 0:
+                        q += 4
+                        y -= 1
+                    quarters.append(q)
+                    years.append(y)
+
+            all_data = []
+            for y, q in zip(years, quarters):
+                if table == "income":
+                    result = self._bs.query_profit_data(code=bs_symbol, year=y, quarter=q)
+                elif table == "balance":
+                    result = self._bs.query_balance_data(code=bs_symbol, year=y, quarter=q)
+                elif table == "cashflow":
+                    result = self._bs.query_cash_flow_data(code=bs_symbol, year=y, quarter=q)
+                else:
+                    return pd.DataFrame()
+                qdf = _bs_result_to_df(result)
+                if not qdf.empty:
+                    all_data.append(qdf)
+
+            if not all_data:
                 return pd.DataFrame()
+
+            df = pd.concat(all_data, ignore_index=True)
+
+            # Set date index from statDate if available
+            if "statDate" in df.columns:
+                df["date"] = pd.to_datetime(df["statDate"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            elif "pubDate" in df.columns:
+                df["date"] = pd.to_datetime(df["pubDate"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+
+            # Convert numeric columns
+            for col in df.columns:
+                if col not in ("statDate", "pubDate", "code", "code_name", "date"):
+                    df[col] = pd.to_numeric(df[col], errors="coerce")
+
+            # Add standard field name mappings for income statement
+            if table == "income":
+                field_map = {
+                    "roeAvg": "roe", "npMargin": "net_profit_margin", "gpMargin": "gross_profit_margin",
+                    "netProfit": "net_profit", "epsTTM": "eps", "revenue": "operating_revenue",
+                    "operateProfit": "operating_profit", "totalProfit": "total_profit", "nprofit": "net_profit_parent",
+                }
+                for old, new in field_map.items():
+                    if old in df.columns:
+                        df[new] = df[old]
+            elif table == "balance":
+                field_map = {
+                    "totalAssets": "total_assets", "totalLiab": "total_liabilities",
+                    "equity": "total_equity", "liqAsset": "current_assets", "liqDebt": "current_liabilities",
+                    "fixAsset": "fixed_assets", "cashEquip": "cash_equivalents",
+                }
+                for old, new in field_map.items():
+                    if old in df.columns:
+                        df[new] = df[old]
+            elif table == "cashflow":
+                field_map = {
+                    "CAPIOperate": "operating_cash_flow", "CPIInvest": "invest_cash_flow",
+                    "CPIFinancing": "finance_cash_flow", "CANetOperate": "net_operate_cash_flow",
+                }
+                for old, new in field_map.items():
+                    if old in df.columns:
+                        df[new] = df[old]
+
+            return df.sort_index()
+        except Exception as e:
+            logger.error(f"get_financial for {symbol}, table={table}: {e}")
+            return pd.DataFrame()
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
+            df = df.rename(columns={k: v for k, v in field_map.items() if k in df.columns})
+            if "date" in df.columns or "statDate" in df.columns:
+                date_col = "date" if "date" in df.columns else "statDate"
+                df = self._set_datetime_index(df, date_col)
+                numeric_cols = [c for c in field_map.values() if c in df.columns]
+                df = self._to_numeric_cols(df, numeric_cols)
             return df
         except Exception as e:
             logger.error(f"get_financial for {symbol}, table={table}: {e}")
