@@ -12,10 +12,13 @@
 
 from typing import Optional, Dict, List
 from datetime import datetime
+import logging
 
 import pandas as pd
 import numpy as np
 from scipy import stats
+
+logger = logging.getLogger(__name__)
 
 from .base import SignalBase
 from ..core.utils import safe_divide
@@ -183,7 +186,8 @@ def compute_gisi(
 
                     betas.append(beta)
                     recent_returns.append(recent_return)
-                except Exception:
+                except Exception as e:
+                    logger.debug("compute_gisi: beta calculation failed for %s: %s", col, e)
                     continue
 
             if len(betas) >= 5:
@@ -198,7 +202,8 @@ def compute_gisi(
 
         return result[["date", "gisi", "signal"]]
 
-    except Exception:
+    except Exception as e:
+        logger.debug("compute_gisi: main calculation failed: %s", e)
         pass
 
     return pd.DataFrame()
@@ -417,7 +422,8 @@ def compute_new_high_ratio(
                     if latest_close >= max_close:
                         new_high_count += 1
                     total_count += 1
-            except Exception:
+            except Exception as e:
+                logger.debug("compute_new_high_ratio: history fetch failed for %s: %s", symbol, e)
                 continue
 
         if total_count > 0:
@@ -436,7 +442,8 @@ def compute_new_high_ratio(
                 "total_count": total_count,
                 "description": desc,
             }
-    except Exception:
+    except Exception as e:
+        logger.debug("compute_new_high_ratio: main calculation failed: %s", e)
         pass
 
     return {"new_high_ratio": 0.0, "description": "计算失败"}

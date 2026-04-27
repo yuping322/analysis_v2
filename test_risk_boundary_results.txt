@@ -1,0 +1,16 @@
+Date: 2026-04-27
+Total: 13, Passed: 13, Failed: 0, Errors: 0
+
+  [PASSED] test_integer_index_crashes
+  [PASSED] test_string_index_crashes
+  [PASSED] test_datetime_index_succeeds
+  [PASSED] test_nan_win_rate_silent_zero
+  [PASSED] test_nan_win_loss_ratio_silent_zero
+  [PASSED] test_inf_win_rate_clipped
+  [PASSED] test_inf_win_loss_ratio_silent_zero
+  [PASSED] test_both_nan_silent_zero
+  [PASSED] test_near_zero_vol_explosion
+  [PASSED] test_extreme_scale_mix
+  [PASSED] test_single_valid_vol
+  [PASSED] test_all_invalid_vols
+  [PASSED] test_empty_vols
