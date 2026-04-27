@@ -63,10 +63,10 @@ else:
                     params={"timeperiod": 60}, aliases=["SMA60"], description="TA-Lib SMA 简单移动平均线")
 
     FactorRegistry.register("talib_EMA_12", talib_EMA, inputs=["close"],
-                    params={"timeperiod": 12}, aliases=["EMA12"], description="TA-Lib EMA 指数移动平均线")
+                    params={"timeperiod": 12}, description="TA-Lib EMA 指数移动平均线")
 
     FactorRegistry.register("talib_EMA_26", talib_EMA, inputs=["close"],
-                    params={"timeperiod": 26}, aliases=["EMA26"], description="TA-Lib EMA 指数移动平均线")
+                    params={"timeperiod": 26}, description="TA-Lib EMA 指数移动平均线")
 
     # ── MACD ────────────────────────────────────────────────────────
 

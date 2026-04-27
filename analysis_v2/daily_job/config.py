@@ -18,9 +18,31 @@ from ..core.config import (
 LOOKBACK_DAYS = LOOKBACK_DAYS
 MAX_WORKERS = MAX_WORKERS
 
-DEFAULT_SYMBOLS = [
-    "000001.SZ", "000002.SZ", "600000.SH",
-]
+def _load_all_indices_symbols():
+    """懒加载获取全量指数成分股（沪深300+中证500+中证1000）"""
+    try:
+        from ..data import get_index_components
+        indices = ["000300.SH", "000905.SH", "000852.SH"]
+        all_stocks = set()
+        for idx in indices:
+            stocks = get_index_components(idx, "2026-04-25")
+            all_stocks.update(stocks)
+        return sorted(all_stocks)
+    except Exception:
+        return ["000001.SZ", "000002.SZ", "600000.SH"]
+
+def _load_hs300_symbols():
+    """获取沪深300成分股"""
+    try:
+        from ..data import get_index_components
+        return sorted(set(get_index_components("000300.SH", "2026-04-25")))
+    except Exception:
+        return ["000001.SZ", "000002.SZ", "600000.SH"]
+
+ALL_INDICES_SYMBOLS = _load_all_indices_symbols()
+HS300_SYMBOLS = _load_hs300_symbols()
+
+DEFAULT_SYMBOLS = HS300_SYMBOLS  # 改为只用沪深300方便快速测试
 
 TECHNICAL_FACTORS = [
     "ma_5", "ma_10", "ma_20",

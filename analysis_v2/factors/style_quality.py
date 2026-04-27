@@ -275,7 +275,7 @@ class LVGIFactor(FactorBase):
 
 @FactorRegistry.register(
     "MLEV",
-    aliases=["MLEV", "市场杠杆"],
+    aliases=["MLEV"],
 )
 class MLEVFactor(FactorBase):
     name = "MLEV"
@@ -1124,7 +1124,7 @@ class GoodsServiceCashToOperatingRevenueTTMFactor(FactorBase):
 
 @FactorRegistry.register(
     "gross_income_ratio_ttm",
-    aliases=["gross_income_ratio_ttm", "销售毛利率TTM", "gross_profit_margin"],
+    aliases=["销售毛利率TTM"],
 )
 class GrossIncomeRatioTTMQualityFactor(FactorBase):
     name = "gross_income_ratio_ttm"
@@ -1479,7 +1479,7 @@ class MaximumMarginFactor(FactorBase):
 
 @FactorRegistry.register(
     "mlev",
-    aliases=["MLEV", "mlev", "市场杠杆"],
+    aliases=["mlev"],
 )
 class MLEVFactor(FactorBase):
     name = "mlev"
@@ -2386,7 +2386,7 @@ class SuperQuickRatioFactor(FactorBase):
 
 @FactorRegistry.register(
     "total_asset_turnover_rate",
-    aliases=["total_asset_turnover_rate", "总资产周转率", "asset_turnover"],
+    aliases=["asset_turnover"],
 )
 class TotalAssetTurnoverRateFactor(FactorBase):
     name = "total_asset_turnover_rate"

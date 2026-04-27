@@ -11,34 +11,30 @@
 - NaN/空数据处理
 """
 
-import re
-from typing import Optional, List, Dict, Any, Union
+from typing import Optional, List, Dict, Any
 
 import pandas as pd
 
-from ..get_stock_daily.validator import (
-    validate_symbol as _validate_symbol,
-    validate_date as _validate_date,
-    validate_adjust as _validate_adjust,
-    validate_count as _validate_count,
-    validate_date_range as _validate_date_range,
-    validate_return_type as _validate_return_type,
-    validate_required_columns as _validate_required_columns,
-    validate_not_all_nan as _validate_not_all_nan,
-    validate_index_is_datetime as _validate_index_is_datetime,
-    StockDailyValidationError,
+from ..._shared import (
+    validate_symbol,
+    validate_date,
+    validate_date_range,
+    validate_return_type,
+    validate_required_columns,
+    validate_not_all_nan,
+    validate_index_is_datetime,
     StockCodeFormatError,
     DateFormatError,
-    AdjustTypeError,
-    CountValueError,
     DateRangeError,
     ReturnTypeError,
     RequiredColumnsError,
     EmptyDataError,
-    REQUIRED_COLUMNS as _REQUIRED_COLUMNS,
-    DATE_PATTERN,
-    VALID_ADJUST_TYPES,
 )
+
+
+class StockDailyValidationError(Exception):
+    """get_stock_daily_batch 接口验证错误"""
+    pass
 
 
 class SymbolsTypeError(StockDailyValidationError):
@@ -66,38 +62,7 @@ class ReturnDictItemError(StockDailyValidationError):
     pass
 
 
-REQUIRED_COLUMNS = _REQUIRED_COLUMNS
-
-
-def validate_symbol(symbol: Any) -> str:
-    """验证并标准化股票代码
-
-    Args:
-        symbol: 股票代码
-
-    Returns:
-        标准化的股票代码 (6位数字)
-
-    Raises:
-        StockCodeFormatError: 股票代码格式非法
-    """
-    return _validate_symbol(symbol)
-
-
-def validate_date(date_str: Any, param_name: str) -> Optional[str]:
-    """验证日期格式
-
-    Args:
-        date_str: 日期字符串
-        param_name: 参数名称（用于错误信息）
-
-    Returns:
-        验证通过的日期字符串
-
-    Raises:
-        DateFormatError: 日期格式非法
-    """
-    return _validate_date(date_str, param_name)
+REQUIRED_COLUMNS = {"open", "high", "low", "close"}
 
 
 def validate_adjust(adjust: Any) -> str:
@@ -112,6 +77,7 @@ def validate_adjust(adjust: Any) -> str:
     Raises:
         AdjustTypeError: 复权类型非法
     """
+    from ..market_data.get_stock_daily.validator import validate_adjust as _validate_adjust
     return _validate_adjust(adjust)
 
 
@@ -127,75 +93,8 @@ def validate_count(count: Any) -> Optional[int]:
     Raises:
         CountValueError: count 值非法
     """
+    from ..market_data.get_stock_daily.validator import validate_count as _validate_count
     return _validate_count(count)
-
-
-def validate_date_range(
-    start_date: Optional[str],
-    end_date: Optional[str],
-) -> None:
-    """验证日期范围
-
-    Args:
-        start_date: 开始日期
-        end_date: 结束日期
-
-    Raises:
-        DateRangeError: 日期范围非法
-    """
-    return _validate_date_range(start_date, end_date)
-
-
-def validate_return_type(result: Any) -> pd.DataFrame:
-    """验证返回类型
-
-    Args:
-        result: 函数返回结果
-
-    Returns:
-        验证通过的 DataFrame
-
-    Raises:
-        ReturnTypeError: 返回类型非法
-    """
-    return _validate_return_type(result)
-
-
-def validate_required_columns(df: pd.DataFrame) -> None:
-    """验证必需列是否存在
-
-    Args:
-        df: 待验证的 DataFrame
-
-    Raises:
-        RequiredColumnsError: 必需列缺失
-    """
-    return _validate_required_columns(df)
-
-
-def validate_not_all_nan(df: pd.DataFrame, columns: List[str]) -> None:
-    """验证指定列不全部为 NaN
-
-    Args:
-        df: 待验证的 DataFrame
-        columns: 需要检查的列名列表
-
-    Raises:
-        EmptyDataError: 所有值均为 NaN
-    """
-    return _validate_not_all_nan(df, columns)
-
-
-def validate_index_is_datetime(df: pd.DataFrame) -> None:
-    """验证 DataFrame index 是否为 DatetimeIndex
-
-    Args:
-        df: 待验证的 DataFrame
-
-    Raises:
-        ReturnTypeError: index 类型非法
-    """
-    return _validate_index_is_datetime(df)
 
 
 def validate_symbols(symbols: Any) -> List[str]:
@@ -328,7 +227,7 @@ def validate_return_dict_all_items(result: Dict[str, pd.DataFrame]) -> None:
             continue
 
         try:
-            validate_required_columns(df)
+            validate_required_columns(df, REQUIRED_COLUMNS)
             validate_index_is_datetime(df)
 
             numeric_columns = ["open", "high", "low", "close", "volume", "amount"]

@@ -10,9 +10,18 @@
 必需列：pe_ratio, pb_ratio, ps_ratio, pcf_ratio, market_cap, circulating_market_cap
 """
 
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 
 import pandas as pd
+
+from ..._shared import (
+    validate_return_type,
+    validate_required_columns,
+    validate_not_all_nan,
+    ReturnTypeError,
+    RequiredColumnsError,
+    EmptyDataError,
+)
 
 
 class GetValuationBatchValidationError(Exception):
@@ -25,18 +34,13 @@ class SymbolsFormatError(GetValuationBatchValidationError):
     pass
 
 
-class ReturnTypeError(GetValuationBatchValidationError):
-    """返回类型错误"""
+class ReturnDictTypeError(GetValuationBatchValidationError):
+    """返回字典类型错误"""
     pass
 
 
-class RequiredColumnsError(GetValuationBatchValidationError):
-    """必需列缺失错误"""
-    pass
-
-
-class EmptyDataError(GetValuationBatchValidationError):
-    """返回数据为空错误"""
+class ReturnDictItemError(GetValuationBatchValidationError):
+    """返回字典中某项数据错误"""
     pass
 
 
@@ -97,8 +101,8 @@ def validate_symbols(symbols: Any) -> List[str]:
     return validated_symbols
 
 
-def validate_return_type(result: Any) -> Dict[str, pd.DataFrame]:
-    """验证返回类型
+def validate_return_dict(result: Any) -> Dict[str, pd.DataFrame]:
+    """验证返回字典类型
 
     Args:
         result: 函数返回结果
@@ -107,17 +111,17 @@ def validate_return_type(result: Any) -> Dict[str, pd.DataFrame]:
         验证通过的字典 {symbol: DataFrame}
 
     Raises:
-        ReturnTypeError: 返回类型非法
+        ReturnDictTypeError: 返回类型非法
 
     Examples:
         >>> import pandas as pd
         >>> df1 = pd.DataFrame({"pe_ratio": [1.0]})
         >>> df2 = pd.DataFrame({"pe_ratio": [2.0]})
-        >>> validate_return_type({"000001": df1, "600000": df2})
+        >>> validate_return_dict({"000001": df1, "600000": df2})
         {'000001':    pe_ratio\\n0       1.0, '600000':    pe_ratio\\n0       2.0}
     """
     if not isinstance(result, dict):
-        raise ReturnTypeError(
+        raise ReturnDictTypeError(
             f"返回类型必须为dict，实际：{type(result).__name__}"
         )
 
@@ -126,57 +130,72 @@ def validate_return_type(result: Any) -> Dict[str, pd.DataFrame]:
 
     for symbol, df in result.items():
         if not isinstance(df, pd.DataFrame):
-            raise ReturnTypeError(
+            raise ReturnDictTypeError(
                 f"返回字典中 symbol={symbol} 的值必须为pd.DataFrame，实际：{type(df).__name__}"
             )
 
     return result
 
 
-def validate_required_columns(df: pd.DataFrame, symbol: str) -> None:
-    """验证必需列是否存在
+def validate_return_dict_item(symbol: str, df: Any) -> pd.DataFrame:
+    """验证返回字典中单个 DataFrame
 
     Args:
-        df: 待验证的 DataFrame
-        symbol: 股票代码（用于错误信息）
+        symbol: 股票代码
+        df: DataFrame
+
+    Returns:
+        验证通过的 DataFrame
 
     Raises:
-        RequiredColumnsError: 必需列缺失
-    """
-    if df is None or (hasattr(df, 'empty') and df.empty):
-        return
+        ReturnDictItemError: DataFrame 验证失败
 
-    missing_columns = REQUIRED_COLUMNS - set(df.columns)
-    if missing_columns:
-        raise RequiredColumnsError(
-            f"股票 {symbol} 返回数据缺少必需列：{missing_columns}，当前列：{list(df.columns)}"
+    Examples:
+        >>> import pandas as pd
+        >>> df = pd.DataFrame({"pe_ratio": [1.0], "pb_ratio": [2.0]})
+        >>> validate_return_dict_item("000001", df)
+        pe_ratio  pb_ratio
+        0       1.0       2.0
+    """
+    try:
+        validated_df = validate_return_type(df)
+        return validated_df
+    except ReturnTypeError as e:
+        raise ReturnDictItemError(
+            f"股票 {symbol} 的返回数据验证失败：{str(e)}"
         )
 
 
-def validate_not_all_nan(df: pd.DataFrame, symbol: str, columns: List[str]) -> None:
-    """验证指定列不全部为 NaN
+def validate_return_dict_all_items(result: Dict[str, pd.DataFrame]) -> None:
+    """验证返回字典中所有 DataFrame
 
     Args:
-        df: 待验证的 DataFrame
-        symbol: 股票代码（用于错误信息）
-        columns: 需要检查的列名列表
+        result: 股票代码到 DataFrame 的字典
 
     Raises:
-        EmptyDataError: 所有值均为 NaN
+        ReturnDictItemError: 某个 DataFrame 验证失败
+        EmptyDataError: 所有股票数据都为空
     """
-    if df is None or (hasattr(df, 'empty') and df.empty):
-        raise EmptyDataError(f"股票 {symbol} 返回数据为空")
+    if not result:
+        raise EmptyDataError("所有股票返回数据均为空")
 
-    all_nan_cols = []
-    for col in columns:
-        if col in df.columns:
-            if df[col].isna().all():
-                all_nan_cols.append(col)
+    non_empty_count = 0
+    for symbol, df in result.items():
+        if df is None or (hasattr(df, 'empty') and df.empty):
+            continue
 
-    if all_nan_cols:
-        raise EmptyDataError(
-            f"股票 {symbol} 的列 {all_nan_cols} 全部为NaN或空值"
-        )
+        try:
+            validate_required_columns(df, REQUIRED_COLUMNS)
+
+            validate_not_all_nan(df, list(REQUIRED_COLUMNS))
+            non_empty_count += 1
+        except (RequiredColumnsError, EmptyDataError) as e:
+            raise ReturnDictItemError(
+                f"股票 {symbol} 的返回数据验证失败：{str(e)}"
+            )
+
+    if non_empty_count == 0:
+        raise EmptyDataError("所有股票返回数据均为空")
 
 
 def validate_get_valuation_batch_params(
@@ -214,19 +233,16 @@ def validate_get_valuation_batch_result(result: Any) -> Dict[str, pd.DataFrame]:
         验证通过的字典 {symbol: DataFrame}
 
     Raises:
-        ReturnTypeError: 返回类型非法
-        RequiredColumnsError: 必需列缺失
-        EmptyDataError: 数据为空或全部为NaN
+        ReturnDictTypeError: 返回类型非法
+        ReturnDictItemError: 某个 DataFrame 验证失败
+        EmptyDataError: 所有数据都为空
     """
-    result_dict = validate_return_type(result)
+    result_dict = validate_return_dict(result)
 
-    for symbol, df in result_dict.items():
-        if df.empty:
-            raise EmptyDataError(f"股票 {symbol} 返回数据为空")
+    if not result_dict:
+        raise EmptyDataError("返回字典为空")
 
-        validate_required_columns(df, symbol)
-
-        validate_not_all_nan(df, symbol, list(REQUIRED_COLUMNS))
+    validate_return_dict_all_items(result_dict)
 
     return result_dict
 

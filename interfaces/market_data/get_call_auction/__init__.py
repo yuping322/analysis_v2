@@ -7,15 +7,25 @@ Provides comprehensive validation for call auction data including:
 - Return type checking (pd.DataFrame)
 - Required columns checking (price, volume, amount, bid_volume, ask_volume)
 - NaN/empty handling
+
+Based on akshare patterns.
 """
+
+from ..._shared import (
+    validate_date,
+    validate_return_type,
+    DateFormatError,
+    ReturnTypeError,
+    DATE_PATTERN,
+    STOCK_CODE_PATTERN,
+)
+
+from ..._quality import check_numeric_columns
 
 from .validator import (
     validate_symbol,
-    validate_date,
-    validate_return_type,
     validate_columns,
     validate_not_empty,
-    validate_numeric_columns,
     validate_call_auction_params,
     validate_call_auction_result,
     validate_call_auction,
@@ -24,13 +34,9 @@ from .validator import (
     validate_params_and_result,
     CallAuctionValidationError,
     ParameterTypeError,
-    DateFormatError,
     StockCodeError,
-    ReturnTypeError,
     ColumnError,
     EmptyDataError,
-    STOCK_CODE_PATTERN,
-    DATE_PATTERN,
     REQUIRED_COLUMNS,
     NUMERIC_COLUMNS,
 )
@@ -41,7 +47,7 @@ __all__ = [
     "validate_return_type",
     "validate_columns",
     "validate_not_empty",
-    "validate_numeric_columns",
+    "check_numeric_columns",
     "validate_call_auction_params",
     "validate_call_auction_result",
     "validate_call_auction",

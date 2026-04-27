@@ -17,6 +17,12 @@ from typing import Union, Optional, Dict, Any, List
 
 import pandas as pd
 
+from ..._shared import (
+    validate_date,
+    validate_return_type,
+)
+from ..._quality import check_numeric_columns
+
 
 class StockMinuteValidationError(Exception):
     """Base exception for stock minute data validation errors."""
@@ -28,11 +34,6 @@ class ParameterTypeError(StockMinuteValidationError):
     pass
 
 
-class DateFormatError(StockMinuteValidationError):
-    """Raised when date format is invalid."""
-    pass
-
-
 class FrequencyError(StockMinuteValidationError):
     """Raised when frequency parameter is invalid."""
     pass
@@ -40,11 +41,6 @@ class FrequencyError(StockMinuteValidationError):
 
 class StockCodeError(StockMinuteValidationError):
     """Raised when stock code format is invalid."""
-    pass
-
-
-class ReturnTypeError(StockMinuteValidationError):
-    """Raised when return type is not pd.DataFrame."""
     pass
 
 
@@ -61,8 +57,6 @@ class EmptyDataError(StockMinuteValidationError):
 VALID_FREQUENCIES = ("1min", "5min", "15min", "30min", "60min")
 
 STOCK_CODE_PATTERN = re.compile(r"^\d{6}(\.XSHG|\.XSHE)?$")
-
-DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 REQUIRED_COLUMNS = ["open", "high", "low", "close", "volume", "amount"]
 
@@ -97,38 +91,6 @@ def validate_symbol(symbol: Union[str, None]) -> str:
     return symbol
 
 
-def validate_date(date: Union[str, None]) -> Optional[str]:
-    """Validate date format (YYYY-MM-DD).
-
-    Args:
-        date: Date string to validate
-
-    Returns:
-        Validated date string or None
-
-    Raises:
-        ParameterTypeError: If date is not a string
-        DateFormatError: If date format is invalid
-    """
-    if not isinstance(date, str):
-        raise ParameterTypeError(
-            f"date must be a string, got {type(date).__name__}"
-        )
-    if not date:
-        raise DateFormatError("date cannot be empty")
-    if not DATE_PATTERN.match(date):
-        raise DateFormatError(
-            f"Invalid date format: {date}. Expected YYYY-MM-DD (e.g., '2024-01-15')"
-        )
-    year, month, day = date.split("-")
-    year, month, day = int(year), int(month), int(day)
-    if not (1 <= month <= 12):
-        raise DateFormatError(f"Invalid month: {month}. Must be 1-12")
-    if not (1 <= day <= 31):
-        raise DateFormatError(f"Invalid day: {day}. Must be 1-31")
-    return date
-
-
 def validate_freq(freq: Union[str, None]) -> str:
     """Validate frequency parameter.
 
@@ -151,25 +113,6 @@ def validate_freq(freq: Union[str, None]) -> str:
             f"Invalid freq: {freq}. Must be one of {VALID_FREQUENCIES}"
         )
     return freq
-
-
-def validate_return_type(result: object) -> pd.DataFrame:
-    """Validate that result is a pandas DataFrame.
-
-    Args:
-        result: Object to check
-
-    Returns:
-        Validated DataFrame
-
-    Raises:
-        ReturnTypeError: If result is not a pd.DataFrame
-    """
-    if not isinstance(result, pd.DataFrame):
-        raise ReturnTypeError(
-            f"Expected pd.DataFrame, got {type(result).__name__}"
-        )
-    return result
 
 
 def validate_columns(df: pd.DataFrame) -> None:
@@ -207,25 +150,6 @@ def validate_not_empty(df: pd.DataFrame) -> None:
     )
     if all_nan:
         raise EmptyDataError("DataFrame contains only NaN values in required columns")
-
-
-def validate_numeric_columns(df: pd.DataFrame) -> None:
-    """Validate that numeric columns contain valid numeric data.
-
-    Args:
-        df: DataFrame to validate
-
-    Raises:
-        StockMinuteValidationError: If numeric columns contain non-numeric data
-    """
-    for col in NUMERIC_COLUMNS:
-        if col in df.columns:
-            if not pd.api.types.is_numeric_dtype(df[col]):
-                non_numeric = df[~df[col].apply(lambda x: isinstance(x, (int, float)) or pd.isna(x))]
-                if not non_numeric.empty:
-                    raise StockMinuteValidationError(
-                        f"Column '{col}' contains non-numeric values: {non_numeric[col].head().tolist()}"
-                    )
 
 
 def validate_stock_minute_params(
@@ -278,7 +202,7 @@ def validate_stock_minute_result(df: pd.DataFrame) -> pd.DataFrame:
     validated_df = validate_return_type(df)
     validate_columns(validated_df)
     validate_not_empty(validated_df)
-    validate_numeric_columns(validated_df)
+    check_numeric_columns(validated_df, NUMERIC_COLUMNS)
     return validated_df
 
 

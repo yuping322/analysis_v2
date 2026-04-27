@@ -43,7 +43,7 @@ def _calc_yoy_growth(series: pd.Series) -> pd.Series:
 
 @FactorRegistry.register(
     "np_parent_growth",
-    aliases=["np_parent_company_owners_growth_rate", "net_profit_growth_rate", "净利润增长率"],
+    aliases=["np_parent_company_owners_growth_rate", "净利润增长率"],
 )
 class NpParentGrowthFactor(FactorBase):
     name = "np_parent_growth"
@@ -79,7 +79,7 @@ class NpParentGrowthFactor(FactorBase):
 
 @FactorRegistry.register(
     "revenue_growth",
-    aliases=["operating_revenue_growth_rate", "revenue_growth", "营收增长率"],
+    aliases=["营收增长率"],
 )
 class RevenueGrowthFactor(FactorBase):
     name = "revenue_growth"

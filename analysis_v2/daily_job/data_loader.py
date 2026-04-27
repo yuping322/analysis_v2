@@ -60,53 +60,30 @@ class DataLoader(AbstractDataSource):
         self._data = {}
         load_stats = {"success": 0, "partial": 0, "failed": 0, "details": []}
 
-        self._data["daily"] = self._load_daily(symbols)
-        self._track_load(load_stats, "daily", self._data["daily"], len(symbols))
+        data_sources = [
+            ("daily", lambda: self._load_daily(symbols), len(symbols)),
+            ("valuation", lambda: self._load_valuation(date, symbols), len(symbols)),
+            ("index_daily", lambda: self._load_index_daily(), len(INDICES)),
+            ("index_components", lambda: self._load_index_components(date), len(INDICES)),
+            ("money_flow", lambda: self._load_money_flow(symbols), len(symbols)),
+            ("north_money", lambda: self._load_north_money(), 1),
+            ("north_holdings", lambda: self._load_north_holdings(symbols), len(symbols)),
+            ("industry", lambda: self._load_industry(symbols), len(symbols)),
+            ("financial", lambda: self._load_financial(symbols), len(symbols) * 3),
+            ("finance_indicators", lambda: self._load_finance_indicators(symbols), len(symbols)),
+            ("dividend", lambda: self._load_dividend(symbols), len(symbols)),
+            ("stock_info", lambda: self._load_stock_info(symbols), len(symbols)),
+            ("bond_yield", lambda: self._load_bond_yield(), 1),
+            ("trading_calendar", lambda: self._load_trading_calendar(), 1),
+            ("shareholder", lambda: self._load_shareholder_data(symbols), len(symbols)),
+            ("analyst_forecast", lambda: self._load_analyst_forecast(symbols), len(symbols)),
+        ]
 
-        self._data["valuation"] = self._load_valuation(date, symbols)
-        self._track_load(load_stats, "valuation", self._data["valuation"], len(symbols))
-
-        self._data["index_daily"] = self._load_index_daily()
-        self._track_load(load_stats, "index_daily", self._data["index_daily"], len(INDICES))
-
-        self._data["index_components"] = self._load_index_components(date)
-        self._track_load(load_stats, "index_components", self._data["index_components"], len(INDICES))
-
-        self._data["money_flow"] = self._load_money_flow(symbols)
-        self._track_load(load_stats, "money_flow", self._data["money_flow"], len(symbols))
-
-        self._data["north_money"] = self._load_north_money()
-        self._track_load(load_stats, "north_money", self._data["north_money"], 1)
-
-        self._data["north_holdings"] = self._load_north_holdings(symbols)
-        self._track_load(load_stats, "north_holdings", self._data["north_holdings"], len(symbols))
-
-        self._data["industry"] = self._load_industry(symbols)
-        self._track_load(load_stats, "industry", self._data["industry"], len(symbols))
-
-        self._data["financial"] = self._load_financial(symbols)
-        self._track_load(load_stats, "financial", self._data["financial"], len(symbols) * 3)
-
-        self._data["finance_indicators"] = self._load_finance_indicators(symbols)
-        self._track_load(load_stats, "finance_indicators", self._data["finance_indicators"], len(symbols))
-
-        self._data["dividend"] = self._load_dividend(symbols)
-        self._track_load(load_stats, "dividend", self._data["dividend"], len(symbols))
-
-        self._data["stock_info"] = self._load_stock_info(symbols)
-        self._track_load(load_stats, "stock_info", self._data["stock_info"], len(symbols))
-
-        self._data["bond_yield"] = self._load_bond_yield()
-        self._track_load(load_stats, "bond_yield", self._data["bond_yield"], 1)
-
-        self._data["trading_calendar"] = self._load_trading_calendar()
-        self._track_load(load_stats, "trading_calendar", self._data["trading_calendar"], 1)
-
-        self._data["shareholder"] = self._load_shareholder_data(symbols)
-        self._track_load(load_stats, "shareholder", self._data["shareholder"], len(symbols))
-
-        self._data["analyst_forecast"] = self._load_analyst_forecast(symbols)
-        self._track_load(load_stats, "analyst_forecast", self._data["analyst_forecast"], len(symbols))
+        total_sources = len(data_sources)
+        for idx, (name, loader_fn, expected_count) in enumerate(data_sources, 1):
+            logger.info(f"[{idx}/{total_sources}] Loading {name}...")
+            self._data[name] = loader_fn()
+            self._track_load(load_stats, name, self._data[name], expected_count)
 
         self._build_daily_index()
         self._log_load_summary(load_stats)
