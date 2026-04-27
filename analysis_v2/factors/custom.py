@@ -18,6 +18,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
+from ..core.config import FACTOR_FALLBACK_COUNT
 from ..core.utils import safe_divide, trim_result
 
 
@@ -75,7 +76,7 @@ class ZScoreFactor(FactorBase):
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else 250
+        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
 
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
@@ -126,7 +127,7 @@ class ZScoreSlopeFactor(FactorBase):
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else 250
+        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
 
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
@@ -186,7 +187,7 @@ class ScoreFactor(FactorBase):
             weights = [1.0 / len(factors)] * len(factors)
 
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else 250
+        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
 
         score: Optional[pd.Series] = None
 

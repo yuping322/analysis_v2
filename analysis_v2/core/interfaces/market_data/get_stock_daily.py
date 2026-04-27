@@ -4,6 +4,7 @@ from typing import Any, Optional
 
 import pandas as pd
 
+from analysis_v2.core.config import MAX_FETCH_COUNT
 from analysis_v2.core.interfaces._shared import (
     validate_symbol, validate_date, validate_date_range,
     validate_return_type, validate_required_columns,
@@ -46,8 +47,8 @@ def validate_count(count: Any) -> Optional[int]:
         raise CountValueError(f"count参数必须为整数类型，实际：{type(count).__name__}")
     if count <= 0:
         raise CountValueError(f"count必须大于0，实际：{count}")
-    if count > 10000:
-        raise CountValueError(f"count不能超过10000，实际：{count}")
+    if count > MAX_FETCH_COUNT:
+        raise CountValueError(f"count不能超过{MAX_FETCH_COUNT}，实际：{count}")
     return count
 
 

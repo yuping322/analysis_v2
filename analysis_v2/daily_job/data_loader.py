@@ -408,6 +408,10 @@ class DataLoader(AbstractDataSource):
         """融资融券数据未加载"""
         return pd.DataFrame()
 
+    def get_ah_premium(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        """AH股溢价未加载"""
+        return pd.DataFrame()
+
     def get_block_deal(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
         return pd.DataFrame()
 

@@ -32,6 +32,7 @@ from typing import Optional, List, Dict, Any, Callable, Union
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
+from ..core.config import DEFAULT_COUNT
 
 # ── 列提取映射 ──────────────────────────────────────────────────
 
@@ -59,7 +60,7 @@ class IndicatorFactor(FactorBase):
         output_names: Optional[List[str]] = None,
         category: str = "technical",
         description: str = "",
-        default_count: int = 100,
+        default_count: int = DEFAULT_COUNT,
     ):
         self.name = name
         self.category = category
@@ -122,7 +123,7 @@ def register_factor(
     aliases: Optional[List[str]] = None,
     category: str = "technical",
     description: str = "",
-    default_count: int = 100,
+    default_count: int = DEFAULT_COUNT,
 ) -> IndicatorFactor:
     """
     @deprecated: 使用 FactorRegistry.register(name, func, ...) 替代
@@ -150,7 +151,7 @@ def create_factor(
     output_names: Optional[List[str]] = None,
     category: str = "technical",
     description: str = "",
-    default_count: int = 100,
+    default_count: int = DEFAULT_COUNT,
 ) -> FactorBase:
     """
     统一因子创建工厂。
@@ -327,7 +328,7 @@ def _infer_talib_inputs(func_name: str) -> List[str]:
 def register_all_talib(
     category: str = "talib",
     skip: Optional[List[str]] = None,
-    default_count: int = 100,
+    default_count: int = DEFAULT_COUNT,
 ) -> List[str]:
     """
     批量注册 talib 全部函数为因子。

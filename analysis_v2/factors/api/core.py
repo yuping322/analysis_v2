@@ -10,6 +10,7 @@ from typing import List, Optional, Dict, Any
 import pandas as pd
 
 from ..base import FactorRegistry
+from ...core.config import DEFAULT_COUNT
 from .query import QueryBuilder
 from .result import FactorResult
 
@@ -185,7 +186,7 @@ class FactorAPI:
         self,
         date: str,
         factors: Optional[List[str]] = None,
-        count: int = 100,
+        count: int = DEFAULT_COUNT,
     ) -> pd.DataFrame:
         """
         因子看板列表数据

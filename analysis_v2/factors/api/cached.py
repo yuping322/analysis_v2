@@ -48,6 +48,7 @@ from typing import Dict, List, Optional
 import pandas as pd
 
 from ...core.cache import FactorStore
+from ...core.config import DEFAULT_COUNT
 from ..preprocess import winsorize_series, standardize_series
 from .result import FactorResult
 
@@ -275,7 +276,7 @@ class CachedFactorAPI:
         self,
         date: str,
         factors: Optional[List[str]] = None,
-        count: int = 100,
+        count: int = DEFAULT_COUNT,
     ) -> pd.DataFrame:
         """
         因子看板：读取指定日期的截面因子值。

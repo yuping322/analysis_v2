@@ -9,6 +9,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
+from ..core.config import DEFAULT_COUNT
 from ..core.utils import trim_result as _trim_result
 
 STALE_DATA_DATE = pd.Timestamp("2024-08-16")
@@ -69,7 +70,7 @@ class NorthFlowRatioFactor(FactorBase):
             hold_amount = north_df["hold_amount"].astype(float)
             hold_shares = north_df["hold_shares"].astype(float)
             
-            ohlcv_count = count + 20 if count else 100
+            ohlcv_count = count + 20 if count else DEFAULT_COUNT
             ohlcv_df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=ohlcv_count, adjust="qfq")
             if ohlcv_df.empty:
                 return pd.Series(dtype=float)

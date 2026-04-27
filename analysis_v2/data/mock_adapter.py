@@ -1601,6 +1601,16 @@ class MockDataSource(AbstractDataSource):
             "special_name": special_name,
         }
 
+    def get_ah_premium(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取AH股溢价数据（Mock）"""
+        df = pd.DataFrame()
+        return df
+
     def get_margin_trading(
         self,
         symbol: str,
@@ -1856,6 +1866,9 @@ class MockDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_limit_list(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:

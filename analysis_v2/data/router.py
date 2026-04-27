@@ -22,16 +22,20 @@ from .abstract_data_source import (
 logger = logging.getLogger(__name__)
 
 # 数据类型 → 数据源优先级
+# 根据数据可用性测试结果优化：
+# - north_money/north_holdings: eastmoney 稳定可用
+# - money_flow: 所有源都失败 (API问题)
+# - financials: akshare 基本可用但缺扣非净利润，tushare更完整
 _DEFAULT_PRIORITY = {
     "daily_ohlcv": ["eastmoney", "akshare", "baostock", "efinance"],
     "valuation": ["eastmoney", "akshare", "tushare"],
-    "financials": ["akshare", "tushare", "baostock"],
+    "financials": ["tushare", "akshare", "baostock"],  # tushare财务数据更完整
     "macro": ["akshare", "eastmoney"],
     "trading_events": ["eastmoney", "akshare"],
     "funds": ["eastmoney"],
-    "northbound": ["eastmoney", "akshare"],
-    "industry": ["akshare"],
-    "auxiliary": ["akshare", "baostock"],
+    "northbound": ["eastmoney", "akshare"],  # eastmoney的北向数据稳定
+    "industry": ["akshare", "eastmoney"],
+    "auxiliary": ["akshare", "baostock", "eastmoney"],
 }
 
 
@@ -184,6 +188,9 @@ class AutoDataSource(AbstractDataSource):
     def get_stock_info(self, symbol):
         return self._try_sources("auxiliary", "get_stock_info", symbol, _result_type=dict)
 
+    def get_ah_premium(self, symbol, start_date=None, end_date=None):
+        return self._try_sources("auxiliary", "get_ah_premium", symbol, start_date, end_date)
+
     def get_margin_trading(self, symbol, start_date=None, end_date=None):
         return self._try_sources("auxiliary", "get_margin_trading", symbol, start_date, end_date)
 
@@ -203,6 +210,9 @@ class AutoDataSource(AbstractDataSource):
 
     def get_limit_stats(self, start_date=None, end_date=None):
         return self._try_sources("trading_events", "get_limit_stats", start_date, end_date)
+
+    def get_limit_list(self, symbol, start_date=None, end_date=None):
+        return self._try_sources("trading_events", "get_limit_list", symbol, start_date, end_date)
 
     def get_block_deal(self, symbol, start_date=None, end_date=None):
         return self._try_sources("trading_events", "get_block_deal", symbol, start_date, end_date)

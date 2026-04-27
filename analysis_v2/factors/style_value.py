@@ -24,6 +24,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
+from ..core.config import FACTOR_FALLBACK_COUNT
 from ..core.utils import safe_divide
 
 
@@ -292,7 +293,7 @@ class TurnoverRatioFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else 250
+        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
 
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -320,7 +321,7 @@ class CapitalizationFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else 250
+        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
 
         val_df = self.data_source.get_valuation(symbol, end_date=end_date)
         daily_df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="none")
@@ -363,7 +364,7 @@ class CirculatingCapFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else 250
+        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
 
         val_df = self.data_source.get_valuation(symbol, end_date=end_date)
         daily_df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="none")

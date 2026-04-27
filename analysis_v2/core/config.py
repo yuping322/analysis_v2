@@ -99,7 +99,7 @@ INDEX_NAME_MAP = {
 # =====================================================================
 
 # 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "auto"
-DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "akshare")
+DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "auto")  # 使用auto路由自动选择最优源
 
 # 默认复权类型
 DEFAULT_ADJUST_TYPE = "qfq"
@@ -198,7 +198,18 @@ TUSHARE_TOKEN = get_env("TUSHARE_TOKEN", "4b33969578cd316eb788f60605711745360834
 # 12. Daily Job 配置
 # =====================================================================
 
+# 因子计算回溯天数（交易日）
 LOOKBACK_DAYS = 250
+
+# 因子计算默认数据量（未指定 count 时的默认值）
+DEFAULT_COUNT = 100
+
+# 因子 count fallback（count 未指定或为 0 时使用的较大默认值）
+FACTOR_FALLBACK_COUNT = 250
+
+# 单次数据获取最大条数限制
+MAX_FETCH_COUNT = 10000
+
 MAX_WORKERS = 4
 
 # =====================================================================
@@ -239,5 +250,5 @@ __all__ = [
     "LIXINGER_TOKEN",
     "TUSHARE_TOKEN",
     # Daily Job
-    "LOOKBACK_DAYS", "MAX_WORKERS",
+    "LOOKBACK_DAYS", "DEFAULT_COUNT", "FACTOR_FALLBACK_COUNT", "MAX_FETCH_COUNT", "MAX_WORKERS",
 ]

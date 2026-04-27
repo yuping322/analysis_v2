@@ -760,6 +760,9 @@ class EastMoneyDataSource(AbstractDataSource):
             _log_api_error(f"get_stock_info for {symbol}", e)
             return {}
 
+    def get_ah_premium(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        return pd.DataFrame()
+
     def get_margin_trading(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         self._require_available()
         try:
@@ -876,14 +879,24 @@ class EastMoneyDataSource(AbstractDataSource):
             _log_api_error("get_limit_stats", e)
             return pd.DataFrame()
 
+    def get_limit_list(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """个股涨跌停历史列表"""
+        return pd.DataFrame()
+
     def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """大宗交易"""
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_blocktrade_em(symbol=ak_symbol, start_date=start_date or "", end_date=end_date or "")
+            sd = self._normalize_date(start_date) if start_date else None
+            ed = self._normalize_date(end_date) if end_date else None
+            df = ak.stock_dzjy_mrtj(start_date=sd, end_date=ed)
             if df is None or df.empty:
                 return pd.DataFrame()
+            symbol_code = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
             _log_api_error(f"get_block_deal for {symbol}", e)
@@ -891,7 +904,15 @@ class EastMoneyDataSource(AbstractDataSource):
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         """大宗交易汇总"""
-        return self.get_block_deal("", start_date=date, end_date=date)
+        self._require_available()
+        try:
+            df = ak.stock_dzjy_sctj()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_block_deal_summary for {date}", e)
+            return pd.DataFrame()
 
     # ==================== 8. 公司事件 ====================
 

@@ -601,6 +601,29 @@ class AbstractDataSource(ABC):
         ...
 
     @abstractmethod
+    def get_ah_premium(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取AH股溢价数据
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期，格式 "YYYY-MM-DD"
+            end_date: 结束日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，index 为 DatetimeIndex，列包括:
+                - a_price: A股价格
+                - h_price: H股价格
+                - exchange_rate: 汇率
+                - premium_rate: 溢价率
+        """
+        ...
+
+    @abstractmethod
     def get_margin_trading(
         self,
         symbol: str,
@@ -670,6 +693,28 @@ class AbstractDataSource(ABC):
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取涨跌停统计数据"""
+        ...
+
+    @abstractmethod
+    def get_limit_list(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取个股涨跌停历史列表
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期
+            end_date: 结束日期
+
+        Returns:
+            DataFrame，包含:
+                - date: 日期
+                - limit_type: 涨停/跌停
+                - limit_count: 连板数
+        """
         ...
 
     @abstractmethod

@@ -13,6 +13,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
+from ..core.config import FACTOR_FALLBACK_COUNT
 from ..core.utils import safe_divide
 
 
@@ -275,7 +276,7 @@ class Alpha101_001(FactorBase):
     description = "Alpha101 factor 001"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -303,7 +304,7 @@ class Alpha101_002(FactorBase):
     description = "Alpha101 factor 002"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -330,7 +331,7 @@ class Alpha101_003(FactorBase):
     description = "Alpha101 factor 003"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -354,7 +355,7 @@ class Alpha101_004(FactorBase):
     description = "Alpha101 factor 004"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -376,7 +377,7 @@ class Alpha101_006(FactorBase):
     description = "Alpha101 factor 006"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -399,7 +400,7 @@ class Alpha101_009(FactorBase):
     description = "Alpha101 factor 009"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -427,7 +428,7 @@ class Alpha101_010(FactorBase):
     description = "Alpha101 factor 010"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -456,7 +457,7 @@ class Alpha101_005(FactorBase):
     description = "Alpha101 factor 005"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -478,7 +479,7 @@ class Alpha101_007(FactorBase):
     description = "Alpha101 factor 007"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -507,7 +508,7 @@ class Alpha101_008(FactorBase):
     description = "Alpha101 factor 008"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -533,7 +534,7 @@ class Alpha101_011(FactorBase):
     description = "Alpha101 factor 011"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -558,7 +559,7 @@ class Alpha101_012(FactorBase):
     description = "Alpha101 factor 012"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -584,7 +585,7 @@ class Alpha101_013(FactorBase):
     description = "Alpha101 factor 013"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -608,7 +609,7 @@ class Alpha101_014(FactorBase):
     description = "Alpha101 factor 014"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -632,7 +633,7 @@ class Alpha101_015(FactorBase):
     description = "Alpha101 factor 015"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -654,7 +655,7 @@ class Alpha101_016(FactorBase):
     description = "Alpha101 factor 016"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -678,7 +679,7 @@ class Alpha101_017(FactorBase):
     description = "Alpha101 factor 017"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -700,7 +701,7 @@ class Alpha101_018(FactorBase):
     description = "Alpha101 factor 018"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -726,7 +727,7 @@ class Alpha101_019(FactorBase):
     description = "Alpha101 factor 019"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -748,7 +749,7 @@ class Alpha101_020(FactorBase):
     description = "Alpha101 factor 020"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -772,7 +773,7 @@ class Alpha101_021(FactorBase):
     description = "Alpha101 factor 021"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -799,7 +800,7 @@ class Alpha101_022(FactorBase):
     description = "Alpha101 factor 022"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -823,7 +824,7 @@ class Alpha101_023(FactorBase):
     description = "Alpha101 factor 023"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -847,7 +848,7 @@ class Alpha101_024(FactorBase):
     description = "Alpha101 factor 024"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -872,7 +873,7 @@ class Alpha101_025(FactorBase):
     description = "Alpha101 factor 025"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -896,7 +897,7 @@ class Alpha101_026(FactorBase):
     description = "Alpha101 factor 026"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -921,7 +922,7 @@ class Alpha101_027(FactorBase):
     description = "Alpha101 factor 027"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -946,7 +947,7 @@ class Alpha101_028(FactorBase):
     description = "Alpha101 factor 028"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -970,7 +971,7 @@ class Alpha101_029(FactorBase):
     description = "Alpha101 factor 029"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -995,7 +996,7 @@ class Alpha101_030(FactorBase):
     description = "Alpha101 factor 030"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1023,7 +1024,7 @@ class Alpha101_031(FactorBase):
     description = "Alpha101 factor 031"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1046,7 +1047,7 @@ class Alpha101_032(FactorBase):
     description = "Alpha101 factor 032"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1070,7 +1071,7 @@ class Alpha101_033(FactorBase):
     description = "Alpha101 factor 033"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1102,7 +1103,7 @@ class Alpha101_034(FactorBase):
     description = "Alpha101 factor 034"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1126,7 +1127,7 @@ class Alpha101_035(FactorBase):
     description = "Alpha101 factor 035"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1152,7 +1153,7 @@ class Alpha101_036(FactorBase):
     description = "Alpha101 factor 036"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1175,7 +1176,7 @@ class Alpha101_037(FactorBase):
     description = "Alpha101 factor 037"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1202,7 +1203,7 @@ class Alpha101_038(FactorBase):
     description = "Alpha101 factor 038"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1226,7 +1227,7 @@ class Alpha101_039(FactorBase):
     description = "Alpha101 factor 039"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1250,7 +1251,7 @@ class Alpha101_040(FactorBase):
     description = "Alpha101 factor 040"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1274,7 +1275,7 @@ class Alpha101_041(FactorBase):
     description = "Alpha101 factor 041"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1299,7 +1300,7 @@ class Alpha101_042(FactorBase):
     description = "Alpha101 factor 042"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1324,7 +1325,7 @@ class Alpha101_043(FactorBase):
     description = "Alpha101 factor 043"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1349,7 +1350,7 @@ class Alpha101_044(FactorBase):
     description = "Alpha101 factor 044"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1377,7 +1378,7 @@ class Alpha101_045(FactorBase):
     description = "Alpha101 factor 045"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1401,7 +1402,7 @@ class Alpha101_046(FactorBase):
     description = "Alpha101 factor 046"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1424,7 +1425,7 @@ class Alpha101_047(FactorBase):
     description = "Alpha101 factor 047"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1448,7 +1449,7 @@ class Alpha101_048(FactorBase):
     description = "Alpha101 factor 048"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1471,7 +1472,7 @@ class Alpha101_049(FactorBase):
     description = "Alpha101 factor 049"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1494,7 +1495,7 @@ class Alpha101_050(FactorBase):
     description = "Alpha101 factor 050"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1517,7 +1518,7 @@ class Alpha101_051(FactorBase):
     description = "Alpha101 factor 051"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1541,7 +1542,7 @@ class Alpha101_052(FactorBase):
     description = "Alpha101 factor 052"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1568,7 +1569,7 @@ class Alpha101_053(FactorBase):
     description = "Alpha101 factor 053"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1593,7 +1594,7 @@ class Alpha101_054(FactorBase):
     description = "Alpha101 factor 054"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1616,7 +1617,7 @@ class Alpha101_055(FactorBase):
     description = "Alpha101 factor 055"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1639,7 +1640,7 @@ class Alpha101_056(FactorBase):
     description = "Alpha101 factor 056"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1662,7 +1663,7 @@ class Alpha101_057(FactorBase):
     description = "Alpha101 factor 057"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1685,7 +1686,7 @@ class Alpha101_058(FactorBase):
     description = "Alpha101 factor 058"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1708,7 +1709,7 @@ class Alpha101_059(FactorBase):
     description = "Alpha101 factor 059"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1733,7 +1734,7 @@ class Alpha101_060(FactorBase):
     description = "Alpha101 factor 060"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1757,7 +1758,7 @@ class Alpha101_061(FactorBase):
     description = "Alpha101 factor 061"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1781,7 +1782,7 @@ class Alpha101_062(FactorBase):
     description = "Alpha101 factor 062"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1805,7 +1806,7 @@ class Alpha101_063(FactorBase):
     description = "Alpha101 factor 063"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1828,7 +1829,7 @@ class Alpha101_064(FactorBase):
     description = "Alpha101 factor 064"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1851,7 +1852,7 @@ class Alpha101_065(FactorBase):
     description = "Alpha101 factor 065"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1874,7 +1875,7 @@ class Alpha101_066(FactorBase):
     description = "Alpha101 factor 066"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1898,7 +1899,7 @@ class Alpha101_067(FactorBase):
     description = "Alpha101 factor 067"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1923,7 +1924,7 @@ class Alpha101_068(FactorBase):
     description = "Alpha101 factor 068"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1948,7 +1949,7 @@ class Alpha101_069(FactorBase):
     description = "Alpha101 factor 069"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1973,7 +1974,7 @@ class Alpha101_070(FactorBase):
     description = "Alpha101 factor 070"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -1998,7 +1999,7 @@ class Alpha101_071(FactorBase):
     description = "Alpha101 factor 071"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2023,7 +2024,7 @@ class Alpha101_072(FactorBase):
     description = "Alpha101 factor 072"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2048,7 +2049,7 @@ class Alpha101_073(FactorBase):
     description = "Alpha101 factor 073"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2073,7 +2074,7 @@ class Alpha101_074(FactorBase):
     description = "Alpha101 factor 074"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2098,7 +2099,7 @@ class Alpha101_075(FactorBase):
     description = "Alpha101 factor 075"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2123,7 +2124,7 @@ class Alpha101_076(FactorBase):
     description = "Alpha101 factor 076"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2148,7 +2149,7 @@ class Alpha101_077(FactorBase):
     description = "Alpha101 factor 077"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2173,7 +2174,7 @@ class Alpha101_078(FactorBase):
     description = "Alpha101 factor 078"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2198,7 +2199,7 @@ class Alpha101_079(FactorBase):
     description = "Alpha101 factor 079"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2223,7 +2224,7 @@ class Alpha101_080(FactorBase):
     description = "Alpha101 factor 080"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2248,7 +2249,7 @@ class Alpha101_081(FactorBase):
     description = "Alpha101 factor 081"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2273,7 +2274,7 @@ class Alpha101_082(FactorBase):
     description = "Alpha101 factor 082"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2298,7 +2299,7 @@ class Alpha101_083(FactorBase):
     description = "Alpha101 factor 083"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2322,7 +2323,7 @@ class Alpha101_084(FactorBase):
     description = "Alpha101 factor 084"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2347,7 +2348,7 @@ class Alpha101_085(FactorBase):
     description = "Alpha101 factor 085"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2372,7 +2373,7 @@ class Alpha101_086(FactorBase):
     description = "Alpha101 factor 086"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2397,7 +2398,7 @@ class Alpha101_087(FactorBase):
     description = "Alpha101 factor 087"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2422,7 +2423,7 @@ class Alpha101_088(FactorBase):
     description = "Alpha101 factor 088"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2447,7 +2448,7 @@ class Alpha101_089(FactorBase):
     description = "Alpha101 factor 089"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2472,7 +2473,7 @@ class Alpha101_090(FactorBase):
     description = "Alpha101 factor 090"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2497,7 +2498,7 @@ class Alpha101_091(FactorBase):
     description = "Alpha101 factor 091"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2522,7 +2523,7 @@ class Alpha101_092(FactorBase):
     description = "Alpha101 factor 092"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2547,7 +2548,7 @@ class Alpha101_093(FactorBase):
     description = "Alpha101 factor 093"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2572,7 +2573,7 @@ class Alpha101_094(FactorBase):
     description = "Alpha101 factor 094"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2597,7 +2598,7 @@ class Alpha101_095(FactorBase):
     description = "Alpha101 factor 095"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2622,7 +2623,7 @@ class Alpha101_096(FactorBase):
     description = "Alpha101 factor 096"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2647,7 +2648,7 @@ class Alpha101_097(FactorBase):
     description = "Alpha101 factor 097"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2672,7 +2673,7 @@ class Alpha101_098(FactorBase):
     description = "Alpha101 factor 098"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2697,7 +2698,7 @@ class Alpha101_099(FactorBase):
     description = "Alpha101 factor 099"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2722,7 +2723,7 @@ class Alpha101_100(FactorBase):
     description = "Alpha101 factor 100"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2747,7 +2748,7 @@ class Alpha101_101(FactorBase):
     description = "Alpha101 factor 101"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -2991,7 +2992,7 @@ class Alpha191_001(FactorBase):
     description = "Alpha191 factor 001"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3028,7 +3029,7 @@ class Alpha191_002(FactorBase):
     description = "Alpha191 factor 002"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3054,7 +3055,7 @@ class Alpha191_003(FactorBase):
     description = "Alpha191 factor 003"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3090,7 +3091,7 @@ class Alpha191_004(FactorBase):
     description = "Alpha191 factor 004"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3127,7 +3128,7 @@ class Alpha191_005(FactorBase):
     description = "Alpha191 factor 005"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3152,7 +3153,7 @@ class Alpha191_006(FactorBase):
     description = "Alpha191 factor 006"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3177,7 +3178,7 @@ class Alpha191_007(FactorBase):
     description = "Alpha191 factor 007"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3203,7 +3204,7 @@ class Alpha191_008(FactorBase):
     description = "Alpha191 factor 008"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3229,7 +3230,7 @@ class Alpha191_009(FactorBase):
     description = "Alpha191 factor 009"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3260,7 +3261,7 @@ class Alpha191_010(FactorBase):
     description = "Alpha191 factor 010"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3287,7 +3288,7 @@ class Alpha191_011(FactorBase):
     description = "Alpha191 factor 011"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3315,7 +3316,7 @@ class Alpha191_012(FactorBase):
     description = "Alpha191 factor 012"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3341,7 +3342,7 @@ class Alpha191_013(FactorBase):
     description = "Alpha191 factor 013"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3364,7 +3365,7 @@ class Alpha191_014(FactorBase):
     description = "Alpha191 factor 014"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3388,7 +3389,7 @@ class Alpha191_015(FactorBase):
     description = "Alpha191 factor 015"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3414,7 +3415,7 @@ class Alpha191_016(FactorBase):
     description = "Alpha191 factor 016"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3440,7 +3441,7 @@ class Alpha191_017(FactorBase):
     description = "Alpha191 factor 017"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3463,7 +3464,7 @@ class Alpha191_018(FactorBase):
     description = "Alpha191 factor 018"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3496,7 +3497,7 @@ class Alpha191_019(FactorBase):
     description = "Alpha191 factor 019"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3519,7 +3520,7 @@ class Alpha191_020(FactorBase):
     description = "Alpha191 factor 020"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3552,7 +3553,7 @@ class Alpha191_021(FactorBase):
     description = "Alpha191 factor 021"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3584,7 +3585,7 @@ class Alpha191_022(FactorBase):
     description = "Alpha191 factor 022"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3607,7 +3608,7 @@ class Alpha191_023(FactorBase):
     description = "Alpha191 factor 023"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3636,7 +3637,7 @@ class Alpha191_024(FactorBase):
     description = "Alpha191 factor 024"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3663,7 +3664,7 @@ class Alpha191_025(FactorBase):
     description = "Alpha191 factor 025"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3696,7 +3697,7 @@ class Alpha191_026(FactorBase):
     description = "Alpha191 factor 026"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3727,7 +3728,7 @@ class Alpha191_027(FactorBase):
     description = "Alpha191 factor 027"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3751,7 +3752,7 @@ class Alpha191_028(FactorBase):
     description = "Alpha191 factor 028"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3781,7 +3782,7 @@ class Alpha191_029(FactorBase):
     description = "Alpha191 factor 029"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3811,7 +3812,7 @@ class Alpha191_030(FactorBase):
     description = "Alpha191 factor 030 (not implemented)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3828,7 +3829,7 @@ class Alpha191_031(FactorBase):
     description = "Alpha191 factor 031"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3858,7 +3859,7 @@ class Alpha191_032(FactorBase):
     description = "Alpha191 factor 032"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3888,7 +3889,7 @@ class Alpha191_033(FactorBase):
     description = "Alpha191 factor 033"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3918,7 +3919,7 @@ class Alpha191_034(FactorBase):
     description = "Alpha191 factor 034"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3948,7 +3949,7 @@ class Alpha191_035(FactorBase):
     description = "Alpha191 factor 035"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -3978,7 +3979,7 @@ class Alpha191_036(FactorBase):
     description = "Alpha191 factor 036"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4008,7 +4009,7 @@ class Alpha191_037(FactorBase):
     description = "Alpha191 factor 037"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4038,7 +4039,7 @@ class Alpha191_038(FactorBase):
     description = "Alpha191 factor 038"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4068,7 +4069,7 @@ class Alpha191_039(FactorBase):
     description = "Alpha191 factor 039"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4098,7 +4099,7 @@ class Alpha191_040(FactorBase):
     description = "Alpha191 factor 040"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4128,7 +4129,7 @@ class Alpha191_041(FactorBase):
     description = "Alpha191 factor 041"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4158,7 +4159,7 @@ class Alpha191_042(FactorBase):
     description = "Alpha191 factor 042"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4188,7 +4189,7 @@ class Alpha191_043(FactorBase):
     description = "Alpha191 factor 043"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4218,7 +4219,7 @@ class Alpha191_044(FactorBase):
     description = "Alpha191 factor 044"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4248,7 +4249,7 @@ class Alpha191_045(FactorBase):
     description = "Alpha191 factor 045"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4278,7 +4279,7 @@ class Alpha191_046(FactorBase):
     description = "Alpha191 factor 046"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4308,7 +4309,7 @@ class Alpha191_047(FactorBase):
     description = "Alpha191 factor 047"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4338,7 +4339,7 @@ class Alpha191_048(FactorBase):
     description = "Alpha191 factor 048"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4368,7 +4369,7 @@ class Alpha191_049(FactorBase):
     description = "Alpha191 factor 049"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4398,7 +4399,7 @@ class Alpha191_050(FactorBase):
     description = "Alpha191 factor 050"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4428,7 +4429,7 @@ class Alpha191_051(FactorBase):
     description = "Alpha191 factor 051"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4458,7 +4459,7 @@ class Alpha191_052(FactorBase):
     description = "Alpha191 factor 052"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4488,7 +4489,7 @@ class Alpha191_053(FactorBase):
     description = "Alpha191 factor 053"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4518,7 +4519,7 @@ class Alpha191_054(FactorBase):
     description = "Alpha191 factor 054"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4548,7 +4549,7 @@ class Alpha191_055(FactorBase):
     description = "Alpha191 factor 055"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4578,7 +4579,7 @@ class Alpha191_056(FactorBase):
     description = "Alpha191 factor 056"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4608,7 +4609,7 @@ class Alpha191_057(FactorBase):
     description = "Alpha191 factor 057"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4638,7 +4639,7 @@ class Alpha191_058(FactorBase):
     description = "Alpha191 factor 058"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4668,7 +4669,7 @@ class Alpha191_059(FactorBase):
     description = "Alpha191 factor 059"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4698,7 +4699,7 @@ class Alpha191_060(FactorBase):
     description = "Alpha191 factor 060"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4728,7 +4729,7 @@ class Alpha191_061(FactorBase):
     description = "Alpha191 factor 061"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4758,7 +4759,7 @@ class Alpha191_062(FactorBase):
     description = "Alpha191 factor 062"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4788,7 +4789,7 @@ class Alpha191_063(FactorBase):
     description = "Alpha191 factor 063"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4818,7 +4819,7 @@ class Alpha191_064(FactorBase):
     description = "Alpha191 factor 064"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4848,7 +4849,7 @@ class Alpha191_065(FactorBase):
     description = "Alpha191 factor 065"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4878,7 +4879,7 @@ class Alpha191_066(FactorBase):
     description = "Alpha191 factor 066"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4908,7 +4909,7 @@ class Alpha191_067(FactorBase):
     description = "Alpha191 factor 067"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4938,7 +4939,7 @@ class Alpha191_068(FactorBase):
     description = "Alpha191 factor 068"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4968,7 +4969,7 @@ class Alpha191_069(FactorBase):
     description = "Alpha191 factor 069"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -4998,7 +4999,7 @@ class Alpha191_070(FactorBase):
     description = "Alpha191 factor 070"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5028,7 +5029,7 @@ class Alpha191_071(FactorBase):
     description = "Alpha191 factor 071"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5058,7 +5059,7 @@ class Alpha191_072(FactorBase):
     description = "Alpha191 factor 072"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5088,7 +5089,7 @@ class Alpha191_073(FactorBase):
     description = "Alpha191 factor 073"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5118,7 +5119,7 @@ class Alpha191_074(FactorBase):
     description = "Alpha191 factor 074"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5148,7 +5149,7 @@ class Alpha191_075(FactorBase):
     description = "Alpha191 factor 075"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5178,7 +5179,7 @@ class Alpha191_076(FactorBase):
     description = "Alpha191 factor 076"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5208,7 +5209,7 @@ class Alpha191_077(FactorBase):
     description = "Alpha191 factor 077"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5238,7 +5239,7 @@ class Alpha191_078(FactorBase):
     description = "Alpha191 factor 078"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5268,7 +5269,7 @@ class Alpha191_079(FactorBase):
     description = "Alpha191 factor 079"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5298,7 +5299,7 @@ class Alpha191_080(FactorBase):
     description = "Alpha191 factor 080"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5328,7 +5329,7 @@ class Alpha191_081(FactorBase):
     description = "Alpha191 factor 081"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5358,7 +5359,7 @@ class Alpha191_082(FactorBase):
     description = "Alpha191 factor 082"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5388,7 +5389,7 @@ class Alpha191_083(FactorBase):
     description = "Alpha191 factor 083"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5418,7 +5419,7 @@ class Alpha191_084(FactorBase):
     description = "Alpha191 factor 084"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5448,7 +5449,7 @@ class Alpha191_085(FactorBase):
     description = "Alpha191 factor 085"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5478,7 +5479,7 @@ class Alpha191_086(FactorBase):
     description = "Alpha191 factor 086"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5508,7 +5509,7 @@ class Alpha191_087(FactorBase):
     description = "Alpha191 factor 087"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5538,7 +5539,7 @@ class Alpha191_088(FactorBase):
     description = "Alpha191 factor 088"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5568,7 +5569,7 @@ class Alpha191_089(FactorBase):
     description = "Alpha191 factor 089"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5598,7 +5599,7 @@ class Alpha191_090(FactorBase):
     description = "Alpha191 factor 090"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5628,7 +5629,7 @@ class Alpha191_091(FactorBase):
     description = "Alpha191 factor 091"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5658,7 +5659,7 @@ class Alpha191_092(FactorBase):
     description = "Alpha191 factor 092"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5688,7 +5689,7 @@ class Alpha191_093(FactorBase):
     description = "Alpha191 factor 093"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5718,7 +5719,7 @@ class Alpha191_094(FactorBase):
     description = "Alpha191 factor 094"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5748,7 +5749,7 @@ class Alpha191_095(FactorBase):
     description = "Alpha191 factor 095"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5778,7 +5779,7 @@ class Alpha191_096(FactorBase):
     description = "Alpha191 factor 096"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5808,7 +5809,7 @@ class Alpha191_097(FactorBase):
     description = "Alpha191 factor 097"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5838,7 +5839,7 @@ class Alpha191_098(FactorBase):
     description = "Alpha191 factor 098"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5868,7 +5869,7 @@ class Alpha191_099(FactorBase):
     description = "Alpha191 factor 099"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5898,7 +5899,7 @@ class Alpha191_100(FactorBase):
     description = "Alpha191 factor 100"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5928,7 +5929,7 @@ class Alpha191_101(FactorBase):
     description = "Alpha191 factor 101"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5958,7 +5959,7 @@ class Alpha191_102(FactorBase):
     description = "Alpha191 factor 102"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -5988,7 +5989,7 @@ class Alpha191_103(FactorBase):
     description = "Alpha191 factor 103"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6018,7 +6019,7 @@ class Alpha191_104(FactorBase):
     description = "Alpha191 factor 104"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6048,7 +6049,7 @@ class Alpha191_105(FactorBase):
     description = "Alpha191 factor 105"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6078,7 +6079,7 @@ class Alpha191_106(FactorBase):
     description = "Alpha191 factor 106"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6108,7 +6109,7 @@ class Alpha191_107(FactorBase):
     description = "Alpha191 factor 107"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6138,7 +6139,7 @@ class Alpha191_108(FactorBase):
     description = "Alpha191 factor 108"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6168,7 +6169,7 @@ class Alpha191_109(FactorBase):
     description = "Alpha191 factor 109"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6198,7 +6199,7 @@ class Alpha191_110(FactorBase):
     description = "Alpha191 factor 110"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6228,7 +6229,7 @@ class Alpha191_111(FactorBase):
     description = "Alpha191 factor 111"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6258,7 +6259,7 @@ class Alpha191_112(FactorBase):
     description = "Alpha191 factor 112"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6288,7 +6289,7 @@ class Alpha191_113(FactorBase):
     description = "Alpha191 factor 113"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6318,7 +6319,7 @@ class Alpha191_114(FactorBase):
     description = "Alpha191 factor 114"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6348,7 +6349,7 @@ class Alpha191_115(FactorBase):
     description = "Alpha191 factor 115"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6378,7 +6379,7 @@ class Alpha191_116(FactorBase):
     description = "Alpha191 factor 116"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6408,7 +6409,7 @@ class Alpha191_117(FactorBase):
     description = "Alpha191 factor 117"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6438,7 +6439,7 @@ class Alpha191_118(FactorBase):
     description = "Alpha191 factor 118"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6468,7 +6469,7 @@ class Alpha191_119(FactorBase):
     description = "Alpha191 factor 119"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6498,7 +6499,7 @@ class Alpha191_120(FactorBase):
     description = "Alpha191 factor 120"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6528,7 +6529,7 @@ class Alpha191_121(FactorBase):
     description = "Alpha191 factor 121"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6558,7 +6559,7 @@ class Alpha191_122(FactorBase):
     description = "Alpha191 factor 122"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6588,7 +6589,7 @@ class Alpha191_123(FactorBase):
     description = "Alpha191 factor 123"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6618,7 +6619,7 @@ class Alpha191_124(FactorBase):
     description = "Alpha191 factor 124"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6648,7 +6649,7 @@ class Alpha191_125(FactorBase):
     description = "Alpha191 factor 125"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6678,7 +6679,7 @@ class Alpha191_126(FactorBase):
     description = "Alpha191 factor 126"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6708,7 +6709,7 @@ class Alpha191_127(FactorBase):
     description = "Alpha191 factor 127"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6738,7 +6739,7 @@ class Alpha191_128(FactorBase):
     description = "Alpha191 factor 128"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6768,7 +6769,7 @@ class Alpha191_129(FactorBase):
     description = "Alpha191 factor 129"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6798,7 +6799,7 @@ class Alpha191_130(FactorBase):
     description = "Alpha191 factor 130"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6828,7 +6829,7 @@ class Alpha191_131(FactorBase):
     description = "Alpha191 factor 131"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6858,7 +6859,7 @@ class Alpha191_132(FactorBase):
     description = "Alpha191 factor 132"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6888,7 +6889,7 @@ class Alpha191_133(FactorBase):
     description = "Alpha191 factor 133"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6918,7 +6919,7 @@ class Alpha191_134(FactorBase):
     description = "Alpha191 factor 134"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6948,7 +6949,7 @@ class Alpha191_135(FactorBase):
     description = "Alpha191 factor 135"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -6978,7 +6979,7 @@ class Alpha191_136(FactorBase):
     description = "Alpha191 factor 136"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7008,7 +7009,7 @@ class Alpha191_137(FactorBase):
     description = "Alpha191 factor 137"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7038,7 +7039,7 @@ class Alpha191_138(FactorBase):
     description = "Alpha191 factor 138"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7068,7 +7069,7 @@ class Alpha191_139(FactorBase):
     description = "Alpha191 factor 139"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7098,7 +7099,7 @@ class Alpha191_140(FactorBase):
     description = "Alpha191 factor 140"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7128,7 +7129,7 @@ class Alpha191_141(FactorBase):
     description = "Alpha191 factor 141"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7158,7 +7159,7 @@ class Alpha191_142(FactorBase):
     description = "Alpha191 factor 142"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7188,7 +7189,7 @@ class Alpha191_143(FactorBase):
     description = "Alpha191 factor 143"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7218,7 +7219,7 @@ class Alpha191_144(FactorBase):
     description = "Alpha191 factor 144"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7248,7 +7249,7 @@ class Alpha191_145(FactorBase):
     description = "Alpha191 factor 145"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7278,7 +7279,7 @@ class Alpha191_146(FactorBase):
     description = "Alpha191 factor 146"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7308,7 +7309,7 @@ class Alpha191_147(FactorBase):
     description = "Alpha191 factor 147"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7338,7 +7339,7 @@ class Alpha191_148(FactorBase):
     description = "Alpha191 factor 148"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7368,7 +7369,7 @@ class Alpha191_149(FactorBase):
     description = "Alpha191 factor 149"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7398,7 +7399,7 @@ class Alpha191_150(FactorBase):
     description = "Alpha191 factor 150"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7428,7 +7429,7 @@ class Alpha191_151(FactorBase):
     description = "Alpha191 factor 151"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7458,7 +7459,7 @@ class Alpha191_152(FactorBase):
     description = "Alpha191 factor 152"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7488,7 +7489,7 @@ class Alpha191_153(FactorBase):
     description = "Alpha191 factor 153"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7518,7 +7519,7 @@ class Alpha191_154(FactorBase):
     description = "Alpha191 factor 154"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7548,7 +7549,7 @@ class Alpha191_155(FactorBase):
     description = "Alpha191 factor 155"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7578,7 +7579,7 @@ class Alpha191_156(FactorBase):
     description = "Alpha191 factor 156"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7608,7 +7609,7 @@ class Alpha191_157(FactorBase):
     description = "Alpha191 factor 157"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7638,7 +7639,7 @@ class Alpha191_158(FactorBase):
     description = "Alpha191 factor 158"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7668,7 +7669,7 @@ class Alpha191_159(FactorBase):
     description = "Alpha191 factor 159"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7698,7 +7699,7 @@ class Alpha191_160(FactorBase):
     description = "Alpha191 factor 160"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7728,7 +7729,7 @@ class Alpha191_161(FactorBase):
     description = "Alpha191 factor 161"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7758,7 +7759,7 @@ class Alpha191_162(FactorBase):
     description = "Alpha191 factor 162"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7788,7 +7789,7 @@ class Alpha191_163(FactorBase):
     description = "Alpha191 factor 163"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7818,7 +7819,7 @@ class Alpha191_164(FactorBase):
     description = "Alpha191 factor 164"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7848,7 +7849,7 @@ class Alpha191_165(FactorBase):
     description = "Alpha191 factor 165"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7879,7 +7880,7 @@ class Alpha191_166(FactorBase):
     description = "Alpha191 factor 166"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7909,7 +7910,7 @@ class Alpha191_167(FactorBase):
     description = "Alpha191 factor 167"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7939,7 +7940,7 @@ class Alpha191_168(FactorBase):
     description = "Alpha191 factor 168"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7969,7 +7970,7 @@ class Alpha191_169(FactorBase):
     description = "Alpha191 factor 169"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -7999,7 +8000,7 @@ class Alpha191_170(FactorBase):
     description = "Alpha191 factor 170"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8029,7 +8030,7 @@ class Alpha191_171(FactorBase):
     description = "Alpha191 factor 171"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8059,7 +8060,7 @@ class Alpha191_172(FactorBase):
     description = "Alpha191 factor 172"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8089,7 +8090,7 @@ class Alpha191_173(FactorBase):
     description = "Alpha191 factor 173"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8119,7 +8120,7 @@ class Alpha191_174(FactorBase):
     description = "Alpha191 factor 174"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8149,7 +8150,7 @@ class Alpha191_175(FactorBase):
     description = "Alpha191 factor 175"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8179,7 +8180,7 @@ class Alpha191_176(FactorBase):
     description = "Alpha191 factor 176"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8209,7 +8210,7 @@ class Alpha191_177(FactorBase):
     description = "Alpha191 factor 177"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8239,7 +8240,7 @@ class Alpha191_178(FactorBase):
     description = "Alpha191 factor 178"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8269,7 +8270,7 @@ class Alpha191_179(FactorBase):
     description = "Alpha191 factor 179"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8299,7 +8300,7 @@ class Alpha191_180(FactorBase):
     description = "Alpha191 factor 180"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8329,7 +8330,7 @@ class Alpha191_181(FactorBase):
     description = "Alpha191 factor 181"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8359,7 +8360,7 @@ class Alpha191_182(FactorBase):
     description = "Alpha191 factor 182"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8389,7 +8390,7 @@ class Alpha191_183(FactorBase):
     description = "Alpha191 factor 183"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8417,7 +8418,7 @@ class Alpha191_184(FactorBase):
     description = "Alpha191 factor 184"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8447,7 +8448,7 @@ class Alpha191_185(FactorBase):
     description = "Alpha191 factor 185"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8477,7 +8478,7 @@ class Alpha191_186(FactorBase):
     description = "Alpha191 factor 186"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8507,7 +8508,7 @@ class Alpha191_187(FactorBase):
     description = "Alpha191 factor 187"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8537,7 +8538,7 @@ class Alpha191_188(FactorBase):
     description = "Alpha191 factor 188"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8567,7 +8568,7 @@ class Alpha191_189(FactorBase):
     description = "Alpha191 factor 189"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8597,7 +8598,7 @@ class Alpha191_190(FactorBase):
     description = "Alpha191 factor 190"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
@@ -8627,7 +8628,7 @@ class Alpha191_191(FactorBase):
     description = "Alpha191 factor 191"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count", 250)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         fetch_count = count + 60
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:

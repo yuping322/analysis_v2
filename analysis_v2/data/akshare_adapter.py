@@ -1415,6 +1415,49 @@ class AKShareDataSource(AbstractDataSource):
             _log_api_error(f"get_stock_info for {symbol}", e)
             return {}
 
+    def get_ah_premium(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取AH股溢价数据
+
+        使用 ak.ah_market 获取AH股溢价数据。
+        """
+        self._require_available()
+        try:
+            df = ak.ah_market()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "序号": "index",
+                "代码": "symbol",
+                "名称": "name",
+                "最新价": "a_price",
+                "涨跌幅": "change_pct",
+                "今开": "open",
+                "最高": "high",
+                "最低": "low",
+                "昨收": "prev_close",
+                "H股代码": "h_symbol",
+                "H股名称": "h_name",
+                "H股最新价": "h_price",
+                "H股涨跌幅": "h_change_pct",
+                "H股昨收": "h_prev_close",
+            }
+            existing_cols = {k: v for k, v in col_map.items() if k in df.columns}
+            df = df.rename(columns=existing_cols)
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+                df = df.sort_index()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_ah_premium for {symbol}", e)
+            return pd.DataFrame()
+
     def get_margin_trading(
         self,
         symbol: str,
@@ -1691,14 +1734,76 @@ class AKShareDataSource(AbstractDataSource):
             _log_api_error("get_limit_stats", e)
             return pd.DataFrame()
 
-    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """大宗交易"""
+    def get_limit_list(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """个股涨跌停历史列表"""
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_blocktrade_em(symbol=ak_symbol, start_date=start_date or "", end_date=end_date or "")
+            # AKShare 无直接个股涨跌停历史 API，使用 stock_zt_pool_previous_em 间接获取
+            # 获取日期范围
+            if start_date and end_date:
+                dates = pd.bdate_range(start=start_date, end=end_date)
+            elif start_date:
+                dates = pd.bdate_range(start=start_date, periods=60)
+            elif end_date:
+                dates = pd.bdate_range(end=end_date, periods=60)
+            else:
+                dates = pd.bdate_range(end=pd.Timestamp.today(), periods=30)
+
+            symbol_code = self._normalize_symbol(symbol)
+            all_data = []
+            for d in dates[-30:]:  # 最近30个交易日
+                date_str = d.strftime("%Y%m%d")
+                try:
+                    df = ak.stock_zt_pool_em(date=date_str)
+                    if df is not None and not df.empty:
+                        if "代码" in df.columns:
+                            df = df[df["代码"] == symbol_code]
+                            if not df.empty:
+                                df["date"] = d.strftime("%Y-%m-%d")
+                                df["limit_type"] = "涨停"
+                                all_data.append(df)
+                except Exception:
+                    continue
+                try:
+                    df = ak.stock_zt_pool_dtgc_em(date=date_str)
+                    if df is not None and not df.empty:
+                        if "代码" in df.columns:
+                            df = df[df["代码"] == symbol_code]
+                            if not df.empty:
+                                df["date"] = d.strftime("%Y-%m-%d")
+                                df["limit_type"] = "跌停"
+                                all_data.append(df)
+                except Exception:
+                    continue
+
+            if not all_data:
+                return pd.DataFrame()
+            return pd.concat(all_data, ignore_index=True)
+        except Exception as e:
+            _log_api_error(f"get_limit_list for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """大宗交易 - 个股"""
+        self._require_available()
+        try:
+            sd = self._normalize_date(start_date) if start_date else None
+            ed = self._normalize_date(end_date) if end_date else None
+            # stock_dzjy_mrtj: 大宗交易每日统计，按日期范围获取
+            df = ak.stock_dzjy_mrtj(start_date=sd, end_date=ed)
             if df is None or df.empty:
                 return pd.DataFrame()
+            # 按 symbol 过滤
+            symbol_code = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
             _log_api_error(f"get_block_deal for {symbol}", e)
@@ -1706,16 +1811,27 @@ class AKShareDataSource(AbstractDataSource):
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         """大宗交易汇总"""
-        return self.get_block_deal("", start_date=date, end_date=date)
+        self._require_available()
+        try:
+            nd = self._normalize_date(date)
+            # stock_dzjy_sctj: 大宗交易统计汇总
+            df = ak.stock_dzjy_sctj()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_block_deal_summary for {date}", e)
+            return pd.DataFrame()
 
     # ==================== 8. 公司事件 ====================
 
     def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """股权质押"""
+        """股权质押 - 个股明细"""
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_gpzy_pledge_ratio_detail_em(symbol=ak_symbol)
+            # 使用 per-stock 版本
+            df = ak.stock_gpzy_individual_pledge_ratio_detail_em(symbol=ak_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -1727,10 +1843,9 @@ class AKShareDataSource(AbstractDataSource):
         """限售解禁"""
         self._require_available()
         try:
-            df = ak.stock_restricted_release_queue_em(
-                start_date=start_date or "",
-                end_date=end_date or "",
-            )
+            sd = self._normalize_date(start_date) if start_date else ""
+            ed = self._normalize_date(end_date) if end_date else ""
+            df = ak.stock_restricted_release_detail_em(start_date=sd, end_date=ed)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -1746,10 +1861,16 @@ class AKShareDataSource(AbstractDataSource):
         """股票回购"""
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_repurchase_em(symbol=ak_symbol)
+            # stock_repurchase_em 不支持 symbol 参数，返回全量数据
+            df = ak.stock_repurchase_em()
             if df is None or df.empty:
                 return pd.DataFrame()
+            # 按 symbol 过滤
+            symbol_code = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
             _log_api_error(f"get_repurchase_data for {symbol}", e)
@@ -1760,7 +1881,8 @@ class AKShareDataSource(AbstractDataSource):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_ypfp_em(symbol=ak_symbol)
+            # stock_profit_forecast_em 返回全部股票盈利预测
+            df = ak.stock_profit_forecast_em(symbol=ak_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -1776,10 +1898,17 @@ class AKShareDataSource(AbstractDataSource):
         """机构调研"""
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_jgdy_tj_em(symbol=ak_symbol)
+            # stock_jgdy_tj_em 使用日期参数，不支持 symbol 过滤
+            date_str = self._normalize_date(start_date) if start_date else "20240101"
+            df = ak.stock_jgdy_tj_em(date=date_str)
             if df is None or df.empty:
                 return pd.DataFrame()
+            # 按 symbol 过滤
+            symbol_code = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
             _log_api_error(f"get_institutional_research for {symbol}", e)
@@ -1997,7 +2126,7 @@ class AKShareDataSource(AbstractDataSource):
         """黄金价格"""
         self._require_available()
         try:
-            df = ak.macro_china_gold_price()
+            df = ak.macro_china_fx_gold()
             if df is None or df.empty:
                 return pd.DataFrame()
             return df

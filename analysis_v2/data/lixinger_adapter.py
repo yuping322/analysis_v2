@@ -9,6 +9,7 @@
 import logging
 import time
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional, List, Dict, ClassVar
 
 import pandas as pd
@@ -101,6 +102,41 @@ class LixingerClient:
     def is_available(self) -> bool:
         return bool(self._token)
 
+    def batch_query(
+        self,
+        api_suffix: str,
+        params_list: List[dict],
+        timeout: int = 30,
+        max_workers: int = 5,
+    ) -> List[dict]:
+        """并发批量查询
+
+        Args:
+            api_suffix: API 后缀
+            params_list: 请求参数列表，每个元素是一次独立请求的参数
+            timeout: 单次超时秒数
+            max_workers: 最大并发线程数
+
+        Returns:
+            与 params_list 等长的结果列表，失败元素为 {"code": -1, "data": []}
+        """
+        results = [None] * len(params_list)
+
+        def _query(idx: int, params: dict) -> tuple:
+            try:
+                return idx, self.query_api(api_suffix, params, timeout)
+            except Exception as e:
+                logger.warning("Lixinger batch query %s[%d] failed: %s", api_suffix, idx, e)
+                return idx, {"code": -1, "data": []}
+
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {executor.submit(_query, i, p): i for i, p in enumerate(params_list)}
+            for future in as_completed(futures):
+                idx, result = future.result()
+                results[idx] = result
+
+        return results
+
 
 # ===========================================================================
 # LixingerDataSource - 数据源实现
@@ -151,6 +187,11 @@ class LixingerDataSource(AbstractDataSource):
     def __init__(self):
         self._client = LixingerClient()
         self._available = self._client.is_available
+        self._max_workers = 5  # 并发线程数
+
+    def _set_max_workers(self, n: int):
+        """设置并发线程数"""
+        self._max_workers = max(1, n)
 
     def is_available(self) -> bool:
         return self._available
@@ -187,6 +228,10 @@ class LixingerDataSource(AbstractDataSource):
         except Exception as e:
             logger.warning("Lixinger API %s failed: %s", api_suffix, e)
             return {"code": -1, "data": []}
+
+    def _batch_query_ds(self, api_suffix: str, params_list: List[dict]) -> List[dict]:
+        """LixingerDataSource 的并发批量查询代理"""
+        return self._client.batch_query(api_suffix, params_list, max_workers=self._max_workers)
 
     # =========================================================================
     # 1. 行情数据
@@ -267,14 +312,22 @@ class LixingerDataSource(AbstractDataSource):
         count: Optional[int] = None,
         adjust: AdjustType = "qfq",
     ) -> Dict[str, pd.DataFrame]:
+        """理杏仁 candlestick API 只支持单 stockCode，使用并发并行请求"""
         result = {}
-        for symbol in symbols:
+
+        def _fetch(symbol: str) -> tuple:
             try:
-                result[symbol] = self.get_stock_daily(symbol, start_date, end_date, count, adjust)
-                time.sleep(0.1)
+                return symbol, self.get_stock_daily(symbol, start_date, end_date, count, adjust)
             except Exception as e:
                 logger.error("get_stock_daily_batch failed for %s: %s", symbol, e)
-                result[symbol] = pd.DataFrame()
+                return symbol, pd.DataFrame()
+
+        with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
+            futures = {executor.submit(_fetch, s): s for s in symbols}
+            for future in as_completed(futures):
+                symbol, df = future.result()
+                result[symbol] = df
+
         return result
 
     def get_stock_minute(
@@ -361,36 +414,38 @@ class LixingerDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> Dict[str, pd.DataFrame]:
-        """理杏仁支持批量查询估值（stockCodes 数组，最多 100 个）"""
+        """理杏仁支持批量查询估值（stockCodes 数组，最多 100 个）
+        注意：使用 startDate 时 API 限制只能传一个 stockCode，此时降级为并发逐条请求
+        """
         self._require_available()
-        result = {}
 
-        # 理杏仁一次最多 100 个 stockCodes
+        # 当使用 startDate 时，API 限制只能传一个 stockCode，改用并发
+        if start_date is not None:
+            return self._get_valuation_batch_concurrent(symbols, start_date, end_date)
+
+        result = {}
         batch_size = 100
         codes = [self._normalize_symbol(s) for s in symbols]
 
         for i in range(0, len(codes), batch_size):
             batch = codes[i : i + batch_size]
+            batch_symbols = symbols[i : i + batch_size]
             params = {"stockCodes": batch, "metricsList": self._VALUATION_METRICS}
 
-            if start_date:
-                params["startDate"] = start_date
-                if end_date:
-                    params["endDate"] = end_date
-            elif end_date:
+            if end_date:
                 params["date"] = end_date
             else:
                 params["date"] = "latest"
 
             resp = self._query("cn/company/fundamental/non_financial", params)
             if resp.get("code") != 1:
-                for sym in symbols[i : i + batch_size]:
+                for sym in batch_symbols:
                     result[sym] = pd.DataFrame()
                 continue
 
             data = resp.get("data", [])
             if not data:
-                for sym in symbols[i : i + batch_size]:
+                for sym in batch_symbols:
                     result[sym] = pd.DataFrame()
                 continue
 
@@ -416,12 +471,35 @@ class LixingerDataSource(AbstractDataSource):
                 result[sym] = row_df
 
             # 填充缺失的股票
-            for sym in symbols[i : i + batch_size]:
+            for sym in batch_symbols:
                 if sym not in result:
                     result[sym] = pd.DataFrame()
 
-            time.sleep(0.1)
+        return result
 
+    def _get_valuation_batch_concurrent(
+        self,
+        symbols: List[str],
+        start_date: str,
+        end_date: Optional[str],
+    ) -> Dict[str, pd.DataFrame]:
+        """startDate 模式下并发逐条请求"""
+        result = {}
+
+        def _fetch(symbol: str) -> tuple:
+            try:
+                return symbol, self.get_valuation(symbol, start_date, end_date)
+            except Exception as e:
+                logger.error("get_valuation_batch failed for %s: %s", symbol, e)
+                return symbol, pd.DataFrame()
+
+        with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
+            futures = {executor.submit(_fetch, s): s for s in symbols}
+            for future in as_completed(futures):
+                symbol, df = future.result()
+                result[symbol] = df
+
+        return result
         return result
 
     def get_index_valuation(
@@ -493,50 +571,80 @@ class LixingerDataSource(AbstractDataSource):
         table: FinancialTable,
         period: ReportPeriod = "quarterly",
     ) -> pd.DataFrame:
+        batch = self.get_financial_batch([symbol], table, period)
+        return batch.get(symbol, pd.DataFrame())
+
+    def get_financial_batch(
+        self,
+        symbols: List[str],
+        table: FinancialTable,
+        period: ReportPeriod = "quarterly",
+    ) -> Dict[str, pd.DataFrame]:
+        """理杏仁 fs/non_financial 支持 stockCodes 数组（上限 100），批量请求"""
         self._require_available()
-        try:
-            code = self._normalize_symbol(symbol)
+        result: Dict[str, pd.DataFrame] = {}
 
-            table_metrics = {
-                "income": self._INCOME_METRICS,
-                "balance": self._BALANCE_METRICS,
-                "cashflow": self._CASHFLOW_METRICS,
-            }
-            metrics = table_metrics.get(table)
-            if metrics is None:
-                logger.error("Unknown financial table: %s", table)
-                return pd.DataFrame()
+        table_metrics = {
+            "income": self._INCOME_METRICS,
+            "balance": self._BALANCE_METRICS,
+            "cashflow": self._CASHFLOW_METRICS,
+        }
+        metrics = table_metrics.get(table)
+        if metrics is None:
+            logger.error("Unknown financial table: %s", table)
+            return {s: pd.DataFrame() for s in symbols}
 
-            params = {"stockCodes": [code], "metricsList": metrics, "date": "latest"}
+        codes = [self._normalize_symbol(s) for s in symbols]
+        batch_size = 100
+
+        for i in range(0, len(codes), batch_size):
+            batch_codes = codes[i : i + batch_size]
+            batch_symbols = symbols[i : i + batch_size]
+            params = {"stockCodes": batch_codes, "metricsList": metrics, "date": "latest"}
 
             resp = self._query("cn/company/fs/non_financial", params)
             if resp.get("code") != 1:
-                return pd.DataFrame()
+                for sym in batch_symbols:
+                    result[sym] = pd.DataFrame()
+                continue
 
             data = resp.get("data", [])
             if not data:
-                return pd.DataFrame()
+                for sym in batch_symbols:
+                    result[sym] = pd.DataFrame()
+                continue
 
             df = pd.json_normalize(data)
             df = df.rename(columns=self._FINANCIAL_COL_MAP)
 
             if "date" not in df.columns:
-                return pd.DataFrame()
+                for sym in batch_symbols:
+                    result[sym] = pd.DataFrame()
+                continue
 
-            df = self._set_datetime_index(df, "date")
+            # 按 stockCode/symbol 分组
+            if "symbol" in df.columns:
+                for _, group in df.groupby("symbol"):
+                    result[group.name] = self._process_financial_group(group, period)
 
-            if period == "annual":
-                df = df[df.index.month == 12]
-            elif period == "ttm":
-                df = df.tail(4)
+            # 填充缺失的股票
+            for sym in batch_symbols:
+                if sym not in result:
+                    result[sym] = pd.DataFrame()
 
-            numeric_only = [c for c in df.columns if c not in {"symbol", "date", "currency", "reportType", "fsTableType", "areaCode", "market", "standardDate", "reportDate"}]
-            df = self._to_numeric_cols(df, numeric_only)
+        return result
 
-            return df.sort_index()
-        except Exception as e:
-            logger.error("get_financial failed for %s, table=%s: %s", symbol, table, e)
-            return pd.DataFrame()
+    def _process_financial_group(self, df: pd.DataFrame, period: ReportPeriod) -> pd.DataFrame:
+        """处理单个股票的财务数据分组"""
+        sub = df.copy()
+        sub = self._set_datetime_index(sub, "date")
+        if period == "annual":
+            sub = sub[sub.index.month == 12]
+        elif period == "ttm":
+            sub = sub.tail(4)
+        numeric_only = [c for c in sub.columns if c not in {"symbol", "date", "currency", "reportType", "fsTableType", "areaCode", "market", "standardDate", "reportDate"}]
+        sub = self._to_numeric_cols(sub, numeric_only)
+        return sub.sort_index()
 
     def get_finance_indicators(
         self,
@@ -748,39 +856,40 @@ class LixingerDataSource(AbstractDataSource):
         symbols: List[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
+        """理杏仁 cn/company/industries 只支持单 stockCode，使用并发并行请求"""
         self._require_available()
-        try:
-            rows = []
-            for symbol in symbols:
-                code = self._normalize_symbol(symbol)
-                try:
-                    resp = self._query("cn/company/industries", {"stockCode": code})
-                    if resp.get("code") == 1 and resp.get("data"):
-                        industries = resp["data"]
-                        industry = None
-                        name = None
-                        for item in industries:
-                            if "name" in item:
-                                name = item["name"]
-                            if "industryName" in item:
-                                industry = item["industryName"]
-                        rows.append({
-                            "symbol": symbol,
-                            "industry": industry,
-                            "industry_code": None,
-                            "name": name,
-                        })
-                    else:
-                        rows.append({"symbol": symbol, "industry": None, "industry_code": None, "name": None})
-                except Exception as e:
-                    logger.warning("get_industry_classification failed for %s: %s", symbol, e)
-                    rows.append({"symbol": symbol, "industry": None, "industry_code": None, "name": None})
-                time.sleep(0.1)
+        rows = []
 
-            return pd.DataFrame(rows)
-        except Exception as e:
-            logger.error("get_industry_classification failed: %s", e)
-            return pd.DataFrame()
+        def _fetch(symbol: str) -> dict:
+            code = self._normalize_symbol(symbol)
+            try:
+                resp = self._query("cn/company/industries", {"stockCode": code})
+                if resp.get("code") == 1 and resp.get("data"):
+                    industries = resp["data"]
+                    industry = None
+                    name = None
+                    for item in industries:
+                        if "name" in item:
+                            name = item["name"]
+                            # 使用 source 过滤申万行业
+                            if level == "sw_l1" and item.get("source") == "sw":
+                                industry = item["name"]
+                                break
+                            elif item.get("source") == "sw_2021":
+                                industry = item["name"]
+                                break
+                    return {"symbol": symbol, "industry": industry, "industry_code": None, "name": name}
+                return {"symbol": symbol, "industry": None, "industry_code": None, "name": None}
+            except Exception as e:
+                logger.warning("get_industry_classification failed for %s: %s", symbol, e)
+                return {"symbol": symbol, "industry": None, "industry_code": None, "name": None}
+
+        with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
+            futures = {executor.submit(_fetch, s): s for s in symbols}
+            for future in as_completed(futures):
+                rows.append(future.result())
+
+        return pd.DataFrame(rows)
 
     # =========================================================================
     # 5. 宏观与情绪数据
@@ -958,35 +1067,56 @@ class LixingerDataSource(AbstractDataSource):
             return pd.DatetimeIndex([])
 
     def get_stock_info(self, symbol: str) -> Dict:
+        batch = self.get_stock_info_batch([symbol])
+        return batch.get(symbol, {})
+
+    def get_stock_info_batch(
+        self,
+        symbols: List[str],
+    ) -> Dict[str, Dict]:
+        """理杏仁 cn/company 支持 stockCodes 数组（上限 100），批量请求"""
         self._require_available()
-        try:
-            code = self._normalize_symbol(symbol)
-            resp = self._query("cn/company", {"stockCodes": [code]})
+        result: Dict[str, Dict] = {}
+
+        codes = [self._normalize_symbol(s) for s in symbols]
+        batch_size = 100
+
+        for i in range(0, len(codes), batch_size):
+            batch_codes = codes[i : i + batch_size]
+            batch_symbols = symbols[i : i + batch_size]
+            resp = self._query("cn/company", {"stockCodes": batch_codes})
             if resp.get("code") != 1:
-                return {}
+                for sym in batch_symbols:
+                    result[sym] = {}
+                continue
 
             data = resp.get("data", [])
             if not data:
-                return {}
+                for sym in batch_symbols:
+                    result[sym] = {}
+                continue
 
-            item = data[0]
-            info = {}
-            if "stockName" in item:
-                info["name"] = item["stockName"]
-            elif "name" in item:
-                info["name"] = item["name"]
-            else:
-                info["name"] = None
+            # 按 stockCode 建立映射
+            code_to_info = {}
+            for item in data:
+                code = item.get("stockCode", "")
+                info = {
+                    "name": item.get("stockName") or item.get("name") or None,
+                    "industry": item.get("industryName") or item.get("industry") or None,
+                    "list_date": item.get("ipoDate") or item.get("listDate") or None,
+                    "delist_date": item.get("delistedDate") or None,
+                    "special_name": item.get("specialTreatment") or None,
+                    "market": item.get("market"),
+                    "exchange": item.get("exchange"),
+                    "area_code": item.get("areaCode"),
+                    "fs_table_type": item.get("fsTableType"),
+                }
+                code_to_info[code] = info
 
-            info["industry"] = item.get("industryName") or item.get("industry") or None
-            info["list_date"] = item.get("listDate") or None
-            info["delist_date"] = item.get("delistDate") or None
-            info["special_name"] = item.get("specialTreatment") or None
+            for sym, code in zip(batch_symbols, batch_codes):
+                result[sym] = code_to_info.get(code, {})
 
-            return info
-        except Exception as e:
-            logger.error("get_stock_info failed for %s: %s", symbol, e)
-            return {}
+        return result
 
     def get_margin_trading(
         self,
@@ -1017,8 +1147,16 @@ class LixingerDataSource(AbstractDataSource):
 
             col_map = {
                 "date": "date",
+                "financingPurchaseAmount": "margin_buy",
+                "financingRepaymentAmount": "margin_repay",
                 "financingBalance": "margin_balance",
+                "securitiesSellVolume": "short_sell_volume",
+                "securitiesRepaymentVolume": "short_repay_volume",
+                "securitiesSellAmount": "short_sell_amount",
+                "securitiesRepaymentAmount": "short_repay_amount",
                 "securitiesBalance": "short_balance",
+                "securitiesMargin": "short_margin",
+                "financingSecuritiesBalance": "margin_securities_balance",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
@@ -1026,7 +1164,11 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["margin_balance", "short_balance"])
+            num_cols = ["margin_buy", "margin_repay", "margin_balance",
+                        "short_sell_volume", "short_repay_volume", "short_sell_amount",
+                        "short_repay_amount", "short_balance", "short_margin",
+                        "margin_securities_balance"]
+            df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -1080,8 +1222,8 @@ class LixingerDataSource(AbstractDataSource):
 
             col_map = {
                 "date": "date",
-                "shareholderCount": "num_shareholders",
-                "shareholderCountChange": "num_shareholders_change",
+                "total": "num_shareholders",
+                "shareholdersNumberChangeRate": "num_shareholders_change",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 

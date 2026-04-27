@@ -9,6 +9,8 @@ import ast
 import logging
 import threading
 
+from ..core.config import DEFAULT_COUNT
+
 logger = logging.getLogger(__name__)
 
 
@@ -24,7 +26,7 @@ class FetchMixin:
         self,
         symbol: str,
         end_date: Optional[str] = None,
-        count: int = 100,
+        count: int = DEFAULT_COUNT,
     ) -> pd.DataFrame:
         """获取 OHLCV 数据"""
         from ..data.fetcher import get_ohlcv
@@ -34,7 +36,7 @@ class FetchMixin:
         self,
         symbols: List[str],
         end_date: Optional[str] = None,
-        count: int = 100,
+        count: int = DEFAULT_COUNT,
     ) -> Dict[str, pd.DataFrame]:
         """批量获取 OHLCV 数据"""
         from ..data.fetcher import get_stock_daily_batch
@@ -78,7 +80,7 @@ class FactorBase(ABC, FetchMixin):
             def compute(self, symbol, end_date=None, **kwargs):
                 from ..data.fetcher import get_ohlcv
                 from ..indicators import ma
-                df = get_ohlcv(symbol, end_date=end_date, count=100)
+                df = get_ohlcv(symbol, end_date=end_date, count=DEFAULT_COUNT)
                 return ma(df['close'], 5)
     """
 
@@ -230,7 +232,7 @@ class FactorBase(ABC, FetchMixin):
         symbol: str,
         end_date: Optional[str],
         kwargs: dict,
-        default_count: int = 100,
+        default_count: int = DEFAULT_COUNT,
         warmup: int = 50,
     ) -> tuple:
         """Fetch OHLCV data with warmup buffer.
@@ -287,7 +289,7 @@ class ExpressionFactor(FactorBase):
         self,
         symbol: str,
         end_date: Optional[str] = None,
-        count: int = 100,
+        count: int = DEFAULT_COUNT,
         **kwargs
     ) -> pd.Series:
         """
@@ -776,7 +778,7 @@ class FactorRegistry:
                 output_names=kwargs.pop("output_names", None),
                 category=kwargs.pop("category", "technical"),
                 description=kwargs.pop("description", ""),
-                default_count=kwargs.pop("default_count", 100),
+                default_count=kwargs.pop("default_count", DEFAULT_COUNT),
             )
         else:
             instance = factor_or_cls

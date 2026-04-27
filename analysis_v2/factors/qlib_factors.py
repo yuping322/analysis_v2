@@ -24,6 +24,7 @@ import pandas as pd
 
 from .base import FactorBase, FactorRegistry
 from .factory import IndicatorFactor, register_factor
+from ..core.config import FACTOR_FALLBACK_COUNT
 from ..indicators import qlib as qlib_ind
 from ..data.fetcher import get_ohlcv
 
@@ -54,7 +55,7 @@ class QlibAlphaFactor(FactorBase):
         self,
         symbol: str,
         end_date: Optional[str] = None,
-        count: int = 250,
+        count: int = FACTOR_FALLBACK_COUNT,
         **kwargs,
     ) -> pd.Series:
         df = get_ohlcv(symbol, end_date=end_date, count=count + 60)

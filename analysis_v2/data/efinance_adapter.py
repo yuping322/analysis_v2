@@ -196,6 +196,9 @@ class EFinanceDataSource(AbstractDataSource):
     def get_stock_info(self, symbol: str) -> Dict:
         return {}
 
+    def get_ah_premium(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_ah_premium")
+
     def get_margin_trading(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         raise NotImplementedError("eFinance does not support get_margin_trading")
 
@@ -206,6 +209,7 @@ class EFinanceDataSource(AbstractDataSource):
     def get_limit_up_pool(self, date: str) -> pd.DataFrame: return pd.DataFrame()
     def get_limit_down_pool(self, date: str) -> pd.DataFrame: return pd.DataFrame()
     def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_limit_list(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
     def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
     def get_block_deal_summary(self, date: str) -> pd.DataFrame: return pd.DataFrame()
     def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()

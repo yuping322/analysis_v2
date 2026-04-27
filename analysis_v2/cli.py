@@ -26,6 +26,8 @@ from typing import Any, List, Optional
 
 import pandas as pd
 
+from .core.config import DEFAULT_COUNT
+
 
 def _display_width(s: str) -> int:
     """计算字符串在终端中的显示宽度（CJK字符算2格）"""
@@ -169,7 +171,7 @@ def read_single_factor(
     factor_name: str,
     symbol: str,
     end_date: Optional[str] = None,
-    count: int = 100,
+    count: int = DEFAULT_COUNT,
 ) -> pd.DataFrame:
     from analysis_v2.factors import FactorRegistry
     _init()
@@ -433,7 +435,7 @@ def main() -> int:
     p_api.add_argument("--factors", type=str, required=True, help="因子名称，逗号分隔")
     p_api.add_argument("--start", type=str, help="起始日期")
     p_api.add_argument("--end", type=str, help="截止日期")
-    p_api.add_argument("--count", type=int, default=100, help="回溯天数")
+    p_api.add_argument("--count", type=int, default=DEFAULT_COUNT, help="回溯天数")
     p_api.add_argument("--winsorize", action="store_true", help="去极值")
     p_api.add_argument("--standardize", action="store_true", help="标准化")
     p_api.add_argument("--json", action="store_true", help="输出 JSON 格式")
@@ -443,7 +445,7 @@ def main() -> int:
     p_series.add_argument("--name", type=str, required=True, help="因子名称")
     p_series.add_argument("--symbol", type=str, required=True, help="股票代码")
     p_series.add_argument("--end", type=str, help="截止日期")
-    p_series.add_argument("--count", type=int, default=100, help="回溯天数")
+    p_series.add_argument("--count", type=int, default=DEFAULT_COUNT, help="回溯天数")
     p_series.add_argument("--json", action="store_true", help="输出 JSON 格式")
 
     args = parser.parse_args()
