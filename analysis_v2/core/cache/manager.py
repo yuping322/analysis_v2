@@ -56,18 +56,7 @@ class FactorCacheManager:
         self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None
     ) -> Path:
         """直接写入（不经过临时文件，适用于单进程场景）"""
-        date_dir = self.store.get_date_dir(date)
-        date_dir.mkdir(parents=True, exist_ok=True)
-
-        target_path = date_dir / f"{category}.parquet"
-        data.to_parquet(
-            target_path, engine="pyarrow", compression="snappy", index=True
-        )
-
-        if meta:
-            self.store.write_meta(date, meta)
-
-        return target_path
+        return self.store.put(date, category, data, meta)
 
     # ── 读取 ──────────────────────────────────────────────────────
 

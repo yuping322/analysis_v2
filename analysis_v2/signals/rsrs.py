@@ -173,9 +173,6 @@ class RSSRSIndexSignal(SignalBase):
         need_count = self.window * 2 + 30
         df = get_index_daily(symbol, end_date=end_date)
         
-        if df.empty or len(df) < need_count:
-            df = get_index_daily(symbol, end_date=end_date)
-        
         if df.empty or len(df) < self.window:
             return pd.DataFrame()
         

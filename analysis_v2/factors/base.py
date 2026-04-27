@@ -377,6 +377,19 @@ class ExpressionFactor(FactorBase):
             logger.error(f"表达式计算失败: {self.expression}, 错误: {e}")
             raise
 
+    DANGEROUS_ATTRS = frozenset({
+        'read_csv', 'read_excel', 'read_pickle', 'read_sql', 'read_json',
+        'read_feather', 'read_parquet', 'read_hdf', 'read_stata', 'read_sas',
+        'to_csv', 'to_excel', 'to_pickle', 'to_sql', 'to_json',
+        'to_feather', 'to_parquet', 'to_hdf', 'to_stata', 'to_sas',
+        'open', 'exec', 'eval', 'compile', '__import__', 'getattr', 'setattr',
+        'subprocess', 'os', 'sys', 'load', 'loads', 'dump', 'dumps',
+        'makedirs', 'mkdir', 'remove', 'rmdir', 'listdir', 'walk',
+        'system', 'popen', 'call', 'run', 'check_output',
+        '__builtins__', '__class__', '__bases__', '__subclasses__',
+        '__globals__', '__code__', '__dict__', '__module__',
+    })
+
     def _validate_ast(self, tree: ast.AST) -> None:
         """
         验证 AST 节点，禁止危险操作。
@@ -397,6 +410,8 @@ class ExpressionFactor(FactorBase):
             if isinstance(node, ast.Attribute):
                 if node.attr.startswith('_'):
                     raise ValueError(f"表达式访问私有属性: {node.attr}")
+                if node.attr in ExpressionFactor.DANGEROUS_ATTRS:
+                    raise ValueError(f"表达式包含危险的属性访问: {node.attr}")
 
     def _safe_eval(self, tree: ast.Expression, context: Dict[str, Any]) -> Any:
         """
@@ -408,9 +423,63 @@ class ExpressionFactor(FactorBase):
         result = eval(code, {"__builtins__": {}}, context)
         return result
 
+    SAFE_NUMPY_FUNCS = {
+        "abs": np.abs,
+        "log": np.log,
+        "sqrt": np.sqrt,
+        "power": np.power,
+        "exp": np.exp,
+        "log10": np.log10,
+        "sin": np.sin,
+        "cos": np.cos,
+        "tan": np.tan,
+        "arcsin": np.arcsin,
+        "arccos": np.arccos,
+        "arctan": np.arctan,
+        "mean": np.mean,
+        "std": np.std,
+        "var": np.var,
+        "sum": np.sum,
+        "max": np.maximum,
+        "min": np.minimum,
+        "median": np.median,
+        "percentile": np.percentile,
+        "corrcoef": np.corrcoef,
+        "cov": np.cov,
+        "where": np.where,
+        "isnan": np.isnan,
+        "isfinite": np.isfinite,
+        "isinf": np.isinf,
+        "nan_to_num": np.nan_to_num,
+        "clip": np.clip,
+        "sign": np.sign,
+        "floor": np.floor,
+        "ceil": np.ceil,
+        "round": np.round,
+        "cumsum": np.cumsum,
+        "cumprod": np.cumprod,
+        "diff": np.diff,
+        "roll": np.roll,
+        "concatenate": np.concatenate,
+        "stack": np.stack,
+        "array": np.array,
+        "zeros": np.zeros,
+        "ones": np.ones,
+        "full": np.full,
+        "arange": np.arange,
+        "linspace": np.linspace,
+        "pi": np.pi,
+        "e": np.e,
+        "inf": np.inf,
+        "nan": np.nan,
+    }
+
     def _build_context(self, df: pd.DataFrame) -> Dict[str, Any]:
         """
         构建表达式求值的上下文环境
+
+        只暴露安全的函数子集，不暴露完整的 numpy/pandas 模块，
+        防止通过 np.load()、pd.read_csv() 等进行沙箱逃逸。
 
         Args:
             df: OHLCV 数据
@@ -430,7 +499,6 @@ class ExpressionFactor(FactorBase):
             "L": df["low"],
             "C": df["close"],
             "V": df["volume"],
-            "np": np,
             "int": int,
             "float": float,
             "bool": bool,
@@ -451,6 +519,7 @@ class ExpressionFactor(FactorBase):
             "pow": pow,
         }
 
+        context.update(ExpressionFactor.SAFE_NUMPY_FUNCS)
         context.update(ExpressionFactor._expression_funcs)
 
         return context
@@ -1049,7 +1118,8 @@ def compute_factors(
                         result[f"{name}_{col}"] = computed[col]
                 else:
                     result[name] = computed
-        except Exception:
+        except Exception as e:
+            logger.warning("compute_factors: factor '%s' failed for symbol %s: %s", name, symbol, e)
             result[name] = pd.Series(dtype=float)
 
     return pd.DataFrame(result)

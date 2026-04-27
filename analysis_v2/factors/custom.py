@@ -14,11 +14,14 @@
 """
 
 from typing import Optional, List
+import logging
 import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide, trim_result
+from ..core.utils import safe_divide, trim_result, filter_by_date
+
+logger = logging.getLogger(__name__)
 
 
 def _compute_rolling_beta(
@@ -90,9 +93,9 @@ class ZScoreFactor(FactorBase):
         low = df["low"].astype(float)
 
         if end_date:
-            mask = df.index <= pd.Timestamp(end_date)
-            high = high[mask]
-            low = low[mask]
+            filtered = filter_by_date(df, end_date)
+            high = df.loc[filtered.index, "high"].astype(float)
+            low = df.loc[filtered.index, "low"].astype(float)
 
         betas = _compute_rolling_beta(high, low, window)
         if betas.empty:
@@ -141,9 +144,9 @@ class ZScoreSlopeFactor(FactorBase):
         low = df["low"].astype(float)
 
         if end_date:
-            mask = df.index <= pd.Timestamp(end_date)
-            high = high[mask]
-            low = low[mask]
+            filtered = filter_by_date(df, end_date)
+            high = df.loc[filtered.index, "high"].astype(float)
+            low = df.loc[filtered.index, "low"].astype(float)
 
         betas = _compute_rolling_beta(high, low, window)
         if betas.empty:
@@ -197,7 +200,8 @@ class ScoreFactor(FactorBase):
 
             try:
                 factor_series = factor.compute(symbol, end_date=end_date, count=fetch_count)
-            except Exception:
+            except Exception as e:
+                logger.warning("ScoreFactor: factor '%s' compute failed for %s: %s", factor_name, symbol, e)
                 continue
 
             if factor_series.empty:
@@ -266,7 +270,8 @@ def get_single_factor_list(
             series = factor.compute(symbol, end_date=end_date, count=count, **kwargs)
             if not series.empty:
                 result[symbol] = series
-        except Exception:
+        except Exception as e:
+            logger.warning("get_single_factor_list: factor '%s' compute failed for %s: %s", factor_name, symbol, e)
             continue
 
     if not result:
@@ -306,7 +311,8 @@ class CombinedFactor(FactorBase):
                     value = factor.compute(symbol, end_date, **kwargs)
                     if isinstance(value, pd.Series) and not value.empty:
                         factor_values[factor_name] = value
-                except Exception:
+                except Exception as e:
+                    logger.warning("CombinedFactor: factor '%s' compute failed for %s: %s", factor_name, symbol, e)
                     pass
         
         if not factor_values:
@@ -373,7 +379,8 @@ class FactorMomentumFactor(FactorBase):
             result = result.replace([np.inf, -np.inf], np.nan)
             
             return trim_result(result, count)
-        except Exception:
+        except Exception as e:
+            logger.warning("FactorMomentum: compute failed for factor '%s', symbol %s: %s", factor_name, symbol, e)
             return pd.Series(dtype=float)
 
 __all__ = [

@@ -230,7 +230,7 @@ class WRSignal(SignalBase):
                     'date': date,
                     'type': 'wr_overbought',
                     'direction': 'sell',
-                    'strength': (wr_val - self.overbought) / (-100 - self.overbought),
+                    'strength': np.clip((wr_val - self.overbought) / (-100 - self.overbought), 0.0, 1.0),
                     'metadata': {'wr': wr_val}
                 })
             
@@ -240,7 +240,7 @@ class WRSignal(SignalBase):
                     'date': date,
                     'type': 'wr_oversold',
                     'direction': 'buy',
-                    'strength': (self.oversold - wr_val) / (self.oversold - 0),
+                    'strength': np.clip((self.oversold - wr_val) / (self.oversold - 0), 0.0, 1.0),
                     'metadata': {'wr': wr_val}
                 })
         

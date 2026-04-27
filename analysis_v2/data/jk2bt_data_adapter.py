@@ -11,6 +11,7 @@
 """
 from typing import List, Optional, Dict, Literal
 from datetime import datetime
+import logging
 import warnings
 import pandas as pd
 
@@ -21,6 +22,8 @@ from ..core.field_mapping import (
     get_optional_columns,
     standardize_ohlcva,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class Jk2btDataAdapter(AbstractDataSource):
@@ -76,7 +79,8 @@ class Jk2btDataAdapter(AbstractDataSource):
         for symbol in symbols:
             try:
                 result[symbol] = self.get_stock_daily(symbol, start_date, end_date, count, adjust)
-            except Exception:
+            except Exception as e:
+                logger.warning("get_stock_daily_batch: failed for %s: %s", symbol, e)
                 result[symbol] = pd.DataFrame()
         return result
 
@@ -137,7 +141,8 @@ class Jk2btDataAdapter(AbstractDataSource):
                 if df is not None and not df.empty:
                     df = df.rename(columns={"value": col_name})
                     dfs.append(df)
-            except Exception:
+            except Exception as e:
+                logger.warning("get_valuation: indicator '%s' fetch failed for %s: %s", indicator, symbol, e)
                 continue
         
         if not dfs:

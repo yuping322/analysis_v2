@@ -12,6 +12,7 @@
 
 from typing import Optional, Dict, List
 from datetime import datetime
+import logging
 
 import pandas as pd
 import numpy as np
@@ -19,6 +20,8 @@ from scipy import stats
 
 from .base import SignalBase
 from ..core.utils import safe_divide
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_date(date: Optional[str]) -> str:
@@ -81,7 +84,8 @@ def compute_crowding_ratio(
                 "total_amount": total_amount,
                 "description": desc,
             }
-    except Exception:
+    except Exception as e:
+        logger.warning("compute_crowding_ratio: failed to calculate: %s", e)
         pass
 
     return {"crowding_ratio": 0.0, "description": "计算失败"}
@@ -153,7 +157,8 @@ def compute_gisi(
                     ind_df = ind_df.sort_index()
                     ind_df["return"] = ind_df["close"].pct_change(pct_window)
                     industry_returns[industry_name] = ind_df["return"]
-            except Exception:
+            except Exception as e:
+                logger.warning("compute_gisi: industry '%s' data fetch failed: %s", industry_name, e)
                 continue
 
         if len(industry_returns) < 5:
@@ -183,7 +188,8 @@ def compute_gisi(
 
                     betas.append(beta)
                     recent_returns.append(recent_return)
-                except Exception:
+                except Exception as e:
+                    logger.debug("compute_gisi: beta calculation failed for industry '%s': %s", col, e)
                     continue
 
             if len(betas) >= 5:
@@ -198,7 +204,8 @@ def compute_gisi(
 
         return result[["date", "gisi", "signal"]]
 
-    except Exception:
+    except Exception as e:
+        logger.warning("compute_gisi: calculation failed: %s", e)
         pass
 
     return pd.DataFrame()
@@ -256,7 +263,8 @@ def compute_fed_model(
                     bond_rate = float(bond_df["yield_10y"].iloc[-1]) / 100
                 else:
                     bond_rate = 0.025
-            except Exception:
+            except Exception as e:
+                logger.warning("compute_fed_model: bond yield fetch failed, using default: %s", e)
                 bond_rate = 0.025
 
         fed_value = safe_divide(1.0, latest_pe) - bond_rate
@@ -274,7 +282,8 @@ def compute_fed_model(
             "bond_rate": bond_rate,
             "description": desc,
         }
-    except Exception:
+    except Exception as e:
+        logger.warning("compute_fed_model: calculation failed: %s", e)
         pass
 
     return {"fed_value": 0.0, "description": "计算失败"}
@@ -361,7 +370,8 @@ def compute_below_net_ratio(
                 "total_count": total_count,
                 "description": desc,
             }
-    except Exception:
+    except Exception as e:
+        logger.warning("compute_below_net_ratio: calculation failed: %s", e)
         pass
 
     return {"below_net_ratio": 0.0, "description": "计算失败"}
@@ -417,7 +427,8 @@ def compute_new_high_ratio(
                     if latest_close >= max_close:
                         new_high_count += 1
                     total_count += 1
-            except Exception:
+            except Exception as e:
+                logger.debug("compute_new_high_ratio: history fetch failed for %s: %s", symbol, e)
                 continue
 
         if total_count > 0:
@@ -436,7 +447,8 @@ def compute_new_high_ratio(
                 "total_count": total_count,
                 "description": desc,
             }
-    except Exception:
+    except Exception as e:
+        logger.warning("compute_new_high_ratio: calculation failed: %s", e)
         pass
 
     return {"new_high_ratio": 0.0, "description": "计算失败"}

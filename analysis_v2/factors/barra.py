@@ -24,7 +24,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide
+from ..core.utils import safe_divide, filter_by_date
 
 
 def _get_col(df: pd.DataFrame, candidates: list[str]):
@@ -349,9 +349,9 @@ class EarningsYieldFactor(FactorBase):
         earnings_yield = safe_divide(annualized_profit, market_cap)
 
         if end_date:
-            earnings_yield = earnings_yield[
-                earnings_yield.index <= pd.Timestamp(end_date)
-            ]
+            earnings_yield = filter_by_date(
+                earnings_yield.to_frame(), end_date
+            ).iloc[:, 0]
 
         count = kwargs.get("count")
         if count is not None and count > 0:
@@ -409,9 +409,9 @@ class BookToPriceFactor(FactorBase):
         book_to_price = safe_divide(total_equity, market_cap)
 
         if end_date:
-            book_to_price = book_to_price[
-                book_to_price.index <= pd.Timestamp(end_date)
-            ]
+            book_to_price = filter_by_date(
+                book_to_price.to_frame(), end_date
+            ).iloc[:, 0]
 
         count = kwargs.get("count")
         if count is not None and count > 0:
@@ -451,7 +451,7 @@ class SizeFactor(FactorBase):
         result[~valid] = np.nan
 
         if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
+            result = filter_by_date(result.to_frame(), end_date).iloc[:, 0]
 
         count = kwargs.get("count")
         if count is not None and count > 0:
@@ -494,9 +494,9 @@ class NonLinearSizeFactor(FactorBase):
         non_linear_size = size**3 - 0.5 * size
 
         if end_date:
-            non_linear_size = non_linear_size[
-                non_linear_size.index <= pd.Timestamp(end_date)
-            ]
+            non_linear_size = filter_by_date(
+                non_linear_size.to_frame(), end_date
+            ).iloc[:, 0]
 
         count = kwargs.get("count")
         if count is not None and count > 0:
@@ -573,9 +573,9 @@ class ProfitabilityFactor(FactorBase):
         profitability = safe_divide(operating_profit, total_equity)
 
         if end_date:
-            profitability = profitability[
-                profitability.index <= pd.Timestamp(end_date)
-            ]
+            profitability = filter_by_date(
+                profitability.to_frame(), end_date
+            ).iloc[:, 0]
 
         count = kwargs.get("count")
         if count is not None and count > 0:
@@ -616,7 +616,7 @@ class GrowthFactor(FactorBase):
         growth = _calc_yoy_growth_quarter_aware(revenue)
 
         if end_date:
-            growth = growth[growth.index <= pd.Timestamp(end_date)]
+            growth = filter_by_date(growth.to_frame(), end_date).iloc[:, 0]
 
         count = kwargs.get("count")
         if count is not None and count > 0:

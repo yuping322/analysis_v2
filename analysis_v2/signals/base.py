@@ -3,9 +3,12 @@
 """
 from abc import ABC, abstractmethod
 from typing import List, Optional
+import logging
 import pandas as pd
 
 from ..data.abstract_data_source import AbstractDataSource
+
+logger = logging.getLogger(__name__)
 
 
 class SignalBase(ABC):
@@ -153,7 +156,8 @@ class SignalDetector:
                 if not df.empty:
                     df['signal_name'] = name
                     results.append(df)
-            except Exception:
+            except Exception as e:
+                logger.warning("Signal detection failed for '%s': %s", name, e)
                 pass
         
         if results:

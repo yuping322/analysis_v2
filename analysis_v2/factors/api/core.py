@@ -7,11 +7,14 @@
 from __future__ import annotations
 
 from typing import List, Optional, Dict, Any
+import logging
 import pandas as pd
 
 from ..base import FactorRegistry
 from .query import QueryBuilder
 from .result import FactorResult
+
+logger = logging.getLogger(__name__)
 
 
 class FactorAPI:
@@ -230,7 +233,8 @@ class FactorAPI:
                         result.loc[symbol, factor_name] = calc_result.iloc[-1]
                     elif isinstance(calc_result, (int, float)):
                         result.loc[symbol, factor_name] = calc_result
-                except Exception:
+                except Exception as e:
+                    logger.warning("get_factor_kanban: factor '%s' compute failed for %s: %s", factor_name, symbol, e)
                     continue
 
         return result
@@ -305,7 +309,8 @@ class FactorAPI:
                             if len(prices) > period:
                                 ret = prices["close"].iloc[-1] / prices["close"].iloc[-period - 1] - 1
                                 returns[period][symbol] = ret
-            except Exception:
+            except Exception as e:
+                logger.warning("get_factor_stats: factor '%s' compute failed for %s: %s", factor, symbol, e)
                 continue
 
         result_frames = []

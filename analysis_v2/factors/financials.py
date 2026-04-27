@@ -31,10 +31,23 @@ def _get_revenue(income: pd.DataFrame) -> Optional[pd.Series]:
     """获取营业收入，优先 operating_revenue，回退 total_revenue。"""
     return _get_col(income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
 
+# ── 标准化结果缓存（避免财务因子重复计算） ──────────────────────
+_normalize_cache: dict[int, pd.DataFrame] = {}
+_NORMALIZE_CACHE_MAX = 128
+
+
+def _cache_key(df: pd.DataFrame) -> int:
+    """基于 DataFrame 内容生成缓存键"""
+    return hash((df.shape, df.columns.tuple(), df.index.tuple(), df.values.tobytes()))
+
+
 def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     """标准化利润表字段。"""
     if df is None or df.empty: return pd.DataFrame()
-    df = df.copy()
+    key = _cache_key(df)
+    if key in _normalize_cache:
+        return _normalize_cache[key].copy()
+    result = df.copy()
     field_map = {
         "净利润": "net_profit", "归属于母公司股东的净利润": "net_profit_parent",
         "归母净利润": "net_profit_parent", "营业总收入": "total_revenue",
@@ -46,13 +59,20 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
         "每股收益": "eps", "扣除非经常性损益后的净利润": "deducted_net_profit"
     }
     for old, new in field_map.items():
-        if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
-    return df.sort_index()
+        if old in result.columns: result[new] = pd.to_numeric(result[old], errors="coerce")
+    result = result.sort_index()
+    if len(_normalize_cache) >= _NORMALIZE_CACHE_MAX:
+        _normalize_cache.clear()
+    _normalize_cache[key] = result
+    return result
 
 def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     """标准化资产负债表字段。"""
     if df is None or df.empty: return pd.DataFrame()
-    df = df.copy()
+    key = _cache_key(df)
+    if key in _normalize_cache:
+        return _normalize_cache[key].copy()
+    result = df.copy()
     field_map = {
         "资产总计": "total_assets", "负债合计": "total_liabilities",
         "股东权益": "total_equity", "股东权益合计": "total_equity", "所有者权益合计": "total_equity",
@@ -69,8 +89,12 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
         "总股本": "total_shares"
     }
     for old, new in field_map.items():
-        if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
-    return df.sort_index()
+        if old in result.columns: result[new] = pd.to_numeric(result[old], errors="coerce")
+    result = result.sort_index()
+    if len(_normalize_cache) >= _NORMALIZE_CACHE_MAX:
+        _normalize_cache.clear()
+    _normalize_cache[key] = result
+    return result
 
 def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     """标准化现金流量表字段。"""
@@ -1856,7 +1880,8 @@ class OCFTOOpProfitFactor(FactorBase):
                     "经营活动现金流量净额",
                     "operating_cash_flow",
                 ])
-        except Exception:
+        except Exception as e:
+            logger.warning("OCFTOPProfit: failed to fetch cashflow data for %s: %s", symbol, e)
             pass
 
         if ocf is None:
@@ -1901,7 +1926,8 @@ class OCFTORevenueFactor(FactorBase):
                     "经营活动现金流量净额",
                     "operating_cash_flow",
                 ])
-        except Exception:
+        except Exception as e:
+            logger.warning("OCFTORevenue: failed to fetch cashflow data for %s: %s", symbol, e)
             pass
 
         if ocf is None:

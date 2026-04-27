@@ -6,6 +6,7 @@
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional, List, Dict
 
 import pandas as pd
@@ -19,7 +20,7 @@ from .abstract_data_source import (
     MinuteFreq,
     IndustryLevel,
 )
-from ..core.utils import safe_divide
+from ..core.utils import safe_divide, filter_by_date
 from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
 
 logger = logging.getLogger(__name__)
@@ -109,7 +110,8 @@ class AKShareDataSource(AbstractDataSource):
                     return cal[-target_count].strftime("%Y-%m-%d")
                 elif len(cal) > 0:
                     return cal[0].strftime("%Y-%m-%d")
-        except Exception:
+        except Exception as e:
+            logger.warning("_estimate_start_date: failed to get trading calendar, falling back to BDay: %s", e)
             pass
         start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
         return start_dt.strftime("%Y-%m-%d")
@@ -130,7 +132,8 @@ class AKShareDataSource(AbstractDataSource):
                     f"end_date={date_str} is not a trading day, "
                     f"using nearest trading day data (nearest: {nearest_str})"
                 )
-        except Exception:
+        except Exception as e:
+            logger.debug("_warn_non_trading_day: calendar check failed for %s: %s", date_str, e)
             pass
 
     # ==================== 辅助方法 ====================
@@ -242,7 +245,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             return df.sort_index()
         except Exception as e:
@@ -299,7 +302,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             df = df.rename(columns={"turnover": "turnover_rate"})
 
@@ -530,7 +533,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             if df.empty:
                 return pd.DataFrame()
@@ -547,29 +550,23 @@ class AKShareDataSource(AbstractDataSource):
         end_date: Optional[str] = None,
     ) -> Dict[str, pd.DataFrame]:
         """批量获取多只股票的估值数据"""
-        import threading
         result = {}
-        lock = threading.Lock()
+        max_workers = min(len(symbols), 20)
 
-        def fetch_one(symbol: str):
-            try:
-                df = self.get_valuation(symbol, start_date, end_date)
-                with lock:
-                    result[symbol] = df
-            except Exception as e:
-                _log_api_error(f"get_valuation_batch for {symbol}", e)
-                with lock:
+        def fetch_one(symbol: str) -> pd.DataFrame:
+            return self.get_valuation(symbol, start_date, end_date)
+
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            future_to_symbol = {
+                executor.submit(fetch_one, symbol): symbol for symbol in symbols
+            }
+            for future in as_completed(future_to_symbol):
+                symbol = future_to_symbol[future]
+                try:
+                    result[symbol] = future.result(timeout=30)
+                except Exception as e:
+                    _log_api_error(f"get_valuation_batch for {symbol}", e)
                     result[symbol] = pd.DataFrame()
-
-        threads = []
-        for symbol in symbols:
-            t = threading.Thread(target=fetch_one, args=(symbol,))
-            t.start()
-            threads.append(t)
-            time.sleep(0.05)
-
-        for t in threads:
-            t.join()
 
         return result
 
@@ -840,7 +837,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             if df.empty:
                 return pd.DataFrame()
@@ -937,7 +934,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
             if count is not None:
                 df = df.tail(count)
 
@@ -1157,7 +1154,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             return df
         except Exception as e:
@@ -1248,7 +1245,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             return df
         except Exception as e:
@@ -1286,7 +1283,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             return df
         except Exception as e:
@@ -1326,7 +1323,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             return df
         except Exception as e:
@@ -1451,7 +1448,8 @@ class AKShareDataSource(AbstractDataSource):
 
                     if df is not None and not df.empty:
                         all_data.append(df)
-                except Exception:
+                except Exception as e:
+                    logger.debug("get_margin_trading: daily data fetch failed for %s on %s: %s", symbol, date_str, e)
                     continue
 
                 time.sleep(0.1)
@@ -1480,7 +1478,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             return df
         except Exception as e:
@@ -1559,7 +1557,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             return df.sort_index()
         except Exception as e:
@@ -1597,7 +1595,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             return df.sort_index()
         except Exception as e:
@@ -1634,7 +1632,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                df = filter_by_date(df, end_date)
 
             return df.sort_index()
         except Exception as e:
@@ -1686,7 +1684,7 @@ class AKShareDataSource(AbstractDataSource):
             if start_date:
                 result_df = result_df[result_df.index >= pd.Timestamp(start_date)]
             if end_date:
-                result_df = result_df[result_df.index <= pd.Timestamp(end_date)]
+                result_df = filter_by_date(result_df, end_date)
 
             return result_df.sort_index()
         except Exception as e:

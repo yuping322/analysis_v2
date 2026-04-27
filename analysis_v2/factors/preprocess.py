@@ -285,7 +285,8 @@ def neutralize_cross_section(
             model.fit(X, y)
             resid = y - model.predict(X)
             result_df.loc[date, common_symbols] = resid
-        except Exception:
+        except Exception as e:
+            logger.warning("neutralize_cross_section: regression failed for date %s, using mean fallback: %s", date, e)
             result_df.loc[date, common_symbols] = y - y.mean()
 
     return result_df

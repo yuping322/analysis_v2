@@ -16,7 +16,7 @@ from typing import Optional
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide
+from ..core.utils import safe_divide, filter_by_date
 
 
 def _find_column(df: pd.DataFrame, candidates: list[str]) -> Optional[str]:
@@ -68,7 +68,7 @@ class NpParentGrowthFactor(FactorBase):
         growth = _calc_yoy_growth(net_profit)
 
         if end_date:
-            growth = growth[growth.index <= pd.Timestamp(end_date)]
+            growth = filter_by_date(growth.to_frame(), end_date).iloc[:, 0]
 
         count = kwargs.get("count")
         if count is not None and count > 0:
@@ -104,7 +104,7 @@ class RevenueGrowthFactor(FactorBase):
         growth = _calc_yoy_growth(revenue)
 
         if end_date:
-            growth = growth[growth.index <= pd.Timestamp(end_date)]
+            growth = filter_by_date(growth.to_frame(), end_date).iloc[:, 0]
 
         count = kwargs.get("count")
         if count is not None and count > 0:

@@ -27,12 +27,15 @@ import os
 import shutil
 import sys
 import tempfile
+import logging
 from analysis_v2.core.config import TEMP_DIR
 from pathlib import Path
 from typing import List, Optional
 
 import numpy as np
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 # qlib only supports Python <= 3.12
 _QLIB_PYTHON_SUPPORTED = sys.version_info < (3, 13)
@@ -199,7 +202,8 @@ def _extract_factors(
     try:
         if hasattr(multiprocessing, '_resource_tracker'):
             multiprocessing._resource_tracker._stop()
-    except Exception:
+    except Exception as e:
+        logger.debug("_extract_factors: resource tracker cleanup failed: %s", e)
         pass
 
     return factors_df
@@ -359,5 +363,6 @@ class QlibFactorExtractor:
             handler = init_instance_by_config(handler_conf)
             names = handler.get_feature_names()
             return [f"{prefix}{n}" for n in names]
-        except Exception:
+        except Exception as e:
+            logger.warning("QlibFactorExtractor.get_factor_names: failed to get factor names: %s", e)
             return []

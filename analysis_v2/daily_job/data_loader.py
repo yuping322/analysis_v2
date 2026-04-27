@@ -29,6 +29,7 @@ from ..data import (
     get_analyst_forecast,
 )
 from ..data.abstract_data_source import AbstractDataSource
+from ..core.utils import filter_by_date
 from .config import LOOKBACK_DAYS, INDICES
 
 logger = logging.getLogger(__name__)
@@ -43,24 +44,38 @@ class DataLoader(AbstractDataSource):
     def __init__(self):
         self._data: dict = {}
         self._daily_by_symbol: Dict[str, pd.DataFrame] = {}
+        self._daily_adjust: str = "qfq"
 
     @property
     def has_data(self) -> bool:
         """是否已加载数据"""
         return bool(self._daily_by_symbol)
 
-    def load_all(self, date: str, symbols: List[str]) -> dict:
+    def load_all(self, date: str, symbols: List[str], adjust: str = "qfq") -> dict:
         """加载所有需要的数据并建立索引
+
+        Args:
+            date: 基准日期
+            symbols: 股票代码列表
+            adjust: 日线复权类型，"qfq"=前复权，"hfq"=后复权，""或"none"=不复权
 
         Returns:
             完整数据字典
         """
-        logger.info("Loading all data sources for date=%s, symbols=%d", date, len(symbols))
+        valid_adjust = ("", "none", "qfq", "hfq")
+        if adjust not in valid_adjust:
+            logger.warning("Invalid adjust='%s', using default 'qfq'. Valid: %s", adjust, valid_adjust)
+            adjust = "qfq"
+        if adjust == "none":
+            adjust = ""
+
+        logger.info("Loading all data sources for date=%s, symbols=%d, adjust=%s", date, len(symbols), adjust)
 
         self._data = {}
+        self._daily_adjust = adjust
         load_stats = {"success": 0, "partial": 0, "failed": 0, "details": []}
 
-        self._data["daily"] = self._load_daily(symbols)
+        self._data["daily"] = self._load_daily(symbols, adjust)
         self._track_load(load_stats, "daily", self._data["daily"], len(symbols))
 
         self._data["valuation"] = self._load_valuation(date, symbols)
@@ -193,7 +208,23 @@ class DataLoader(AbstractDataSource):
         count=None,
         adjust="qfq",
     ) -> pd.DataFrame:
-        """从缓存数据返回日线"""
+        """从缓存数据返回日线
+
+        Note: 复权类型在 load_all() 时确定，此处 adjust 参数仅用于校验。
+              如果请求的 adjust 与加载时不同，会返回警告日志。
+        """
+        valid_adjust = ("", "none", "qfq", "hfq")
+        if adjust not in valid_adjust:
+            logger.warning("Invalid adjust='%s' in get_stock_daily, valid: %s", adjust, valid_adjust)
+        if adjust == "none":
+            adjust = ""
+        if adjust != self._daily_adjust:
+            logger.warning(
+                "get_stock_daily requested adjust='%s' but data was loaded with adjust='%s'. "
+                "Returning cached data as-is.",
+                adjust,
+                self._daily_adjust,
+            )
         df = self._daily_by_symbol.get(symbol)
         if df is None or df.empty:
             return pd.DataFrame()
@@ -209,7 +240,16 @@ class DataLoader(AbstractDataSource):
         count=None,
         adjust="qfq",
     ) -> Dict[str, pd.DataFrame]:
-        """批量返回日线"""
+        """批量返回日线
+
+        Note: 复权类型在 load_all() 时确定，此处 adjust 参数仅用于校验。
+        """
+        if adjust != self._daily_adjust:
+            logger.warning(
+                "get_stock_daily_batch requested adjust='%s' but data was loaded with adjust='%s'.",
+                adjust,
+                self._daily_adjust,
+            )
         result = {}
         for symbol in symbols:
             df = self.get_stock_daily(symbol, start_date, end_date, count, adjust)
@@ -223,11 +263,11 @@ class DataLoader(AbstractDataSource):
         if df is None or df.empty or "symbol" not in df.columns:
             return pd.DataFrame()
         mask = df["symbol"] == symbol
-        if start_date is not None:
-            mask = mask & (df.index >= pd.Timestamp(start_date))
-        if end_date is not None:
-            mask = mask & (df.index <= pd.Timestamp(end_date))
         result = df.loc[mask].copy()
+        if start_date is not None:
+            result = result[result.index >= pd.Timestamp(start_date)]
+        if end_date is not None:
+            result = filter_by_date(result, end_date)
         if "symbol" in result.columns:
             result = result.drop(columns=["symbol"])
         return result
@@ -435,11 +475,11 @@ class DataLoader(AbstractDataSource):
     # 内部加载方法
     # =========================================================================
 
-    def _load_daily(self, symbols: List[str]) -> pd.DataFrame:
+    def _load_daily(self, symbols: List[str], adjust: str = "qfq") -> pd.DataFrame:
         """加载日线行情"""
-        logger.info("Loading daily data for %d symbols", len(symbols))
+        logger.info("Loading daily data for %d symbols, adjust=%s", len(symbols), adjust)
         try:
-            result = get_stock_daily_batch(symbols, count=LOOKBACK_DAYS)
+            result = get_stock_daily_batch(symbols, count=LOOKBACK_DAYS, adjust=adjust)
         except Exception as e:
             logger.error("Failed to load daily data: %s", e)
             return pd.DataFrame()

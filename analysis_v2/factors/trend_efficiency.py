@@ -107,8 +107,8 @@ def _kama(close: pd.Series, period: int = 20) -> pd.Series:
         if not isinstance(result, np.ndarray) or result.size == 0:
             logger.debug("KAMA: numba returned invalid result, using pure Python fallback")
             result = _kama_python(close.values, period)
-    except Exception:
-        logger.debug("KAMA: numba unavailable, using pure Python fallback")
+    except Exception as e:
+        logger.warning("KAMA: numba computation failed, using pure Python fallback: %s", e)
         result = _kama_python(close.values, period)
     
     return pd.Series(result, index=close.index)

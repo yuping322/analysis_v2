@@ -454,7 +454,7 @@ class CubeOfSizeFactor(FactorBase):
         valid = series > 0
         result = pd.Series(dtype=float, index=series.index)
         ln_mc = np.log(series[valid])
-        result[valid] = ln_mc ** 3
+        result[valid] = np.clip(ln_mc ** 3, -100, 100)
         result[~valid] = np.nan
 
         if end_date:

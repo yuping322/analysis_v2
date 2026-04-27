@@ -237,6 +237,17 @@ def neutralize(
     return neutralize_cross_section(factor_df, industry_series, size_df)
 
 
+def filter_by_date(df: pd.DataFrame, end_date: str) -> pd.DataFrame:
+    """安全地按日期过滤DataFrame，兼容DatetimeIndex和普通索引。"""
+    if df.empty:
+        return df
+    if pd.api.types.is_datetime64_any_dtype(df.index):
+        return df[df.index <= pd.Timestamp(end_date)]
+    elif "date" in df.columns:
+        return df[df["date"] <= pd.Timestamp(end_date)]
+    return df
+
+
 def forward_fill_to_calendar(
     data: Union[pd.DataFrame, pd.Series],
     trading_calendar: pd.DatetimeIndex,

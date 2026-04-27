@@ -195,7 +195,8 @@ def rsi(close: pd.Series, window: int = 14) -> pd.Series:
     with np.errstate(divide='ignore', invalid='ignore'):
         rs = gain / loss
         rsi_value = 100 - (100 / (1 + rs))
-        rsi_value = rsi_value.fillna(100)
+        rsi_value = rsi_value.where(~((gain == 0) & (loss == 0)), 50.0)
+        rsi_value = rsi_value.fillna(100.0)
         rsi_value = rsi_value.clip(0, 100)
     return rsi_value
 
@@ -340,7 +341,7 @@ def obv(close: pd.Series, volume: pd.Series) -> pd.Series:
         OBV序列
     """
     direction = np.sign(close.diff())
-    direction.iloc[0] = 1
+    direction.iloc[0] = 0
     return (volume * direction).cumsum()
 
 

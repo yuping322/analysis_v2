@@ -1,10 +1,13 @@
 """
 北向资金因子模块
 
-注意: akshare 北向资金数据(stock_hsgt_individual_em)自2024-08-16起停更，
-如需最新数据需使用 jk2bt 或其他商业数据源。
+.. deprecated::
+    底层数据源（东方财富 API）自 2024-08-16 起停更。
+    本模块保留以兼容历史回测，但不应用于实盘或最新数据分析。
+    如需最新北向资金数据，请切换至 jk2bt 或其他商业数据源。
 """
 from typing import Optional
+import warnings
 import pandas as pd
 import numpy as np
 
@@ -12,6 +15,13 @@ from .base import FactorBase, FactorRegistry
 from ..core.utils import trim_result as _trim_result
 
 STALE_DATA_DATE = pd.Timestamp("2024-08-16")
+
+warnings.warn(
+    "北向资金因子 (northbound) 已弃用: 底层数据源自 2024-08-16 起停更。"
+    "如需最新数据，请使用 jk2bt 或其他商业数据源。",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 
 def _check_data_freshness(df: pd.DataFrame, factor_name: str) -> None:
@@ -47,7 +57,7 @@ class NorthNetInflowFactor(FactorBase):
         # and corporate actions (stock splits, bonus shares, etc.).
         result = df["hold_shares"].astype(float).diff()
         if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
+            result = filter_by_date(result.to_frame(), end_date).iloc[:, 0]
         return _trim_result(result, count)
 
 
@@ -83,7 +93,7 @@ class NorthFlowRatioFactor(FactorBase):
             result = pd.Series(np.nan, index=north_df.index)
         
         if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
+            result = filter_by_date(result.to_frame(), end_date).iloc[:, 0]
         return _trim_result(result, count)
 
 
@@ -104,7 +114,7 @@ class NorthMomentumFactor(FactorBase):
         holds = df["hold_shares"].astype(float)
         result = holds.pct_change(periods=20)
         if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
+            result = filter_by_date(result.to_frame(), end_date).iloc[:, 0]
         return _trim_result(result, count)
 
 
@@ -124,5 +134,5 @@ class NorthStockFlowFactor(FactorBase):
         
         result = df["hold_amount"].astype(float).diff()
         if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
+            result = filter_by_date(result.to_frame(), end_date).iloc[:, 0]
         return _trim_result(result, count)
