@@ -42,7 +42,7 @@ def _load_hs300_symbols():
 ALL_INDICES_SYMBOLS = _load_all_indices_symbols()
 HS300_SYMBOLS = _load_hs300_symbols()
 
-DEFAULT_SYMBOLS = HS300_SYMBOLS  # 改为只用沪深300方便快速测试
+DEFAULT_SYMBOLS = ["000001.SZ", "000002.SZ", "600000.SH", "600016.SH", "600019.SH"]  # 5只股票
 
 TECHNICAL_FACTORS = [
     "ma_5", "ma_10", "ma_20",

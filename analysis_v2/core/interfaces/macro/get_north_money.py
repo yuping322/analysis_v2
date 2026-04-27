@@ -49,3 +49,4 @@ def validate_result(result: Any) -> pd.DataFrame:
 def validate_params_and_result(params: dict, result: Any) -> None:
     validate_params(params)
     validate_result(result)
+validate_get_north_money_params_and_result = validate_params_and_result

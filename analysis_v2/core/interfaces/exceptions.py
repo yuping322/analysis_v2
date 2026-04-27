@@ -173,6 +173,16 @@ class SymbolsFormatError(GetValuationBatchValidationError):
     pass
 
 
+class LevelError(IndustryClassificationValidationError):
+    """Invalid industry classification level."""
+    pass
+
+
+class RequiredColumnsError(InterfaceError):
+    """Missing required columns in result DataFrame."""
+    pass
+
+
 # Alias sub-exceptions that reference _shared exception types
 class ReturnTypeError(InterfaceError):
     """Return type error (alias of _shared.ReturnTypeError for exception hierarchy)."""

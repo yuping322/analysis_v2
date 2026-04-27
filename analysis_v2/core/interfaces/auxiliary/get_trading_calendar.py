@@ -42,3 +42,4 @@ def validate_result(result: Any) -> pd.DatetimeIndex:
 def validate_params_and_result(params: dict, result: Any) -> None:
     validate_params(params)
     validate_result(result)
+validate_get_trading_calendar_params_and_result = validate_params_and_result

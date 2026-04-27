@@ -82,3 +82,4 @@ def validate_result(result: Any) -> Dict[str, pd.DataFrame]:
 def validate_params_and_result(params: dict, result: Any) -> None:
     validate_params(params)
     validate_result(result)
+validate_get_valuation_batch_params_and_result = validate_params_and_result

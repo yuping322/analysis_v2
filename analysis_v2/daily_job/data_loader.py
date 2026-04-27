@@ -75,7 +75,7 @@ class DataLoader(AbstractDataSource):
             ("stock_info", lambda: self._load_stock_info(symbols), len(symbols)),
             ("bond_yield", lambda: self._load_bond_yield(), 1),
             ("trading_calendar", lambda: self._load_trading_calendar(), 1),
-            ("shareholder", lambda: self._load_shareholder_data(symbols), len(symbols)),
+            # ("shareholder", lambda: self._load_shareholder_data(symbols), len(symbols)),  # 跳过，太慢(每股票842条历史)
             ("analyst_forecast", lambda: self._load_analyst_forecast(symbols), len(symbols)),
         ]
 
@@ -406,6 +406,132 @@ class DataLoader(AbstractDataSource):
 
     def get_margin_trading(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
         """融资融券数据未加载"""
+        return pd.DataFrame()
+
+    def get_block_deal(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_block_deal_summary(self, date: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_concept_list(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_convert_bond_hist(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_convert_bond_list(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_cpi_data(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_crude_oil(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_currency_exchange_rate(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_dragon_tiger_summary(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_equity_pledge(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_etf_hist(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_etf_list(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_foreign_trade(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_fund_nav(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_gdp(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_gold_price(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_goodwill_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_institution_holdings(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_institutional_research(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_limit_down_pool(self, date: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_limit_stats(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_lof_list(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_m2_supply(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_macro_series(self, indicators: List[str], start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_name_history(self, symbol: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_performance_express(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_performance_forecast(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_pmi_index(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_ppi_data(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_repurchase_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_restricted_release(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_shibor_rate(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_social_financing(self, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_st_stocks(self) -> List[str]:
+        return []
+
+    def get_stock_industry(self, symbol: str) -> Dict:
+        return {}
+
+    def get_top10_float_shareholders(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_top_shareholders(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_shareholder_changes(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
         return pd.DataFrame()
 
     # =========================================================================

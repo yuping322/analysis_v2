@@ -30,3 +30,4 @@ def validate_result(result) -> "pd.DataFrame":
 def validate_params_and_result(params: dict, result) -> None:
     validate_params(params)
     validate_result(result)
+validate_get_north_money_holdings_params_and_result = validate_params_and_result

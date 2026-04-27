@@ -2,11 +2,11 @@
 
 from typing import Any
 
-from analysis_v2.core.interfaces._shared import validate_date, validate_index_code
-from analysis_v2.core.interfaces.exceptions import (
-    IndexComponentsValidationError, IndexCodeFormatError,
+from analysis_v2.core.interfaces._shared import (
+    validate_index_code, validate_date, IndexCodeFormatError,
     DateFormatError, ReturnTypeError,
 )
+from analysis_v2.core.interfaces.exceptions import IndexComponentsValidationError
 
 
 def validate_get_index_components_params(
@@ -42,3 +42,4 @@ def validate_result(result: Any) -> list:
 def validate_params_and_result(params: dict, result: Any) -> None:
     validate_params(params)
     validate_result(result)
+validate_get_index_components_params_and_result = validate_params_and_result
