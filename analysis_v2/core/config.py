@@ -183,6 +183,18 @@ JK2BT_DATA_LICENSE = get_env("JK2BT_DATA_LICENSE", "")
 # NOTE: JK2BT_USE_FALLBACK removed - was defined but never read anywhere in codebase
 
 # =====================================================================
+# 11b. 理杏仁数据源配置 (lixinger)
+# =====================================================================
+
+LIXINGER_TOKEN = get_env("LIXINGER_TOKEN", "ffad9101-8689-4b5d-bd79-763c58522a95")
+
+# =====================================================================
+# 11c. Tushare 数据源配置
+# =====================================================================
+
+TUSHARE_TOKEN = get_env("TUSHARE_TOKEN", "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537")
+
+# =====================================================================
 # 12. Daily Job 配置
 # =====================================================================
 
@@ -224,6 +236,8 @@ __all__ = [
     "WINSORIZE_FIRST", "QLIB_ENABLED",
     # 商业数据源
     "JK2BT_API_KEY", "JK2BT_DATA_LICENSE",
+    "LIXINGER_TOKEN",
+    "TUSHARE_TOKEN",
     # Daily Job
     "LOOKBACK_DAYS", "MAX_WORKERS",
 ]
