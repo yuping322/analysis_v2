@@ -1855,7 +1855,22 @@ class AKShareDataSource(AbstractDataSource):
 
     def get_goodwill_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """商誉数据"""
-        raise NotImplementedError("AKShare does not support get_goodwill_data")
+        self._require_available()
+        try:
+            # stock_sy_em 需要日期参数，默认最近一期
+            date_str = self._normalize_date(end_date) if end_date else ""
+            df = ak.stock_sy_em(date=date_str) if date_str else ak.stock_sy_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            symbol_code = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
+            return df
+        except Exception as e:
+            _log_api_error(f"get_goodwill_data for {symbol}", e)
+            return pd.DataFrame()
 
     def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """股票回购"""
@@ -1892,7 +1907,22 @@ class AKShareDataSource(AbstractDataSource):
 
     def get_performance_express(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """业绩快报"""
-        raise NotImplementedError("AKShare does not support get_performance_express")
+        self._require_available()
+        try:
+            # stock_yjkb_em 需要日期参数
+            date_str = self._normalize_date(end_date) if end_date else ""
+            df = ak.stock_yjkb_em(date=date_str) if date_str else ak.stock_yjkb_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            symbol_code = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
+            return df
+        except Exception as e:
+            _log_api_error(f"get_performance_express for {symbol}", e)
+            return pd.DataFrame()
 
     def get_institutional_research(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """机构调研"""
@@ -1949,7 +1979,16 @@ class AKShareDataSource(AbstractDataSource):
 
     def get_name_history(self, symbol: str) -> pd.DataFrame:
         """股票更名历史"""
-        raise NotImplementedError("AKShare does not support get_name_history")
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_info_change_name(symbol=ak_symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_name_history for {symbol}", e)
+            return pd.DataFrame()
 
     def get_st_stocks(self) -> List[str]:
         """ST股票列表"""
@@ -2042,15 +2081,41 @@ class AKShareDataSource(AbstractDataSource):
 
     def get_convert_bond_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """可转债历史行情"""
-        raise NotImplementedError("AKShare does not support get_convert_bond_hist")
+        self._require_available()
+        try:
+            symbol_code = self._normalize_symbol(symbol)
+            df = ak.bond_cb_adj_logs_jsl(symbol=symbol_code)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_convert_bond_hist for {symbol}", e)
+            return pd.DataFrame()
 
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
         """基金持仓"""
-        raise NotImplementedError("AKShare does not support get_fund_portfolio")
+        self._require_available()
+        try:
+            date_str = "2024"  # 默认最新年
+            df = ak.fund_portfolio_hold_em(symbol=fund_code, date=date_str)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_fund_portfolio for {fund_code}", e)
+            return pd.DataFrame()
 
     def get_lof_list(self) -> pd.DataFrame:
         """LOF基金列表"""
-        raise NotImplementedError("AKShare does not support get_lof_list")
+        self._require_available()
+        try:
+            df = ak.fund_lof_spot_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_lof_list", e)
+            return pd.DataFrame()
 
     # ==================== 11. 宏观扩展 ====================
 
@@ -2152,11 +2217,27 @@ class AKShareDataSource(AbstractDataSource):
 
     def get_social_financing(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """社会融资规模"""
-        raise NotImplementedError("AKShare does not support get_social_financing")
+        self._require_available()
+        try:
+            df = ak.macro_china_new_financial_credit()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_social_financing", e)
+            return pd.DataFrame()
 
     def get_foreign_trade(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """外贸数据"""
-        raise NotImplementedError("AKShare does not support get_foreign_trade")
+        self._require_available()
+        try:
+            df = ak.macro_china_trade_balance()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_foreign_trade", e)
+            return pd.DataFrame()
 
     def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """汇率数据"""
@@ -2215,11 +2296,35 @@ class AKShareDataSource(AbstractDataSource):
 
     def get_institution_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """机构持仓"""
-        raise NotImplementedError("AKShare does not support get_institution_holdings")
+        self._require_available()
+        try:
+            symbol_code = self._normalize_symbol(symbol)
+            date_str = "20240331"  # 默认最新季度
+            df = ak.stock_report_fund_hold(symbol="机构持仓", date=date_str)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            # 按 symbol 过滤
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
+            return df
+        except Exception as e:
+            _log_api_error(f"get_institution_holdings for {symbol}", e)
+            return pd.DataFrame()
 
     def get_shareholder_changes(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """股东增减持"""
-        raise NotImplementedError("AKShare does not support get_shareholder_changes")
+        self._require_available()
+        try:
+            symbol_code = self._normalize_symbol(symbol)
+            df = ak.stock_shareholder_change_ths(symbol=symbol_code)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_shareholder_changes for {symbol}", e)
+            return pd.DataFrame()
 
 
 

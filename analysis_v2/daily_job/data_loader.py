@@ -484,6 +484,9 @@ class DataLoader(AbstractDataSource):
     def get_limit_stats(self, start_date=None, end_date=None) -> pd.DataFrame:
         return pd.DataFrame()
 
+    def get_limit_list(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
     def get_limit_up_pool(self, date: str) -> pd.DataFrame:
         return pd.DataFrame()
 

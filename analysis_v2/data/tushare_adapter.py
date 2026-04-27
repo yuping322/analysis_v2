@@ -19,6 +19,7 @@ from .abstract_data_source import (
     MinuteFreq,
     IndustryLevel,
 )
+from ..core.config import TUSHARE_TOKEN
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ class TushareDataSource(AbstractDataSource):
     """Tushare Pro 数据源实现"""
 
     def __init__(self):
-        self._token = os.environ.get("TUSHARE_TOKEN") or os.environ.get("TUSHARE_API_TOKEN", "")
+        self._token = os.environ.get("TUSHARE_TOKEN") or os.environ.get("TUSHARE_API_TOKEN") or TUSHARE_TOKEN
         self._pro = None
         self._available = bool(self._token)
 
