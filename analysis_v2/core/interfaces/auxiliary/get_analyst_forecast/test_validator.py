@@ -1,19 +1,19 @@
-"""get_shareholder_data validator tests"""
+"""get_analyst_forecast validator tests"""
 
 import pytest
 import pandas as pd
 from datetime import datetime
 
-from validator import (
-    ShareholderDataValidationError,
+from analysis_v2.core.interfaces.auxiliary.get_analyst_forecast.validator import (
+    AnalystForecastValidationError,
     REQUIRED_COLUMNS,
-    validate_shareholder_data_params,
-    validate_shareholder_data_result,
+    validate_analyst_forecast_params,
+    validate_analyst_forecast_result,
     validate_params,
     validate_result,
     validate_params_and_result,
 )
-from interfaces._shared import (
+from analysis_v2.core.interfaces._shared import (
     StockCodeFormatError,
     DateFormatError,
     DateRangeError,
@@ -23,9 +23,9 @@ from interfaces._shared import (
 )
 
 
-class TestValidateShareholderDataParams:
+class TestValidateAnalystForecastParams:
     def test_valid_params_full(self):
-        result = validate_shareholder_data_params(
+        result = validate_analyst_forecast_params(
             symbol="000001.XSHE",
             start_date="2024-01-01",
             end_date="2024-12-31",
@@ -35,98 +35,105 @@ class TestValidateShareholderDataParams:
         assert result["end_date"] == "2024-12-31"
 
     def test_valid_params_without_dates(self):
-        result = validate_shareholder_data_params(symbol="600000")
+        result = validate_analyst_forecast_params(symbol="600000")
         assert result["symbol"] == "600000"
         assert result["start_date"] is None
         assert result["end_date"] is None
 
     def test_valid_symbol_without_suffix(self):
-        result = validate_shareholder_data_params(symbol="000001")
+        result = validate_analyst_forecast_params(symbol="000001")
         assert result["symbol"] == "000001"
 
     def test_invalid_symbol_type(self):
         with pytest.raises(StockCodeFormatError):
-            validate_shareholder_data_params(symbol=123456)
+            validate_analyst_forecast_params(symbol=123456)
 
     def test_invalid_symbol_empty(self):
         with pytest.raises(StockCodeFormatError):
-            validate_shareholder_data_params(symbol="")
+            validate_analyst_forecast_params(symbol="")
 
     def test_invalid_symbol_format(self):
         with pytest.raises(StockCodeFormatError):
-            validate_shareholder_data_params(symbol="ABCDEF")
+            validate_analyst_forecast_params(symbol="ABCDEF")
 
     def test_invalid_date_format(self):
         with pytest.raises(DateFormatError):
-            validate_shareholder_data_params(
+            validate_analyst_forecast_params(
                 symbol="000001",
                 start_date="2024/01/01",
             )
 
     def test_invalid_date_range(self):
         with pytest.raises(DateRangeError):
-            validate_shareholder_data_params(
+            validate_analyst_forecast_params(
                 symbol="000001",
                 start_date="2024-12-31",
                 end_date="2024-01-01",
             )
 
 
-class TestValidateShareholderDataResult:
+class TestValidateAnalystForecastResult:
     def test_valid_result(self):
         df = pd.DataFrame(
             {
-                "num_shareholders": [10000, 11000],
-                "num_shareholders_change": [1000, 500],
-                "avg_hold_shares": [5000.0, 5200.0],
+                "year": [2023, 2024],
+                "num_analysts": [10, 15],
+                "eps_mean": [1.5, 1.8],
+                "eps_min": [1.2, 1.5],
+                "eps_max": [1.8, 2.0],
             },
             index=pd.to_datetime(["2023-12-31", "2024-12-31"]),
         )
-        result = validate_shareholder_data_result(df)
+        result = validate_analyst_forecast_result(df)
         assert isinstance(result, pd.DataFrame)
         assert len(result) == 2
 
     def test_invalid_result_type(self):
         with pytest.raises(ReturnTypeError):
-            validate_shareholder_data_result([1, 2, 3])
+            validate_analyst_forecast_result([1, 2, 3])
 
     def test_invalid_result_empty(self):
         with pytest.raises(EmptyDataError):
-            validate_shareholder_data_result(pd.DataFrame())
+            validate_analyst_forecast_result(pd.DataFrame())
 
     def test_missing_required_columns(self):
         df = pd.DataFrame(
             {
-                "num_shareholders": [10000],
+                "year": [2023],
+                "num_analysts": [10],
             },
             index=pd.to_datetime(["2023-12-31"]),
         )
         with pytest.raises(RequiredColumnsError):
-            validate_shareholder_data_result(df)
+            validate_analyst_forecast_result(df)
 
     def test_invalid_index_not_datetime(self):
         df = pd.DataFrame(
             {
-                "num_shareholders": [10000],
-                "num_shareholders_change": [1000],
-                "avg_hold_shares": [5000.0],
+                "year": [2023],
+                "num_analysts": [10],
+                "eps_mean": [1.5],
+                "eps_min": [1.2],
+                "eps_max": [1.8],
             },
             index=[0],
         )
         with pytest.raises(ReturnTypeError):
-            validate_shareholder_data_result(df)
+            validate_analyst_forecast_result(df)
 
     def test_all_nan_numeric_columns(self):
         df = pd.DataFrame(
             {
-                "num_shareholders": [float('nan'), float('nan')],
-                "num_shareholders_change": [float('nan'), float('nan')],
-                "avg_hold_shares": [float('nan'), float('nan')],
+                "year": [2023, 2024],
+                "num_analysts": [float('nan'), float('nan')],
+                "eps_mean": [float('nan'), float('nan')],
+                "eps_min": [float('nan'), float('nan')],
+                "eps_max": [float('nan'), float('nan')],
             },
             index=pd.to_datetime(["2023-12-31", "2024-12-31"]),
         )
         with pytest.raises(EmptyDataError):
-            validate_shareholder_data_result(df)
+            validate_analyst_forecast_result(df)
 
 
 class TestValidateParamsAndResult:
@@ -138,9 +145,11 @@ class TestValidateParamsAndResult:
         }
         df = pd.DataFrame(
             {
-                "num_shareholders": [11000],
-                "num_shareholders_change": [500],
-                "avg_hold_shares": [5200.0],
+                "year": [2024],
+                "num_analysts": [15],
+                "eps_mean": [1.8],
+                "eps_min": [1.5],
+                "eps_max": [2.0],
             },
             index=pd.to_datetime(["2024-12-31"]),
         )

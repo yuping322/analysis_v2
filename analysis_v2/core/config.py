@@ -98,7 +98,7 @@ INDEX_NAME_MAP = {
 # 4. 数据源
 # =====================================================================
 
-# 默认数据源: "akshare" | "jk2bt"
+# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "auto"
 DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "akshare")
 
 # 默认复权类型
@@ -106,6 +106,9 @@ DEFAULT_ADJUST_TYPE = "qfq"
 
 # 默认行业分类级别
 DEFAULT_INDUSTRY_LEVEL = "sw_l1"
+
+# Tushare Pro API Token (仅在 DEFAULT_DATA_SOURCE="tushare" 时需要)
+TUSHARE_TOKEN = get_env("TUSHARE_TOKEN", "")
 
 # =====================================================================
 # 5. API 配置
@@ -203,6 +206,7 @@ __all__ = [
     "DEFAULT_BENCHMARK_INDEX", "INDICES", "INDEX_MAP", "INDEX_NAME_MAP",
     # 数据源
     "DEFAULT_DATA_SOURCE", "DEFAULT_ADJUST_TYPE", "DEFAULT_INDUSTRY_LEVEL",
+    "TUSHARE_TOKEN",
     # API 配置
     "API_CONNECT_TIMEOUT", "API_READ_TIMEOUT", "API_REQUEST_TIMEOUT",
     "API_RETRY_MAX_ATTEMPTS", "API_RETRY_DELAY",

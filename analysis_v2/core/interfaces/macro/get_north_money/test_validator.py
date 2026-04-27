@@ -3,7 +3,7 @@
 import pytest
 import pandas as pd
 
-from validator import (
+from analysis_v2.core.interfaces.macro.get_north_money.validator import (
     NorthMoneyValidationError,
     DateFormatError,
     DateRangeError,

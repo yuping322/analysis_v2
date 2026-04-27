@@ -4,7 +4,7 @@ import pytest
 import pandas as pd
 from datetime import datetime
 
-from validator import (
+from analysis_v2.core.interfaces.macro.get_money_flow.validator import (
     MoneyFlowValidationError,
     StockCodeFormatError,
     DateFormatError,
