@@ -783,7 +783,7 @@ class FinancialLiabilityFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        current_liability = _get_col(balance, ["total_current_liability", "流动负债合计", "流动负债"])
+        current_liability = _get_col(balance, ["current_liabilities", "total_current_liabilities", "流动负债合计", "流动负债"])
         if current_liability is None:
             return pd.Series(dtype=float)
 
@@ -1111,7 +1111,7 @@ class InterestCarryCurrentLiabilityFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        current_liability = _get_col(balance, ["total_current_liability", "流动负债合计", "流动负债"])
+        current_liability = _get_col(balance, ["current_liabilities", "total_current_liabilities", "流动负债合计", "流动负债"])
         if current_liability is None:
             return pd.Series(dtype=float)
 
@@ -1715,8 +1715,8 @@ class NetWorkingCapitalFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        current_assets = _get_col(balance, ["total_current_assets", "流动资产合计", "流动资产"])
-        current_liabilities = _get_col(balance, ["total_current_liability", "流动负债合计", "流动负债"])
+        current_assets = _get_col(balance, ["total_current_assets", "current_assets", "流动资产合计", "流动资产"])
+        current_liabilities = _get_col(balance, ["current_liabilities", "total_current_liabilities", "流动负债合计", "流动负债"])
 
         if current_assets is None or current_liabilities is None:
             return pd.Series(dtype=float)
