@@ -445,9 +445,9 @@ class CashAndEquivalentsPerShareFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        cash = _get_col(balance, ["cash_and_equivalents", "期末现金及现金等价物余额"])
+        cash = _get_col(balance, ["cash_equivalents", "cash_and_equivalents", "期末现金及现金等价物余额"])
         if cash is None:
-            cash = _get_col(balance, ["monetary_fund", "货币资金"])
+            cash = _get_col(balance, ["cash_equivalents", "monetary_fund", "货币资金"])
         if cash is None:
             return pd.Series(dtype=float)
 
