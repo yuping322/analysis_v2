@@ -154,6 +154,8 @@ class LixingerDataSource(AbstractDataSource):
     _BALANCE_METRICS = [
         "q.bs.ta.t", "q.bs.fa.t", "q.bs.ar.t", "q.bs.i.t",
         "q.bs.tl.t", "q.bs.ap.t", "q.bs.dr.t",
+        "q.bs.c.t", "q.bs.te.t", "q.bs.g.t",
+        "q.bs.ca.t", "q.bs.nca.t", "q.bs.cl.t", "q.bs.ncl.t",
     ]
     _INCOME_METRICS = [
         "q.ps.toi.t", "q.ps.toc.t", "q.ps.oc.t", "q.ps.op.t",
@@ -175,6 +177,13 @@ class LixingerDataSource(AbstractDataSource):
         "q.bs.tl.t": "total_liabilities",
         "q.bs.ap.t": "trade_and_non_trade_payables",
         "q.bs.dr.t": "deferred_revenue",
+        "q.bs.c.t": "cash_and_equivalents",
+        "q.bs.te.t": "total_equity",
+        "q.bs.g.t": "goodwill",
+        "q.bs.ca.t": "current_assets",
+        "q.bs.nca.t": "non_current_assets",
+        "q.bs.cl.t": "current_liabilities",
+        "q.bs.ncl.t": "non_current_liabilities",
         "q.ps.toi.t": "revenue",
         "q.ps.toc.t": "total_operating_costs",
         "q.ps.oc.t": "operating_costs",
@@ -658,7 +667,7 @@ class LixingerDataSource(AbstractDataSource):
             code = self._normalize_symbol(symbol)
 
             # 理杏仁 fundamental/non_financial 支持的公司收益率等指标
-            metrics = ["ey", "dyr", "pe_ttm", "pb"]
+            metrics = ["ey", "dyr", "pe_ttm", "pb", "roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset", "current_ratio", "quick_ratio", "asset_turnover"]
             params = {
                 "stockCodes": [code],
                 "metricsList": metrics,
@@ -681,6 +690,14 @@ class LixingerDataSource(AbstractDataSource):
                 "dyr": "dividend_yield",
                 "pe_ttm": "pe_ratio",
                 "pb": "pb_ratio",
+                "roe": "roe",
+                "roa": "roa",
+                "gross_profit_margin": "gross_profit_margin",
+                "net_profit_margin": "net_profit_margin",
+                "debt_to_asset": "debt_to_asset",
+                "current_ratio": "current_ratio",
+                "quick_ratio": "quick_ratio",
+                "asset_turnover": "asset_turnover",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
@@ -1263,7 +1280,7 @@ class LixingerDataSource(AbstractDataSource):
                 },
                 "gdp": {
                     "api": "macro/gdp",
-                    "metrics": ["gdp", "gdp_c", "gdp_i", "gdp_g", "gdp_ex"],
+                    "metrics": ["q.gdp.t", "q.gdp_c.t", "q.gdp_i.t", "q.gdp_g.t", "q.gdp_ex.t"],
                 },
                 "money_supply": {
                     "api": "macro/money-supply",

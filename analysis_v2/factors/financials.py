@@ -275,6 +275,7 @@ class AdjustedProfitFactor(FactorBase):
             return pd.Series(dtype=float)
 
         adjusted = _get_col(income, [
+            "adjusted_net_profit",
             "扣除非经常性损益后的净利润",
             "deducted_net_profit",
             "扣非净利润",

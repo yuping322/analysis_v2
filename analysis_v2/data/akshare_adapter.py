@@ -469,7 +469,9 @@ class AKShareDataSource(AbstractDataSource):
 
             if df is None or df.empty:
                 return pd.DataFrame()
-
+            if date:
+                date_ts = pd.Timestamp(date)
+                df = df[df.index.date == date_ts.date()]
             return df
         except Exception as e:
             _log_api_error(f"get_stock_minute for {symbol} on {date}", e)
@@ -664,120 +666,134 @@ class AKShareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         """获取单只股票的财务报表数据
 
-        使用 stock_financial_report_sina 获取三大报表。
+        使用东方财富 APIs (stock_profit_sheet_by_report_em 等) 获取三大报表，
+        因为 Sina API (stock_financial_report_sina) 缺少扣非净利润字段。
         """
         self._require_available()
         try:
             norm_symbol = self._normalize_symbol(symbol)
 
-            # 转换股票代码格式: 60开头 -> sh, 其他 -> sz
+            # 东方财富 API 需要 "SH" 或 "SZ" 前缀
             if norm_symbol.startswith("6"):
-                sina_symbol = f"sh{norm_symbol}"
+                em_symbol = f"SH{norm_symbol}"
             else:
-                sina_symbol = f"sz{norm_symbol}"
+                em_symbol = f"SZ{norm_symbol}"
 
-            # 报表类型映射
-            table_map = {
-                "income": "利润表",
-                "balance": "资产负债表",
-                "cashflow": "现金流量表",
-            }
-            sina_table = table_map.get(table)
-            if sina_table is None:
+            # 调用对应的东方财富 API
+            if table == "income":
+                df = ak.stock_profit_sheet_by_report_em(symbol=em_symbol)
+            elif table == "balance":
+                df = ak.stock_balance_sheet_by_report_em(symbol=em_symbol)
+            elif table == "cashflow":
+                df = ak.stock_cash_flow_sheet_by_report_em(symbol=em_symbol)
+            else:
                 logger.error(f"未知的财务报表类型: {table}")
                 return pd.DataFrame()
 
-            df = ak.stock_financial_report_sina(stock=sina_symbol, symbol=sina_table)
-
             if df is None or df.empty:
-                logger.warning(f"AKShare stock_financial_report_sina 返回空数据: {symbol}, {table}")
+                logger.warning(f"AKShare financial API 返回空数据: {symbol}, {table}")
                 return pd.DataFrame()
 
             # 使用报告日作为 index
-            if "报告日" in df.columns:
-                df = df.rename(columns={"报告日": "date"})
+            if "REPORT_DATE" in df.columns:
+                df = df.rename(columns={"REPORT_DATE": "date"})
                 df = self._set_datetime_index(df, "date")
+            elif "REPORT_DATE_NAME" in df.columns:
+                df = df.rename(columns={"REPORT_DATE_NAME": "date"})
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
 
             # 根据 period 过滤
             if period == "annual":
-                # 只保留年报数据（12月31日）
                 df = df[df.index.month == 12]
             elif period == "ttm":
-                # TTM 返回最近4个季度
                 df = df.tail(4)
 
             if df.empty:
                 return pd.DataFrame()
 
+            # 需要排除的元数据列
+            exclude_meta_cols = {
+                "SECUCODE", "SECURITY_CODE", "SECURITY_NAME_ABBR", "ORG_CODE",
+                "ORG_TYPE", "REPORT_TYPE", "REPORT_DATE_NAME", "SECURITY_TYPE_CODE",
+                "NOTICE_DATE", "UPDATE_DATE", "CURRENCY", "OPINION_TYPE",
+                "OSOPINION_TYPE", "LISTING_STATE", "REPORT_DATE"
+            }
+
             # 数值类型转换（排除非数值列）
-            exclude_cols = {"数据源", "是否审计", "公告日期", "币种", "类型", "更新日期"}
             for col in df.columns:
-                if col not in exclude_cols:
+                if col not in exclude_meta_cols:
                     df[col] = pd.to_numeric(df[col], errors="coerce")
 
-            # 字段标准化映射
+            # 字段标准化映射 - 东方财富 API 使用英文列名
             if table == "income":
                 field_map = {
-                    "净利润": "net_profit",
-                    "归属于母公司股东的净利润": "net_profit_parent",
-                    "归母净利润": "net_profit_parent",
-                    "营业总收入": "total_revenue",
-                    "营业收入": "operating_revenue",
-                    "利润总额": "total_profit",
-                    "营业利润": "operating_profit",
-                    "营业成本": "operating_cost",
-                    "销售费用": "sale_expense",
-                    "管理费用": "admin_expense",
-                    "财务费用": "financial_expense",
-                    "资产减值损失": "asset_impairment_loss",
-                    "所得税费用": "income_tax_expense",
-                    "利息支出": "interest_expense",
-                    "每股收益": "eps",
-                    "扣除非经常性损益后的净利润": "adjusted_net_profit",
+                    "TOTAL_OPERATE_INCOME": "total_revenue",
+                    "OPERATE_INCOME": "operating_revenue",
+                    "TOTAL_OPERATE_COST": "total_operating_cost",
+                    "OPERATE_COST": "operating_cost",
+                    "SALE_EXPENSE": "sale_expense",
+                    "MANAGE_EXPENSE": "admin_expense",
+                    "FINANCE_EXPENSE": "financial_expense",
+                    "RESEARCH_EXPENSE": "research_expense",
+                    "OPERATE_PROFIT": "operating_profit",
+                    "TOTAL_PROFIT": "total_profit",
+                    "INCOME_TAX": "income_tax_expense",
+                    "NETPROFIT": "net_profit",
+                    "PARENT_NETPROFIT": "net_profit_parent",
+                    "DEDUCT_PARENT_NETPROFIT": "adjusted_net_profit",
+                    "MINORITY_INTEREST": "minority_interest",
+                    "BASIC_EPS": "eps",
+                    "DILUTED_EPS": "diluted_eps",
+                    "ASSET_IMPAIRMENT_LOSS": "asset_impairment_loss",
+                    "INVEST_INCOME": "invest_income",
+                    "NONBUSINESS_INCOME": "non_operating_income",
+                    "NONBUSINESS_EXPENSE": "non_operating_expense",
                 }
-                for old, new in field_map.items():
-                    if old in df.columns:
-                        df[new] = df[old]
+                new_cols = {new: df[old] for old, new in field_map.items() if old in df.columns}
+                if new_cols:
+                    df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
             elif table == "balance":
                 field_map = {
-                    "资产总计": "total_assets",
-                    "负债合计": "total_liabilities",
-                    "股东权益合计": "total_equity",
-                    "所有者权益合计": "total_equity",
-                    "归属于母公司股东权益合计": "equity_parent",
-                    "流动资产合计": "current_assets",
-                    "流动资产": "current_assets",
-                    "流动负债合计": "current_liabilities",
-                    "流动负债": "current_liabilities",
-                    "存货": "inventory",
-                    "应收账款": "accounts_receivable",
-                    "应付账款": "accounts_payable",
-                    "应收票据": "notes_receivable",
-                    "应付票据": "notes_payable",
-                    "预收账款": "advance_receipts",
-                    "合同负债": "contract_liability",
-                    "非流动负债合计": "non_current_liabilities",
-                    "非流动负债": "non_current_liabilities",
-                    "非流动资产合计": "non_current_assets",
-                    "预付账款": "prepayments",
-                    "长期借款": "long_term_debt",
-                    "应付债券": "bonds_payable",
-                    "货币资金": "cash_equivalents",
-                    "固定资产": "fixed_assets",
-                    "总股本": "total_shares",
-                    "实收资本(或股本)": "total_shares",
+                    "TOTAL_ASSETS": "total_assets",
+                    "TOTAL_CURRENT_ASSETS": "total_current_assets",
+                    "TOTAL_NONCURRENT_ASSETS": "total_non_current_assets",
+                    "TOTAL_LIABILITIES": "total_liabilities",
+                    "TOTAL_CURRENT_LIAB": "total_current_liabilities",
+                    "TOTAL_NONCURRENT_LIAB": "total_non_current_liabilities",
+                    "TOTAL_EQUITY": "total_equity",
+                    "TOTAL_PARENT_EQUITY": "equity_parent",
+                    "PARENT_EQUITY_BALANCE": "equity_parent",
+                    "CURRENT_ASSET_BALANCE": "current_assets",
+                    "MONETARYFUNDS": "cash_equivalents",
+                    "NOTE_RECE": "notes_receivable",
+                    "ACCOUNTS_RECE": "accounts_receivable",
+                    "INVENTORY": "inventory",
+                    "PREPAYMENT": "prepayments",
+                    "FIXED_ASSET": "fixed_assets",
+                    "CIP": "construction_in_progress",
+                    "INTANGIBLE_ASSET": "intangible_assets",
+                    "LONG_LOAN": "long_term_debt",
+                    "BOND_PAYABLE": "bonds_payable",
+                    "SHARE_CAPITAL": "total_shares",
+                    "CAPITAL_RESERVE": "capital_reserve",
+                    "SURPLUS_RESERVE": "surplus_reserve",
+                    "UNASSIGN_RPOFIT": "undistributed_profit",
+                    "TOTAL_NONCURRENT_LIAB": "non_current_liabilities",
                 }
-                for old, new in field_map.items():
-                    if old in df.columns:
-                        df[new] = df[old]
+                new_cols = {new: df[old] for old, new in field_map.items() if old in df.columns}
+                if new_cols:
+                    df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
             elif table == "cashflow":
                 field_map = {
-                    "经营活动产生的现金流量净额": "net_operate_cash_flow",
-                    "销售商品、提供劳务收到的现金": "goods_service_cash",
+                    "NETCASH_OPERATE": "net_operate_cash_flow",
+                    "SALES_SERVICES": "goods_service_cash",
+                    "NETCASH_INVEST": "net_invest_cash_flow",
+                    "NETCASH_FINANCE": "net_finance_cash_flow",
                 }
-                for old, new in field_map.items():
-                    if old in df.columns:
-                        df[new] = df[old]
+                new_cols = {new: df[old] for old, new in field_map.items() if old in df.columns}
+                if new_cols:
+                    df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
 
             return df.sort_index()
         except Exception as e:
@@ -792,38 +808,43 @@ class AKShareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         """获取单只股票的财务指标数据
 
-        使用 stock_financial_analysis_indicator 获取 ROE/ROA/毛利率等指标。
+        使用 stock_financial_analysis_indicator_em (东方财富) 获取 ROE/ROA/毛利率等指标。
+        东方财富 API 提供更好的数据覆盖 (141 列 vs Sina 的 86 列)。
         """
         self._require_available()
         try:
+            # Normalize symbol for East Money format (add .SZ or .SH suffix)
             ak_symbol = self._normalize_symbol(symbol)
+            if not ak_symbol.endswith('.SZ') and not ak_symbol.endswith('.SH'):
+                if ak_symbol.startswith('6'):
+                    ak_symbol = ak_symbol + '.SH'
+                else:
+                    ak_symbol = ak_symbol + '.SZ'
 
-            # 确定起始年份
-            start_year = "2015"
-            if start_date:
-                start_year = pd.Timestamp(start_date).strftime('%Y')
-
-            df = ak.stock_financial_analysis_indicator(symbol=ak_symbol, start_year=start_year)
+            # Use East Money API which has better data coverage
+            df = ak.stock_financial_analysis_indicator_em(symbol=ak_symbol, indicator="按报告期")
 
             if df is None or df.empty:
-                logger.warning(f"AKShare stock_financial_analysis_indicator 返回空数据: {symbol}")
+                logger.warning(f"AKShare stock_financial_analysis_indicator_em 返回空数据: {symbol}")
                 return pd.DataFrame()
 
+            # East Money column mapping
             col_map = {
-                "日期": "date",
-                "净资产收益率(%)": "roe",
-                "总资产利润率(%)": "roa",
-                "销售毛利率(%)": "gross_profit_margin",
-                "销售净利率(%)": "net_profit_margin",
-                "资产负债率(%)": "debt_to_asset",
-                "流动比率": "current_ratio",
-                "速动比率": "quick_ratio",
-                "总资产周转率(次)": "asset_turnover",
-                "存货周转率(次)": "inventory_turnover",
-                "应收账款周转率(次)": "receivables_turnover",
+                "REPORT_DATE": "date",
+                "ROEJQ": "roe",
+                "ZZCJLL": "roa",
+                "XSMLL": "gross_profit_margin",
+                "XSJLL": "net_profit_margin",
+                "ZCFZL": "debt_to_asset",
+                "LD": "current_ratio",
+                "SD": "quick_ratio",
+                "TOAZZL": "asset_turnover",
+                "CHZZL": "inventory_turnover",
+                "YSZKZZL": "receivables_turnover",
             }
 
             df = self._normalize_df_columns(df, col_map)
+
             keep_cols = [c for c in col_map.values() if c in df.columns]
             if "date" not in keep_cols:
                 if "date" in df.columns:
@@ -836,6 +857,11 @@ class AKShareDataSource(AbstractDataSource):
 
             pct_cols = ["roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset"]
             df = self._to_numeric_cols(df, pct_cols + ["current_ratio", "quick_ratio", "asset_turnover", "inventory_turnover", "receivables_turnover"])
+
+            # Convert percentage values from % to decimal (e.g., 15.2 -> 0.152)
+            for col in pct_cols:
+                if col in df.columns:
+                    df[col] = df[col] / 100.0
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -913,7 +939,8 @@ class AKShareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         """获取指数的日线行情数据
 
-        使用新浪 API (stock_zh_index_daily)。
+        使用东方财富 API (stock_zh_index_daily_em) 处理 CSI 指数，
+        新浪 API (stock_zh_index_daily) 处理普通交易所指数。
         """
         self._require_available()
         try:
@@ -925,8 +952,13 @@ class AKShareDataSource(AbstractDataSource):
                 self._warn_non_trading_day(end_date)
 
             ak_symbol = self._normalize_symbol(symbol)
-            prefix = "sh" if ak_symbol.startswith("000") else "sz"
-            df = ak.stock_zh_index_daily(symbol=f"{prefix}{ak_symbol}")
+            # CSI indices (000xxx/399xxx) need csi prefix for Eastmoney API
+            if ak_symbol.startswith("000") or ak_symbol.startswith("399"):
+                df = ak.stock_zh_index_daily_em(symbol=f"csi{ak_symbol}")
+            elif ak_symbol.startswith("6"):
+                df = ak.stock_zh_index_daily(symbol=f"sh{ak_symbol}")
+            else:
+                df = ak.stock_zh_index_daily(symbol=f"sz{ak_symbol}")
 
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -971,7 +1003,9 @@ class AKShareDataSource(AbstractDataSource):
                 return []
 
             codes = df[code_col].tolist()
-            return [self._normalize_symbol(c) if isinstance(c, str) and "." in c else str(c) for c in codes]
+            normalized = [self._normalize_symbol(c) if isinstance(c, str) and "." in c else str(c) for c in codes]
+            # Remove duplicates while preserving order (ak.index_stock_cons may return duplicates)
+            return list(dict.fromkeys(normalized))
         except Exception as e:
             _log_api_error(f"get_index_components for {index_symbol}", e)
             return []
@@ -1235,15 +1269,20 @@ class AKShareDataSource(AbstractDataSource):
             col_map = {
                 "日期": "date",
                 "主力净流入-净额": "net_inflow",
+                "主力净流入-净占比": "net_inflow_pct",
                 "小单净流入-净额": "net_inflow_small",
+                "小单净流入-净占比": "net_inflow_small_pct",
                 "中单净流入-净额": "net_inflow_medium",
+                "中单净流入-净占比": "net_inflow_medium_pct",
                 "大单净流入-净额": "net_inflow_large",
+                "大单净流入-净占比": "net_inflow_large_pct",
                 "超大单净流入-净额": "net_inflow_super",
+                "超大单净流入-净占比": "net_inflow_super_pct",
             }
 
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["net_inflow", "net_inflow_small", "net_inflow_medium", "net_inflow_large", "net_inflow_super"])
+            df = self._to_numeric_cols(df, ["net_inflow", "net_inflow_pct", "net_inflow_small", "net_inflow_small_pct", "net_inflow_medium", "net_inflow_medium_pct", "net_inflow_large", "net_inflow_large_pct", "net_inflow_super", "net_inflow_super_pct"])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -1627,6 +1666,18 @@ class AKShareDataSource(AbstractDataSource):
                 df = ak.macro_china_cpi()
                 date_col = "月份"
                 val_col = "当前值"
+            elif indicator_type.lower() == "ppi":
+                df = ak.macro_china_ppi()
+                date_col = "月份"
+                val_col = "今月"
+            elif indicator_type.lower() == "pmi":
+                df = ak.macro_china_pmi()
+                date_col = "月份"
+                val_col = "统计数据"
+            elif indicator_type.lower() == "m2":
+                df = ak.macro_china_money_supply()
+                date_col = "月份"
+                val_col = "M2(亿元)"
             else:
                 logger.warning(f"Unsupported macro indicator: {indicator_type}")
                 return pd.DataFrame()
@@ -1635,6 +1686,14 @@ class AKShareDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             df = df.rename(columns={date_col: "date", val_col: indicator_type})
+
+            if df is None or df.empty:
+                return pd.DataFrame()
+
+            # Preprocess date format: "2026年03月份" -> "2026-03"
+            if "date" in df.columns:
+                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
+
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, [indicator_type])
 
@@ -2133,6 +2192,8 @@ class AKShareDataSource(AbstractDataSource):
             col_map = {"月份": "date", "今月": "ppi_yoy", "去年同月": "ppi_base"}
             df = self._normalize_df_columns(df, col_map)
             if "date" in df.columns:
+                # Preprocess date format: "2026年03月份" -> "2026-03"
+                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
@@ -2165,6 +2226,8 @@ class AKShareDataSource(AbstractDataSource):
             col_map = {"月份": "date", "M2(亿元)": "m2", "M1(亿元)": "m1", "M0(亿元)": "m0"}
             df = self._normalize_df_columns(df, col_map)
             if "date" in df.columns:
+                # Preprocess date format: "2026年03月份" -> "2026-03"
+                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:

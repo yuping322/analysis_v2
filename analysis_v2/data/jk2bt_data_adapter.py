@@ -127,7 +127,11 @@ class Jk2btDataAdapter(AbstractDataSource):
         # 从多个指标合并
         indicators_map = {
             "总市值": "market_cap",
+            "流通市值": "circulating_market_cap",
             "市净率": "pb_ratio",
+            "市盈率": "pe_ratio",
+            "市销率": "ps_ratio",
+            "市现率": "pcf_ratio",
         }
         
         dfs = []
@@ -644,6 +648,33 @@ class Jk2btDataAdapter(AbstractDataSource):
                 break
         
         df.index = pd.DatetimeIndex(df.index)
+        
+        # 按表类型进行字段映射
+        if table == "income":
+            field_map = {
+                "净利润": "net_profit", "归属于母公司股东的净利润": "net_profit_parent",
+                "营业总收入": "total_revenue", "营业收入": "operating_revenue",
+                "营业成本": "operating_cost", "营业利润": "operating_profit",
+            }
+        elif table == "balance":
+            field_map = {
+                "资产总计": "total_assets", "负债合计": "total_liabilities",
+                "股东权益合计": "total_equity", "货币资金": "cash_equivalents",
+                "应收账款": "accounts_receivable", "存货": "inventory",
+            }
+        elif table == "cashflow":
+            field_map = {
+                "经营活动产生的现金流量净额": "net_operate_cash_flow",
+                "投资活动产生的现金流量净额": "net_invest_cash_flow",
+                "筹资活动产生的现金流量净额": "net_finance_cash_flow",
+            }
+        else:
+            field_map = {}
+        
+        for old, new in field_map.items():
+            if old in df.columns:
+                df[new] = df[old]
+        
         return df.sort_index()
 
     def _normalize_finance_indicators(self, df: pd.DataFrame) -> pd.DataFrame:
@@ -708,11 +739,25 @@ class Jk2btDataAdapter(AbstractDataSource):
             return pd.DataFrame()
         
         df = df.copy()
+        col_map = {
+            "日期": "date", "date": "date",
+            "1年": "yield_1y", "5年": "yield_5y", "10年": "yield_10y", "30年": "yield_30y",
+            "中国国债收益率1年": "yield_1y", "中国国债收益率5年": "yield_5y",
+            "中国国债收益率10年": "yield_10y", "中国国债收益率30年": "yield_30y",
+        }
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+        
         if "date" in df.columns:
             df["date"] = pd.to_datetime(df["date"])
             df = df.set_index("date")
         
         df.index = pd.DatetimeIndex(df.index)
+        
+        yield_cols = ["yield_1y", "yield_5y", "yield_10y", "yield_30y"]
+        for col in yield_cols:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+        
         return df.sort_index()
 
     def _normalize_money_flow(self, df: pd.DataFrame) -> pd.DataFrame:

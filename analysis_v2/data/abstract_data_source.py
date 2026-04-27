@@ -6,6 +6,7 @@
 
 from abc import ABC, abstractmethod
 from typing import Optional, List, Dict, Literal
+import threading
 import pandas as pd
 
 # 类型定义
@@ -1072,18 +1073,26 @@ class AbstractDataSource(ABC):
 
 
 class DataSourceContext:
-    """数据源上下文管理器（单例模式）
+    """数据源上下文管理器（线程安全的单例模式）
 
     管理全局唯一的数据源实例，所有模块通过 DataSourceContext 获取数据源。
     支持运行时切换数据源实现。
+
+    特性：
+    - 惰性初始化：首次调用时自动根据 DEFAULT_DATA_SOURCE 配置初始化
+    - 线程安全：多线程环境下正确处理初始化竞争
     """
 
-    _instance = None
+    _instance: Optional['DataSourceContext'] = None
+    _lock = threading.Lock()
+    _initialized = False
     _data_source: Optional[AbstractDataSource] = None
 
     def __new__(cls):
         if cls._instance is None:
-            cls._instance = super().__new__(cls)
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = super().__new__(cls)
         return cls._instance
 
     @classmethod
@@ -1093,25 +1102,73 @@ class DataSourceContext:
         Args:
             data_source: AbstractDataSource 的具体实现实例
         """
-        cls._data_source = data_source
+        with cls._lock:
+            cls._data_source = data_source
+            cls._initialized = True
 
     @classmethod
     def get_data_source(cls) -> AbstractDataSource:
-        """获取全局数据源实例
+        """获取全局数据源实例（惰性初始化，线程安全）
+
+        如果尚未初始化，自动根据 DEFAULT_DATA_SOURCE 配置创建默认数据源。
 
         Returns:
             AbstractDataSource 实例
 
         Raises:
-            RuntimeError: 如果尚未设置数据源
+            RuntimeError: 如果初始化失败
         """
         if cls._data_source is None:
-            raise RuntimeError(
-                "数据源未初始化，请先调用 DataSourceContext.set_data_source()"
-            )
+            with cls._lock:
+                if cls._data_source is None:
+                    cls._lazy_init()
         return cls._data_source
 
     @classmethod
+    def _lazy_init(cls) -> None:
+        """根据配置惰性初始化数据源"""
+        try:
+            from ..core.config import DEFAULT_DATA_SOURCE
+            if DEFAULT_DATA_SOURCE == "akshare":
+                from .akshare_adapter import AKShareDataSource
+                cls._data_source = AKShareDataSource()
+            elif DEFAULT_DATA_SOURCE == "eastmoney":
+                from .eastmoney_adapter import EastMoneyDataSource
+                cls._data_source = EastMoneyDataSource()
+            elif DEFAULT_DATA_SOURCE == "baostock":
+                from .baostock_adapter import BaoStockDataSource
+                cls._data_source = BaoStockDataSource()
+            elif DEFAULT_DATA_SOURCE == "tushare":
+                from .tushare_adapter import TushareDataSource
+                cls._data_source = TushareDataSource()
+            elif DEFAULT_DATA_SOURCE == "efinance":
+                from .efinance_adapter import EFinanceDataSource
+                cls._data_source = EFinanceDataSource()
+            elif DEFAULT_DATA_SOURCE == "lixinger":
+                try:
+                    from .lixinger_adapter import LixingerDataSource
+                    cls._data_source = LixingerDataSource()
+                except ImportError:
+                    pass
+            elif DEFAULT_DATA_SOURCE == "jk2bt":
+                from .jk2bt_data_adapter import Jk2btDataAdapter
+                cls._data_source = Jk2btDataAdapter()
+            elif DEFAULT_DATA_SOURCE == "auto":
+                from .router import AutoDataSource
+                cls._data_source = AutoDataSource()
+            else:
+                raise RuntimeError(f"未知的 DEFAULT_DATA_SOURCE 配置: {DEFAULT_DATA_SOURCE}")
+            cls._initialized = True
+        except Exception as e:
+            raise RuntimeError(
+                f"数据源惰性初始化失败: {e}。"
+                "请确保 DEFAULT_DATA_SOURCE 配置正确，或在调用前手动设置数据源："
+                "DataSourceContext.set_data_source(YourDataSource())"
+            ) from e
+
+    @classmethod
     def reset(cls) -> None:
-        """重置数据源实例"""
-        cls._data_source = None
+        """重置数据源实例（用于测试）"""
+        with cls._lock:
+            cls._data_source = None
+            cls._initialized = False

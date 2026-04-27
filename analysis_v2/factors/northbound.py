@@ -71,11 +71,16 @@ class NorthFlowRatioFactor(FactorBase):
             hold_shares = north_df["hold_shares"].astype(float)
             
             ohlcv_count = count + 20 if count else DEFAULT_COUNT
-            ohlcv_df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=ohlcv_count, adjust="qfq")
+            # FIX: Use north_df's max date as end_date for OHLCV to ensure date overlap
+            # When end_date is None, get_stock_daily returns current data (2026) which
+            # doesn't overlap with north_df (2017-2024), causing all NaN values
+            ohlcv_end_date = end_date if end_date else north_df.index.max()
+            ohlcv_df = self.data_source.get_stock_daily(symbol, end_date=ohlcv_end_date, count=ohlcv_count, adjust="qfq")
             if ohlcv_df.empty:
                 return pd.Series(dtype=float)
             
-            close = ohlcv_df["close"].reindex(north_df.index)
+            # Use bfill to fill earlier dates with later prices
+            close = ohlcv_df["close"].reindex(north_df.index, method='bfill')
             net_buy_estimate = hold_shares.diff() * close
             denominator = hold_amount.abs() + net_buy_estimate.abs()
             denominator = denominator.replace(0, np.nan)

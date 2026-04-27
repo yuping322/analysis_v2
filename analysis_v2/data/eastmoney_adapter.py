@@ -368,6 +368,12 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._set_datetime_index(df, "date")
             pct_cols = ["roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset"]
             df = self._to_numeric_cols(df, pct_cols + ["current_ratio", "quick_ratio", "asset_turnover", "inventory_turnover", "receivables_turnover"])
+
+            # Convert percentage values from % to decimal
+            for col in pct_cols:
+                if col in df.columns:
+                    df[col] = df[col] / 100.0
+
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -575,10 +581,10 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_individual_fund_flow(stock=ak_symbol, market=market)
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"日期": "date", "主力净流入-净额": "net_inflow", "小单净流入-净额": "net_inflow_small", "中单净流入-净额": "net_inflow_medium", "大单净流入-净额": "net_inflow_large", "超大单净流入-净额": "net_inflow_super"}
+            col_map = {"日期": "date", "主力净流入-净额": "net_inflow", "主力净流入-净占比": "net_inflow_pct", "小单净流入-净额": "net_inflow_small", "小单净流入-净占比": "net_inflow_small_pct", "中单净流入-净额": "net_inflow_medium", "中单净流入-净占比": "net_inflow_medium_pct", "大单净流入-净额": "net_inflow_large", "大单净流入-净占比": "net_inflow_large_pct", "超大单净流入-净额": "net_inflow_super", "超大单净流入-净占比": "net_inflow_super_pct"}
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["net_inflow", "net_inflow_small", "net_inflow_medium", "net_inflow_large", "net_inflow_super"])
+            df = self._to_numeric_cols(df, ["net_inflow", "net_inflow_ratio", "net_inflow_small", "net_inflow_small_ratio", "net_inflow_medium", "net_inflow_medium_ratio", "net_inflow_large", "net_inflow_large_ratio", "net_inflow_super", "net_inflow_super_ratio"])
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -695,6 +701,27 @@ class EastMoneyDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={date_col: "date", val_col: indicator_type})
+
+            # Fix Chinese date format: "2026年03月份" -> "2026-03"
+            if "date" in df.columns and df["date"].dtype == object:
+                df["date"] = df["date"].astype(str).str.replace("年", "-").str.replace("月份", "").str.strip()
+
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, [indicator_type])
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
+        except Exception as e:
+            _log_api_error(f"get_macro_indicator for {indicator_type}", e)
+            return pd.DataFrame()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            df = df.rename(columns={date_col: "date", val_col: indicator_type})
+            # Preprocess date format: "2026年03月份" -> "2026-03"
+            if "date" in df.columns:
+                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, [indicator_type])
             if start_date:
@@ -769,15 +796,21 @@ class EastMoneyDataSource(AbstractDataSource):
             ak_symbol = self._normalize_symbol(symbol)
             is_sh = ak_symbol.startswith("6")
             if start_date and end_date:
-                dates = pd.bdate_range(start=start_date, end=end_date)
+                all_dates = self.get_trading_calendar(start_date=start_date, end_date=end_date)
             elif start_date:
-                dates = pd.bdate_range(start=start_date, periods=60)
+                end_approx = pd.Timestamp(start_date) + pd.Timedelta(days=90)
+                all_dates = self.get_trading_calendar(start_date=start_date, end_date=end_approx.strftime("%Y%m%d"))
             elif end_date:
-                dates = pd.bdate_range(end=end_date, periods=60)
+                start_approx = pd.Timestamp(end_date) - pd.Timedelta(days=90)
+                all_dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_date)
             else:
-                dates = pd.bdate_range(end=pd.Timestamp.today(), periods=30)
+                end_approx = pd.Timestamp.today()
+                start_approx = end_approx - pd.Timedelta(days=60)
+                all_dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_approx.strftime("%Y%m%d"))
+            if all_dates.empty:
+                return pd.DataFrame()
             all_data = []
-            for d in dates[-20:]:
+            for d in all_dates[-20:]:
                 date_str = d.strftime("%Y%m%d")
                 try:
                     if is_sh:
@@ -795,13 +828,15 @@ class EastMoneyDataSource(AbstractDataSource):
             col_map = {"信用交易日期": "date", "日期": "date", "融资余额": "margin_balance", "融资买入额": "margin_buy", "融资偿还额": "margin_repay", "融券余量": "short_balance", "融券卖出量": "short_sell"}
             df = self._normalize_df_columns(df, col_map)
             if "date" in df.columns:
-                df = self._set_datetime_index(df, "date")
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
             df = self._to_numeric_cols(df, ["margin_balance", "margin_buy", "margin_repay", "short_balance", "short_sell"])
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
                 df = df[df.index <= pd.Timestamp(end_date)]
-            return df
+            return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_margin_trading for {symbol}", e)
             return pd.DataFrame()
@@ -812,7 +847,8 @@ class EastMoneyDataSource(AbstractDataSource):
         """龙虎榜明细"""
         self._require_available()
         try:
-            df = ak.stock_lhb_detail_em(start_date=date, end_date=date)
+            fmt_date = self._normalize_date(date)
+            df = ak.stock_lhb_detail_em(start_date=fmt_date, end_date=fmt_date)
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {"代码": "code", "名称": "name", "最新价": "close", "涨跌幅": "change_pct", "换手率": "turnover_rate", "成交额": "amount", "龙虎榜净买额": "net_inflow", "买入额": "buy_amount", "卖出额": "sell_amount", "上榜原因": "reason"}
@@ -921,7 +957,7 @@ class EastMoneyDataSource(AbstractDataSource):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_gpzy_pledge_ratio_detail_em(symbol=ak_symbol)
+            df = ak.stock_gpzy_individual_pledge_ratio_detail_em(symbol=ak_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -934,8 +970,8 @@ class EastMoneyDataSource(AbstractDataSource):
         self._require_available()
         try:
             df = ak.stock_restricted_release_queue_em(
-                start_date=start_date or "",
-                end_date=end_date or "",
+                start_date=self._normalize_date(start_date) if start_date else "",
+                end_date=self._normalize_date(end_date) if end_date else "",
             )
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -952,10 +988,16 @@ class EastMoneyDataSource(AbstractDataSource):
         """股票回购"""
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_repurchase_em(symbol=ak_symbol)
+            # API returns all stocks' repurchase data, no symbol parameter supported
+            df = ak.stock_repurchase_em()
             if df is None or df.empty:
                 return pd.DataFrame()
+            # Filter by symbol
+            symbol_code = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
             _log_api_error(f"get_repurchase_data for {symbol}", e)
@@ -982,10 +1024,15 @@ class EastMoneyDataSource(AbstractDataSource):
         """机构调研"""
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_jgdy_tj_em(symbol=ak_symbol)
+            date_str = self._normalize_date(start_date) if start_date else "20240101"
+            df = ak.stock_jgdy_tj_em(date=date_str)
             if df is None or df.empty:
                 return pd.DataFrame()
+            symbol_code = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == symbol_code]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
             _log_api_error(f"get_institutional_research for {symbol}", e)
@@ -1142,7 +1189,19 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             col_map = {"月份": "date", "今月": "ppi_yoy", "去年同月": "ppi_base"}
             df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns and df["date"].dtype == object:
+                df["date"] = df["date"].astype(str).str.replace("年", "-").str.replace("月份", "").str.strip()
             if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            _log_api_error("get_ppi_data", e)
+            return pd.DataFrame()
+            col_map = {"月份": "date", "今月": "ppi_yoy", "去年同月": "ppi_base"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                # Preprocess date format: "2026年03月份" -> "2026-03"
+                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
@@ -1155,6 +1214,33 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.macro_china_pmi()
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {"月份": "date", "统计数据": "pmi"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns and df["date"].dtype == object:
+                df["date"] = df["date"].astype(str).str.replace("年", "-").str.replace("月份", "").str.strip()
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            _log_api_error("get_pmi_index", e)
+            return pd.DataFrame()
+
+    def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            df = ak.macro_china_gdp()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"季度": "date", "绝对值(亿元)": "gdp", "同比增长": "gdp_yoy"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns and df["date"].dtype == object:
+                df["date"] = df["date"].astype(str).str.replace("年", "-").str.replace("季度", "").str.strip()
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            _log_api_error("get_gdp", e)
+            return pd.DataFrame()
             col_map = {"月份": "date", "统计数据": "pmi"}
             df = self._normalize_df_columns(df, col_map)
             if "date" in df.columns:
@@ -1172,7 +1258,19 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             col_map = {"月份": "date", "M2(亿元)": "m2", "M1(亿元)": "m1", "M0(亿元)": "m0"}
             df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns and df["date"].dtype == object:
+                df["date"] = df["date"].astype(str).str.replace("年", "-").str.replace("月份", "").str.strip()
             if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            _log_api_error("get_m2_supply", e)
+            return pd.DataFrame()
+            col_map = {"月份": "date", "M2(亿元)": "m2", "M1(亿元)": "m1", "M0(亿元)": "m0"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                # Preprocess date format: "2026年03月份" -> "2026-03"
+                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
@@ -1256,7 +1354,7 @@ class EastMoneyDataSource(AbstractDataSource):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_gdfx_free_holding_detail_em(symbol=ak_symbol)
+            df = ak.stock_gdfx_free_top_10_em(symbol=ak_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df

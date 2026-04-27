@@ -96,10 +96,16 @@ class BaoStockDataSource(AbstractDataSource):
             adjust_map = {"qfq": "2", "hfq": "1", "none": "3"}
             adj = adjust_map.get(adjust, "2")
             fields = "date,open,high,low,close,volume,amount,turn"
+            start = start_date
+            end = end_date
+            if count is not None and start_date is None:
+                end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+                start_est = pd.Timestamp(end) - pd.offsets.BDay(count * 2)
+                start = start_est.strftime("%Y-%m-%d")
             result = self._bs.query_history_k_data_plus(
                 bs_symbol, fields,
-                start_date=start_date or "1990-01-01",
-                end_date=end_date or "2050-01-01",
+                start_date=start or "1990-01-01",
+                end_date=end or "2050-01-01",
                 frequency="d", adjustflag=adj,
             )
             df = _bs_result_to_df(result)
@@ -152,8 +158,13 @@ class BaoStockDataSource(AbstractDataSource):
         try:
             self._ensure_connected()
             bs_symbol = self._normalize_symbol(symbol)
-            fields = "date,peTTM,pb,psTTM,pcfTTM,turnDate"
-            result = self._bs.query_stock_indicators(bs_symbol, fields)
+            fields = "date,peTTM,pb,psTTM,pcfTTM"
+            result = self._bs.query_history_k_data_plus(
+                bs_symbol, fields,
+                start_date=start_date or "1990-01-01",
+                end_date=end_date or "2050-01-01",
+                frequency="d", adjustflag="3",
+            )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
@@ -181,12 +192,15 @@ class BaoStockDataSource(AbstractDataSource):
         try:
             self._ensure_connected()
             bs_symbol = self._normalize_symbol(symbol)
+            now = pd.Timestamp.today()
+            year = now.year
+            quarter = 4
             if table == "income":
-                result = self._bs.query_profit_data(code=bs_symbol, year=2023, quarter=4)
+                result = self._bs.query_profit_data(code=bs_symbol, year=year, quarter=quarter)
             elif table == "balance":
-                result = self._bs.query_balance_data(code=bs_symbol, year=2023, quarter=4)
+                result = self._bs.query_balance_data(code=bs_symbol, year=year, quarter=quarter)
             elif table == "cashflow":
-                result = self._bs.query_cash_flow_data(code=bs_symbol, year=2023, quarter=4)
+                result = self._bs.query_cash_flow_data(code=bs_symbol, year=year, quarter=quarter)
             else:
                 return pd.DataFrame()
             df = _bs_result_to_df(result)
