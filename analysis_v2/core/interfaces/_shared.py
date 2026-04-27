@@ -324,3 +324,100 @@ def validate_index_is_datetime(df: pd.DataFrame) -> None:
 if __name__ == "__main__":
     import doctest
     doctest.testmod(verbose=True)
+
+
+# ---------------------------------------------------------------------------
+# InterfaceBuilder — generates standard validate_* functions for simple interfaces
+# ---------------------------------------------------------------------------
+
+from dataclasses import dataclass
+from typing import Callable, Optional as _Opt, Tuple as _Tuple
+
+
+@dataclass(frozen=True)
+class InterfaceBuilder:
+    """Generate standard param/result validation functions for a data interface.
+
+    Covers the most common pattern:
+        params: optional symbol + optional (start_date, end_date)
+        result: pd.DataFrame with required columns and DatetimeIndex
+
+    For interfaces with custom params (lists, enums, count/adjust, etc.),
+    write the param function manually and only use ``build_result_fns``.
+
+    Usage::
+
+        class MyError(Exception): ...
+
+        builder = InterfaceBuilder(
+            name="get_something",
+            base_exception=MyError,
+            required_columns=frozenset({"col_a", "col_b"}),
+        )
+        validate_get_something_params = builder.build_params()
+        validate_get_something_result = builder.build_result()
+    """
+
+    name: str
+    base_exception: type[Exception]
+    required_columns: frozenset[str] | None = None
+    nan_check_columns: _Tuple[str, ...] | None = None
+    has_symbol: bool = True
+    has_dates: bool = True
+    check_datetime_index: bool = True
+    allow_empty_result: bool = False
+
+    def _param_fn_name(self) -> str:
+        return f"validate_{self.name}_params"
+
+    def _result_fn_name(self) -> str:
+        return f"validate_{self.name}_result"
+
+    def build_params(
+        self,
+        extra_validators: Callable[[dict], dict] | None = None,
+    ) -> Callable:
+        """Generate ``validate_<name>_params`` function."""
+        builder = self
+
+        def validate_params_func(
+            symbol: Any = None,
+            start_date: Any = None,
+            end_date: Any = None,
+        ) -> dict:
+            result: dict[str, Any] = {}
+            if builder.has_symbol:
+                if symbol is None:
+                    raise builder.base_exception("symbol 参数不能为空")
+                result["symbol"] = validate_symbol(symbol)
+            if builder.has_dates:
+                result["start_date"] = validate_date(start_date, "start_date")
+                result["end_date"] = validate_date(end_date, "end_date")
+                validate_date_range(result["start_date"], result["end_date"])
+            if extra_validators:
+                result = extra_validators(result)
+            return result
+
+        validate_params_func.__name__ = self._param_fn_name()
+        return validate_params_func
+
+    def build_result(self) -> Callable:
+        """Generate ``validate_<name>_result`` function."""
+        builder = self
+
+        def validate_result_func(result: Any) -> pd.DataFrame:
+            df = validate_return_type(result)
+            if not builder.allow_empty_result and df.empty:
+                raise EmptyDataError("返回数据为空")
+            if builder.required_columns:
+                validate_required_columns(df, builder.required_columns)
+            if builder.check_datetime_index:
+                validate_index_is_datetime(df)
+            if builder.nan_check_columns:
+                validate_not_all_nan(df, list(builder.nan_check_columns))
+            elif builder.required_columns:
+                validate_not_all_nan(df, list(builder.required_columns))
+            return df
+
+        validate_result_func.__name__ = self._result_fn_name()
+        return validate_result_func

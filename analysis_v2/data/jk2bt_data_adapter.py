@@ -809,6 +809,51 @@ class Jk2btDataAdapter(AbstractDataSource):
         return self._normalize_ohlcv(df)
 
 
+    # ==================== 扩展方法（暂未实现） ====================
+    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame: return pd.DataFrame()
+    def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_limit_up_pool(self, date: str) -> pd.DataFrame: return pd.DataFrame()
+    def get_limit_down_pool(self, date: str) -> pd.DataFrame: return pd.DataFrame()
+    def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_block_deal_summary(self, date: str) -> pd.DataFrame: return pd.DataFrame()
+    def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_restricted_release(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_goodwill_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_performance_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_performance_express(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_institutional_research(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_concept_list(self) -> pd.DataFrame: return pd.DataFrame()
+    def get_concept_constituents(self, concept_code: str) -> pd.DataFrame: return pd.DataFrame()
+    def get_stock_industry(self, symbol: str) -> Dict: return {}
+    def get_name_history(self, symbol: str) -> pd.DataFrame: return pd.DataFrame()
+    def get_st_stocks(self) -> List[str]: return []
+    def get_etf_list(self) -> pd.DataFrame: return pd.DataFrame()
+    def get_etf_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_fund_nav(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_convert_bond_list(self) -> pd.DataFrame: return pd.DataFrame()
+    def get_convert_bond_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame: return pd.DataFrame()
+    def get_lof_list(self) -> pd.DataFrame: return pd.DataFrame()
+    def get_cpi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_ppi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_shibor_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_social_financing(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_foreign_trade(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_macro_series(self, indicators: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_top_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_top10_float_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_institution_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_shareholder_changes(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+
+
 def init_data_source() -> None:
     """
     初始化默认数据源

@@ -625,6 +625,407 @@ class AbstractDataSource(ABC):
         ...
 
 
+    # =========================================================================
+    # 第七类：交易事件 (7个)
+    # =========================================================================
+
+    @abstractmethod
+    def get_dragon_tiger_list(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        """获取指定日期的龙虎榜明细数据"""
+        ...
+
+    @abstractmethod
+    def get_dragon_tiger_summary(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取个股龙虎榜统计数据"""
+        ...
+
+    @abstractmethod
+    def get_limit_up_pool(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        """获取指定日期的涨停股池"""
+        ...
+
+    @abstractmethod
+    def get_limit_down_pool(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        """获取指定日期的跌停股池"""
+        ...
+
+    @abstractmethod
+    def get_limit_stats(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取涨跌停统计数据"""
+        ...
+
+    @abstractmethod
+    def get_block_deal(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取个股大宗交易数据"""
+        ...
+
+    @abstractmethod
+    def get_block_deal_summary(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        """获取指定日期的大宗交易汇总"""
+        ...
+
+    # =========================================================================
+    # 第八类：公司事件 (7个)
+    # =========================================================================
+
+    @abstractmethod
+    def get_equity_pledge(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取个股股权质押数据"""
+        ...
+
+    @abstractmethod
+    def get_restricted_release(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取限售解禁数据"""
+        ...
+
+    @abstractmethod
+    def get_goodwill_data(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取个股商誉数据"""
+        ...
+
+    @abstractmethod
+    def get_repurchase_data(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取个股回购数据"""
+        ...
+
+    @abstractmethod
+    def get_performance_forecast(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取个股业绩预告数据"""
+        ...
+
+    @abstractmethod
+    def get_performance_express(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取个股业绩快报数据"""
+        ...
+
+    @abstractmethod
+    def get_institutional_research(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取机构调研数据"""
+        ...
+
+    # =========================================================================
+    # 第九类：板块与概念 (5个)
+    # =========================================================================
+
+    @abstractmethod
+    def get_concept_list(
+        self,
+    ) -> pd.DataFrame:
+        """获取概念板块列表"""
+        ...
+
+    @abstractmethod
+    def get_concept_constituents(
+        self,
+        concept_code: str,
+    ) -> pd.DataFrame:
+        """获取概念板块成分股"""
+        ...
+
+    @abstractmethod
+    def get_stock_industry(
+        self,
+        symbol: str,
+    ) -> Dict:
+        """获取个股行业信息"""
+        ...
+
+    @abstractmethod
+    def get_name_history(
+        self,
+        symbol: str,
+    ) -> pd.DataFrame:
+        """获取股票更名历史"""
+        ...
+
+    @abstractmethod
+    def get_st_stocks(
+        self,
+    ) -> List[str]:
+        """获取ST股票列表"""
+        ...
+
+    # =========================================================================
+    # 第十类：基金与可转债 (7个)
+    # =========================================================================
+
+    @abstractmethod
+    def get_etf_list(
+        self,
+    ) -> pd.DataFrame:
+        """获取ETF列表"""
+        ...
+
+    @abstractmethod
+    def get_etf_hist(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取ETF历史行情"""
+        ...
+
+    @abstractmethod
+    def get_fund_nav(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取基金净值历史"""
+        ...
+
+    @abstractmethod
+    def get_convert_bond_list(
+        self,
+    ) -> pd.DataFrame:
+        """获取可转债列表"""
+        ...
+
+    @abstractmethod
+    def get_convert_bond_hist(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取可转债历史行情"""
+        ...
+
+    @abstractmethod
+    def get_fund_portfolio(
+        self,
+        fund_code: str,
+    ) -> pd.DataFrame:
+        """获取基金持仓数据"""
+        ...
+
+    @abstractmethod
+    def get_lof_list(
+        self,
+    ) -> pd.DataFrame:
+        """获取LOF基金列表"""
+        ...
+
+    # =========================================================================
+    # 第十一类：宏观扩展 (12个)
+    # =========================================================================
+
+    @abstractmethod
+    def get_cpi_data(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取CPI数据"""
+        ...
+
+    @abstractmethod
+    def get_ppi_data(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取PPI数据"""
+        ...
+
+    @abstractmethod
+    def get_pmi_index(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取PMI指数"""
+        ...
+
+    @abstractmethod
+    def get_m2_supply(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取M2货币供应量数据"""
+        ...
+
+    @abstractmethod
+    def get_gdp(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取GDP数据"""
+        ...
+
+    @abstractmethod
+    def get_gold_price(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取黄金价格数据"""
+        ...
+
+    @abstractmethod
+    def get_crude_oil(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取原油价格数据"""
+        ...
+
+    @abstractmethod
+    def get_shibor_rate(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取Shibor利率数据"""
+        ...
+
+    @abstractmethod
+    def get_social_financing(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取社会融资规模数据"""
+        ...
+
+    @abstractmethod
+    def get_foreign_trade(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取外贸数据"""
+        ...
+
+    @abstractmethod
+    def get_currency_exchange_rate(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取汇率数据"""
+        ...
+
+    @abstractmethod
+    def get_macro_series(
+        self,
+        indicators: List[str],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取多个宏观经济指标的时间序列"""
+        ...
+
+    # =========================================================================
+    # 第十二类：股东深度 (4个)
+    # =========================================================================
+
+    @abstractmethod
+    def get_top_shareholders(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取前十大股东数据"""
+        ...
+
+    @abstractmethod
+    def get_top10_float_shareholders(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取前十大流通股东数据"""
+        ...
+
+    @abstractmethod
+    def get_institution_holdings(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取机构持仓数据"""
+        ...
+
+    @abstractmethod
+    def get_shareholder_changes(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取股东增减持数据"""
+        ...
+
+
 class DataSourceContext:
     """数据源上下文管理器（单例模式）
 

@@ -1607,6 +1607,493 @@ class AKShareDataSource(AbstractDataSource):
 
 
 
+    # ==================== 7. 交易事件 ====================
+
+    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
+        """获取龙虎榜明细"""
+        self._require_available()
+        try:
+            df = ak.stock_lhb_detail_em(start_date=date, end_date=date)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "代码": "code", "序号": "index", "名称": "name",
+                "最新价": "close", "涨跌幅": "change_pct",
+                "换手率": "turnover_rate", "成交额": "amount",
+                "龙虎榜净买额": "net_inflow", "买入额": "buy_amount",
+                "卖出额": "sell_amount", "上榜原因": "reason",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            return df
+        except Exception as e:
+            _log_api_error(f"get_dragon_tiger_list for {date}", e)
+            return pd.DataFrame()
+
+    def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """龙虎榜统计"""
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_lhb_stock_statistic_em(symbol=ak_symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+        """涨停股池"""
+        self._require_available()
+        try:
+            fmt_date = date.replace("-", "")
+            df = ak.stock_zt_pool_em(date=fmt_date)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "代码": "code", "名称": "name", "最新价": "close",
+                "涨跌幅": "change_pct", "连板数": "limit_count",
+                "封板资金": "limit_amount", "首次封板时间": "first_limit_time",
+                "最后封板时间": "last_limit_time", "涨停统计": "reason",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            return df
+        except Exception as e:
+            _log_api_error(f"get_limit_up_pool for {date}", e)
+            return pd.DataFrame()
+
+    def get_limit_down_pool(self, date: str) -> pd.DataFrame:
+        """跌停股池"""
+        self._require_available()
+        try:
+            fmt_date = date.replace("-", "")
+            df = ak.stock_zt_pool_dtgc_em(date=fmt_date)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_limit_down_pool for {date}", e)
+            return pd.DataFrame()
+
+    def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """涨跌停统计"""
+        self._require_available()
+        try:
+            if end_date:
+                fmt_date = end_date.replace("-", "")
+            else:
+                fmt_date = pd.Timestamp.today().strftime("%Y%m%d")
+            df = ak.stock_zt_pool_previous_em(date=fmt_date)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_limit_stats", e)
+            return pd.DataFrame()
+
+    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """大宗交易"""
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_blocktrade_em(symbol=ak_symbol, start_date=start_date or "", end_date=end_date or "")
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_block_deal for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_block_deal_summary(self, date: str) -> pd.DataFrame:
+        """大宗交易汇总"""
+        return self.get_block_deal("", start_date=date, end_date=date)
+
+    # ==================== 8. 公司事件 ====================
+
+    def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """股权质押"""
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_gpzy_pledge_ratio_detail_em(symbol=ak_symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_equity_pledge for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_restricted_release(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """限售解禁"""
+        self._require_available()
+        try:
+            df = ak.stock_restricted_release_queue_em(
+                start_date=start_date or "",
+                end_date=end_date or "",
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_restricted_release", e)
+            return pd.DataFrame()
+
+    def get_goodwill_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """商誉数据"""
+        raise NotImplementedError("AKShare does not support get_goodwill_data")
+
+    def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """股票回购"""
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_repurchase_em(symbol=ak_symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_repurchase_data for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_performance_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """业绩预告"""
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_ypfp_em(symbol=ak_symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_performance_forecast for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_performance_express(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """业绩快报"""
+        raise NotImplementedError("AKShare does not support get_performance_express")
+
+    def get_institutional_research(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """机构调研"""
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_jgdy_tj_em(symbol=ak_symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_institutional_research for {symbol}", e)
+            return pd.DataFrame()
+
+    # ==================== 9. 板块与概念 ====================
+
+    def get_concept_list(self) -> pd.DataFrame:
+        """概念板块列表"""
+        self._require_available()
+        try:
+            df = ak.stock_board_concept_name_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_concept_list", e)
+            return pd.DataFrame()
+
+    def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
+        """概念成分股"""
+        self._require_available()
+        try:
+            df = ak.stock_board_concept_cons_em(symbol=concept_code)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_concept_constituents for {concept_code}", e)
+            return pd.DataFrame()
+
+    def get_stock_industry(self, symbol: str) -> Dict:
+        """个股行业信息"""
+        info = self.get_stock_info(symbol)
+        # 补充概念信息
+        info["concept"] = []
+        return info
+
+    def get_name_history(self, symbol: str) -> pd.DataFrame:
+        """股票更名历史"""
+        raise NotImplementedError("AKShare does not support get_name_history")
+
+    def get_st_stocks(self) -> List[str]:
+        """ST股票列表"""
+        self._require_available()
+        try:
+            df = ak.stock_zh_a_spot()
+            if df is None or df.empty:
+                return []
+            # 筛选名称中包含ST的股票
+            name_col = None
+            for col in df.columns:
+                if "名称" in col:
+                    name_col = col
+                    break
+            if name_col is None:
+                return []
+            st_df = df[df[name_col].str.contains("ST", na=False)]
+            code_col = None
+            for col in st_df.columns:
+                if "代码" in col:
+                    code_col = col
+                    break
+            if code_col is None:
+                return []
+            return st_df[code_col].tolist()
+        except Exception as e:
+            _log_api_error("get_st_stocks", e)
+            return []
+
+    # ==================== 10. 基金与可转债 ====================
+
+    def get_etf_list(self) -> pd.DataFrame:
+        """ETF列表"""
+        self._require_available()
+        try:
+            df = ak.fund_etf_category_sina()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_etf_list", e)
+            return pd.DataFrame()
+
+    def get_etf_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """ETF历史行情"""
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.fund_etf_hist_sina(symbol=ak_symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df
+        except Exception as e:
+            _log_api_error(f"get_etf_hist for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_fund_nav(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """基金净值历史"""
+        self._require_available()
+        try:
+            df = ak.fund_open_fund_info_em(symbol=symbol, indicator="单位净值走势")
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"净值日期": "date", "单位净值": "nav", "累计净值": "acc_nav", "日增长率": "change_pct"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            _log_api_error(f"get_fund_nav for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_convert_bond_list(self) -> pd.DataFrame:
+        """可转债列表"""
+        self._require_available()
+        try:
+            df = ak.bond_cb_jsl()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_convert_bond_list", e)
+            return pd.DataFrame()
+
+    def get_convert_bond_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """可转债历史行情"""
+        raise NotImplementedError("AKShare does not support get_convert_bond_hist")
+
+    def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
+        """基金持仓"""
+        raise NotImplementedError("AKShare does not support get_fund_portfolio")
+
+    def get_lof_list(self) -> pd.DataFrame:
+        """LOF基金列表"""
+        raise NotImplementedError("AKShare does not support get_lof_list")
+
+    # ==================== 11. 宏观扩展 ====================
+
+    def get_cpi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """CPI数据"""
+        return self.get_macro_indicator("cpi", start_date, end_date)
+
+    def get_ppi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """PPI数据"""
+        self._require_available()
+        try:
+            df = ak.macro_china_ppi()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"月份": "date", "今月": "ppi_yoy", "去年同月": "ppi_base"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            _log_api_error("get_ppi_data", e)
+            return pd.DataFrame()
+
+    def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """PMI指数"""
+        self._require_available()
+        try:
+            df = ak.macro_china_pmi()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"月份": "date", "统计数据": "pmi"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            _log_api_error("get_pmi_index", e)
+            return pd.DataFrame()
+
+    def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """M2货币供应量"""
+        self._require_available()
+        try:
+            df = ak.macro_china_money_supply()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"月份": "date", "M2(亿元)": "m2", "M1(亿元)": "m1", "M0(亿元)": "m0"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            _log_api_error("get_m2_supply", e)
+            return pd.DataFrame()
+
+    def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """GDP数据"""
+        self._require_available()
+        try:
+            df = ak.macro_china_gdp()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"季度": "date", "绝对值(亿元)": "gdp", "同比增长": "gdp_yoy"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            _log_api_error("get_gdp", e)
+            return pd.DataFrame()
+
+    def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """黄金价格"""
+        self._require_available()
+        try:
+            df = ak.macro_china_gold_price()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_gold_price", e)
+            return pd.DataFrame()
+
+    def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """原油价格"""
+        self._require_available()
+        try:
+            df = ak.macro_china_oil_price_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_crude_oil", e)
+            return pd.DataFrame()
+
+    def get_shibor_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """Shibor利率"""
+        return self.get_macro_indicator("shibor", start_date, end_date)
+
+    def get_social_financing(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """社会融资规模"""
+        raise NotImplementedError("AKShare does not support get_social_financing")
+
+    def get_foreign_trade(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """外贸数据"""
+        raise NotImplementedError("AKShare does not support get_foreign_trade")
+
+    def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """汇率数据"""
+        self._require_available()
+        try:
+            df = ak.macro_china_exchange_rate()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_currency_exchange_rate", e)
+            return pd.DataFrame()
+
+    def get_macro_series(self, indicators: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """批量宏观数据"""
+        result = pd.DataFrame()
+        for indicator in indicators:
+            try:
+                df = self.get_macro_indicator(indicator, start_date, end_date)
+                if df is not None and not df.empty:
+                    if result.empty:
+                        result = df
+                    else:
+                        result = result.join(df, how="outer")
+            except Exception:
+                pass
+        return result
+
+    # ==================== 12. 股东深度 ====================
+
+    def get_top_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """前十大股东"""
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_gdfx_free_holding_detail_em(symbol=ak_symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_top_shareholders for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_top10_float_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """前十大流通股东"""
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_gdfx_free_top_10_em(symbol=ak_symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_top10_float_shareholders for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_institution_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """机构持仓"""
+        raise NotImplementedError("AKShare does not support get_institution_holdings")
+
+    def get_shareholder_changes(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """股东增减持"""
+        raise NotImplementedError("AKShare does not support get_shareholder_changes")
+
+
+
 def init_akshare_data_source() -> None:
     """初始化 AKShare 数据源"""
     from .abstract_data_source import DataSourceContext
