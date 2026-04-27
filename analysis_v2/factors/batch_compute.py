@@ -438,7 +438,7 @@ def compute_all_technical(df: pd.DataFrame, target_date: Optional[pd.Timestamp] 
             continue
         cols_to_add = [c for c in result_df.columns if c not in ["date", "symbol"]]
         for col in cols_to_add:
-            merged[col] = result_df.reindex(merged.index)[col].values
+            merged[col] = result_df[col].values
 
     # 过滤到目标日期
     if date_is_int:

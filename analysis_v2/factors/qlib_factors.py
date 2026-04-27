@@ -68,31 +68,8 @@ class QlibAlphaFactor(FactorBase):
                 factor_name=raw_name,
                 factor_set=self.factor_set,
             )
-        except ImportError as e:
-            # Log the import error but return a meaningful fallback
-            import logging
-            logger = logging.getLogger(__name__)
-            logger.warning(f"Qlib not available for factor {self.name}: {e}")
-            # Return a simple technical indicator as fallback
-            if raw_name.startswith('RSI'):
-                # Return RSI-like value
-                close = df['close']
-                if len(close) > 14:
-                    return (close - close.rolling(14).mean()) / (close.rolling(14).std() + 1e-8)
-                else:
-                    return pd.Series([0.0] * len(close), index=close.index)
-            elif raw_name.startswith('BETA'):
-                # Return beta-like value (close to 1.0 for normal stocks)
-                return pd.Series([1.0] * len(df), index=df.index)
-            else:
-                # Return neutral value
-                return pd.Series([0.0] * len(df), index=df.index)
-        except Exception as e:
-            # Handle other extraction errors
-            import logging
-            logger = logging.getLogger(__name__)
-            logger.warning(f"Failed to extract qlib factor {self.name}: {e}")
-            return pd.Series([0.0] * len(df), index=df.index)
+        except ImportError:
+            return pd.Series(dtype=float)
 
     @staticmethod
     def _extract_raw_name(full_name: str) -> str:

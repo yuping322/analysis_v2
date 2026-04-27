@@ -175,8 +175,7 @@ class CachedFactorAPI:
         try:
             ds = DataSourceContext.get_data_source()
             cal = ds.get_trading_calendar(start_date=start_date, end_date=end_date)
-        except Exception as e:
-            logger.warning("CachedFactorAPI._forward_fill_result: failed to get trading calendar: %s", e)
+        except Exception:
             return result
 
         if cal is None or len(cal) == 0:
@@ -516,25 +515,22 @@ class CachedQueryBuilder:
         return data
 
     def _apply_preprocess(self, data: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
-        """应用预处理 — 统一使用 preprocess.Preprocessor 保证行为一致"""
-        from ..preprocess import Preprocessor
-
+        """应用预处理"""
         for step in self._preprocess_steps:
             if step.name == "winsorize":
                 scale = step.kwargs.get("scale", 3.0)
                 for name, df in data.items():
-                    data[name] = Preprocessor.winsorize_cs(df, n=scale)
+                    data[name] = df.apply(lambda col: winsorize_series(col, n=scale))
 
             elif step.name == "standardize":
                 method = step.kwargs.get("method", "zscore")
                 for name, df in data.items():
-                    data[name] = Preprocessor.standardize_cs(
-                        df, method=method, winsorize_first=False
-                    )
+                    data[name] = df.apply(lambda col: standardize_series(col, winsorize=False, method=method))
 
             elif step.name == "filter_nan":
                 threshold = step.kwargs.get("threshold", 0.5)
                 for name, df in data.items():
+                    # 移除缺失值过多的证券
                     valid = df.isna().mean() <= threshold
                     data[name] = df.loc[:, valid]
 

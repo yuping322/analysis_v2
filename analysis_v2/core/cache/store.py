@@ -123,15 +123,6 @@ class FactorStore:
         self.duckdb_threads = duckdb_threads
         self.duckdb_memory = duckdb_memory
         self._local = threading.local()
-        self._connections: dict[int, duckdb.DuckDBPyConnection] = {}
-        self._connections_lock = threading.Lock()
-        self._closed = False
-
-    def __enter__(self) -> "FactorStore":
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        self.close()
 
     def _date_dir(self, date: str) -> Path:
         """获取日期对应的目录（按年份分层：base_dir/YYYY/YYYY-MM-DD）"""
@@ -337,12 +328,12 @@ class FactorStore:
 
         if symbols:
             index_col = self._get_index_column(conn, parquet_path)
-            placeholders = ", ".join("?" for _ in symbols)
-            sql += f' WHERE "{index_col}" IN ({placeholders})'
+            sym_str = ", ".join(f"'{s}'" for s in symbols)
+            sql += f' WHERE "{index_col}" IN ({sym_str})'
             sql += f' ORDER BY "{index_col}"'
 
         try:
-            return conn.execute(sql, symbols).fetchdf()
+            return conn.execute(sql).fetchdf()
         except Exception as e:
             logger.error("Query failed: %s", e)
             return pd.DataFrame()
@@ -383,11 +374,11 @@ class FactorStore:
 
         if symbols:
             index_col = self._get_index_column(conn, paths[0])
-            placeholders = ", ".join("?" for _ in symbols)
-            sql += f' WHERE "{index_col}" IN ({placeholders})'
+            sym_str = ", ".join(f"'{s}'" for s in symbols)
+            sql += f' WHERE "{index_col}" IN ({sym_str})'
 
         try:
-            return conn.execute(sql, symbols).fetchdf()
+            return conn.execute(sql).fetchdf()
         except Exception as e:
             logger.error("Range query failed: %s", e)
             return pd.DataFrame()
@@ -531,31 +522,11 @@ class FactorStore:
     # ── 内部方法 ────────────────────────────────────────────────
 
     def _get_connection(self) -> duckdb.DuckDBPyConnection:
-        if self._closed:
-            raise RuntimeError("FactorStore is closed. Cannot create new connections.")
         if not hasattr(self._local, "conn") or self._local.conn is None:
-            conn = duckdb.connect(database=":memory:")
-            conn.execute(f"SET threads={self.duckdb_threads}")
-            conn.execute(f"SET memory_limit='{self.duckdb_memory}'")
-            self._local.conn = conn
-            tid = threading.get_ident()
-            with self._connections_lock:
-                self._connections[tid] = conn
+            self._local.conn = duckdb.connect(database=":memory:")
+            self._local.conn.execute(f"SET threads={self.duckdb_threads}")
+            self._local.conn.execute(f"SET memory_limit='{self.duckdb_memory}'")
         return self._local.conn
-
-    def close(self) -> None:
-        """Close all tracked DuckDB connections."""
-        with self._connections_lock:
-            for tid, conn in self._connections.items():
-                try:
-                    conn.close()
-                except Exception as e:
-                    logger.warning("Failed to close connection for thread %d: %s", tid, e)
-            self._connections.clear()
-        if hasattr(self._local, "conn"):
-            self._local.conn = None
-        self._closed = True
-        logger.info("FactorStore connections closed")
 
     def _get_index_column(
         self, conn: duckdb.DuckDBPyConnection, parquet_path: Path

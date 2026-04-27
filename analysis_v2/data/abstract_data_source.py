@@ -6,7 +6,6 @@
 
 from abc import ABC, abstractmethod
 from typing import Optional, List, Dict, Literal
-import threading
 import pandas as pd
 
 # 类型定义
@@ -220,10 +219,6 @@ class AbstractDataSource(ABC):
         Returns:
             DataFrame，index 为报告期 (DatetimeIndex)，列为对应财务报表科目。
             具体列名因 table 类型而异。
-
-            注意: 返回列名可能为中文（如 "营业收入"、"净利润"），但推荐使用英文别名
-            （如 "revenue"、"net_profit"）以保证跨数据源兼容性。具体实现可能同时提供
-            中文列名和英文别名映射。
         """
         ...
 
@@ -303,7 +298,6 @@ class AbstractDataSource(ABC):
                 - close: 收盘价
                 - volume: 成交量
                 - amount: 成交额
-                - change_pct: 涨跌幅（部分实现提供）
         """
         ...
 
@@ -311,7 +305,7 @@ class AbstractDataSource(ABC):
     def get_index_components(
         self,
         index_symbol: str,
-        date: Optional[str] = None,
+        date: str,
     ) -> List[str]:
         """获取指数在指定日期的成分股列表
 
@@ -368,7 +362,7 @@ class AbstractDataSource(ABC):
     @abstractmethod
     def get_industry_classification(
         self,
-        symbols: Optional[List[str]] = None,
+        symbols: List[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         """获取股票的行业分类信息
@@ -413,7 +407,7 @@ class AbstractDataSource(ABC):
     @abstractmethod
     def get_market_spot(
         self,
-        date: Optional[str] = None,
+        date: str,
     ) -> pd.DataFrame:
         """获取指定日期的全市场行情快照
 
@@ -630,52 +624,6 @@ class AbstractDataSource(ABC):
         """
         ...
 
-    @abstractmethod
-    def get_ah_premium(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        """获取AH股溢价数据
-
-        Args:
-            symbol: 股票代码
-            start_date: 开始日期，格式 "YYYY-MM-DD"
-            end_date: 结束日期，格式 "YYYY-MM-DD"
-
-        Returns:
-            DataFrame，index 为 DatetimeIndex，列包括:
-                - a_price: A股价
-                - h_price: H股价
-                - exchange_rate: 汇率
-                - premium_rate: 溢价率
-        """
-        ...
-
-    @abstractmethod
-    def get_limit_list(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        """获取涨跌停数据
-
-        Args:
-            symbol: 股票代码
-            start_date: 开始日期，格式 "YYYY-MM-DD"
-            end_date: 结束日期，格式 "YYYY-MM-DD"
-
-        Returns:
-            DataFrame，index 为 DatetimeIndex，列包括:
-                - limit_type: 涨停/跌停类型
-                - limit_count: 连板次数
-                - open_times: 打开次数
-                - limit_amount: 封单金额
-        """
-        ...
-
 
 class DataSourceContext:
     """数据源上下文管理器（单例模式）
@@ -686,13 +634,10 @@ class DataSourceContext:
 
     _instance = None
     _data_source: Optional[AbstractDataSource] = None
-    _lock = threading.Lock()
 
     def __new__(cls):
         if cls._instance is None:
-            with cls._lock:
-                if cls._instance is None:
-                    cls._instance = super().__new__(cls)
+            cls._instance = super().__new__(cls)
         return cls._instance
 
     @classmethod
@@ -702,8 +647,7 @@ class DataSourceContext:
         Args:
             data_source: AbstractDataSource 的具体实现实例
         """
-        with cls._lock:
-            cls._data_source = data_source
+        cls._data_source = data_source
 
     @classmethod
     def get_data_source(cls) -> AbstractDataSource:
@@ -715,15 +659,13 @@ class DataSourceContext:
         Raises:
             RuntimeError: 如果尚未设置数据源
         """
-        with cls._lock:
-            if cls._data_source is None:
-                raise RuntimeError(
-                    "数据源未初始化，请先调用 DataSourceContext.set_data_source()"
-                )
-            return cls._data_source
+        if cls._data_source is None:
+            raise RuntimeError(
+                "数据源未初始化，请先调用 DataSourceContext.set_data_source()"
+            )
+        return cls._data_source
 
     @classmethod
     def reset(cls) -> None:
         """重置数据源实例"""
-        with cls._lock:
-            cls._data_source = None
+        cls._data_source = None

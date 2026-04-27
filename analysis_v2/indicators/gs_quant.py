@@ -11,11 +11,8 @@ GS-Quant 风格因子计算函数
 """
 
 from typing import Optional
-import logging
 import numpy as np
 import pandas as pd
-
-logger = logging.getLogger(__name__)
 
 try:
     from scipy import stats as scipy_stats
@@ -292,8 +289,7 @@ def gs_autocorrelation(series: pd.Series, lags: int = 5) -> np.ndarray:
         return np.array([np.nan] * (lags + 1))
     try:
         return acf(series.dropna(), nlags=lags)
-    except Exception as e:
-        logger.debug("gs_autocorrelation: ACF computation failed: %s", e)
+    except Exception:
         return np.array([np.nan] * (lags + 1))
 
 
@@ -303,8 +299,7 @@ def gs_partial_autocorrelation(series: pd.Series, lags: int = 5) -> np.ndarray:
         return np.array([np.nan] * (lags + 1))
     try:
         return pacf(series.dropna(), nlags=lags)
-    except Exception as e:
-        logger.debug("gs_partial_autocorrelation: PACF computation failed: %s", e)
+    except Exception:
         return np.array([np.nan] * (lags + 1))
 
 
@@ -315,6 +310,5 @@ def gs_is_stationary(series: pd.Series, significance_level: float = 0.05) -> boo
     try:
         result = adfuller(series.dropna())
         return result[1] < significance_level
-    except Exception as e:
-        logger.debug("gs_is_stationary: ADF test failed: %s", e)
+    except Exception:
         return False

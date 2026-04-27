@@ -131,8 +131,7 @@ class FactorPipeline:
             cal = self.data_source.get_trading_calendar(
                 start_date=start_date, end_date=end_date
             )
-        except Exception as e:
-            logger.warning("FactorPipeline._apply_forward_fill: failed to get trading calendar: %s", e)
+        except Exception:
             cal = None
 
         if cal is None or len(cal) == 0:
@@ -221,10 +220,8 @@ class FactorPipeline:
         """判断因子是否需要中性化（白名单控制）"""
         if factor_name in NEUTRALIZE_SKIP_FACTORS:
             return False
-        if NEUTRALIZE_ENABLED_FACTORS is None:
+        if not NEUTRALIZE_ENABLED_FACTORS:
             return True
-        if len(NEUTRALIZE_ENABLED_FACTORS) == 0:
-            return False
         return factor_name in NEUTRALIZE_ENABLED_FACTORS
 
     def _filter_nan(

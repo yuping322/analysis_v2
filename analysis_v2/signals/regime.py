@@ -64,7 +64,7 @@ class RegimeVolatilitySignal(SignalBase):
                     'date': date,
                     'type': 'high_volatility_regime',
                     'direction': 'sell',
-                    'strength': np.clip((vol_ratio.iloc[i] - self.threshold) / (self.threshold - 1), 0.0, 1.0),
+                    'strength': min((vol_ratio.iloc[i] - self.threshold) / (self.threshold - 1), 1.0),
                     'metadata': {
                         'short_vol': short_vol.iloc[i],
                         'long_vol': long_vol.iloc[i],
@@ -77,7 +77,7 @@ class RegimeVolatilitySignal(SignalBase):
                     'date': date,
                     'type': 'low_volatility_regime',
                     'direction': 'buy',
-                    'strength': np.clip((1 / self.threshold - vol_ratio.iloc[i]) / (1 / self.threshold - 0.5), 0.0, 1.0),
+                    'strength': min((1 / self.threshold - vol_ratio.iloc[i]) / (1 / self.threshold - 0.5), 1.0),
                     'metadata': {
                         'short_vol': short_vol.iloc[i],
                         'long_vol': long_vol.iloc[i],

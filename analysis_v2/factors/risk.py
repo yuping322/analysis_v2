@@ -13,15 +13,12 @@ Main functions:
 """
 
 from typing import Optional, List, Dict, Tuple, Union, Literal
-import logging
 import pandas as pd
 import numpy as np
 
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 from ..core.utils import safe_divide, trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
-
-logger = logging.getLogger(__name__)
 
 
 CNE6_STYLE_FACTORS = [
@@ -317,8 +314,7 @@ def compute_style_factor_returns_real(
 
     try:
         stocks = data_source.get_index_components(index_code, end_date)
-    except Exception as e:
-        logger.warning("compute_style_factor_returns_real: failed to get index components for %s: %s", index_code, e)
+    except Exception:
         return pd.DataFrame()
 
     if not stocks:
@@ -353,8 +349,7 @@ def compute_style_factor_returns_real(
         if "datetime" not in price_df.columns:
             first_col = price_df.columns[0]
             price_df = price_df.rename(columns={first_col: "datetime"})
-    except Exception as e:
-        logger.warning("compute_style_factor_returns_real: failed to fetch price data: %s", e)
+    except Exception:
         return pd.DataFrame()
 
     if price_df.empty:
@@ -532,8 +527,7 @@ def _calculate_beta(
                 else:
                     betas[stock] = 1.0
 
-            except Exception as e:
-                logger.warning("_calculate_beta: failed for %s: %s", stock, e)
+            except Exception:
                 betas[stock] = 1.0
 
         mean_beta = np.mean(list(betas.values())) if betas else 1.0
@@ -543,8 +537,7 @@ def _calculate_beta(
 
         return pd.Series(betas)
 
-    except Exception as e:
-        logger.warning("_calculate_beta: batch calculation failed: %s", e)
+    except Exception:
         return pd.Series(1.0, index=stocks)
 
 
@@ -601,8 +594,7 @@ def _calculate_momentum(
 
                 momentums[stock] = (price_end / price_start) - 1.0
 
-            except Exception as e:
-                logger.warning("_calculate_momentum: failed for %s: %s", stock, e)
+            except Exception:
                 momentums[stock] = 0.0
 
         mean_momentum = np.mean(list(momentums.values())) if momentums else 0.0
@@ -612,8 +604,7 @@ def _calculate_momentum(
 
         return pd.Series(momentums)
 
-    except Exception as e:
-        logger.warning("_calculate_momentum: batch calculation failed: %s", e)
+    except Exception:
         return pd.Series(0.0, index=stocks)
 
 
@@ -655,8 +646,7 @@ def _calculate_volatility(
                 returns = prices_df["close"].pct_change().dropna()
                 vols[stock] = returns.std() * np.sqrt(252)
 
-            except Exception as e:
-                logger.warning("_calculate_volatility: failed for %s: %s", stock, e)
+            except Exception:
                 vols[stock] = 0.0
 
         mean_vol = np.mean(list(vols.values())) if vols else 0.0
@@ -666,8 +656,7 @@ def _calculate_volatility(
 
         return pd.Series(vols)
 
-    except Exception as e:
-        logger.warning("_calculate_volatility: batch calculation failed: %s", e)
+    except Exception:
         return pd.Series(0.0, index=stocks)
 
 
@@ -709,8 +698,7 @@ def _calculate_liquidity(
                 avg_volume = prices_df["volume"].mean()
                 liqs[stock] = np.log1p(avg_volume)
 
-            except Exception as e:
-                logger.warning("_calculate_liquidity: failed for %s: %s", stock, e)
+            except Exception:
                 liqs[stock] = 0.0
 
         mean_liq = np.mean(list(liqs.values())) if liqs else 0.0
@@ -720,8 +708,7 @@ def _calculate_liquidity(
 
         return pd.Series(liqs)
 
-    except Exception as e:
-        logger.warning("_calculate_liquidity: batch calculation failed: %s", e)
+    except Exception:
         return pd.Series(0.0, index=stocks)
 
 

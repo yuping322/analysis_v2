@@ -4,9 +4,7 @@
 检测价格与指标之间的背离
 """
 from typing import Optional, Tuple
-import numpy as np
 import pandas as pd
-from scipy.signal import argrelextrema
 
 from .base import SignalBase
 from ..indicators import rsi, macd
@@ -15,31 +13,25 @@ from ..data.fetcher import get_ohlcv
 
 def _find_local_extrema(series: pd.Series, window: int = 5) -> Tuple[pd.Series, pd.Series]:
     """
-    找局部极值点（使用 scipy.argrelextrema，无前视偏差）
+    找局部极值点（向量化实现）
     
     Args:
         series: 数据序列
-        window: 判断窗口（order 参数，需与前后各 order 个点比较）
+        window: 判断窗口
     
     Returns:
         (局部高点, 局部低点) 布尔序列
     """
-    values = series.values
+    rolling_max = series.rolling(window=window, min_periods=window, center=True).max()
+    rolling_min = series.rolling(window=window, min_periods=window, center=True).min()
     
-    order = max(1, window // 2)
+    local_high = (series == rolling_max) & (series >= series.shift(1)) & (series >= series.shift(-1))
+    local_low = (series == rolling_min) & (series <= series.shift(1)) & (series <= series.shift(-1))
     
-    high_mask = np.zeros(len(series), dtype=bool)
-    low_mask = np.zeros(len(series), dtype=bool)
-    
-    if len(series) > 2 * order:
-        high_indices = argrelextrema(values, np.greater, order=order)[0]
-        low_indices = argrelextrema(values, np.less, order=order)[0]
-        
-        high_mask[high_indices] = True
-        low_mask[low_indices] = True
-    
-    local_high = pd.Series(high_mask, index=series.index)
-    local_low = pd.Series(low_mask, index=series.index)
+    local_high.iloc[:window] = False
+    local_high.iloc[-window:] = False
+    local_low.iloc[:window] = False
+    local_low.iloc[-window:] = False
     
     return local_high, local_low
 

@@ -236,7 +236,7 @@ class BearPowerFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ema13 = _safe_ema(df['close'], 13)
-        result = (df['low'] - ema13) / df['close'].replace(0, np.nan)
+        result = (df['low'] - ema13) / df['close']
         return _trim_result(result, count)
 
 

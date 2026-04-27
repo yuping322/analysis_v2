@@ -24,7 +24,7 @@ class ATRNormFactor(FactorBase):
         
         from ..indicators import atr
         atr_val = atr(df['high'], df['low'], df['close'], 14)
-        result = atr_val / df['close'].replace(0, np.nan)
+        result = atr_val / df['close']
         return _trim_result(result, count)
 
 
