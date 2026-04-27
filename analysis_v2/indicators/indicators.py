@@ -224,7 +224,8 @@ def kdj(
     """
     low_n = low.rolling(window=n).min()
     high_n = high.rolling(window=n).max()
-    rsv = (close - low_n) / (high_n - low_n) * 100
+    denom = high_n - low_n
+    rsv = pd.Series(np.where(denom == 0, 50, (close - low_n) / denom * 100), index=close.index)
     k = rsv.ewm(alpha=1/m1, adjust=False).mean()
     d = k.ewm(alpha=1/m2, adjust=False).mean()
     j = 3 * k - 2 * d

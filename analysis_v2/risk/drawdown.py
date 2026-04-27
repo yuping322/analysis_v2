@@ -36,7 +36,7 @@ def compute_max_drawdown(prices: pd.Series) -> dict:
     drawdown = compute_drawdown(prices)
     max_dd = drawdown.max()
     
-    if max_dd == 0:
+    if max_dd == 0 or pd.isna(max_dd):
         return {
             'max_drawdown': 0.0,
             'start_date': None,
@@ -81,10 +81,16 @@ def compute_recovery_time(prices: pd.Series) -> dict:
     Returns:
         包含 max_recovery_days, current_recovery_days, in_drawdown 的字典
     """
+    if len(prices) == 0:
+        return {
+            'max_recovery_days': 0,
+            'current_recovery_days': 0,
+            'in_drawdown': False
+        }
+
     drawdown = compute_drawdown(prices)
     cummax = prices.cummax()
-    
-    # 检查是否在回撤中
+
     in_drawdown = drawdown.iloc[-1] > 0.001
     
     # 计算当前回撤天数

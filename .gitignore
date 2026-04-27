@@ -174,3 +174,5 @@ Thumbs.db
 # Ignore worktrees and local proposals
 .claude/worktrees/
 docs/data_source_validation_proposal/
+
+.kilo/

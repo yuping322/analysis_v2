@@ -1,0 +1,177 @@
+import pytest
+from datetime import date
+from typing import Any, Dict, List
+
+from .validator import (
+    validate_get_index_daily_params,
+    validate_get_index_daily_response,
+    REQUIRED_COLUMNS,
+    OPTIONAL_COLUMNS,
+)
+
+
+class TestValidateGetIndexDailyParams:
+    def test_valid_params_with_dates(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300.XSHG",
+            start_date=date(2024, 1, 1),
+            end_date=date(2024, 12, 31),
+            count=None,
+        )
+        assert errors == []
+
+    def test_valid_params_with_count(self):
+        errors = validate_get_index_daily_params(
+            symbol="399905.XSHE",
+            start_date=None,
+            end_date=None,
+            count=100,
+        )
+        assert errors == []
+
+    def test_valid_params_all_params(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300.XSHG",
+            start_date=date(2024, 1, 1),
+            end_date=date(2024, 6, 30),
+            count=50,
+        )
+        assert errors == []
+
+    def test_missing_symbol(self):
+        errors = validate_get_index_daily_params(
+            symbol="",
+            start_date=date(2024, 1, 1),
+            end_date=date(2024, 12, 31),
+            count=None,
+        )
+        assert "symbol is required and must be a string" in errors
+
+    def test_invalid_symbol_format(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300",
+            start_date=date(2024, 1, 1),
+            end_date=date(2024, 12, 31),
+            count=None,
+        )
+        assert any("must end with .XSHG or .XSHE" in e for e in errors)
+
+    def test_invalid_start_date_type(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300.XSHG",
+            start_date="2024-01-01",
+            end_date=date(2024, 12, 31),
+            count=None,
+        )
+        assert any("start_date must be a date object" in e for e in errors)
+
+    def test_invalid_end_date_type(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300.XSHG",
+            start_date=date(2024, 1, 1),
+            end_date="2024-12-31",
+            count=None,
+        )
+        assert any("end_date must be a date object" in e for e in errors)
+
+    def test_end_date_before_start_date(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300.XSHG",
+            start_date=date(2024, 12, 31),
+            end_date=date(2024, 1, 1),
+            count=None,
+        )
+        assert any("end_date must be >= start_date" in e for e in errors)
+
+    def test_invalid_count_type(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300.XSHG",
+            start_date=None,
+            end_date=None,
+            count="100",
+        )
+        assert any("count must be an integer" in e for e in errors)
+
+    def test_negative_count(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300.XSHG",
+            start_date=None,
+            end_date=None,
+            count=-1,
+        )
+        assert any("count must be positive" in e for e in errors)
+
+    def test_zero_count(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300.XSHG",
+            start_date=None,
+            end_date=None,
+            count=0,
+        )
+        assert any("count must be positive" in e for e in errors)
+
+    def test_no_params_provided(self):
+        errors = validate_get_index_daily_params(
+            symbol="000300.XSHG",
+            start_date=None,
+            end_date=None,
+            count=None,
+        )
+        assert any("At least one of" in e for e in errors)
+
+
+class TestValidateGetIndexDailyResponse:
+    def test_valid_response(self):
+        data = [
+            {"open": 100.0, "high": 105.0, "low": 99.0, "close": 103.0, "volume": 1000000, "amount": 100000000.0},
+            {"open": 103.0, "high": 108.0, "low": 102.0, "close": 106.0, "volume": 1200000, "amount": 125000000.0},
+        ]
+        errors = validate_get_index_daily_response(data)
+        assert errors == []
+
+    def test_valid_response_with_optional_columns(self):
+        data = [
+            {"open": 100.0, "high": 105.0, "low": 99.0, "close": 103.0, "volume": 1000000, "amount": 100000000.0, "change_pct": 1.5},
+        ]
+        errors = validate_get_index_daily_response(data)
+        assert errors == []
+
+    def test_empty_response(self):
+        errors = validate_get_index_daily_response([])
+        assert errors == []
+
+    def test_not_a_list(self):
+        errors = validate_get_index_daily_response({"open": 100.0})
+        assert errors == ["response must be a list"]
+
+    def test_row_not_dict(self):
+        errors = validate_get_index_daily_response([["open", 100.0]])
+        assert "row[0] must be a dict" in errors
+
+    def test_missing_required_columns(self):
+        data = [{"open": 100.0, "high": 105.0}]
+        errors = validate_get_index_daily_response(data)
+        assert any("missing required columns" in e for e in errors)
+
+    def test_unknown_columns(self):
+        data = [{"open": 100.0, "high": 105.0, "low": 99.0, "close": 103.0, "volume": 1000000, "amount": 100000000.0, "extra": 1}]
+        errors = validate_get_index_daily_response(data)
+        assert any("has unknown columns" in e for e in errors)
+
+    def test_non_numeric_required_column(self):
+        data = [{"open": "100", "high": 105.0, "low": 99.0, "close": 103.0, "volume": 1000000, "amount": 100000000.0}]
+        errors = validate_get_index_daily_response(data)
+        assert any("must be numeric" in e for e in errors)
+
+    def test_invalid_change_pct_type(self):
+        data = [{"open": 100.0, "high": 105.0, "low": 99.0, "close": 103.0, "volume": 1000000, "amount": 100000000.0, "change_pct": "1.5"}]
+        errors = validate_get_index_daily_response(data)
+        assert any("change_pct" in e and "must be numeric" in e for e in errors)
+
+    def test_multiple_rows_errors(self):
+        data = [
+            {"open": 100.0},
+            {"open": 100.0, "high": 105.0, "low": 99.0, "close": 103.0, "volume": 1000000, "amount": 100000000.0},
+        ]
+        errors = validate_get_index_daily_response(data)
+        assert len(errors) >= 1
