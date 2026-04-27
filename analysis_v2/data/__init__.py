@@ -24,11 +24,16 @@ from .abstract_data_source import DataSourceContext
 # 数据源适配器（AKShare）
 from .akshare_adapter import AKShareDataSource
 
+# 数据源适配器（理杏仁）
+from .lixinger_adapter import LixingerDataSource
+
 # 自动初始化数据源
 from ..core.config import DEFAULT_DATA_SOURCE
 
 if DEFAULT_DATA_SOURCE == "akshare":
     DataSourceContext.set_data_source(AKShareDataSource())
+elif DEFAULT_DATA_SOURCE == "lixinger":
+    DataSourceContext.set_data_source(LixingerDataSource())
 elif DEFAULT_DATA_SOURCE == "jk2bt":
     from .jk2bt_data_adapter import Jk2btDataAdapter
     DataSourceContext.set_data_source(Jk2btDataAdapter())
@@ -84,6 +89,7 @@ __all__ = [
     "IndustryLevel",
     # 适配器
     "AKShareDataSource",
+    "LixingerDataSource",
     # 行情数据
     "get_stock_daily",
     "get_stock_daily_batch",
