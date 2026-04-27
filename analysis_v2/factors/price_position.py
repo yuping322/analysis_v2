@@ -18,7 +18,9 @@ class Percentile20Factor(FactorBase):
     description = "20日价格分位数（当前价格在20日区间中的位置）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -39,7 +41,9 @@ class Percentile60Factor(FactorBase):
     description = "60日价格分位数"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -60,7 +64,9 @@ class DistanceToHigh20Factor(FactorBase):
     description = "距离20日高点的幅度"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -77,7 +83,9 @@ class DistanceToLow20Factor(FactorBase):
     description = "距离20日低点的幅度"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -94,7 +102,9 @@ class BreakoutStrength20Factor(FactorBase):
     description = "ATR归一化突破强度"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -112,7 +122,9 @@ class MaxDrawdown20Factor(FactorBase):
     description = "20日最大回撤"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         

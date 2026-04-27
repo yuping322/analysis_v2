@@ -18,7 +18,9 @@ class BodyRatioFactor(FactorBase):
     description = "K线实体强度（实体占日内振幅的比例）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -36,7 +38,9 @@ class UpperShadowRatioFactor(FactorBase):
     description = "上影线比例（上影线占日内振幅的比例）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -54,7 +58,9 @@ class LowerShadowRatioFactor(FactorBase):
     description = "下影线比例（下影线占日内振幅的比例）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -72,7 +78,9 @@ class CloseLocationValueFactor(FactorBase):
     description = "收盘位于日内区间的位置（0=最低，1=最高）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -89,7 +97,9 @@ class HighLowRatioFactor(FactorBase):
     description = "日内波幅（最高价/最低价 - 1）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -104,7 +114,9 @@ class CloseOpenRatioFactor(FactorBase):
     description = "收盘/开盘比（收盘价相对开盘价的变化）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         

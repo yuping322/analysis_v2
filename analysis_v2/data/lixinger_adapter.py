@@ -1417,6 +1417,7 @@ class LixingerDataSource(AbstractDataSource):
 
             col_map = {
                 "date": "date",
+                "stockCode": "symbol",
                 "reasonForDisclosure": "reason",
                 "institutionBuyCount": "institution_buy_count",
                 "institutionSellCount": "institution_sell_count",
@@ -1445,15 +1446,23 @@ class LixingerDataSource(AbstractDataSource):
             sell_list = []
             if "buyList" in df.columns:
                 for idx, row in df.iterrows():
+                    symbol = row.get("symbol", "")
+                    reason = row.get("reason", "")
                     for item in row.get("buyList", []):
                         item_copy = item.copy()
                         item_copy["date"] = idx
+                        item_copy["symbol"] = symbol
+                        item_copy["reason"] = reason
                         buy_list.append(item_copy)
             if "sellList" in df.columns:
                 for idx, row in df.iterrows():
+                    symbol = row.get("symbol", "")
+                    reason = row.get("reason", "")
                     for item in row.get("sellList", []):
                         item_copy = item.copy()
                         item_copy["date"] = idx
+                        item_copy["symbol"] = symbol
+                        item_copy["reason"] = reason
                         sell_list.append(item_copy)
 
             result_frames = []
@@ -1463,6 +1472,7 @@ class LixingerDataSource(AbstractDataSource):
                     "branchName": "branch_name",
                     "buyAmount": "buy_amount",
                     "sellAmount": "sell_amount",
+                    "isInstitution": "is_institution",
                 })
                 buy_df["direction"] = "buy"
                 buy_df = self._set_datetime_index(buy_df, "date")
@@ -1474,6 +1484,7 @@ class LixingerDataSource(AbstractDataSource):
                     "branchName": "branch_name",
                     "buyAmount": "buy_amount",
                     "sellAmount": "sell_amount",
+                    "isInstitution": "is_institution",
                 })
                 sell_df["direction"] = "sell"
                 sell_df = self._set_datetime_index(sell_df, "date")

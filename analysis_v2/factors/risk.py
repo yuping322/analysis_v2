@@ -824,7 +824,9 @@ class SharpeRatio20RiskFactor(FactorBase):
     description = "20日夏普比率 = (Rp - Rf) / Sigma_p"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -843,7 +845,9 @@ class SharpeRatio60RiskFactor(FactorBase):
     description = "60日夏普比率 = (Rp - Rf) / Sigma_p"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -862,7 +866,9 @@ class SharpeRatio120RiskFactor(FactorBase):
     description = "120日夏普比率 = (Rp - Rf) / Sigma_p"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -883,7 +889,9 @@ class Variance20RiskFactor(FactorBase):
     description = "20日年化收益方差"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -898,7 +906,9 @@ class Variance60RiskFactor(FactorBase):
     description = "60日年化收益方差"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -913,7 +923,9 @@ class Variance120RiskFactor(FactorBase):
     description = "120日年化收益方差"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -930,7 +942,9 @@ class Skewness20RiskFactor(FactorBase):
     description = "个股收益的20日偏度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -945,7 +959,9 @@ class Skewness60RiskFactor(FactorBase):
     description = "个股收益的60日偏度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -960,7 +976,9 @@ class Skewness120RiskFactor(FactorBase):
     description = "个股收益的120日偏度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -977,7 +995,9 @@ class Kurtosis20RiskFactor(FactorBase):
     description = "个股收益的20日峰度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -992,7 +1012,9 @@ class Kurtosis60RiskFactor(FactorBase):
     description = "个股收益的60日峰度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
@@ -1007,7 +1029,9 @@ class Kurtosis120RiskFactor(FactorBase):
     description = "个股收益的120日峰度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()

@@ -18,7 +18,9 @@ class LogReturn1Factor(FactorBase):
     description = "日对数收益率"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -33,7 +35,9 @@ class LogReturn5Factor(FactorBase):
     description = "5日对数收益率"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -48,7 +52,9 @@ class PriceChange1Factor(FactorBase):
     description = "1日涨跌幅"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -63,7 +69,9 @@ class PriceChange5Factor(FactorBase):
     description = "5日涨跌幅"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -78,7 +86,9 @@ class Reversal10Factor(FactorBase):
     description = "10日反转信号（过去10日涨幅的反向）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -94,7 +104,9 @@ class MomentumAccelerationFactor(FactorBase):
     description = "短期动量与长期动量之差（5日 vs 20日）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         
@@ -111,7 +123,9 @@ class PriceMomentumStrengthFactor(FactorBase):
     description = "价格动量强度（20日收益率的绝对值）"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         

@@ -34,7 +34,9 @@ class AroonUp25Factor(FactorBase):
     description = "Aroon指标上轨，N=25"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 25
@@ -50,7 +52,9 @@ class AroonDown25Factor(FactorBase):
     description = "Aroon指标下轨，N=25"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 25
@@ -70,7 +74,9 @@ class MASSFactor(FactorBase):
     description = "梅斯线 = MASS(N1=9, N2=25, M=6)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         n1, n2, m = 9, 25, 6
@@ -92,7 +98,9 @@ class Rank1mFactor(FactorBase):
     description = "1减去过去一个月收益率排名与股票总数的比值（单股票滚动百分位近似）"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 20
@@ -127,7 +135,9 @@ class CCI10Factor(FactorBase):
     description = "10日顺势指标"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = _cci(df['high'], df['low'], df['close'], 10)
@@ -141,7 +151,9 @@ class CCI15Factor(FactorBase):
     description = "15日顺势指标"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = _cci(df['high'], df['low'], df['close'], 15)
@@ -155,7 +167,9 @@ class CCI20Factor(FactorBase):
     description = "20日顺势指标"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = _cci(df['high'], df['low'], df['close'], 20)
@@ -169,7 +183,9 @@ class CCI88Factor(FactorBase):
     description = "88日顺势指标"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = _cci(df['high'], df['low'], df['close'], 88)
@@ -187,7 +203,9 @@ class CR20Factor(FactorBase):
     description = "CR指标，N=20"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         n = 20
@@ -209,7 +227,9 @@ class BBICFactor(FactorBase):
     description = "BBI动量"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ma3 = df['close'].rolling(window=3).mean()
@@ -232,7 +252,9 @@ class BearPowerFactor(FactorBase):
     description = "空头力道"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ema13 = _safe_ema(df['close'], 13)
@@ -247,7 +269,9 @@ class BullPowerFactor(FactorBase):
     description = "多头力道"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ema13 = _safe_ema(df['close'], 13)
@@ -266,7 +290,9 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
     description = "当前价格在过去1年中的位置（百分位排名）"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -288,7 +314,9 @@ class Price1mFactor(FactorBase):
     description = "收盘价相对于过去1个月均值的偏离程度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = df['close'] / df['close'].rolling(window=21).mean() - 1
@@ -302,7 +330,9 @@ class Price3mFactor(FactorBase):
     description = "收盘价相对于过去3个月均值的偏离程度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = df['close'] / df['close'].rolling(window=61).mean() - 1
@@ -316,7 +346,9 @@ class Price1yFactor(FactorBase):
     description = "收盘价相对于过去1年均值的偏离程度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = df['close'] / df['close'].rolling(window=250).mean() - 1
@@ -330,7 +362,9 @@ class Plrc6Factor(FactorBase):
     description = "6日收盘价格与日期线性回归系数"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -353,7 +387,9 @@ class Plrc12Factor(FactorBase):
     description = "12日收盘价格与日期线性回归系数"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -376,7 +412,9 @@ class Plrc24Factor(FactorBase):
     description = "24日收盘价格与日期线性回归系数"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -403,7 +441,9 @@ class SingleDayVPTFactor(FactorBase):
     description = "单日价量趋势"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = df['close'].pct_change() * df['volume']
@@ -417,7 +457,9 @@ class SingleDayVPT6Factor(FactorBase):
     description = "单日价量趋势6日均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         vpt = df['close'].pct_change() * df['volume']
@@ -432,7 +474,9 @@ class SingleDayVPT12Factor(FactorBase):
     description = "单日价量趋势12均值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         vpt = df['close'].pct_change() * df['volume']
@@ -451,7 +495,9 @@ class Volume1MFactor(FactorBase):
     description = "当前交易量相比过去1个月日均交易量与过去20日日均收益率乘积"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         vol_ma = df['volume'].rolling(window=20).mean()
@@ -471,7 +517,9 @@ class TRIX5Factor(FactorBase):
     description = "5日终极指标TRIX"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         tr1 = df['close'].ewm(span=5, adjust=False).mean()
@@ -488,7 +536,9 @@ class TRIX10Factor(FactorBase):
     description = "10日终极指标TRIX"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs, default_count=300)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 300) if count else 300
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         tr1 = df['close'].ewm(span=10, adjust=False).mean()

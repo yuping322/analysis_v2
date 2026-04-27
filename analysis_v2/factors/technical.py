@@ -36,7 +36,9 @@ class MA5Factor(FactorBase):
     description = "5日移动平均线"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 5)
@@ -50,7 +52,9 @@ class MA10Factor(FactorBase):
     description = "10日移动平均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 10)
@@ -64,7 +68,9 @@ class MA20Factor(FactorBase):
     description = "20日移动平均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 20)
@@ -78,7 +84,9 @@ class EMA12Factor(FactorBase):
     description = "12日指数移动平均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = ema(df['close'], 12)
@@ -92,7 +100,9 @@ class EMA26Factor(FactorBase):
     description = "26日指数移动平均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = ema(df['close'], 26)
@@ -106,7 +116,9 @@ class MACDFactor(FactorBase):
     description = "MACD指标"
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.DataFrame()
 
@@ -126,7 +138,9 @@ class RSI6Factor(FactorBase):
     description = "6日RSI"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = rsi(df['close'], 6)
@@ -140,7 +154,9 @@ class RSI14Factor(FactorBase):
     description = "14日RSI"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = rsi(df['close'], 14)
@@ -154,7 +170,9 @@ class KDJFactor(FactorBase):
     description = "KDJ指标"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.DataFrame()
 
@@ -174,7 +192,9 @@ class BollFactor(FactorBase):
     description = "布林带"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.DataFrame()
 
@@ -194,7 +214,9 @@ class ATR14Factor(FactorBase):
     description = "14日平均真实波幅"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = atr(df['high'], df['low'], df['close'], 14)
@@ -208,7 +230,9 @@ class AroonDownFactor(FactorBase):
     description = "阿隆下降指标"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 25
@@ -231,7 +255,9 @@ class MAC60Factor(FactorBase):
     description = "60日长周期均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 60)
@@ -245,7 +271,9 @@ class MAC120Factor(FactorBase):
     description = "120日长周期均线"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = ma(df['close'], 120)
@@ -259,7 +287,9 @@ class AverageShareTurnoverAnnualFactor(FactorBase):
     description = "年均换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -275,7 +305,9 @@ class ShareTurnoverMonthlyFactor(FactorBase):
     description = "月均换手率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         if 'turnover_rate' not in df.columns:
@@ -291,7 +323,9 @@ class BollUpFactor(FactorBase):
     description = "布林带上轨"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         upper, mid, lower = boll(df['close'])
@@ -305,7 +339,9 @@ class BollDownFactor(FactorBase):
     description = "布林带下轨"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         upper, mid, lower = boll(df['close'])
@@ -319,7 +355,9 @@ class ATR6Factor(FactorBase):
     description = "6日ATR"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = atr(df['high'], df['low'], df['close'], 6)
@@ -333,7 +371,9 @@ class BollWidthFactor(FactorBase):
     description = "布林带宽度"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         upper, mid, lower = boll(df['close'])
@@ -349,7 +389,9 @@ class VolRatioFactor(FactorBase):
     description = "成交量比率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 5
@@ -365,7 +407,9 @@ class VWAPFactor(FactorBase):
     description = "成交量加权平均价"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 20
@@ -383,7 +427,9 @@ class AmountRatioFactor(FactorBase):
     description = "成交额比率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         if "amount" not in df.columns:
@@ -411,7 +457,9 @@ class ROC6Factor(FactorBase):
     description = "6日变动速率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = roc(df['close'], 6)
@@ -425,7 +473,9 @@ class ROC10Factor(FactorBase):
     description = "10日变动速率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = roc(df['close'], 10)
@@ -439,7 +489,9 @@ class ROC12Factor(FactorBase):
     description = "12日变动速率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = roc(df['close'], 12)
@@ -453,7 +505,9 @@ class ROC20Factor(FactorBase):
     description = "20日变动速率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = roc(df['close'], 20)
@@ -467,7 +521,9 @@ class ROC60Factor(FactorBase):
     description = "60日变动速率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = roc(df['close'], 60)
@@ -481,7 +537,9 @@ class ROC120Factor(FactorBase):
     description = "120日变动速率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = roc(df['close'], 120)
@@ -499,7 +557,9 @@ class BIAS5Factor(FactorBase):
     description = "5日乖离率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 5)
@@ -514,7 +574,9 @@ class BIAS10Factor(FactorBase):
     description = "10日乖离率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 10)
@@ -529,7 +591,9 @@ class BIAS20Factor(FactorBase):
     description = "20日乖离率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 20)
@@ -544,7 +608,9 @@ class BIAS60Factor(FactorBase):
     description = "60日乖离率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 60)
@@ -559,7 +625,9 @@ class BIAS6Factor(FactorBase):
     description = "6日乖离率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 6)
@@ -574,7 +642,9 @@ class BIAS12Factor(FactorBase):
     description = "12日乖离率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 12)
@@ -589,7 +659,9 @@ class BIAS24Factor(FactorBase):
     description = "24日乖离率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 24)
@@ -608,7 +680,9 @@ class Momentum10Factor(FactorBase):
     description = "10日动量"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         result = momentum(df['close'], 10)
@@ -626,7 +700,9 @@ class EMAC10Factor(FactorBase):
     description = "收盘价与10日EMA的比值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ema10 = df['close'].ewm(span=10, adjust=False).mean()
@@ -641,7 +717,9 @@ class EMAC12Factor(FactorBase):
     description = "收盘价与12日EMA的比值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ema12 = df['close'].ewm(span=12, adjust=False).mean()
@@ -656,7 +734,9 @@ class EMAC20Factor(FactorBase):
     description = "收盘价与20日EMA的比值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ema20 = df['close'].ewm(span=20, adjust=False).mean()
@@ -671,7 +751,9 @@ class EMAC26Factor(FactorBase):
     description = "收盘价与26日EMA的比值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ema26 = df['close'].ewm(span=26, adjust=False).mean()
@@ -686,7 +768,9 @@ class EMAC120Factor(FactorBase):
     description = "收盘价与120日EMA的比值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ema120 = df['close'].ewm(span=120, adjust=False).mean()
@@ -701,7 +785,9 @@ class EMAC60Factor(FactorBase):
     description = "收盘价与60日EMA的比值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         ema60 = df['close'].ewm(span=60, adjust=False).mean()
@@ -720,7 +806,9 @@ class MACDCFactor(FactorBase):
     description = "MACD柱状图变化 = MACD柱状图的差值"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df, count = self._fetch_ohlcv(symbol, end_date, kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         dif, dea, hist = macd(df['close'])

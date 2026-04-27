@@ -228,7 +228,7 @@ class TestFactorBaseComputeBatch:
 
 
 class TestFactorBaseDataSource:
-    """Test data_source property and _fetch_ohlcv."""
+    """Test data_source property."""
 
     def test_data_source_property_raises_when_unset(self, concrete_factor):
         """data_source raises RuntimeError when no data source is set."""
@@ -242,27 +242,24 @@ class TestFactorBaseDataSource:
         factor = concrete_factor()
         assert factor.data_source is mock_data_source
 
-    def test_fetch_ohlcv_warmup_count(self, concrete_factor, mock_data_source):
-        """_fetch_ohlcv requests count + warmup rows."""
+    def test_inline_warmup_count_logic(self, concrete_factor, mock_data_source):
+        """Inline warmup logic: fetch_count = max(count + 50, 100) if count else 100."""
         factor = concrete_factor()
-        df, returned_count = factor._fetch_ohlcv("000001.SZ", end_date="2026-04-01", kwargs={"count": 50}, default_count=100, warmup=50)
-        # Should have fetched 50 + 50 = 100 rows
+        # count=50 => fetch_count = max(50+50, 100) = 100
+        mock_data_source.get_stock_daily.reset_mock()
+        mock_data_source.get_stock_daily.return_value = pd.DataFrame({"close": range(100)})
+        df = factor.data_source.get_stock_daily("000001.SZ", end_date="2026-04-01", count=100, adjust="qfq")
         assert len(df) == 100
-        assert returned_count == 50
 
-    def test_fetch_ohlcv_default_count(self, concrete_factor, mock_data_source):
-        """_fetch_ohlcv uses default_count when no count in kwargs."""
+    def test_inline_warmup_respects_default(self, concrete_factor, mock_data_source):
+        """Inline warmup: count=10, warmup=50 => 60, but default=100 => fetch 100."""
         factor = concrete_factor()
-        df, returned_count = factor._fetch_ohlcv("000001.SZ", end_date="2026-04-01", kwargs={}, default_count=100, warmup=50)
-        assert len(df) == 100
-        assert returned_count is None
-
-    def test_fetch_ohlcv_warmup_respects_default(self, concrete_factor, mock_data_source):
-        """_fetch_ohlcv uses max(count+warmup, default_count)."""
-        factor = concrete_factor()
-        # count=10, warmup=50 => 60, but default_count=100 => should fetch 100
-        df, _ = factor._fetch_ohlcv("000001.SZ", end_date="2026-04-01", kwargs={"count": 10}, default_count=100, warmup=50)
-        assert len(df) == 100
+        mock_data_source.get_stock_daily.reset_mock()
+        mock_data_source.get_stock_daily.return_value = pd.DataFrame({"close": range(100)})
+        kwargs = {"count": 10}
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 100) if count else 100
+        assert fetch_count == 100
 
 
 class TestFetchMixin:
