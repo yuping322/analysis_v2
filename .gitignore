@@ -176,3 +176,5 @@ Thumbs.db
 docs/data_source_validation_proposal/
 
 .kilo/
+.opencode/
+.claude/
