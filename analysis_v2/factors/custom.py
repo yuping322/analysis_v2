@@ -385,7 +385,10 @@ class FactorMomentumFactor(FactorBase):
         try:
             count = kwargs.get("count")
             fetch_count = max(lookback + (count or 0) + 50, lookback + 100)
-            factor_values = factor.compute(symbol, end_date=end_date, count=fetch_count, **kwargs)
+            
+            # Remove count from kwargs to avoid duplicate parameter conflict
+            safe_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
+            factor_values = factor.compute(symbol, end_date=end_date, count=fetch_count, **safe_kwargs)
             
             if factor_values.empty:
                 return pd.Series(dtype=float)

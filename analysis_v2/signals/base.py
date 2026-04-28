@@ -29,10 +29,9 @@ class SignalBase(ABC):
                 self.slow = slow
             
             def detect(self, symbol, end_date=None):
-                from ..data.fetcher import get_ohlcv
                 from ..indicators import ma, cross_up, cross_down
                 
-                df = get_ohlcv(symbol, end_date=end_date, count=self.slow + 10)
+                df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.slow + 10)
                 fast_ma = ma(df['close'], self.fast)
                 slow_ma = ma(df['close'], self.slow)
                 

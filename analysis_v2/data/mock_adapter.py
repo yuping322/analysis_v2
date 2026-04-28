@@ -788,6 +788,15 @@ class MockDataSource(AbstractDataSource):
             # 营业外收支净额（营业利润的-2%到+2%）
             non_operating_net_profit = operating_profit * rng.uniform(-0.02, 0.02)
 
+            # 营业外收入/支出
+            non_operating_income_val = np.round(np.abs(operating_profit * rng.uniform(0.005, 0.02)), 2)
+            non_operating_expense_val = np.round(np.abs(operating_profit * rng.uniform(0.005, 0.02)), 2)
+
+            # 利息支出/收入
+            interest_expense_val = np.round(revenues * rng.uniform(0.003, 0.02) * rng.uniform(0.95, 1.05, n), 2)
+            interest_income_val = np.round(revenues * rng.uniform(0.001, 0.01) * rng.uniform(0.95, 1.05, n), 2)
+            net_interest_expense = np.round(interest_expense_val - interest_income_val, 2)
+
             df = pd.DataFrame({
                 "营业收入": np.round(revenues, 2),
                 "营业成本": np.round(costs, 2),
@@ -802,15 +811,20 @@ class MockDataSource(AbstractDataSource):
                 "销售费用": np.round(sale_expense_val, 2),
                 "管理费用": np.round(admin_expense_val, 2),
                 "财务费用": np.round(financial_expense_val, 2),
-                "利息支出": np.round(revenues * rng.uniform(0.003, 0.02) * rng.uniform(0.95, 1.05, n), 2),
+                "利息支出": interest_expense_val,
+                "利息收入": interest_income_val,
                 "所得税费用": np.round(total_profit * tax_rate, 2),
                 "资产减值损失": np.round(revenues * rng.uniform(0.001, 0.01) * rng.uniform(0.8, 1.2, n), 2),
                 "扣除非经常性损益后的净利润": np.round(net_profit_attributable * rng.uniform(0.90, 0.99), 2),
                 "投资收益": np.round(invest_income_associates, 2),
                 "营业净收益": np.round(net_operate_income, 2),
+                "经营活动净收益": np.round(net_operate_income * rng.uniform(0.9, 1.1), 2),
                 "营业税金及附加": np.round(operating_tax, 2),
                 "公允价值变动收益": np.round(fair_value_change_income, 2),
                 "营业外收支净额": np.round(non_operating_net_profit, 2),
+                "营业外收入": non_operating_income_val,
+                "营业外支出": non_operating_expense_val,
+                "利息净支出": net_interest_expense,
             }, index=pd.DatetimeIndex(dates))
 
             col_map = {
@@ -828,21 +842,30 @@ class MockDataSource(AbstractDataSource):
                 "管理费用": "admin_expense",
                 "财务费用": "financial_expense",
                 "利息支出": "interest_expense",
+                "利息收入": "interest_income",
                 "所得税费用": "income_tax_expense",
+                "资产减值损失": "asset_impairment_loss",
                 "扣除非经常性损益后的净利润": "adjusted_net_profit",
                 "投资收益": "invest_income_associates",
                 "营业净收益": "net_operate_income",
+                "经营活动净收益": "operate_net_income",
                 "营业税金及附加": "operating_tax",
                 "公允价值变动收益": "fair_value_change_income",
                 "营业外收支净额": "non_operating_net_profit",
+                "营业外收入": "non_operating_income",
+                "营业外支出": "non_operating_expense",
+                "利息净支出": "net_interest_expense",
             }
             standard_cols = [
                 "net_profit", "operating_revenue", "operating_cost", "operating_profit",
                 "total_profit", "net_profit_parent", "sale_expense", "admin_expense",
-                "financial_expense", "interest_expense", "income_tax_expense", "eps",
+                "financial_expense", "interest_expense", "interest_income", "income_tax_expense", "eps",
                 "adjusted_net_profit", "invest_income_associates", "net_operate_income",
+                "operate_net_income",
                 "total_operating_cost", "operating_tax", "fair_value_change_income",
                 "non_operating_net_profit", "total_revenue",
+                "asset_impairment_loss", "non_operating_income", "non_operating_expense",
+                "net_interest_expense",
             ]
             renamed = df.rename(columns=col_map)
             renamed = renamed.loc[:, ~renamed.columns.duplicated()]
@@ -907,6 +930,7 @@ class MockDataSource(AbstractDataSource):
                 "流动资产合计": np.round(current_assets, 2),
                 "非流动资产合计": np.round(non_current_assets, 2),
                 "负债合计": np.round(total_liabilities, 2),
+                "总负债": np.round(total_liabilities, 2),
                 "流动负债合计": np.round(current_liabilities, 2),
                 "非流动负债合计": np.round(total_liabilities - current_liabilities, 2),
                 "股东权益合计": np.round(total_equity, 2),
@@ -930,6 +954,11 @@ class MockDataSource(AbstractDataSource):
                 "资本公积金": np.round(capital_reserve, 2),
                 "盈余公积金": np.round(surplus_reserve, 2),
                 "未分配利润": np.round(undistributed_profit, 2),
+                "应付职工薪酬": np.round(total_liabilities * rng.uniform(0.02, 0.08), 2),
+                "应交税费": np.round(total_liabilities * rng.uniform(0.01, 0.05), 2),
+                "应付利息": np.round(total_liabilities * rng.uniform(0.005, 0.02), 2),
+                "其他应付款": np.round(total_liabilities * rng.uniform(0.02, 0.08), 2),
+                "其他流动负债": np.round(total_liabilities * rng.uniform(0.01, 0.05), 2),
             }, index=pd.DatetimeIndex(dates))
 
             col_map = {
@@ -937,6 +966,7 @@ class MockDataSource(AbstractDataSource):
                 "流动资产合计": "current_assets",
                 "非流动资产合计": "non_current_assets",
                 "负债合计": "total_liabilities",
+                "总负债": "total_liability",
                 "流动负债合计": "current_liabilities",
                 "非流动负债合计": "non_current_liabilities",
                 "股东权益合计": "total_equity",
@@ -960,15 +990,22 @@ class MockDataSource(AbstractDataSource):
                 "资本公积金": "capital_reserve",
                 "盈余公积金": "surplus_reserve",
                 "未分配利润": "undistributed_profit",
+                "应付职工薪酬": "employee_payable",
+                "应交税费": "tax_payable",
+                "应付利息": "interest_payable",
+                "其他应付款": "other_payable",
+                "其他流动负债": "other_current_liability",
             }
             standard_cols = [
-                "total_assets", "total_liabilities", "total_equity", "current_assets",
+                "total_assets", "total_liabilities", "total_liability", "total_equity", "current_assets",
                 "non_current_assets", "current_liabilities", "inventory", "accounts_receivable", "accounts_payable",
                 "notes_receivable", "notes_payable", "advance_receipts", "cash_equivalents",
                 "fixed_assets", "total_shares", "long_term_debt", "bonds_payable",
                 "intangible_assets", "goodwill", "non_current_liabilities", "prepayments",
                 "monetary_fund", "construction_in_progress", "engineering_materials",
                 "contract_liability", "capital_reserve", "surplus_reserve", "undistributed_profit",
+                "employee_payable", "tax_payable", "interest_payable", "other_payable",
+                "other_current_liability",
             ]
             renamed = df.rename(columns=col_map)
             return renamed[[c for c in standard_cols if c in renamed.columns]]

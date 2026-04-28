@@ -9,7 +9,6 @@ import numpy as np
 
 from .base import SignalBase
 from ..indicators import ma, atr
-from ..data.fetcher import get_ohlcv
 
 
 class RegimeVolatilitySignal(SignalBase):
@@ -41,7 +40,7 @@ class RegimeVolatilitySignal(SignalBase):
         self.threshold = threshold
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=self.long_window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.long_window + 10)
         
         if df.empty or len(df) < self.long_window:
             return pd.DataFrame()

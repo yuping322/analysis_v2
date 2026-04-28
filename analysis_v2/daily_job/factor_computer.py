@@ -272,7 +272,7 @@ class FactorComputer:
         else:
             wide = neutralize_cross_section(wide, industry_series, size_df)
 
-        long = wide.stack(dropna=False).reset_index()
+        long = wide.stack().reset_index()
         long.columns = ["date", "symbol"] + factor_cols
 
         meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")]
@@ -333,7 +333,7 @@ class FactorComputer:
         else:
             wide = self.preprocessor.winsorize_cs(wide, n=n)
 
-        long = wide.stack(dropna=False).reset_index()
+        long = wide.stack().reset_index()
         long.columns = ["date", "symbol"] + factor_cols
 
         meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")]
@@ -364,7 +364,7 @@ class FactorComputer:
                 winsorize_first=winsorize_first, winsorize_n=winsorize_n,
             )
 
-        long = wide.stack(dropna=False).reset_index()
+        long = wide.stack().reset_index()
         long.columns = ["date", "symbol"] + factor_cols
 
         meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")]

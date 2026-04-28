@@ -43,7 +43,9 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
         "销售费用": "sale_expense", "管理费用": "admin_expense",
         "财务费用": "financial_expense", "资产减值损失": "asset_impairment_loss",
         "所得税费用": "income_tax_expense", "利息支出": "interest_expense",
-        "每股收益": "eps",         "扣除非经常性损益后的净利润": "adjusted_net_profit"
+        "每股收益": "eps",         "扣除非经常性损益后的净利润": "adjusted_net_profit",
+        "营业外收入": "non_operating_income", "营业外支出": "non_operating_expense",
+        "利息净支出": "net_interest_expense",
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
@@ -66,7 +68,10 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
         "非流动资产合计": "non_current_assets", "预付账款": "prepayments",
         "长期借款": "long_term_debt", "应付债券": "bonds_payable",
         "货币资金": "cash_equivalents", "固定资产": "fixed_assets",
-        "总股本": "total_shares"
+        "总股本": "total_shares",
+        "资本公积金": "capital_reserve", "盈余公积金": "surplus_reserve",
+        "未分配利润": "undistributed_profit", "应付职工薪酬": "employee_payable",
+        "应交税费": "tax_payable",
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
@@ -78,7 +83,12 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     field_map = {
         "经营活动产生的现金流量净额": "operating_cash_flow",
-        "销售商品、提供劳务收到的现金": "goods_sale_cash"
+        "销售商品、提供劳务收到的现金": "goods_sale_cash",
+        "支付给职工以及为职工支付的现金": "employee_cash",
+        "支付的各项税费": "tax_cash",
+        "投资活动产生的现金流量净额": "invest_cash_flow",
+        "筹资活动产生的现金流量净额": "financing_cash_flow",
+        "现金及现金等价物净增加额": "net_increase_cash",
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")

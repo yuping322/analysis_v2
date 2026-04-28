@@ -439,7 +439,18 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_history_dividend_detail(symbol=ak_symbol, indicator="分红")
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"除权除息日": "date", "派息": "cash_dividend", "送股": "stock_dividend", "转增": "stock_split"}
+            col_map = {
+                "除权除息日": "date",
+                "分红日期": "date",
+                "日期": "date",
+                "派息": "cash_dividend",
+                "每股派息": "cash_dividend",
+                "现金股利": "cash_dividend",
+                "送股": "stock_dividend",
+                "送股比例": "stock_dividend",
+                "转增": "stock_split",
+                "转增比例": "stock_split",
+            }
             df = self._normalize_df_columns(df, col_map)
 
             # 增加 ex_date 别名（与 date 相同）
@@ -449,6 +460,7 @@ class EastMoneyDataSource(AbstractDataSource):
             keep_cols = ["date", "ex_date", "cash_dividend", "stock_dividend", "stock_split"]
             keep_cols = [c for c in keep_cols if c in df.columns]
             if "date" not in keep_cols:
+                logger.warning(f"EastMoney get_dividend 缺少日期列: {symbol}, 可用列: {list(df.columns)}")
                 return pd.DataFrame()
             df = df[keep_cols]
             if "date" in df.columns:

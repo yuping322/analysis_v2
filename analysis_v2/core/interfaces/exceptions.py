@@ -178,17 +178,5 @@ class LevelError(IndustryClassificationValidationError):
     pass
 
 
-class RequiredColumnsError(InterfaceError):
-    """Missing required columns in result DataFrame."""
-    pass
-
-
-# Alias sub-exceptions that reference _shared exception types
-class ReturnTypeError(InterfaceError):
-    """Return type error (alias of _shared.ReturnTypeError for exception hierarchy)."""
-    pass
-
-
-# Market-data-specific EmptyDataError (different from _shared.EmptyDataError)
-class EmptyDataError(StockMinuteValidationError):
-    pass
+# Aliased from _shared to avoid duplicate class definitions
+from ._shared import ReturnTypeError, RequiredColumnsError, EmptyDataError

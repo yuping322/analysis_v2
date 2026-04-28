@@ -19,8 +19,6 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-from .exceptions import EmptyDataError, RequiredColumnsError
-
 
 class StockCodeFormatError(Exception):
     """股票代码格式错误"""
@@ -44,6 +42,16 @@ class DateRangeError(Exception):
 
 class ReturnTypeError(Exception):
     """返回类型错误"""
+    pass
+
+
+class RequiredColumnsError(Exception):
+    """必需列缺失错误"""
+    pass
+
+
+class EmptyDataError(Exception):
+    """返回数据为空错误"""
     pass
 
 

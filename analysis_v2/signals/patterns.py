@@ -9,7 +9,6 @@ import numpy as np
 
 from .base import SignalBase
 from ..indicators import ma, ema, cross_up, cross_down
-from ..data.fetcher import get_ohlcv
 
 
 class GoldenCrossSignal(SignalBase):
@@ -34,10 +33,10 @@ class GoldenCrossSignal(SignalBase):
         self.ma_type = ma_type
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=self.slow + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.slow + 10)
         
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         close = df['close']
         if self.ma_type == "ema":
@@ -91,10 +90,10 @@ class DeathCrossSignal(SignalBase):
         self.ma_type = ma_type
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=self.slow + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.slow + 10)
         
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         close = df['close']
         if self.ma_type == "ema":
@@ -145,10 +144,10 @@ class GapUpSignal(SignalBase):
         super().__init__(data_source)
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=60)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         
         if df.empty or len(df) < 2:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         prev_high = df['high'].shift(1)
         gap_up = df['low'] > prev_high
@@ -192,10 +191,10 @@ class GapDownSignal(SignalBase):
         super().__init__(data_source)
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=60)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         
         if df.empty or len(df) < 2:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         prev_low = df['low'].shift(1)
         gap_down = df['high'] < prev_low
@@ -240,10 +239,10 @@ class ThreeRisingCandlesSignal(SignalBase):
         self.min_body_ratio = min_body_ratio
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=60)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         
         if df.empty or len(df) < 3:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         bullish = df['close'] > df['open']
         if self.min_body_ratio > 0:
@@ -297,10 +296,10 @@ class ThreeFallingCandlesSignal(SignalBase):
         self.min_body_ratio = min_body_ratio
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=60)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         
         if df.empty or len(df) < 3:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         bearish = df['close'] < df['open']
         if self.min_body_ratio > 0:
@@ -354,7 +353,7 @@ class BullishCandleSignal(SignalBase):
         self.min_body_ratio = min_body_ratio
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=60)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         
         if df.empty:
             return pd.DataFrame()

@@ -32,7 +32,25 @@ for mod in heavy_modules:
         sys.modules[mod] = MagicMock()
 
 talib_wrapper_mock = MagicMock()
-talib_wrapper_mock.__all__ = []
+talib_wrapper_mock.__all__ = [
+    'talib_RSI', 'talib_SMA', 'talib_EMA', 'talib_WMA', 'talib_DEMA', 'talib_TEMA',
+    'talib_TRIMA', 'talib_MACD', 'talib_MACDEXT', 'talib_MACDFIX',
+    'talib_BBANDS', 'talib_ATR', 'talib_NATR', 'talib_STOCH', 'talib_STOCHF',
+    'talib_STOCHRSI', 'talib_ADX', 'talib_ADXR', 'talib_DX', 'talib_PLUS_DI',
+    'talib_MINUS_DI', 'talib_PLUS_DM', 'talib_MINUS_DM', 'talib_WILLR',
+    'talib_CCI', 'talib_CMO', 'talib_ROC', 'talib_ROCP', 'talib_ROCR',
+    'talib_ROCR100', 'talib_MOM', 'talib_TRIX', 'talib_OBV', 'talib_AD',
+    'talib_ADOSC', 'talib_MFI', 'talib_AROON', 'talib_AROONOSC',
+    'talib_HT_DCPERIOD', 'talib_HT_DCPHASE', 'talib_HT_PHASOR', 'talib_HT_SINE',
+    'talib_HT_TRENDMODE', 'talib_AVGPRICE', 'talib_MEDPRICE', 'talib_TYPPRICE',
+    'talib_WCLPRICE', 'talib_MIDPOINT', 'talib_MIDPRICE', 'talib_LINEARREG',
+    'talib_LINEARREG_ANGLE', 'talib_LINEARREG_INTERCEPT', 'talib_LINEARREG_SLOPE',
+    'talib_TSF', 'talib_VAR', 'talib_STDDEV', 'talib_BETA', 'talib_CORREL',
+    'talib_KAMA', 'talib_MAMA', 'talib_T3', 'talib_PPO', 'talib_APO',
+    'talib_TRANGE',
+]
+for _name in talib_wrapper_mock.__all__:
+    setattr(talib_wrapper_mock, _name, MagicMock())
 sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mock
 
 # ── Real indicator functions (not mocked) ───────────────────────────
@@ -40,7 +58,7 @@ sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mock
 # real implementations for the ones it uses (rsi, macd, ma, etc.)
 # These are the same implementations the code uses.
 
-sys.path.insert(0, '/sessions/determined-great-noether/mnt/analysis_v2')
+sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
 
 from analysis_v2.indicators import (
     rsi, macd, ma, ema, hhv, llv, cross_up, cross_down,
@@ -478,26 +496,22 @@ class TestSignalStrengthBounds:
 
         # 使用统一的 mock 返回空 DataFrame
         for signal in signals:
-            # 确定 get_ohlcv 的模块路径
-            module = signal.__class__.__module__
-            mock_path = f'{module}.get_ohlcv'
+            signal._data_source = MagicMock()
+            signal._data_source.get_stock_daily.return_value = empty_df
 
-            with patch(mock_path, return_value=empty_df):
-                result = signal.detect("TEST")
+            result = signal.detect("TEST")
 
-                assert isinstance(result, pd.DataFrame)
-                assert result.empty
+            assert isinstance(result, pd.DataFrame)
+            assert result.empty
 
-                # 关键断言：空 DataFrame 应该有预期的列名
-                expected_cols = {'date', 'type', 'direction', 'strength', 'metadata'}
-                actual_cols = set(result.columns)
-                # 检查是否缺少预期列
-                missing = expected_cols - actual_cols
-                assert len(missing) == 0, (
-                    f"BUG: {signal.name} returns empty DataFrame without expected columns. "
-                    f"Missing: {missing}. "
-                    f"This means callers cannot rely on schema consistency."
-                )
+            expected_cols = {'date', 'type', 'direction', 'strength', 'metadata'}
+            actual_cols = set(result.columns)
+            missing = expected_cols - actual_cols
+            assert len(missing) == 0, (
+                f"BUG: {signal.name} returns empty DataFrame without expected columns. "
+                f"Missing: {missing}. "
+                f"This means callers cannot rely on schema consistency."
+            )
 
 
 # ====================================================================
@@ -550,7 +564,7 @@ class TestSignalDetectorConcurrency:
         # GoodSignal 的结果应该仍然存在
         assert isinstance(result, pd.DataFrame)
         assert len(result) > 0
-        assert 'good_signal' in result['signal_name'].values
+        assert 'good_signal' in result['type'].values
 
     def test_detect_unknown_signal_raises(self):
         """

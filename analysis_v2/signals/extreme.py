@@ -9,7 +9,6 @@ import numpy as np
 
 from .base import SignalBase
 from ..indicators import kdj, wr, cci, bias
-from ..data.fetcher import get_ohlcv
 
 
 class BIASExtremeSignal(SignalBase):
@@ -41,7 +40,7 @@ class BIASExtremeSignal(SignalBase):
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测BIAS极值信号"""
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 10)
         
         if df.empty:
             return pd.DataFrame()
@@ -107,7 +106,7 @@ class KDJSignal(SignalBase):
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测KDJ信号"""
-        df = get_ohlcv(symbol, end_date=end_date, count=self.n + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.n + 10)
         
         if df.empty:
             return pd.DataFrame()
@@ -209,7 +208,7 @@ class WRSignal(SignalBase):
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测WR信号"""
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 10)
         
         if df.empty:
             return pd.DataFrame()
@@ -274,7 +273,7 @@ class CCISignal(SignalBase):
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测CCI信号"""
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 10)
         
         if df.empty:
             return pd.DataFrame()

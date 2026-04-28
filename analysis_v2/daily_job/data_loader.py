@@ -27,6 +27,7 @@ from ..data import (
     get_trading_calendar,
     get_shareholder_data,
     get_analyst_forecast,
+    get_macro_indicator,
 )
 from ..data.abstract_data_source import AbstractDataSource
 from .config import LOOKBACK_DAYS, INDICES

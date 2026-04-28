@@ -9,7 +9,6 @@ import numpy as np
 
 from .base import SignalBase
 from ..indicators import hhv, llv
-from ..data.fetcher import get_ohlcv
 
 
 class VolumeBreakoutSignal(SignalBase):
@@ -48,10 +47,10 @@ class VolumeBreakoutSignal(SignalBase):
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测成交量突破信号"""
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 10)
         
         if df.empty or len(df) < self.window:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         volume = df['volume']
         avg_volume = volume.rolling(window=self.window).mean()
@@ -121,10 +120,10 @@ class BreakoutSignal(SignalBase):
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测突破信号"""
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 10)
         
         if df.empty or len(df) < self.window:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         high = df['high']
         low = df['low']
@@ -189,10 +188,10 @@ class HighLowSignal(SignalBase):
         self.window = window
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 10)
         
         if df.empty or len(df) < self.window:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         high = df['high']
         low = df['low']
@@ -258,10 +257,10 @@ class BollingerBreakoutSignal(SignalBase):
         """检测布林带突破信号"""
         from ..indicators import boll
         
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 10)
         
         if df.empty:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         close = df['close']
         upper, mid, lower = boll(close, self.window, self.num_std)

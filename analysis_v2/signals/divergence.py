@@ -8,7 +8,6 @@ import pandas as pd
 
 from .base import SignalBase
 from ..indicators import rsi, macd
-from ..data.fetcher import get_ohlcv
 
 
 def _find_local_extrema(series: pd.Series, window: int = 5) -> Tuple[pd.Series, pd.Series]:
@@ -61,10 +60,10 @@ class RSIDivergenceSignal(SignalBase):
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测RSI背离信号"""
-        df = get_ohlcv(symbol, end_date=end_date, count=self.lookback + self.window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.lookback + self.window + 10)
         
         if df.empty:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         close = df['close']
         rsi_value = rsi(close, self.window)
@@ -143,10 +142,10 @@ class MACDDivergenceSignal(SignalBase):
     
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测MACD背离信号"""
-        df = get_ohlcv(symbol, end_date=end_date, count=self.lookback + 50)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.lookback + 50)
         
         if df.empty:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         
         close = df['close']
         dif, dea, hist = macd(close)

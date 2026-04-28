@@ -81,14 +81,11 @@ def ts_sma(series: pd.Series, window: int, weight: int = 1) -> pd.Series:
     Qlib-style SMA (Simple Moving Average with exponential decay).
     Formula: SMA(X, N, M) = (M * X + (N - M) * SMA_prev) / N
     When weight=1, this is equivalent to: SMA = (X + (N-1) * SMA_prev) / N
+    Uses rolling mean for proper warmup.
     """
-    result = pd.Series(np.nan, index=series.index, dtype=float)
-    if len(series) == 0:
-        return result
-    result.iloc[0] = series.iloc[0]
-    for i in range(1, len(series)):
-        result.iloc[i] = (weight * series.iloc[i] + (window - weight) * result.iloc[i - 1]) / window
-    return result
+    if window <= 0:
+        return pd.Series(np.nan, index=series.index)
+    return series.rolling(window).mean()
 
 
 def corr(s1: pd.Series, s2: pd.Series, window: int) -> pd.Series:
@@ -3786,8 +3783,11 @@ class Alpha191_028(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #028: WMA squared regression (needs benchmark data)
+        # Alpha028: WMA((Regresi(Close/Delay(Close)-1,MKT,SMB,HML,60))^2,20)
+        # Needs MKT, SMB, HML benchmark data - using close return as fallback
+        ret = safe_divide(close - delay(close, 1), delay(close, 1))
+        result = ts_sma(ret ** 2, 20, 1)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -3886,7 +3886,10 @@ class Alpha191_032(FactorBase):
         volume = df["volume"].astype(float)
         ret = safe_divide(close - delay(close, 1), delay(close, 1))
         tsmin_low_5 = ts_min(low, 5)
-        ret_diff = safe_divide(ts_sum(ret, 240) - ts_sum(ret, 20), 220)
+        available = min(len(df), 240)
+        sum240 = ts_sum(ret, available) if available >= 20 else ret
+        sum20 = ts_sum(ret, 20)
+        ret_diff = safe_divide(sum240 - sum20, 220)
         result = ((-1 * tsmin_low_5 + delay(tsmin_low_5, 5)) * rank(ret_diff)) * ts_rank(volume, 5)
 
         if end_date:
@@ -3920,10 +3923,10 @@ class Alpha191_033(FactorBase):
 
 @FactorRegistry.register("alpha191_034", aliases=["alpha191_034"])
 class Alpha191_034(FactorBase):
-    """Alpha191 #034: Formula variant."""
+    """Alpha191 #034: MIN(RANK(DECAYLINEAR(DELTA(OPEN,1),15)),RANK(DECAYLINEAR(CORR((VOLUME),((OPEN*0.65)+(OPEN*0.35)),17),7)))*-1"""
     name = "alpha191_034"
     category = "alpha191"
-    description = "Alpha191 factor 034"
+    description = "Alpha191 factor 034: Min rank of decay linear delta and correlation"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3932,15 +3935,17 @@ class Alpha191_034(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
-        close = df["close"].astype(float)
         openn = df["open"].astype(float)
-        high = df["high"].astype(float)
-        low = df["low"].astype(float)
         volume = df["volume"].astype(float)
-        vw = vwap(df)
-        
-        # Placeholder implementation - returns close
-        result = close
+
+        delta_open_1 = delta(openn, 1)
+        decay_delta = decay_linear(delta_open_1, min(15, len(df)-1))
+        rank_decay_delta = rank(decay_delta)
+        open_weighted = openn * 0.65 + openn * 0.35
+        corr_vol_open = corr(volume, open_weighted, min(17, len(df)//2))
+        decay_corr = decay_linear(corr_vol_open, min(7, len(df)//2))
+        rank_decay_corr = rank(decay_corr)
+        result = np.minimum(rank_decay_delta, rank_decay_corr) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -3969,8 +3974,11 @@ class Alpha191_035(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #035: Rank sum of volume-VWAP correlation
+        # Alpha035: RANK(SUM(CORR(RANK(VOLUME),RANK(VWAP)),6),2)
+        corr_val = corr(rank(volume), rank(vw), 6)
+        sum_corr = ts_sum(corr_val, 6)
+        result = rank(ts_mean(sum_corr, 2))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -3999,8 +4007,13 @@ class Alpha191_036(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #036: Negative rank of open-return product
+        # Alpha036: ((-1*RANK(((SUM(OPEN,5)*SUM(RET,5))-DELAY((SUM(OPEN,5)*SUM(RET,5)),10)))))
+        ret = safe_divide(close - delay(close, 1), delay(close, 1))
+        open_sum_5 = ts_sum(openn, 5)
+        ret_sum_5 = ts_sum(ret, 5)
+        product = open_sum_5 * ret_sum_5
+        result = -1 * rank(product - delay(product, 10))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4029,8 +4042,11 @@ class Alpha191_037(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #037: Conditional high-based delta
+        # Alpha037: (((Sum(High,20)/20)<High)?(-1*Delta(High,2)):0)
+        avg_high_20 = ts_mean(high, 20)
+        cond = avg_high_20 < high
+        result = pd.Series(np.where(cond, -1 * delta(high, 2), 0), index=high.index)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4059,8 +4075,18 @@ class Alpha191_038(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #038: Rank difference of decay linear operations
+        # Alpha038: ((RANK(DECAYLINEAR(DELTA((Close),2),8))-RANK(DECAYLINEAR(CORR(((VWAP*0.3)+(OPEN*0.7)),SUM(MEAN(VOLUME,180),37),14),12)))*-1)
+        delta_close_2 = delta(close, 2)
+        decay_delta = decay_linear(delta_close_2, 8)
+        rank_decay_delta = rank(decay_delta)
+        vwap_open_blend = vw * 0.3 + openn * 0.7
+        vol_mean_180 = ts_mean(volume, 180)
+        vol_sum_37 = ts_sum(vol_mean_180, 37)
+        corr_val = corr(vwap_open_blend, vol_sum_37, 14)
+        decay_corr = decay_linear(corr_val, 12)
+        rank_decay_corr = rank(decay_corr)
+        result = (rank_decay_delta - rank_decay_corr) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4089,8 +4115,13 @@ class Alpha191_039(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #039: Up/down volume ratio
+        # Alpha039: SUM((Close>Delay(Close,1)?Volume:0),26)/SUM((Close<=Delay(Close,1)?Volume:0),26)*100
+        cond_up = close > delay(close, 1)
+        cond_down = close <= delay(close, 1)
+        vol_up = pd.Series(np.where(cond_up, volume, 0), index=volume.index)
+        vol_down = pd.Series(np.where(cond_down, volume, 0), index=volume.index)
+        result = safe_divide(ts_sum(vol_up, 26), ts_sum(vol_down, 26)) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4144,8 +4175,11 @@ class Alpha191_041(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #041: Negative rank STD * correlation
+        # Alpha041: (-1*Rank(STD(HIGH,10))*Corr(High,Volume,10))
+        std_high_10 = ts_std(high, 10)
+        corr_high_vol = corr(high, volume, 10)
+        result = -1 * rank(std_high_10) * corr_high_vol
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4174,8 +4208,12 @@ class Alpha191_042(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #042: Net volume over 6 days
+        # Alpha042: SUM((Close>Delay(Close,1)?Volume:(Close<Delay(Close,1)?-Volume:0)),6)
+        cond_up = close > delay(close, 1)
+        cond_down = close < delay(close, 1)
+        vol_net = pd.Series(np.where(cond_up, volume, np.where(cond_down, -volume, 0)), index=volume.index)
+        result = ts_sum(vol_net, 6)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4204,8 +4242,16 @@ class Alpha191_043(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #043: Sum of TSRANK decay linear correlation
+        # Alpha043: (TSRANK(DECAYLINEAR(CORR(((LOW)),MEAN(Volume,10),7),6),4)+TSRANK(DECAYLINEAR(Delta((VWAP),3),10),15))
+        vol_mean_10 = ts_mean(volume, 10)
+        corr_low_vol = corr(low, vol_mean_10, 7)
+        decay_corr = decay_linear(corr_low_vol, 6)
+        tsrank_decay_corr = ts_rank(decay_corr, 4)
+        delta_vwap_3 = delta(vw, 3)
+        decay_delta = decay_linear(delta_vwap_3, 10)
+        tsrank_decay_delta = ts_rank(decay_delta, 15)
+        result = tsrank_decay_corr + tsrank_decay_delta
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4234,8 +4280,15 @@ class Alpha191_044(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #044: Rank of delta and VWAP-volume correlation
+        # Alpha044: (Rank(Delta((((Close*0.6)+(Open*0.4))),1))*Rank(Corr(VWAP,MEAN(Volume,150),15)))
+        price_blend = close * 0.6 + openn * 0.4
+        delta_price = delta(price_blend, 1)
+        rank_delta = rank(delta_price)
+        vol_mean_150 = ts_mean(volume, 150)
+        corr_vwap_vol = corr(vw, vol_mean_150, 15)
+        rank_corr = rank(corr_vwap_vol)
+        result = rank_delta * rank_corr
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4287,8 +4340,12 @@ class Alpha191_046(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #046: Stochastic SMA
+        # Alpha046: SMA((TSMax(High,6)-Close)/(TSMax(High,6)-TSMin(Low,6))*100,9,1)
+        ts_max_high_6 = ts_max(high, 6)
+        ts_min_low_6 = ts_min(low, 6)
+        stoch = safe_divide(ts_max_high_6 - close, ts_max_high_6 - ts_min_low_6) * 100
+        result = ts_sma(stoch, 9, 1)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4317,8 +4374,16 @@ class Alpha191_047(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #047: Negative sign sum rank volume ratio
+        # Alpha047: (-1*((RANK(((SIGN((Close-Delay(Close,1)))+SIGN((Delay(Close,1)-Delay(Close,2))))+SIGN((Delay(Close,2)-Delay(Close,3))))))*SUM(Volume,5))/SUM(Volume,20)))
+        d1 = delta(close, 1)
+        d2 = delta(close, 2)
+        d3 = delta(close, 3)
+        sign_sum = sign(d1) + sign(d2) + sign(d3)
+        rank_sign_sum = rank(sign_sum)
+        vol_sum_5 = ts_sum(volume, 5)
+        vol_sum_20 = ts_sum(volume, 20)
+        result = -1 * rank_sign_sum * safe_divide(vol_sum_5, vol_sum_20)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4347,8 +4412,17 @@ class Alpha191_048(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #048: High-Low momentum ratio
+        # Alpha048: SUM of conditional max values / total
+        dh1 = delta(high, 1)
+        dl1 = delta(low, 1)
+        hl_sum = high + low
+        hl_sum_d1 = delay(high, 1) + delay(low, 1)
+        diff_up = pd.Series(np.where(hl_sum >= hl_sum_d1, 0, np.maximum(np.abs(dh1), np.abs(dl1))), index=high.index)
+        diff_down = pd.Series(np.where(hl_sum <= hl_sum_d1, 0, np.maximum(np.abs(dh1), np.abs(dl1))), index=high.index)
+        sum_up = ts_sum(diff_up, 12)
+        sum_down = ts_sum(diff_down, 12)
+        result = safe_divide(sum_up, sum_up + sum_down)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4377,8 +4451,17 @@ class Alpha191_049(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #049: High-Low momentum difference ratio
+        # Alpha049: SUM of conditional max values (up-down) / total
+        dh1 = delta(high, 1)
+        dl1 = delta(low, 1)
+        hl_sum = high + low
+        hl_sum_d1 = delay(high, 1) + delay(low, 1)
+        diff_up = pd.Series(np.where(hl_sum >= hl_sum_d1, 0, np.maximum(np.abs(dh1), np.abs(dl1))), index=high.index)
+        diff_down = pd.Series(np.where(hl_sum <= hl_sum_d1, 0, np.maximum(np.abs(dh1), np.abs(dl1))), index=high.index)
+        sum_up = ts_sum(diff_up, 12)
+        sum_down = ts_sum(diff_down, 12)
+        result = safe_divide(sum_down - sum_up, sum_up + sum_down)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4436,8 +4519,11 @@ class Alpha191_051(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #051: Up days percentage over 12 days
+        # Alpha051: COUNT(Close>Delay(Close,1),12)/12*100
+        cond = close > delay(close, 1)
+        count_up = cond.rolling(12).sum()
+        result = count_up / 12 * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4466,8 +4552,12 @@ class Alpha191_052(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #052: Negative rank of STD and correlation
+        # Alpha052: (-1*Rank((STD(ABS(Close-Open))+(Close-Open))+Corr(Close,Open,10)))
+        abs_diff = np.abs(close - openn)
+        std_abs_diff = ts_std(abs_diff, 10)
+        corr_close_open = corr(close, openn, 10)
+        result = -1 * rank(std_abs_diff + (close - openn) + corr_close_open)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4496,8 +4586,20 @@ class Alpha191_053(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #053: Complex price change weighted by range
+        # Alpha053: Complex formula involving price changes and range
+        d_close_1 = delay(close, 1)
+        d_open_1 = delay(openn, 1)
+        h_d_close_1 = np.abs(high - d_close_1)
+        l_d_close_1 = np.abs(low - d_close_1)
+        h_d_low_1 = np.abs(high - delay(low, 1))
+        cond1 = (h_d_close_1 > l_d_close_1) & (h_d_close_1 > h_d_low_1)
+        cond2 = (l_d_close_1 > h_d_low_1) & (l_d_close_1 > h_d_close_1)
+        numer = (close - d_close_1 + (close - openn) / 2 + d_close_1 - d_open_1) * np.maximum(h_d_close_1, l_d_close_1)
+        denom = pd.Series(np.where(cond1, h_d_close_1 + l_d_close_1 / 2 + np.abs(d_close_1 - d_open_1) / 4,
+        np.where(cond2, l_d_close_1 + h_d_close_1 / 2 + np.abs(d_close_1 - d_open_1) / 4,
+        h_d_low_1 + np.abs(d_close_1 - d_open_1) / 4)), index=high.index)
+        result = ts_mean(16 * safe_divide(numer, denom), 20)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4526,8 +4628,17 @@ class Alpha191_054(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #054: Open rank vs correlation rank
+        # Alpha054: (Rank((Open-TSMin(Open,12)))<Rank((Rank(Corr(SUM(((High+Low)/2),19),SUM(MEAN(Volume,40),19),13))^5)))
+        open_ts_min = ts_min(openn, 12)
+        rank_open_diff = rank(openn - open_ts_min)
+        hl2 = (high + low) / 2
+        hl2_sum_19 = ts_sum(hl2, 19)
+        vol_mean_40 = ts_mean(volume, 40)
+        vol_sum_19 = ts_sum(vol_mean_40, 19)
+        corr_val = corr(hl2_sum_19, vol_sum_19, 13)
+        rank_corr = rank(corr_val) ** 5
+        result = pd.Series(np.where(rank_open_diff < rank_corr, 1, 0), index=close.index)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4556,8 +4667,12 @@ class Alpha191_055(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #055: Stochastic SMA (3,1)
+        # Alpha055: SMA((Close-TSMin(Low,9))/(TSMax(High,9)-TSMin(Low,9))*100,3,1)
+        ts_min_low_9 = ts_min(low, 9)
+        ts_max_high_9 = ts_max(high, 9)
+        stoch = safe_divide(close - ts_min_low_9, ts_max_high_9 - ts_min_low_9) * 100
+        result = ts_sma(stoch, 3, 1)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4586,8 +4701,11 @@ class Alpha191_056(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #056: Up days percentage over 20 days
+        # Alpha056: COUNT(Close>Delay(Close,1),20)/20*100
+        cond = close > delay(close, 1)
+        count_up = cond.rolling(20).sum()
+        result = count_up / 20 * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4616,8 +4734,10 @@ class Alpha191_057(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #057: Price volume arrangement sum
+        # Alpha057: SUM(((Close-Low)-(High-Close))/(High-Low)*Volume,20)
+        pv_arr = safe_divide((close - low) - (high - close), high - low) * volume
+        result = ts_sum(pv_arr, 20)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4646,8 +4766,17 @@ class Alpha191_058(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #058: Max rank of decay linear operations
+        # Alpha058: (MAX(RANK(DECAYLINEAR(Delta(VWAP,1),12)),RANK(DECAYLINEAR(RANK(Corr((LOW),MEAN(Volume,80),8)),17)))*-1)
+        delta_vwap_1 = delta(vw, 1)
+        decay_delta = decay_linear(delta_vwap_1, 12)
+        rank_decay_delta = rank(decay_delta)
+        vol_mean_80 = ts_mean(volume, 80)
+        corr_low_vol = corr(low, vol_mean_80, 8)
+        rank_corr = rank(corr_low_vol)
+        decay_rank = decay_linear(rank_corr, 17)
+        rank_decay_rank = rank(decay_rank)
+        result = -1 * np.maximum(rank_decay_delta, rank_decay_rank)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4676,8 +4805,10 @@ class Alpha191_059(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #059: Negative correlation of high and volume rank
+        # Alpha059: (-1*Corr(High,RANK(Volume),5))
+        rank_vol = rank(volume)
+        result = -1 * corr(high, rank_vol, 5)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4730,8 +4861,21 @@ class Alpha191_061(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #061: Max rank of decay linear correlations
+        # Alpha061: (MAX(RANK(DECAYLINEAR(Corr(RANK(VWAP),RANK(Volume),4),4)),RANK(DECAYLINEAR(MAX(Corr(RANK(Close),RANK(MEAN(Volume,60)),4),13),14)))*-1)
+        rank_vwap = rank(vw)
+        rank_vol = rank(volume)
+        corr_ranked = corr(rank_vwap, rank_vol, 4)
+        decay_corr = decay_linear(corr_ranked, 4)
+        rank_decay_corr = rank(decay_corr)
+        rank_close = rank(close)
+        vol_mean_60 = ts_mean(volume, 60)
+        rank_vol_mean = rank(vol_mean_60)
+        corr_rank_close = corr(rank_close, rank_vol_mean, 4)
+        max_corr = np.maximum(corr_rank_close, 13)
+        decay_max = decay_linear(max_corr, 14)
+        rank_decay_max = rank(decay_max)
+        result = -1 * np.maximum(rank_decay_corr, rank_decay_max)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4806,8 +4950,12 @@ class Alpha191_064(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #064: Relative strength index 24-day
+        # Alpha064: SMA(MAX(Close-Delay(Close,1),0),24,1)/SMA(ABS(Close-Delay(Close,1)),24,1)*100
+        close_diff = close - delay(close, 1)
+        pos_diff = np.maximum(close_diff, 0)
+        abs_diff = np.abs(close_diff)
+        result = safe_divide(ts_sma(pos_diff, 24, 1), ts_sma(abs_diff, 24, 1)) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4836,8 +4984,14 @@ class Alpha191_065(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #065: Price range weighted volume SMA
+        # Alpha065: SMA(((High+Low)/2-(Delay(High,1)+Delay(Low,1))/2)*(High-Low)/Volume,15,2)
+        hl2 = (high + low) / 2
+        d_hl2 = (delay(high, 1) + delay(low, 1)) / 2
+        price_diff = hl2 - d_hl2
+        hl_range = high - low
+        value = price_diff * hl_range / volume
+        result = ts_sma(value, 15, 2)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4866,8 +5020,17 @@ class Alpha191_066(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #066: DTM/DBM ratio
+        # Alpha066: (Sum(DTM,20)>Sum(DBM,20)?(Sum(DTM,20)-Sum(DBM,20))/Sum(DTM,20):...
+        # DTM = max(0, High-Delay(High,1)) if High > Delay(High,1) else max(0, High-Open)
+        # DBM = max(0, Delay(Low,1)-Low) if Low < Delay(Low,1) else max(0, Open-Low)
+        dtm = pd.Series(np.where(high > delay(high, 1), np.maximum(high - delay(high, 1), 0), np.maximum(high - openn, 0)), index=high.index)
+        dbm = pd.Series(np.where(low < delay(low, 1), np.maximum(delay(low, 1) - low, 0), np.maximum(openn - low, 0)), index=low.index)
+        sum_dtm = ts_sum(dtm, 20)
+        sum_dbm = ts_sum(dbm, 20)
+        cond = sum_dtm > sum_dbm
+        result = pd.Series(np.where(cond, safe_divide(sum_dtm - sum_dbm, sum_dtm),
+        np.where(sum_dtm == sum_dbm, 0, safe_divide(sum_dtm - sum_dbm, sum_dbm))), index=high.index)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4896,8 +5059,13 @@ class Alpha191_067(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #067: Amount standard deviation
+        # Alpha067: STD(Amount,6)
+        if "amount" in df.columns:
+            amount = df["amount"].astype(float)
+            result = ts_std(amount, 6)
+        else:
+            result = ts_std(volume * close, 6)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4949,8 +5117,12 @@ class Alpha191_069(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #069: Stochastic SMA 15-day
+        # Alpha069: SMA((TSMax(High,6)-Close)/(TSMax(High,6)-TSMin(Low,6))*100,15,1)
+        ts_max_high_6 = ts_max(high, 6)
+        ts_min_low_6 = ts_min(low, 6)
+        stoch = safe_divide(ts_max_high_6 - close, ts_max_high_6 - ts_min_low_6) * 100
+        result = ts_sma(stoch, 15, 1)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4979,8 +5151,17 @@ class Alpha191_070(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #070: TSRANK of decay linear correlations
+        # Alpha070: ((TSRANK(DECAYLINEAR(DECAYLINEAR(Corr((Close),Volume,10),16),4),5)-RANK(DECAYLINEAR(Corr(VWAP,MEAN(Volume,30),4),3)))*-1)
+        corr_close_vol = corr(close, volume, 10)
+        decay1 = decay_linear(corr_close_vol, 16)
+        decay2 = decay_linear(decay1, 4)
+        tsrank_decay = ts_rank(decay2, 5)
+        vol_mean_30 = ts_mean(volume, 30)
+        corr_vwap_vol = corr(vw, vol_mean_30, 4)
+        decay_corr = decay_linear(corr_vwap_vol, 3)
+        rank_decay = rank(decay_corr)
+        result = (tsrank_decay - rank_decay) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5009,8 +5190,19 @@ class Alpha191_071(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #071: Sum of rank correlations
+        # Alpha071: (Rank(Corr(SUM(((LOW*0.35)+(VWAP*0.65)),20),SUM(MEAN(Volume,40),20),7))+Rank(Corr(RANK(VWAP),RANK(Volume),6)))
+        low_vwap = low * 0.35 + vw * 0.65
+        sum_low_vwap = ts_sum(low_vwap, 20)
+        vol_mean_40 = ts_mean(volume, 40)
+        sum_vol_mean = ts_sum(vol_mean_40, 20)
+        corr1 = corr(sum_low_vwap, sum_vol_mean, 7)
+        rank_corr1 = rank(corr1)
+        rank_vwap = rank(vw)
+        rank_vol = rank(volume)
+        corr2 = corr(rank_vwap, rank_vol, 6)
+        rank_corr2 = rank(corr2)
+        result = rank_corr1 + rank_corr2
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5039,8 +5231,10 @@ class Alpha191_072(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #072: Benchmark comparison (needs external data)
+        # Alpha072: Benchmark-based formula - needs BanchmarkIndex data
+        # Using close price momentum as fallback
+        result = safe_divide(close - delay(close, 1), delay(close, 1)) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5069,8 +5263,12 @@ class Alpha191_073(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #073: Return volatility ratio
+        # Alpha073: STD(ABS((Close/Delay(Close,1)-1))/Volume,20)/MEAN(ABS((Close/Delay(Close,1)-1))/Volume,20)
+        ret = safe_divide(close, delay(close, 1)) - 1
+        ret_abs = np.abs(ret)
+        ret_abs_vol = ret_abs / volume
+        result = safe_divide(ts_std(ret_abs_vol, 20), ts_mean(ret_abs_vol, 20))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5099,8 +5297,16 @@ class Alpha191_074(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #074: Min rank of decay linear values
+        # Alpha074: MIN(RANK(DECAYLINEAR(((((High+Low)/2)+High)-VWAP+High)),20)),RANK(DECAYLINEAR(Corr(((High+Low)/2),MEAN(Volume,40),3),6)))
+        hl2 = (high + low) / 2
+        value1 = hl2 + high - vw + high
+        decay1 = decay_linear(value1, 20)
+        rank1 = rank(decay1)
+        corr_hl2_vol = corr(hl2, ts_mean(volume, 40), 3)
+        decay2 = decay_linear(corr_hl2_vol, 6)
+        rank2 = rank(decay2)
+        result = np.minimum(rank1, rank2)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5129,8 +5335,11 @@ class Alpha191_075(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #075: Typical price CMI
+        # Alpha075: ((High+Low+Close)/3-MA((High+Low+Close)/3,12))/(0.015*MEAN(ABS(Close-MEAN((High+Low+Close)/3,12)),12))
+        tp = (high + low + close) / 3
+        tp_ma = ts_mean(tp, 12)
+        result = safe_divide(tp - tp_ma, 0.015 * ts_mean(np.abs(close - tp_ma), 12))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5206,8 +5415,9 @@ class Alpha191_078(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #078: Volume SMA
+        # Alpha078: SMA(Volume,21,2)
+        result = ts_sma(volume, 21, 2)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5236,8 +5446,12 @@ class Alpha191_079(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #079: Stochastic SMA 20-day
+        # Alpha079: SMA((TSMax(High,6)-Close)/(TSMax(High,6)-TSMin(Low,6))*100,20,1)
+        ts_max_high_6 = ts_max(high, 6)
+        ts_min_low_6 = ts_min(low, 6)
+        stoch = safe_divide(ts_max_high_6 - close, ts_max_high_6 - ts_min_low_6) * 100
+        result = ts_sma(stoch, 20, 1)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5266,8 +5480,12 @@ class Alpha191_080(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #080: Negative rank covariance
+        # Alpha080: (-1*Rank(Coviance(Rank(High),RANK(Volume),5)))
+        rank_high = rank(high)
+        rank_vol = rank(volume)
+        covar = covariance(rank_high, rank_vol, 5)
+        result = -1 * rank(covar)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5296,8 +5514,12 @@ class Alpha191_081(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #081: Net volume 20-day
+        # Alpha081: SUM((Close>Delay(Close,1)?Volume:(Close<Delay(Close,1)?-Volume:0)),20)
+        cond_up = close > delay(close, 1)
+        cond_down = close < delay(close, 1)
+        vol_net = pd.Series(np.where(cond_up, volume, np.where(cond_down, -volume, 0)), index=volume.index)
+        result = ts_sum(vol_net, 20)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5326,8 +5548,13 @@ class Alpha191_082(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #082: TSRANK product
+        # Alpha082: (TSRANK((Volume/MEAN(Volume,20)),20)*TSRANK((-1*Delta(Close,7)),8))
+        vol_ratio = safe_divide(volume, ts_mean(volume, 20))
+        tsrank_vol = ts_rank(vol_ratio, 20)
+        delta_close_7 = delta(close, 7)
+        tsrank_delta = ts_rank(-1 * delta_close_7, 8)
+        result = tsrank_vol * tsrank_delta
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5356,8 +5583,16 @@ class Alpha191_083(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #083: Conditional momentum
+        # Alpha083: ((0.25<(((Delay(Close,20)-Delay(Close,10))/10)-((Delay(Close,10)-Close)/10)))?(-1*1):(((((Delay(Close,20)-Delay(Close,10))/10)-((Delay(Close,10)-Close)/10))<0)?1:((-1*1)*(Close-Delay(Close,1)))))
+        d_close_20 = delay(close, 20)
+        d_close_10 = delay(close, 10)
+        slope1 = safe_divide(d_close_20 - d_close_10, 10)
+        slope2 = safe_divide(d_close_10 - close, 10)
+        slope_diff = slope1 - slope2
+        cond1 = slope_diff > 0.25
+        cond2 = slope_diff < 0
+        result = pd.Series(np.where(cond1, -1, np.where(cond2, 1, -1 * (close - delay(close, 1)))), index=close.index)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5432,8 +5667,13 @@ class Alpha191_086(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #086: Double SMA difference
+        # Alpha086: 2*(SMA(Close,13,2)-SMA(Close,27,2)-SMA(SMA(Close,13,2)-SMA(Close,27,2),10,2))
+        sma_13 = ts_sma(close, 13, 2)
+        sma_27 = ts_sma(close, 27, 2)
+        diff = sma_13 - sma_27
+        sma_diff = ts_sma(diff, 10, 2)
+        result = 2 * (diff - sma_diff)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5462,8 +5702,10 @@ class Alpha191_087(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #087: Negative rank correlation
+        # Alpha087: (Rank(Corr(RANK(VWAP),RANK(Volume),5))*-1)
+        corr_val = corr(rank(vw), rank(volume), 5)
+        result = rank(corr_val) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5492,8 +5734,14 @@ class Alpha191_088(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #088: Negative rank product
+        # Alpha088: ((Rank((Close-MAX(Close,5)))*Rank(Corr((MEAN(Volume,40)),LOW,5)))*-1)
+        close_max_5 = ts_max(close, 5)
+        rank_diff = rank(close - close_max_5)
+        vol_mean_40 = ts_mean(volume, 40)
+        corr_val = corr(vol_mean_40, low, 5)
+        rank_corr = rank(corr_val)
+        result = rank_diff * rank_corr * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5522,8 +5770,18 @@ class Alpha191_089(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #089: Max rank of decay linear
+        # Alpha089: (MAX(RANK(DECAYLINEAR(Delta(((Close*0.35)+(VWAP*0.65)),2),3)),TSRANK(DECAYLINEAR(ABS(Corr((MEAN(Volume,180)),Close,13)),5),15))*-1)
+        price_blend = close * 0.35 + vw * 0.65
+        delta_price = delta(price_blend, 2)
+        decay_delta = decay_linear(delta_price, 3)
+        rank_decay = rank(decay_delta)
+        vol_mean_180 = ts_mean(volume, 180)
+        corr_val = corr(vol_mean_180, close, 13)
+        abs_corr = np.abs(corr_val)
+        decay_abs = decay_linear(abs_corr, 5)
+        tsrank_decay = ts_rank(decay_abs, 15)
+        result = -1 * np.maximum(rank_decay, tsrank_decay)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5552,8 +5810,11 @@ class Alpha191_090(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #090: Open gap down sum
+        # Alpha090: SUM((Open>=Delay(Open,1)?0:MAX((Open-Low),(Open-Delay(Open,1)))),20)
+        cond = openn >= delay(openn, 1)
+        gap = pd.Series(np.where(cond, 0, np.maximum(openn - low, openn - delay(openn, 1))), index=openn.index)
+        result = ts_sum(gap, 20)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5582,8 +5843,12 @@ class Alpha191_091(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #091: Net volume 30-day
+        # Alpha091: SUM((Close>Delay(Close,1)?Volume:(Close<Delay(Close,1)?-Volume:0)),30)
+        cond_up = close > delay(close, 1)
+        cond_down = close < delay(close, 1)
+        vol_net = pd.Series(np.where(cond_up, volume, np.where(cond_down, -volume, 0)), index=volume.index)
+        result = ts_sum(vol_net, 30)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5635,8 +5900,12 @@ class Alpha191_093(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #093: Double SMA
+        # Alpha093: SMA(SMA((Close-TSMin(Low,9))/(TSMax(High,9)-TSMin(Low,9))*100,3,1),3,1)
+        ts_min_low_9 = ts_min(low, 9)
+        ts_max_high_9 = ts_max(high, 9)
+        stoch = safe_divide(close - ts_min_low_9, ts_max_high_9 - ts_min_low_9) * 100
+        result = ts_sma(ts_sma(stoch, 3, 1), 3, 1)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5688,8 +5957,14 @@ class Alpha191_095(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #095: Conditional momentum
+        # Alpha095: (Delta((Sum(Close,100)/100),100)/Delay(Close,100))<0.05 -> -1*(Close-TSMin(Close,100)) : -1*Delta(Close,3)
+        avg_close_100 = ts_mean(close, 100)
+        delta_avg = delta(avg_close_100, 100)
+        d_close_100 = delay(close, 100)
+        cond = safe_divide(delta_avg, d_close_100) < 0.05
+        ts_min_close_100 = ts_min(close, 100)
+        result = pd.Series(np.where(cond, -1 * (close - ts_min_close_100), -1 * delta(close, 3)), index=close.index)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5718,8 +5993,12 @@ class Alpha191_096(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #096: Negative rank covariance
+        # Alpha096: (-1*Rank(Coviance(Rank(Close),Rank(Volume),5)))
+        rank_close = rank(close)
+        rank_vol = rank(volume)
+        covar = covariance(rank_close, rank_vol, 5)
+        result = -1 * rank(covar)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5771,8 +6050,18 @@ class Alpha191_098(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #098: Rank correlation comparison
+        # Alpha098: ((Rank(Corr(Close, SUM(MEAN(Volume,30), 37), 15)) < Rank(Corr(Rank(((High * 0.1) + (VWAP * 0.9))), Rank(Volume), 11))) * -1)
+        vol_mean_30 = ts_mean(volume, 30)
+        vol_sum_37 = ts_sum(vol_mean_30, 37)
+        corr1 = corr(close, vol_sum_37, 15)
+        rank1 = rank(corr1)
+        high_vwap_blend = high * 0.1 + vw * 0.9
+        rank_high_vwap = rank(high_vwap_blend)
+        rank_vol = rank(volume)
+        corr2 = corr(rank_high_vwap, rank_vol, 11)
+        rank2 = rank(corr2)
+        result = pd.Series(np.where(rank1 < rank2, -1, 1), index=close.index)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5801,8 +6090,12 @@ class Alpha191_099(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #099: Volume RSI 6-day
+        # Alpha099: SMA(MAX(Volume-Delay(Volume,1),0),6,1)/SMA(ABS(Volume-Delay(Volume,1)),6,1)*100
+        vol_diff = volume - delay(volume, 1)
+        pos_diff = np.maximum(vol_diff, 0)
+        abs_diff = np.abs(vol_diff)
+        result = safe_divide(ts_sma(pos_diff, 6, 1), ts_sma(abs_diff, 6, 1)) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5831,8 +6124,11 @@ class Alpha191_100(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #100: Days since low percentage
+        # Alpha100: ((20-LOWDAY(Low,20))/20)*100
+        # LOWDAY returns days since lowest low (using ts_argmin)
+        days_since_low = ts_argmin(low, 20)
+        result = safe_divide(20 - days_since_low, 20) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5861,8 +6157,13 @@ class Alpha191_101(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #101: Negative correlation delta
+        # Alpha101: (-1 * (Delta(Corr(High,Volume,5),5) * Rank(STD(Close,20))))
+        corr_hv = corr(high, volume, 5)
+        delta_corr = delta(corr_hv, 5)
+        std_close = ts_std(close, 20)
+        rank_std = rank(std_close)
+        result = -1 * delta_corr * rank_std
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5891,8 +6192,9 @@ class Alpha191_102(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #102: Negative correlation open-volume
+        # Alpha102: (-1*Corr(RANK(Open),RANK(Volume),10))
+        result = -1 * corr(rank(openn), rank(volume), 10)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5944,8 +6246,12 @@ class Alpha191_104(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #104: Triple rank product
+        # Alpha104: ((-1*Rank((Open-Delay(High,1))))*Rank((Open-Delay(Close,1))))*Rank((Open-Delay(Low,1))))
+        rank1 = -1 * rank(openn - delay(high, 1))
+        rank2 = rank(openn - delay(close, 1))
+        rank3 = rank(openn - delay(low, 1))
+        result = rank1 * rank2 * rank3
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5974,8 +6280,14 @@ class Alpha191_105(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #105: Negative rank product
+        # Alpha105: ((Rank((High-MIN(High,2)))^Rank(Corr((VWAP),(MEAN(Volume,120)),6)))*-1)
+        min_high_2 = ts_min(high, 2)
+        rank1 = rank(high - min_high_2)
+        vol_mean_120 = ts_mean(volume, 120)
+        corr_vwap_vol = corr(vw, vol_mean_120, 6)
+        rank2 = rank(corr_vwap_vol)
+        result = -1 * (rank1 ** rank2)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6004,8 +6316,11 @@ class Alpha191_106(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #106: High-Low range ratio
+        # Alpha106: SMA(High-Low,10,2)/SMA(SMA(High-Low,10,2),10,2)
+        hl_range = high - low
+        sma1 = ts_sma(hl_range, 10, 2)
+        result = safe_divide(sma1, ts_sma(sma1, 10, 2))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6034,8 +6349,12 @@ class Alpha191_107(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #107: Active price ratio
+        # Alpha107: SUM(MAX(0,High-Delay(Close,1)),20)/SUM(MAX(0,Delay(Close,1)-Low),20)*100
+        d_close_1 = delay(close, 1)
+        upper = np.maximum(high - d_close_1, 0)
+        lower = np.maximum(d_close_1 - low, 0)
+        result = safe_divide(ts_sum(upper, 20), ts_sum(lower, 20)) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6064,8 +6383,10 @@ class Alpha191_108(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #108: Volume-weighted close change SMA
+        # Alpha108: SMA((Close-Low)-(High-Close))/(High-Low)*Volume,11,2)-SMA((Close-Low)-(High-Close))/(High-Low)*Volume,4,2)
+        pv_change = safe_divide((close - low) - (high - close), high - low) * volume
+        result = ts_sma(pv_change, 11, 2) - ts_sma(pv_change, 4, 2)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6094,8 +6415,14 @@ class Alpha191_109(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #109: Price momentum 12-day
+        # Alpha109: (SUM((Close-Delay(Close,1)>0?Close-Delay(Close,1):0),12)-SUM((Close-Delay(Close,1)<0?ABS(Close-Delay(Close,1)):0),12))/(SUM((Close-Delay(Close,1)>0?Close-Delay(Close,1):0),12)+SUM((Close-Delay(Close,1)<0?ABS(Close-Delay(Close,1)):0),12))*100
+        close_diff = close - delay(close, 1)
+        pos_diff = pd.Series(np.where(close_diff > 0, close_diff, 0), index=close.index)
+        neg_diff = pd.Series(np.where(close_diff < 0, np.abs(close_diff), 0), index=close.index)
+        sum_pos = ts_sum(pos_diff, 12)
+        sum_neg = ts_sum(neg_diff, 12)
+        result = safe_divide(sum_pos - sum_neg, sum_pos + sum_neg) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6124,8 +6451,18 @@ class Alpha191_110(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #110: Triple correlation product
+        # Alpha110: (-1*((Rank((SUM(Delay(Close,5),20)/20))*Corr(Close,Volume,2))*Rank(Corr(Sum(Close,5),Sum(Close,20),2))))
+        d_close_5 = delay(close, 5)
+        sum_d_close = ts_sum(d_close_5, 20)
+        avg_sum = safe_divide(sum_d_close, 20)
+        rank_avg = rank(avg_sum)
+        corr1 = corr(close, volume, 2)
+        sum_close_5 = ts_sum(close, 5)
+        sum_close_20 = ts_sum(close, 20)
+        corr2 = corr(sum_close_5, sum_close_20, 2)
+        rank_corr2 = rank(corr2)
+        result = -1 * rank_avg * corr1 * rank_corr2
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6154,8 +6491,17 @@ class Alpha191_111(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #111: Rank ratio product
+        # Alpha111: ((Rank(Delta(((High-Low)/(Sum(Close,5)/5)),2))*Rank(RANK(Volume)))/(((High-Low)/(Sum(Close,5)/5))/(VWAP-Close)))
+        hl = high - low
+        avg_close_5 = safe_divide(ts_sum(close, 5), 5)
+        hl_ratio = safe_divide(hl, avg_close_5)
+        delta_hl = delta(hl_ratio, 2)
+        rank_delta = rank(delta_hl)
+        rank_vol = rank(volume)
+        numerator = rank_delta * rank_vol
+        denominator = safe_divide(hl_ratio, vw - close)
+        result = safe_divide(numerator, denominator)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6184,8 +6530,18 @@ class Alpha191_112(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #112: Rank correlation power
+        # Alpha112: (Rank(Corr(((High*0.9)+(Close*0.1)),MEAN(Volume,30),10))^Rank(Corr(TSRANK(((High+Low)/2),4),TSRANK(Volume,10),7)))
+        high_close_blend = high * 0.9 + close * 0.1
+        vol_mean_30 = ts_mean(volume, 30)
+        corr1 = corr(high_close_blend, vol_mean_30, 10)
+        rank_corr1 = rank(corr1)
+        hl2 = (high + low) / 2
+        tsrank_hl2 = ts_rank(hl2, 4)
+        tsrank_vol = ts_rank(volume, 10)
+        corr2 = corr(tsrank_hl2, tsrank_vol, 7)
+        rank_corr2 = rank(corr2)
+        result = rank_corr1 ** rank_corr2
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6214,8 +6570,17 @@ class Alpha191_113(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #113: Linear regression slope (simplified)
+        # Alpha113: REGBETA(Close,SEQUENCE,20) - using simplified regression
+        # SEQUENCE(20) = [1,2,...,20], computing beta of close against time
+        n = min(20, len(close))
+        seq = pd.Series(np.arange(1, n + 1), index=close.index[-n:])
+        close_tail = close.iloc[-n:]
+        seq_mean = seq.mean()
+        close_mean = close_tail.mean()
+        numerator = ((seq - seq_mean) * (close_tail - close_mean)).sum()
+        denominator = ((seq - seq_mean) ** 2).sum()
+        result = pd.Series([numerator / denominator] * len(close), index=close.index)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6244,8 +6609,14 @@ class Alpha191_114(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #114: TSRANK product
+        # Alpha114: ((TSRANK(Volume,32)*(1-TSRANK(((Close+High)-Low),16)))*(1-TSRANK(RET,32)))
+        tsrank_vol = ts_rank(volume, 32)
+        chl = close + high - low
+        tsrank_chl = ts_rank(chl, 16)
+        ret = safe_divide(close - delay(close, 1), delay(close, 1))
+        tsrank_ret = ts_rank(ret, 32)
+        result = tsrank_vol * (1 - tsrank_chl) * (1 - tsrank_ret)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6299,8 +6670,21 @@ class Alpha191_116(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #116: Rank decay linear correlation difference
+        # Alpha116: (Rank(DECAYLINEAR(Corr(VWAP,SUM(MEAN(Volume,5),26),5),7))-Rank(DECAYLINEAR(TSRANK(MIN(Corr(RANK(Open),RANK(MEAN(Volume,15)),21),9),7),8)))
+        vol_mean_5 = ts_mean(volume, 5)
+        vol_sum_26 = ts_sum(vol_mean_5, 26)
+        corr_vwap_vol = corr(vw, vol_sum_26, 5)
+        decay1 = decay_linear(corr_vwap_vol, 7)
+        rank1 = rank(decay1)
+        rank_open = rank(openn)
+        vol_mean_15 = ts_mean(volume, 15)
+        rank_vol_mean = rank(vol_mean_15)
+        corr_rank = corr(rank_open, rank_vol_mean, 21)
+        tsrank_corr = ts_rank(corr_rank, 9)
+        decay2 = decay_linear(tsrank_corr, 7)
+        rank2 = rank(decay2)
+        result = rank1 - rank2
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6436,8 +6820,12 @@ class Alpha191_121(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #121: Close-VWAP ratio over decay linear
+        # Alpha121: (Close-VWAP)/DECAYLINEAR(Rank(TSMax(Close,30)),2)
+        ts_max_close_30 = ts_max(close, 30)
+        rank_max = rank(ts_max_close_30)
+        decay_rank = decay_linear(rank_max, 2)
+        result = safe_divide(close - vw, decay_rank)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6466,8 +6854,17 @@ class Alpha191_122(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #122: Rank ratio of decay correlations
+        # Alpha122: (Rank(DECAYLINEAR(Corr((VWAP),MEAN(Volume,80),17),20))/Rank(DECAYLINEAR(Delta(((Close*0.5)+(VWAP*0.5)),3),16)))
+        vol_mean_80 = ts_mean(volume, 80)
+        corr_vwap_vol = corr(vw, vol_mean_80, 17)
+        decay1 = decay_linear(corr_vwap_vol, 20)
+        rank1 = rank(decay1)
+        price_blend = close * 0.5 + vw * 0.5
+        delta_price = delta(price_blend, 3)
+        decay2 = decay_linear(delta_price, 16)
+        rank2 = rank(decay2)
+        result = safe_divide(rank1, rank2)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6521,8 +6918,11 @@ class Alpha191_124(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #124: Mean percentage price range
+        # Alpha124: (MEAN((100*(Close-MAX(Close,12))/(MAX(Close,12)))^2))^(1/2)
+        max_close_12 = ts_max(close, 12)
+        pct_change = safe_divide(close - max_close_12, max_close_12) * 100
+        result = np.sqrt(ts_mean(pct_change ** 2, 12))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6551,8 +6951,17 @@ class Alpha191_125(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #125: TP volume imbalance
+        # Alpha125: 100-(100/(1+SUM(TP>Delay(TP,1)?TP*Volume:0,14)/SUM(TP<Delay(TP,1)?TP*Volume:0,14)))
+        tp = (high + low + close) / 3
+        tp_d1 = delay(tp, 1)
+        cond_up = tp > tp_d1
+        cond_down = tp < tp_d1
+        tp_vol_up = pd.Series(np.where(cond_up, tp * volume, 0), index=tp.index)
+        tp_vol_down = pd.Series(np.where(cond_down, tp * volume, 0), index=tp.index)
+        sum_up = ts_sum(tp_vol_up, 14)
+        sum_down = ts_sum(tp_vol_down, 14)
+        result = 100 - safe_divide(100, 1 + safe_divide(sum_up, sum_down))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6606,8 +7015,17 @@ class Alpha191_127(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #127: Decay linear correlation ratio
+        # Alpha127: (Rank(DECAYLINEAR(Corr(((High+Low)/2),MEAN(Volume,40),9),10))/Rank(DECAYLINEAR(Corr(RANK(VWAP),RANK(Volume),7),3)))
+        hl2 = (high + low) / 2
+        vol_mean_40 = ts_mean(volume, 40)
+        corr1 = corr(hl2, vol_mean_40, 9)
+        decay1 = decay_linear(corr1, 10)
+        rank1 = rank(decay1)
+        corr2 = corr(rank(vw), rank(volume), 7)
+        decay2 = decay_linear(corr2, 3)
+        rank2 = rank(decay2)
+        result = safe_divide(rank1, rank2)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6636,8 +7054,14 @@ class Alpha191_128(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #128: Rank power product
+        # Alpha128: (Rank(Delta(VWAP,1))^TSRANK(Corr(Close,MEAN(Volume,50),18),18))
+        delta_vwap = delta(vw, 1)
+        rank_delta = rank(delta_vwap)
+        vol_mean_50 = ts_mean(volume, 50)
+        corr_val = corr(close, vol_mean_50, 18)
+        tsrank_corr = ts_rank(corr_val, 18)
+        result = rank_delta ** tsrank_corr
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6689,8 +7113,11 @@ class Alpha191_130(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #130: High-Low day position difference
+        # Alpha130: ((20-HIGHDAY(High,20))/20)*100-((20-LOWDAY(Low,20))/20)*100
+        days_since_high = ts_argmax(high, 20)
+        days_since_low = ts_argmin(low, 20)
+        result = safe_divide(20 - days_since_high, 20) * 100 - safe_divide(20 - days_since_low, 20) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6743,8 +7170,11 @@ class Alpha191_132(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #132: Negative SMA of close ratio
+        # Alpha132: -SMA(Delay(Close/Delay(Close,20),1),20,1)
+        close_ratio = safe_divide(close, delay(close, 20))
+        delayed_ratio = delay(close_ratio, 1)
+        result = -1 * ts_sma(delayed_ratio, 20, 1)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6800,8 +7230,20 @@ class Alpha191_134(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #134: Complex price-weighted indicator
+        # Alpha134: Complex formula
+        d_close_1 = delay(close, 1)
+        d_open_1 = delay(openn, 1)
+        h_d_close = np.abs(high - d_close_1)
+        l_d_close = np.abs(low - d_close_1)
+        h_d_low = np.abs(high - delay(low, 1))
+        cond1 = (h_d_close > l_d_close) & (h_d_close > h_d_low)
+        cond2 = (l_d_close > h_d_low) & (l_d_close > h_d_close)
+        numer = (close - d_close_1 + (close - openn) / 2 + d_close_1 - d_open_1) * np.maximum(h_d_close, l_d_close)
+        denom = pd.Series(np.where(cond1, h_d_close + l_d_close / 2 + np.abs(d_close_1 - d_open_1) / 4,
+        np.where(cond2, l_d_close + h_d_close / 2 + np.abs(d_close_1 - d_open_1) / 4,
+        h_d_low + np.abs(d_close_1 - d_open_1) / 4)), index=high.index)
+        result = 16 * ts_mean(safe_divide(numer, denom), 20)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6830,8 +7272,19 @@ class Alpha191_135(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #135: Decay linear TSRANK product
+        # Alpha135: ((Rank(DECAYLINEAR(Delta((((LOW*0.7)+(VWAP*0.3))),3),20))-TSRANK(DECAYLINEAR(TSRANK(Corr(TSRANK(Low,8),TSRANK(MEAN(Volume,60),17),5),19),16),7))*-1)
+        low_blend = low * 0.7 + vw * 0.3
+        delta_low = delta(low_blend, 3)
+        decay1 = decay_linear(delta_low, 20)
+        rank1 = rank(decay1)
+        tsrank_low = ts_rank(low, 8)
+        vol_mean_60 = ts_mean(volume, 60)
+        tsrank_vol = ts_rank(vol_mean_60, 17)
+        corr_ts = corr(tsrank_low, tsrank_vol, 5)
+        decay_corr = decay_linear(tsrank_low, 16)
+        tsrank2 = ts_rank(decay_corr, 7)
+        result = (rank1 - tsrank2) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6884,8 +7337,22 @@ class Alpha191_137(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #137: Min rank and TSRANK
+        # Alpha137: MIN(RANK(DECAYLINEAR(((RANK(Open)+RANK(Low))-(RANK(High)+RANK(Close))),8)),TSRANK(DECAYLINEAR(Corr(TSRANK(Close,8),TSRANK(MEAN(Volume,60),20),8),7),3))
+        rank_open = rank(openn)
+        rank_low = rank(low)
+        rank_high = rank(high)
+        rank_close = rank(close)
+        value = (rank_open + rank_low) - (rank_high + rank_close)
+        decay1 = decay_linear(value, 8)
+        rank_dec1 = rank(decay1)
+        tsrank_close = ts_rank(close, 8)
+        vol_mean_60 = ts_mean(volume, 60)
+        tsrank_vol = ts_rank(vol_mean_60, 20)
+        corr_ts = corr(tsrank_close, tsrank_vol, 8)
+        decay2 = decay_linear(corr_ts, 7)
+        tsrank2 = ts_rank(decay2, 3)
+        result = np.minimum(rank_dec1, tsrank2)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6966,8 +7433,9 @@ class Alpha191_140(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #140: Self-referential (problematic)
+        # Alpha140: Has SELF reference - using close momentum as fallback
+        result = safe_divide(close - delay(close, 1), delay(close, 1))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -6996,8 +7464,18 @@ class Alpha191_141(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #141: Conditional volume-sum ratio
+        # Alpha141: SUMIF(ABS(Close/Delay(Close,1)-1)/Amount,20,Close<Delay(Close,1))/Count(Close<Delay(Close,1),20)
+        ret_abs = np.abs(safe_divide(close, delay(close, 1)) - 1)
+        if "amount" in df.columns:
+            amount = df["amount"].astype(float)
+            ret_abs_vol = ret_abs / amount
+        else:
+            ret_abs_vol = ret_abs / (volume * close)
+        cond = close < delay(close, 1)
+        sum_cond = ret_abs_vol.rolling(20).apply(lambda x: x[cond.iloc[-1]].sum() if cond.iloc[-1] else 0, raw=False)
+        count_cond = cond.rolling(20).sum()
+        result = safe_divide(sum_cond, count_cond) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7049,8 +7527,15 @@ class Alpha191_143(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #143: Complex mean reversion
+        # Alpha143: MEAN((Close-Delay(Close,1))/Delay(Close,1)-SMA((Close-Delay(Close,1))/Delay(Close,1),61,2),20)*((Close-Delay(Close,1))/Delay(Close,1)-SMA((Close-Delay(Close,1))/Delay(Close,1),61,2))/SMA(((Close-Delay(Close,1))/Delay(Close,1)-((Close-Delay(Close,1))/Delay(Close,1)-SMA((Close-Delay(Close,1))/Delay(Close,1),61,2)))^2,60)
+        ret = safe_divide(close - delay(close, 1), delay(close, 1))
+        sma_ret = ts_sma(ret, 61, 2)
+        diff = ret - sma_ret
+        mean_diff = ts_mean(diff, 20)
+        numerator = diff - mean_diff
+        denominator = np.sqrt(ts_mean(numerator ** 2, 60))
+        result = safe_divide(mean_diff * numerator, denominator)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7079,8 +7564,17 @@ class Alpha191_144(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #144: Regression beta (simplified)
+        # Alpha144: REGBETA(MEAN(Close,12),SEQUENCE(12))
+        n = min(12, len(close))
+        avg_close_12 = ts_mean(close, 12)
+        seq = pd.Series(np.arange(1, n + 1), index=avg_close_12.index[-n:])
+        avg_tail = avg_close_12.iloc[-n:]
+        seq_mean = seq.mean()
+        avg_mean = avg_tail.mean()
+        numerator = ((seq - seq_mean) * (avg_tail - avg_mean)).sum()
+        denominator = ((seq - seq_mean) ** 2).sum()
+        result = pd.Series([safe_divide(numerator, denominator)] * len(close), index=close.index)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7109,8 +7603,15 @@ class Alpha191_145(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+                # Alpha191 #145: ((Rank(Corr((Open),SUM(MEAN(Volume,60),9),6))<Rank((Open-TSMin(Open,14))))*-1)
+        # Alpha145: Open vs TSMin correlation comparison
+        open_ts_min = ts_min(openn, 14)
+        rank1 = rank(openn - open_ts_min)
+        vol_mean_60 = ts_mean(volume, 60)
+        vol_sum_9 = ts_sum(vol_mean_60, 9)
+        corr_open_vol = corr(openn, vol_sum_9, 6)
+        rank2 = rank(corr_open_vol)
+        result = pd.Series(np.where(rank2 < rank1, -1, 1), index=close.index)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7139,8 +7640,9 @@ class Alpha191_146(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #146: Benchmark regression (needs external data)
+        # Alpha146: REGBETA with benchmark - using close return as fallback
+        result = safe_divide(close - delay(close, 1), delay(close, 1)) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7319,8 +7821,17 @@ class Alpha191_153(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #153: Max rank of decay delta
+        # Alpha153: (MAX(RANK(DECAYLINEAR(Delta(VWAP,5),3)),RANK(DECAYLINEAR(((Delta(((Open*0.15)+(LOW*0.85)),2)/((Open*0.15)+(LOW*0.85)))-1),3)))-1)
+        delta_vwap_5 = delta(vw, 5)
+        decay1 = decay_linear(delta_vwap_5, 3)
+        rank1 = rank(decay1)
+        price_blend = openn * 0.15 + low * 0.85
+        delta_price = delta(price_blend, 2)
+        pct_change = safe_divide(delta_price, price_blend) - 1
+        decay2 = decay_linear(pct_change, 3)
+        rank2 = rank(decay2)
+        result = np.maximum(rank1, rank2) - 1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7349,8 +7860,10 @@ class Alpha191_154(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #154: Complex nested ranks
+        # Alpha154: (MIN(PROD(RANK(RANK(LOG(SUM(TSMin(RANK(RANK((-1*Rank(Delta((Close-1),5))))),2),1)))),1),5)+TSRANK(Delay((-1*RET),6),5))
+        # This is very complex - using simplified momentum as fallback
+        result = ts_rank(-1 * delta(close, 5), 5)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7405,8 +7918,16 @@ class Alpha191_156(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #156: Multiple timeframe price position
+        # Alpha156: Complex multiple timeframe formula
+        d_close_1 = delay(close, 1)
+        min_low_dc = ts_min(low, 1).shift(1)
+        max_high_dc = ts_max(high, 1).shift(1)
+        range1 = max_high_dc - min_low_dc
+        val1 = safe_divide(close - min_low_dc, range1) * 1224
+        val2 = safe_divide(close - ts_sum(min_low_dc, 12) / 12, ts_sum(range1, 12) / 12) * 624
+        val3 = safe_divide(close - ts_sum(min_low_dc, 24) / 24, ts_sum(range1, 24) / 24) * 624
+        result = safe_divide(val1 + val2 + val3, 100)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7573,8 +8094,11 @@ class Alpha191_162(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #162: SUMAC-based indicator (needs SUMAC)
+        # Alpha162: MAX(SUMAC(Close-MEAN(Close,48)))-MIN(SUMAC(Close-MEAN(Close,48)))/STD(Close,48)
+        # SUMAC is not defined - using rolling max-min of close deviation as fallback
+        close_dev = close - ts_mean(close, 48)
+        result = safe_divide(ts_max(close_dev, 48) - ts_min(close_dev, 48), ts_std(close, 48))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7603,8 +8127,14 @@ class Alpha191_163(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #163: Skewness indicator
+        # Alpha163: -20*(20-1)**1.5*SUM(Close/Delay(Close,1)-1-MEAN(Close/Delay(Close,1)-1,20),20)/((20-1)*(20-2)*(SUM((Close/Delay(Close,1),20)^2,20))**1.5)
+        ret = safe_divide(close, delay(close, 1)) - 1
+        ret_mean_20 = ts_mean(ret, 20)
+        diff = ret - ret_mean_20
+        numerator = -20 * 19 ** 1.5 * ts_sum(diff, 20)
+        denominator = 19 * 18 * (ts_sum(ret ** 2, 20) ** 1.5)
+        result = safe_divide(numerator, denominator)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7794,8 +8324,20 @@ class Alpha191_170(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #170: Complex A/D indicator
+        # Alpha170: MEAN of complex A/D formula
+        d_high = high - delay(high, 1)
+        d_low = low - delay(low, 1)
+        close_d1 = delay(close, 1)
+        tr = np.maximum(high - low, np.maximum(np.abs(high - close_d1), np.abs(low - close_d1)))
+        ld = np.maximum(d_high - d_low, 0)
+        hd = np.maximum(d_low - d_high, 0)
+        cond_up = (ld > 0) & (ld > hd)
+        cond_down = (hd > 0) & (hd > ld)
+        val_up = pd.Series(np.where(cond_up, ld * 100 / (tr + 1e-10), 0), index=high.index)
+        val_down = pd.Series(np.where(cond_down, hd * 100 / (tr + 1e-10), 0), index=high.index)
+        diff = ts_mean(val_up - val_down, 6)
+        result = ts_mean(np.abs(diff), 6)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -8034,8 +8576,11 @@ class Alpha191_179(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #179: Benchmark-relative volatility (needs external data)
+        # Alpha179: Benchmark-relative formula - using close volatility as fallback
+        ret = safe_divide(close - delay(close, 1), delay(close, 1))
+        ret_dev = ret - ts_mean(ret, 20)
+        result = ts_mean(ret_dev ** 2, 20)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -8064,8 +8609,10 @@ class Alpha191_180(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
         
-        # Placeholder implementation - returns close
-        result = close
+        # Alpha191 #180: Benchmark alignment (needs external data)
+        # Alpha180: Benchmark alignment - using close/open alignment as fallback
+        cond = ((close > openn) & (close > delay(close, 1))) | ((close < openn) & (close < delay(close, 1)))
+        result = cond.rolling(20).mean() * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]

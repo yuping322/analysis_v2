@@ -9,7 +9,6 @@ import numpy as np
 from scipy import stats
 
 from .base import SignalBase
-from ..data.fetcher import get_ohlcv, get_index_daily
 
 
 class RSSRSSignal(SignalBase):
@@ -50,7 +49,7 @@ class RSSRSSignal(SignalBase):
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测RSRS信号"""
         need_count = self.window * 2 + 30
-        df = get_ohlcv(symbol, end_date=end_date, count=need_count)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=need_count)
         
         if df.empty or len(df) < self.window:
             return pd.DataFrame()
@@ -174,7 +173,7 @@ class RSSRSIndexSignal(SignalBase):
         df = get_index_daily(symbol, end_date=end_date)
         
         if df.empty or len(df) < need_count:
-            df = get_index_daily(symbol, end_date=end_date)
+            df = self.data_source.get_index_daily(symbol, end_date=end_date)
         
         if df.empty or len(df) < self.window:
             return pd.DataFrame()

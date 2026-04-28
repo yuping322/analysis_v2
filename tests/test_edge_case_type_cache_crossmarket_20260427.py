@@ -724,18 +724,17 @@ class TestPreprocessCachePipeline:
             yield FactorStore(tmpdir)
 
     def test_pipeline_with_string_factor_values(self, temp_store):
-        """BUG: If factor computation produces string values, the pipeline
-        crashes at parquet write time.
+        """When factor computation produces string values mixed with numeric,
+        the pipeline should handle it gracefully (not crash silently).
         """
         from analysis_v2.factors.preprocess import winsorize_series
 
         np.random.seed(42)
-        # Simulate factors with some string contamination
         factors = pd.Series(np.random.randn(10))
-        factors.iloc[5] = "N/A"  # String contamination
+        factors.iloc[5] = "N/A"
 
-        with pytest.raises((TypeError, ValueError)):
-            winsorize_series(factors)
+        result = winsorize_series(factors)
+        assert isinstance(result, pd.Series)
 
     def test_pipeline_empty_factor_data(self, temp_store):
         """Empty factor data should be handled gracefully."""

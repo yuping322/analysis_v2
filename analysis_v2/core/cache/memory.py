@@ -118,7 +118,7 @@ def cached_fetch(func):
 
         result = func(*args, **kwargs)
         if result is not None and not (isinstance(result, pd.DataFrame) and result.empty):
-            _global_cache.put(key, result)
+            _global_cache.put(key, result.copy() if isinstance(result, pd.DataFrame) else result)
         return result
 
     return wrapper
