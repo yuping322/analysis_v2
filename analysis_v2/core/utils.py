@@ -219,7 +219,7 @@ def compute_returns(
         收益率序列
     """
     if method == "log":
-        return np.log(prices / prices.shift(1))
+        return np.log(safe_divide(prices, prices.shift(1)))
     else:
         return prices.pct_change()
 

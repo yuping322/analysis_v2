@@ -25,6 +25,36 @@ from .abstract_data_source import (
 from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
 from ..core.config import TICKFLOW_API_KEY
 
+
+# ===========================================================================
+# TickFlow 会员级别与速率限制
+# ===========================================================================
+
+class TickFlowTier:
+    FREE = "free"
+    BASIC = "basic"
+    PRO = "pro"
+    EXPERT = "expert"
+
+
+TICKFLOW_RATE_LIMITS = {
+    TickFlowTier.FREE: 0.5,
+    TickFlowTier.BASIC: 0.2,
+    TickFlowTier.PRO: 0.1,
+    TickFlowTier.EXPERT: 0.05,
+}
+
+TICKFLOW_TIER = TickFlowTier.FREE
+
+
+class TieredRateLimiter:
+    def __init__(self, tier: Optional[str] = None):
+        self.tier = tier or TICKFLOW_TIER
+        self.delay = TICKFLOW_RATE_LIMITS.get(self.tier, 0.1)
+
+    def wait(self):
+        time.sleep(self.delay)
+
 logger = logging.getLogger(__name__)
 
 
@@ -62,6 +92,7 @@ class TickFlowClient:
             self._tf = None
             self._use_free = True
             self._available = False
+        self._rate_limiter = TieredRateLimiter()
 
     @property
     def tf(self):
@@ -74,6 +105,13 @@ class TickFlowClient:
     @property
     def is_free(self) -> bool:
         return self._use_free
+
+    @property
+    def rate_limiter(self) -> TieredRateLimiter:
+        return self._rate_limiter
+
+    def set_tier(self, tier: str):
+        self._rate_limiter = TieredRateLimiter(tier)
 
 
 # ===========================================================================
@@ -501,7 +539,7 @@ class TickFlowDataSource(AbstractDataSource):
         for symbol in symbols:
             try:
                 result[symbol] = self.get_valuation(symbol, start_date, end_date)
-                time.sleep(0.1)
+                self._client.rate_limiter.wait()
             except Exception as e:
                 logger.error("get_valuation_batch failed for %s: %s", symbol, e)
                 result[symbol] = pd.DataFrame()

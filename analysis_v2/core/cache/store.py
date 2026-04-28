@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -261,9 +262,9 @@ class FactorStore:
 
         target = date_dir / "factors.parquet"
 
-        tmp = target.with_suffix(".parquet.tmp")
+        tmp = date_dir / f"factors.{uuid.uuid4().hex}.parquet.tmp"
         data.to_parquet(tmp, index=False, compression="snappy")
-        tmp.rename(target)
+        os.replace(tmp, target)
 
         if meta is None:
             meta = {}
@@ -276,10 +277,10 @@ class FactorStore:
         meta["columns"] = list(data.columns)
 
         meta_path = date_dir / "_meta.json"
-        meta_tmp = meta_path.with_suffix(".json.tmp")
+        meta_tmp = date_dir / f"_meta.{uuid.uuid4().hex}.json.tmp"
         with open(meta_tmp, "w") as f:
             json.dump(meta, f, indent=2, default=str)
-        meta_tmp.rename(meta_path)
+        os.replace(meta_tmp, meta_path)
 
         logger.info(
             "Wrote factors: %s (%d rows, %d factors)",

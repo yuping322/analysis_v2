@@ -82,10 +82,12 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
             adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
-            df = self._pro.daily(
+            adj = adj_map.get(adjust, "qfq")
+            df = self._pro.pro_bar(
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
+                adj=adj,
             )
             if df is None or df.empty:
                 return pd.DataFrame()

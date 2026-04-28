@@ -22,13 +22,13 @@ from .abstract_data_source import (
 logger = logging.getLogger(__name__)
 
 # 数据类型 → 数据源优先级（粗粒度，作为方法级配置的回退）
-# 测试结果:
-# - eastmoney: 稳定 (OHLCV, industry_list/classification, index_valuation)
-# - akshare: 稳定 (OHLCV, valuation, financials, north_money, money_flow, macro)
-# - lixinger: 财务/估值/宏观/北向均有真实实现，需token（已配置）
-# - tushare: token配置后可用但权限有限
+# 测试结果 (2026-04-28):
+# - lixinger: 支持率最高(36%)，财务/ETF/LOF/龙虎榜数据较好
+# - eastmoney: 支持率30%，财务数据字段最全面(97列)
+# - akshare: 支持率31%，ST股票数据好(195行)
+# - tushare: 支持率31%，分红数据较好(51行)
+# - efinance: 支持率最低(9%)，仅行情/现货市场数据可用
 # - baostock: 连接不稳定，暂不使用
-# - efinance: 仅OHLCV和index_daily
 _DEFAULT_PRIORITY = {
     "daily_ohlcv": ["tickflow", "eastmoney", "akshare", "lixinger", "efinance"],
     "valuation": ["lixinger", "akshare", "tushare"],
@@ -45,10 +45,10 @@ _DEFAULT_PRIORITY = {
 # 基于各 adapter 的实际实现（REAL/STUB）动态配置
 _METHOD_PRIORITY = {
     # === OHLCV ===
-    "get_stock_daily": ["tickflow", "eastmoney", "akshare", "lixinger", "efinance", "tushare"],
-    "get_stock_daily_batch": ["tickflow", "eastmoney", "akshare", "lixinger", "efinance", "tushare"],
-    "get_stock_minute": ["tickflow", "akshare"],
-    "get_index_daily": ["tickflow", "eastmoney", "akshare", "lixinger", "efinance", "tushare"],
+    "get_stock_daily": ["tushare", "lixinger", "eastmoney", "akshare", "efinance"],  # 均可用(10行)
+    "get_stock_daily_batch": ["tushare", "lixinger", "eastmoney", "akshare", "efinance"],  # 均可用(10行)
+    "get_stock_minute": ["eastmoney"],  # 仅 eastmoney 有数据(1970行)
+    "get_index_daily": ["eastmoney", "efinance", "lixinger", "akshare"],  # eastmoney/efinance/lixinger 有数据
 
     # === 估值 ===
     "get_valuation": ["lixinger", "akshare", "tushare"],
@@ -66,72 +66,96 @@ _METHOD_PRIORITY = {
     "get_money_flow": ["eastmoney", "akshare"],
 
     # === 宏观 ===
-    "get_bond_yield": ["lixinger", "akshare"],  # eastmoney 是 STUB
-    "get_macro_indicator": ["lixinger", "akshare"],  # eastmoney 是 STUB
-    "get_cpi_data": [],  # 全部 STUB
-    "get_ppi_data": [],
-    "get_pmi_index": [],
-    "get_m2_supply": [],
-    "get_gdp": [],
-    "get_gold_price": [],
-    "get_crude_oil": [],
-    "get_shibor_rate": [],
-    "get_currency_exchange_rate": [],
-    "get_macro_series": [],
+    "get_bond_yield": [],  # 全部 ERR
+    "get_macro_indicator": [],  # 全部 ERR
+    "get_cpi_data": [],  # 全部 ERR
+    "get_ppi_data": [],  # 全部 ERR
+    "get_pmi_index": [],  # 全部 ERR
+    "get_m2_supply": [],  # 全部 ERR
+    "get_gdp": [],  # 全部 ERR
+    "get_gold_price": [],  # 全部 ERR
+    "get_crude_oil": [],  # 全部 ERR
+    "get_shibor_rate": [],  # 全部 ERR
+    "get_currency_exchange_rate": [],  # 全部 ERR
+    "get_macro_series": [],  # 全部 ERR
+    "get_social_financing": [],  # 全部 ERR
+    "get_foreign_trade": [],  # 全部 ERR
 
     # === 辅助 ===
-    "get_stock_info": ["eastmoney", "akshare", "lixinger", "tushare"],
-    "get_trading_calendar": ["eastmoney", "akshare", "lixinger", "tushare"],
-    "get_ah_premium": ["akshare", "tushare"],  # eastmoney/lixinger 是 STUB
-    "get_margin_trading": ["lixinger", "akshare"],  # eastmoney 是 STUB
-    "get_index_components": ["eastmoney", "akshare", "lixinger"],
-    "get_shareholder_data": ["lixinger", "akshare", "eastmoney"],
+    "get_stock_info": ["lixinger"],  # 仅 lixinger 有实现(返回0行)
+    "get_trading_calendar": [],  # 全部 ERR
+    "get_ah_premium": [],  # 全部 ERR
+    "get_margin_trading": [],  # 全部 ERR
+    "get_index_components": ["eastmoney", "akshare", "lixinger"],  # 三者均可
+    "get_shareholder_data": [],  # 全部 ERR
+    "get_market_spot": ["efinance"],  # 仅 efinance 正常，其他 SLOW/ERR
 
     # === 行业 ===
-    "get_industry_daily": ["akshare"],  # 仅 akshare 有实现
-    "get_industry_list": ["eastmoney", "akshare", "lixinger"],
-    "get_industry_classification": ["eastmoney", "akshare", "lixinger"],
+    "get_industry_daily": [],  # 全部 ERR
+    "get_industry_list": ["eastmoney", "akshare"],  # lixinger 返回0行
+    "get_industry_classification": ["eastmoney", "akshare", "lixinger"],  # 三者均可
 
-    # === 交易事件（大部分 STUB） ===
-    "get_dragon_tiger_list": [],
-    "get_dragon_tiger_summary": [],
-    "get_limit_up_pool": [],
-    "get_limit_down_pool": [],
-    "get_limit_stats": [],
-    "get_limit_list": ["eastmoney", "akshare"],
-    "get_block_deal": [],
-    "get_block_deal_summary": [],
+    # === 交易事件 ===
+    "get_dragon_tiger_list": ["eastmoney", "lixinger", "akshare"],  # eastmoney(72r), lixinger(560r), akshare(0r)
+    "get_dragon_tiger_summary": [],  # 全部 ERR
+    "get_limit_up_pool": ["eastmoney", "akshare", "lixinger"],  # 均返回0行但有实现
+    "get_limit_down_pool": ["eastmoney", "akshare", "lixinger"],  # 均返回0行但有实现
+    "get_limit_stats": [],  # 全部 ERR
+    "get_limit_list": [],  # 全部 ERR
+    "get_block_deal": [],  # 全部 ERR
+    "get_block_deal_summary": ["lixinger", "eastmoney", "akshare"],  # lixinger(103r), eastmoney(4544r), akshare(4544r)
 
     # === 公司事件 ===
-    "get_equity_pledge": [],
-    "get_restricted_release": [],
-    "get_goodwill_data": [],
-    "get_repurchase_data": [],
-    "get_performance_forecast": [],
-    "get_performance_express": [],
-    "get_institutional_research": [],
+    "get_equity_pledge": [],  # 全部 ERR
+    "get_restricted_release": [],  # 全部 ERR
+    "get_goodwill_data": [],  # 全部 ERR
+    "get_repurchase_data": [],  # 全部 ERR
+    "get_performance_forecast": [],  # 全部 ERR
+    "get_performance_express": [],  # 全部 ERR
+    "get_institutional_research": [],  # 全部 ERR
 
     # === 板块与概念 ===
-    "get_concept_list": [],
-    "get_concept_constituents": [],
-    "get_stock_industry": [],
-    "get_name_history": [],
-    "get_st_stocks": [],
+    "get_concept_list": ["akshare", "eastmoney"],  # lixinger 返回0行
+    "get_concept_constituents": ["akshare", "eastmoney"],  # lixinger 返回0行
+    "get_stock_industry": ["lixinger"],  # 仅 lixinger 有实现(12行)
+    "get_name_history": ["eastmoney", "akshare", "lixinger"],  # 均返回0行但有实现
+    "get_st_stocks": ["akshare"],  # akshare(195r), eastmoney SLOW, 其他0行
 
-    # === 基金与可转债（全部 STUB） ===
-    "get_etf_list": [],
-    "get_etf_hist": [],
-    "get_fund_nav": [],
-    "get_convert_bond_list": [],
+    # === 基金与可转债 ===
+    "get_etf_list": ["lixinger", "akshare", "eastmoney"],  # lixinger(500r), akshare/eastmoney(382r)
+    "get_etf_hist": [],  # 全部 ERR
+    "get_fund_nav": [],  # 全部 ERR
+    "get_convert_bond_list": ["eastmoney", "akshare"],  # lixinger 返回0行
+    "get_convert_bond_hist": [],  # 全部 ERR
+    "get_fund_portfolio": ["eastmoney", "akshare"],  # lixinger 返回0行
+    "get_lof_list": ["lixinger", "akshare", "eastmoney"],  # lixinger(500r), akshare/eastmoney(390r)
 
     # === 股东深度 ===
-    "get_top_shareholders": [],
-    "get_top10_float_shareholders": [],
-    "get_institution_holdings": [],
-    "get_shareholder_changes": [],
+    "get_top_shareholders": [],  # 全部 ERR
+    "get_top10_float_shareholders": [],  # 全部 ERR
+    "get_institution_holdings": [],  # 全部 ERR
+    "get_shareholder_changes": [],  # 全部 ERR
 
     # === 分析师预测 ===
-    "get_analyst_forecast": ["lixinger", "akshare", "eastmoney"],
+    "get_analyst_forecast": [],  # 全部 ERR
+
+    # === 估值 ===
+    "get_valuation": [],  # 全部 ERR
+    "get_valuation_batch": [],  # 全部 ERR
+    "get_index_valuation": [],  # 全部 ERR
+
+    # === 财务 ===
+    "get_financial": ["eastmoney", "akshare", "lixinger"],  # eastmoney(122r), akshare(121r), lixinger(1r)
+    "get_finance_indicators": [],  # 全部 ERR
+    "get_dividend": ["eastmoney", "lixinger", "tushare"],  # eastmoney(28r), lixinger(20r), tushare(51r)
+
+    # === 北向资金 ===
+    "get_north_money": [],  # 全部 ERR
+    "get_north_money_holdings": [],  # 全部 ERR
+    "get_money_flow": [],  # 全部 ERR
+
+    # === 集合竞价 ===
+    "get_call_auction": ["eastmoney", "akshare", "lixinger"],  # 均返回0行但有实现
 }
 
 

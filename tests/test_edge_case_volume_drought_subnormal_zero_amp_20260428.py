@@ -458,7 +458,7 @@ class TestZeroAmplitude:
     """Verify indicator behavior when high == low == close on every day."""
 
     @pytest.fixture
-    zero_amp_data(self):
+    def zero_amp_data(self):
         return _make_zero_amplitude_ohlcv(n=30, price=10.0)
 
     def test_kdj_with_zero_amplitude(self):

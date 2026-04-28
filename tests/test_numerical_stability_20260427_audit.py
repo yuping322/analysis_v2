@@ -45,8 +45,8 @@ def make_all_same_price(n=50, price=100.0):
     """Generate data where all prices are identical (zero volatility)."""
     df = make_normal_ohlcv(n)
     df['close'] = price
-    df['high'] = price * 1.01
-    df['low'] = price * 0.99
+    df['high'] = price
+    df['low'] = price
     df['open'] = price
     return df
 
@@ -116,7 +116,7 @@ class TestRSINumericalStability:
     """Test RSI indicator under pathological inputs."""
 
     def _import_rsi(self):
-        from analysis_v2.analysis_v2.indicators.indicators import rsi
+        from analysis_v2.indicators.indicators import rsi
         return rsi
 
     def test_rsi_zero_volatility_returns_neutral(self):
@@ -155,7 +155,7 @@ class TestMACDNumericalStability:
     """Test MACD indicator under pathological inputs."""
 
     def _import_macd(self):
-        from analysis_v2.analysis_v2.indicators.indicators import macd
+        from analysis_v2.indicators.indicators import macd
         return macd
 
     def test_macd_constant_prices(self):
@@ -183,7 +183,7 @@ class TestCCINumericalStability:
     """Test CCI indicator under pathological inputs."""
 
     def _import_cci(self):
-        from analysis_v2.analysis_v2.indicators.indicators import cci
+        from analysis_v2.indicators.indicators import cci
         return cci
 
     def test_cci_constant_typical_price(self):
@@ -201,7 +201,7 @@ class TestATRNumericalStability:
     """Test ATR indicator under pathological inputs."""
 
     def _import_atr(self):
-        from analysis_v2.analysis_v2.indicators.indicators import atr
+        from analysis_v2.indicators.indicators import atr
         return atr
 
     def test_atr_constant_prices(self):
@@ -219,7 +219,7 @@ class TestOBVNumericalStability:
     """Test OBV indicator under pathological inputs."""
 
     def _import_obv(self):
-        from analysis_v2.analysis_v2.indicators.indicators import obv
+        from analysis_v2.indicators.indicators import obv
         return obv
 
     def test_obv_first_element_bias(self):
@@ -245,7 +245,7 @@ class TestParkinsonVolStability:
     """Test Parkinson volatility under pathological inputs."""
 
     def _import_factor(self):
-        from analysis_v2.analysis_v2.factors.volatility_extended import ParkinsonVol20Factor
+        from analysis_v2.factors.volatility_extended import ParkinsonVol20Factor
         return ParkinsonVol20Factor
 
     def test_parkinson_zero_low_price(self):
@@ -393,7 +393,7 @@ class TestSafeDivideStability:
     """Test safe_divide utility under pathological inputs."""
 
     def _import_safe_divide(self):
-        from analysis_v2.analysis_v2.core.utils import safe_divide
+        from analysis_v2.core.utils import safe_divide
         return safe_divide
 
     def test_safe_divide_series_by_zero(self):

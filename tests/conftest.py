@@ -22,7 +22,7 @@ class _FakeModule:
 
 
 for _mod in [
-    "akshare", "duckdb", "numba", "tushare", "baostock",
+    "akshare", "numba", "tushare", "baostock",
 ]:
     if _mod not in sys.modules:
         sys.modules[_mod] = _FakeModule()

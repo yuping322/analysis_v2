@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import trim_result as _trim_result
+from ..core.utils import trim_result as _trim_result, safe_divide
 
 
 @FactorRegistry.register("atr_norm", aliases=["ATR_NORM"])
@@ -43,8 +43,7 @@ class ParkinsonVol20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        hl_ratio = df['high'] / df['low']
-        hl_ratio = hl_ratio.replace(0, np.nan)
+        hl_ratio = safe_divide(df['high'], df['low'])
         log_hl = np.log(hl_ratio) ** 2
         result = np.sqrt(log_hl.rolling(window=20).mean() / (4 * np.log(2))) * np.sqrt(252)
         return _trim_result(result, count)
@@ -63,10 +62,8 @@ class GarmanKlassVol20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        hl_ratio = df['high'] / df['low']
-        co_ratio = df['close'] / df['open']
-        hl_ratio = hl_ratio.replace(0, np.nan)
-        co_ratio = co_ratio.replace(0, np.nan)
+        hl_ratio = safe_divide(df['high'], df['low'])
+        co_ratio = safe_divide(df['close'], df['open'])
         log_hl = np.log(hl_ratio) ** 2
         log_co = np.log(co_ratio) ** 2
         gk = 0.5 * log_hl - (2 * np.log(2) - 1) * log_co
@@ -89,7 +86,7 @@ class DownsideRiskFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        returns = np.log(df['close'] / df['close'].shift(1))
+        returns = np.log(safe_divide(df['close'], df['close'].shift(1)))
         def _downside_std(x):
             negative = x[x < 0]
             if len(negative) < 2:
@@ -113,7 +110,7 @@ class VaR95_20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        returns = np.log(df['close'] / df['close'].shift(1))
+        returns = np.log(safe_divide(df['close'], df['close'].shift(1)))
         result = returns.rolling(window=20).quantile(0.05)
         return _trim_result(result, count)
 
@@ -131,6 +128,7 @@ class Volatility20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
+        returns = returns.clip(-10, 10)
         result = returns.rolling(window=20).std() * np.sqrt(252)
         return _trim_result(result, count)
 
@@ -165,6 +163,7 @@ class Volatility120Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
+        returns = returns.clip(-10, 10)
         result = returns.rolling(window=120).std() * np.sqrt(252)
         return _trim_result(result, count)
 
@@ -183,6 +182,7 @@ class Volatility250Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         returns = df['close'].pct_change()
+        returns = returns.clip(-10, 10)
         result = returns.rolling(window=250).std() * np.sqrt(252)
         return _trim_result(result, count)
 

@@ -170,6 +170,21 @@ class Jk2btDataAdapter(AbstractDataSource):
         
         return self._normalize_valuation(df)
 
+    def get_valuation_batch(
+        self,
+        symbols: List[str],
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> Dict[str, pd.DataFrame]:
+        """批量获取多只股票的估值数据"""
+        result = {}
+        for symbol in symbols:
+            try:
+                result[symbol] = self.get_valuation(symbol, start_date, end_date)
+            except Exception:
+                result[symbol] = pd.DataFrame()
+        return result
+
     def get_index_valuation(
         self,
         index_symbol: str,

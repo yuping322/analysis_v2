@@ -123,6 +123,8 @@ def gs_omega_ratio(returns: pd.Series, threshold: float = 0.0) -> float:
 def gs_var_historical(returns: pd.Series, alpha: float = 0.95) -> float:
     """历史法 VaR"""
     r = returns.dropna().sort_values()
+    if len(r) < 2:
+        return 0.0
     q = r.quantile(1 - alpha)
     return -q
 
@@ -130,9 +132,11 @@ def gs_var_historical(returns: pd.Series, alpha: float = 0.95) -> float:
 def gs_es_historical(returns: pd.Series, alpha: float = 0.95) -> float:
     """历史法 Expected Shortfall"""
     r = returns.dropna()
+    if len(r) < 2:
+        return 0.0
     var = r.quantile(1 - alpha)
     tail = r[r <= var]
-    return -tail.mean() if len(tail) > 0 else np.nan
+    return -tail.mean() if len(tail) > 0 else 0.0
 
 
 def gs_volatility(prices: pd.Series, window: int = 20,

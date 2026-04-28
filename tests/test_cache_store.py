@@ -19,9 +19,10 @@ import threading
 import time
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 import pytest
+
+duckdb = pytest.importorskip("duckdb")
 
 from analysis_v2.core.cache.store import FactorStore, FileLock
 

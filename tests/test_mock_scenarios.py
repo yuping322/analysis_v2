@@ -690,12 +690,9 @@ class TestEdgeCases:
     @pytest.fixture
     def empty_data_source(self):
         """返回空数据的数据源"""
-        class EmptyDataSource(AbstractDataSource):
-            def is_available(self): return True
+        class EmptyDataSource(MockDataSource):
             def get_stock_daily(self, *args, **kwargs): return pd.DataFrame()
             def get_stock_daily_batch(self, *args, **kwargs): return {}
-            def get_stock_minute(self, *args, **kwargs): return pd.DataFrame()
-            def get_call_auction(self, *args, **kwargs): return pd.DataFrame()
             def get_valuation(self, *args, **kwargs): return pd.DataFrame()
             def get_valuation_batch(self, *args, **kwargs): return {}
             def get_index_valuation(self, *args, **kwargs): return pd.DataFrame()
@@ -1034,39 +1031,13 @@ class TestStrictErrorPolicy:
     @pytest.fixture
     def broken_data_source(self):
         """返回异常数据的数据源 - 用于触发 strict 模式失败"""
-        class BrokenDataSource(AbstractDataSource):
-            def is_available(self): return True
-            
+        class BrokenDataSource(MockDataSource):
             def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
                 if symbol == "BROKEN_SYMBOL":
                     # 返回一个没有必需列的 DataFrame，触发因子计算失败
                     return pd.DataFrame({"not_close": [1, 2, 3]}, index=pd.date_range("2024-01-01", periods=3))
                 # 正常股票返回正常数据
                 return MockDataSource(seed=42).get_stock_daily(symbol, start_date, end_date, count, adjust)
-            
-            def get_stock_daily_batch(self, *args, **kwargs): return {}
-            def get_stock_minute(self, *args, **kwargs): return pd.DataFrame()
-            def get_call_auction(self, *args, **kwargs): return pd.DataFrame()
-            def get_valuation(self, *args, **kwargs): return pd.DataFrame()
-            def get_valuation_batch(self, *args, **kwargs): return {}
-            def get_index_valuation(self, *args, **kwargs): return pd.DataFrame()
-            def get_financial(self, *args, **kwargs): return pd.DataFrame()
-            def get_finance_indicators(self, *args, **kwargs): return pd.DataFrame()
-            def get_dividend(self, *args, **kwargs): return pd.DataFrame()
-            def get_index_daily(self, *args, **kwargs): return pd.DataFrame()
-            def get_index_components(self, *args, **kwargs): return []
-            def get_industry_daily(self, *args, **kwargs): return pd.DataFrame()
-            def get_industry_list(self, *args, **kwargs): return []
-            def get_industry_classification(self, *args, **kwargs): return pd.DataFrame()
-            def get_bond_yield(self, *args, **kwargs): return pd.DataFrame()
-            def get_market_spot(self, *args, **kwargs): return pd.DataFrame()
-            def get_money_flow(self, *args, **kwargs): return pd.DataFrame()
-            def get_north_money(self, *args, **kwargs): return pd.DataFrame()
-            def get_north_money_holdings(self, *args, **kwargs): return pd.DataFrame()
-            def get_trading_calendar(self, *args, **kwargs): return pd.DatetimeIndex([])
-            def get_stock_info(self, *args, **kwargs): return {}
-            def get_margin_trading(self, *args, **kwargs): return pd.DataFrame()
-            def get_analyst_forecast(self, *args, **kwargs): return pd.DataFrame()
             def get_shareholder_data(self, *args, **kwargs): return pd.DataFrame()
             def get_macro_indicator(self, *args, **kwargs): return pd.DataFrame()
 

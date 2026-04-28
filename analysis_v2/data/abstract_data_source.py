@@ -1108,20 +1108,16 @@ class DataSourceContext:
 
     @classmethod
     def get_data_source(cls) -> AbstractDataSource:
-        """获取全局数据源实例（惰性初始化，线程安全）
-
-        如果尚未初始化，自动根据 DEFAULT_DATA_SOURCE 配置创建默认数据源。
+        """获取全局数据源实例
 
         Returns:
             AbstractDataSource 实例
 
         Raises:
-            RuntimeError: 如果初始化失败
+            RuntimeError: 如果数据源未初始化
         """
         if cls._data_source is None:
-            with cls._lock:
-                if cls._data_source is None:
-                    cls._lazy_init()
+            raise RuntimeError("数据源未初始化")
         return cls._data_source
 
     @classmethod

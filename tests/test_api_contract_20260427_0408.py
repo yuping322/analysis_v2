@@ -21,7 +21,8 @@ from analysis_v2.data.abstract_data_source import (
 )
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.data.jk2bt_data_adapter import Jk2btDataAdapter
-from analysis_v2.factors.base import FactorBase, FactorRegistry, IndicatorFactor
+from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factors.factory import IndicatorFactor
 from analysis_v2.factors.technical import MACDFactor, KDJFactor, BollFactor
 
 
@@ -39,8 +40,7 @@ class TestAbstractDataSourceCompleteness:
         "adapter_class,expected_missing",
         [
             (MockDataSource, set()),
-            # Jk2btDataAdapter 缺失 get_valuation_batch
-            (Jk2btDataAdapter, {"get_valuation_batch"}),
+            (Jk2btDataAdapter, set()),
         ],
     )
     def test_implementation_completeness(self, adapter_class, expected_missing):

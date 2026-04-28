@@ -5,21 +5,14 @@ Numerical Stability Audit Test Suite - FIXED
 import sys
 import json
 import warnings
-import importlib.util
+import tempfile
+import os
 from collections import defaultdict
 
 import numpy as np
 import pandas as pd
 
-spec = importlib.util.spec_from_file_location('indicators', '/tmp/analysis_repo/analysis_v2/indicators/indicators.py')
-indicators = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(indicators)
-
-rsi = indicators.rsi
-kdj = indicators.kdj
-atr = indicators.atr
-macd = indicators.macd
-boll = indicators.boll
+from analysis_v2.indicators.indicators import rsi, kdj, atr, macd, boll
 
 
 def make_ohlcv(n=100, open=None, high=None, low=None, close=None, volume=None):
@@ -488,7 +481,8 @@ if __name__ == "__main__":
         "summary": dict(severity_counts),
         "total_issues": len(issues),
     }
-    with open("/sessions/focused-compassionate-lovelace/mnt/outputs/audit_results.json", "w") as f:
+    output_path = os.path.join(tempfile.gettempdir(), "audit_results.json")
+    with open(output_path, "w") as f:
         json.dump(output_data, f, indent=2, default=str)
 
-    print(f"\nResults saved to audit_results.json")
+    print(f"\nResults saved to {output_path}")

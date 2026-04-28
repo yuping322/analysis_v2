@@ -1,6 +1,6 @@
 ==========================================================================================
   数据值对比测试报告 - 跨数据源实际数据差异
-  时间: 2026-04-28 03:39:36
+  时间: 2026-04-28 13:40:20
   测试标的: 000001 (股票) / 000300 (指数) / 2024-01-01 ~ 2024-06-30
 ==========================================================================================
 
@@ -9,10 +9,10 @@
   Part 1: 数据源静态特征分析 (共 8 个数据源)
 ==========================================================================================
 
-  本次已加载: mock, baostock, tushare, efinance, lixinger, jk2bt, tickflow
+  本次已加载: mock, akshare, eastmoney, baostock, tushare, efinance, lixinger, jk2bt, tickflow
 
   ────────────────────────────────────────────────────────────
-  数据源: akshare [❌]
+  数据源: akshare [✅]
   ────────────────────────────────────────────────────────────
   描述: 开源数据聚合，对接东方财富/新浪/腾讯/同花顺/巨潮
   底层库: akshare Python 库
@@ -37,7 +37,7 @@
     ⚠ 腾讯API的amount单位是万元，需*10000转元
 
   ────────────────────────────────────────────────────────────
-  数据源: eastmoney [❌]
+  数据源: eastmoney [✅]
   ────────────────────────────────────────────────────────────
   描述: 东方财富官方数据接口
   底层库: curl_cffi (模拟浏览器请求)
@@ -166,7 +166,9 @@
   数据源             核心(3)    重要(2)    一般(3)     总计      成功率
   --------------------------------------------------------
   mock            3/3      2/2      3/3     8/8      100%
-  baostock        0/3      0/2      0/3     0/8        0%
+  akshare         2/3      2/2      2/3     6/8       75%
+  eastmoney       2/3      2/2      2/3     6/8       75%
+  baostock        3/3      1/2      0/3     4/8       50%
   tushare         0/3      0/2      0/3     0/8        0%
   efinance        0/3      0/2      0/3     0/8        0%
   lixinger        3/3      1/2      2/3     6/8       75%
@@ -175,14 +177,14 @@
 
   接口                      重要性    成功数      覆盖率
   --------------------------------------------
-  指数行情                   核心   2/7       29%
-  日线行情                   核心   2/7       29%
-  估值数据                   核心   2/7       29%
-  财务指标                   重要   1/7       14%
-  交易日历                   重要   2/7       29%
-  国债收益率                  一般   2/7       29%
-  资金流向                   一般   1/7       14%
-  北向资金                   一般   2/7       29%
+  指数行情                   核心   4/9       44%
+  日线行情                   核心   4/9       44%
+  估值数据                   核心   5/9       56%
+  财务指标                   重要   3/9       33%
+  交易日历                   重要   5/9       56%
+  国债收益率                  一般   4/9       44%
+  资金流向                   一般   1/9       11%
+  北向资金                   一般   4/9       44%
 
 
 ==========================================================================================
@@ -201,7 +203,9 @@
   数据源              行数     列数                   日期范围 状态        
   ------------------------------------------------------------
   mock             10      6 2024-06-17 ~ 2024-06-28 ok        
-  baostock          0      0                    N/A empty     
+  akshare           0      0                    N/A empty     
+  eastmoney        10      5 2024-06-17 ~ 2024-06-28 ok        
+  baostock         10      6 2024-06-17 ~ 2024-06-28 ok        
   tushare           0      0                    N/A empty     
   efinance          0      0                    N/A empty     
   lixinger         10      7 2024-06-16 ~ 2024-06-27 ok        
@@ -209,14 +213,14 @@
   tickflow        ERR          RuntimeError: TickFl error     
 
   OHLCV 数值对比:
-  列名                     mock       baostock        tushare       efinance       lixinger        最大差异%      一致性
-  -----------------------------------------------------------------------------------------------------------
-  open                4576.23            N/A            N/A            N/A        3493.11        26.8%        ❌
-  high                4600.45            N/A            N/A            N/A        3510.76        26.9%        ❌
-  low                 4557.20            N/A            N/A            N/A        3480.27        26.8%        ❌
-  close               4575.62            N/A            N/A            N/A        3494.02        26.8%        ❌
-  volume       28571762018.30            N/A            N/A            N/A 11812165000.00        83.0%        ❌
-  amount       130741958777173.22            N/A            N/A            N/A 193260500000.00       199.4%        ❌
+  列名                     mock        akshare      eastmoney       baostock        tushare       efinance       lixinger        最大差异%      一致性
+  -----------------------------------------------------------------------------------------------------------------------------------------
+  open                4576.23            N/A        3493.11        3493.11            N/A            N/A        3493.11        28.8%        ❌
+  high                4600.45            N/A        3510.76        3510.76            N/A            N/A        3510.76        28.8%        ❌
+  low                 4557.20            N/A        3480.27        3480.27            N/A            N/A        3480.27        28.7%        ❌
+  close               4575.62            N/A        3494.02        3494.02            N/A            N/A        3494.02        28.7%        ❌
+  volume       28571762018.30            N/A 11812165010.00 11812165010.00            N/A            N/A 11812165000.00       104.7%        ❌
+  amount       130741958777173.22            N/A            N/A 193260409980.62            N/A            N/A 193260500000.00       298.7%        ❌
 
   示例数据 (前3行):
 
@@ -227,6 +231,19 @@
               amount=174075513391063.47
     行3: open=4570.33, high=4614.11, low=4543.16, close=4581.03, volume=23225532316.0
               amount=106396886101777.05
+
+    [eastmoney]
+    行1: open=3521.437, high=3540.793, low=3520.738, close=3536.199, volume=13743343800.0
+    行2: open=3533.488, high=3551.709, low=3532.785, close=3545.59, volume=12367183800.0
+    行3: open=3543.36, high=3543.36, low=3524.845, close=3528.749, volume=10664279700.0
+
+    [baostock]
+    行1: open=3521.4365, high=3540.7932, low=3520.7381, close=3536.1986, volume=13743343800.0
+              amount=232293851893.9
+    行2: open=3533.4875, high=3551.7085, low=3532.7845, close=3545.5902, volume=12367183800.0
+              amount=208824124156.0
+    行3: open=3543.3599, high=3543.3599, low=3524.8449, close=3528.749, volume=10664279700.0
+              amount=184790298728.6
 
     [lixinger]
     行1: volume=13743340000.0, open=3521.44, high=3540.79, low=3520.74, close=3536.2
@@ -243,7 +260,9 @@
   数据源              行数     列数                   日期范围 状态        
   ------------------------------------------------------------
   mock             10      7 2024-06-17 ~ 2024-06-28 ok        
-  baostock          0      0                    N/A empty     
+  akshare          10      7 2024-06-17 ~ 2024-06-28 ok        
+  eastmoney         0      0                    N/A empty     
+  baostock         10      7 2024-06-17 ~ 2024-06-28 ok        
   tushare           0      0                    N/A empty     
   efinance          0      0                    N/A empty     
   lixinger         10     11 2024-06-16 ~ 2024-06-27 ok        
@@ -251,14 +270,14 @@
   tickflow        ERR          RuntimeError: TickFl error     
 
   OHLCV 数值对比:
-  列名                     mock       baostock        tushare       efinance       lixinger        最大差异%      一致性
-  -----------------------------------------------------------------------------------------------------------
-  open                   9.74            N/A            N/A            N/A          10.07         3.4%        ❌
-  high                   9.85            N/A            N/A            N/A          10.16         3.1%        ❌
-  low                    9.60            N/A            N/A            N/A          10.02         4.2%        ❌
-  close                  9.73            N/A            N/A            N/A          10.08         3.5%        ❌
-  volume           6995075.50            N/A            N/A            N/A    78308730.00       167.2%        ❌
-  amount          68103390.75            N/A            N/A            N/A   789733000.00       168.2%        ❌
+  列名                     mock        akshare      eastmoney       baostock        tushare       efinance       lixinger        最大差异%      一致性
+  -----------------------------------------------------------------------------------------------------------------------------------------
+  open                   9.74           9.36            N/A           9.36            N/A            N/A          10.07         7.4%        ❌
+  high                   9.85           9.44            N/A           9.44            N/A            N/A          10.16         7.4%        ❌
+  low                    9.60           9.31            N/A           9.31            N/A            N/A          10.02         7.4%        ❌
+  close                  9.73           9.37            N/A           9.37            N/A            N/A          10.08         7.4%        ❌
+  volume           6995075.50    78308720.80            N/A    78308720.80            N/A            N/A    78308730.00       117.9%        ❌
+  amount          68103390.75   789732836.60            N/A   789732836.62            N/A            N/A   789733000.00       118.4%        ❌
 
   示例数据 (前3行):
 
@@ -269,6 +288,22 @@
               amount=53127603.51, turnover_rate=0.001
     行3: open=9.75, high=9.88, low=9.56, close=9.76, volume=3706918.0
               amount=36195848.0, turnover_rate=0.001
+
+    [akshare]
+    行1: open=9.42, high=9.45, low=9.37, close=9.39, volume=68121702.0
+              amount=688669914.0, turnover_rate=0.0035104242191947082
+    行2: open=9.4, high=9.45, low=9.33, close=9.37, volume=70065308.0
+              amount=707829472.0, turnover_rate=0.003610581457999049
+    行3: open=9.39, high=9.49, low=9.37, close=9.44, volume=79618418.0
+              amount=807676192.0, turnover_rate=0.00410286905105759
+
+    [baostock]
+    行1: open=9.41263392, high=9.44050944, low=9.36617472, close=9.3847584, volume=68121702.0
+              amount=688669914.12, turnover_rate=0.351
+    行2: open=9.39405024, high=9.44050944, low=9.32900736, close=9.36617472, volume=70065308.0
+              amount=707829471.51, turnover_rate=0.3611
+    行3: open=9.3847584, high=9.48696864, low=9.36617472, close=9.4312176, volume=79618418.0
+              amount=807676192.22, turnover_rate=0.4103
 
     [lixinger]
     行1: open=10.13, close=10.1, high=10.16, low=10.08, volume=68121700
@@ -285,20 +320,22 @@
   数据源              行数     列数                   日期范围 状态        
   ------------------------------------------------------------
   mock            118      6 2024-01-02 ~ 2024-06-28 ok        
-  baostock          0      0                    N/A empty     
+  akshare         117     12 2024-01-02 ~ 2024-06-28 ok        
+  eastmoney       117      6 2024-01-02 ~ 2024-06-28 ok        
+  baostock        117      4 2024-01-02 ~ 2024-06-28 ok        
   tushare           0      0                    N/A empty     
   lixinger        117      7 2024-01-01 ~ 2024-06-27 ok        
   jk2bt           ERR          RuntimeError: jk2bt. error     
   tickflow        ERR          RuntimeError: TickFl error     
 
   估值数值对比:
-  指标                        mock       baostock        tushare       lixinger        最大差异%
-  ---------------------------------------------------------------------------------------
-  pe_ratio                 23.25            N/A            N/A           4.23       138.5%
-  pb_ratio                  3.31            N/A            N/A           0.50       147.9%
-  ps_ratio                  4.10            N/A            N/A           1.22       108.2%
-  pcf_ratio                17.32            N/A            N/A          -1.23       230.5%
-  market_cap      399381923072.74            N/A            N/A 200065064868.46        66.5%
+  指标                        mock        akshare      eastmoney       baostock        tushare       lixinger        最大差异%
+  ---------------------------------------------------------------------------------------------------------------------
+  pe_ratio                 23.25           4.23           4.23           4.23            N/A           4.23       236.9%
+  pb_ratio                  3.31           0.49           0.49            N/A            N/A           0.50       235.8%
+  ps_ratio                  4.10           1.22           1.22           1.22            N/A           1.22       160.3%
+  pcf_ratio                17.32          -1.23          -1.23            N/A            N/A          -1.23       544.0%
+  market_cap      399381923072.74 200065064868.46 200065064868.46            N/A            N/A 200065064868.46        79.8%
 
   示例数据 (前3行):
 
@@ -309,6 +346,27 @@
               circulating_market_cap=210980131650.95
     行3: pe_ratio=24.66, pb_ratio=3.8, ps_ratio=4.54, pcf_ratio=17.73, market_cap=386092663450.22
               circulating_market_cap=209155990824.26
+
+    [akshare]
+    行1: close=9.21, change_pct=-1.916932907348, market_cap=178728506603.58, circulating_market_cap=178725087409.5, total_shares=19405918198.0
+              circulating_shares=19405546950.0, pe_ratio=3.6857318, pe_ratio_static=3.84734704, pb_ratio=0.44417399, peg_ratio=-0.95812519, pcf_ratio=1.13130764, ps_ratio=1.05591565
+    行2: close=9.2, change_pct=-0.108577633008, market_cap=178534447421.6, circulating_market_cap=178531031940.0, total_shares=19405918198.0
+              circulating_shares=19405546950.0, pe_ratio=3.68172992, pe_ratio_static=3.84316968, pb_ratio=0.44369172, peg_ratio=-0.95708488, pcf_ratio=1.1300793, ps_ratio=1.05476916
+    行3: close=9.11, change_pct=-0.978260869565, market_cap=176787914783.78, circulating_market_cap=176784532714.5, total_shares=19405918198.0
+              circulating_shares=19405546950.0, pe_ratio=3.645713, pe_ratio_static=3.80557345, pb_ratio=0.43935125, peg_ratio=-0.9477221, pcf_ratio=1.11902417, ps_ratio=1.04445077
+
+    [eastmoney]
+    行1: market_cap=178728506603.58, circulating_market_cap=178725087409.5, pe_ratio=3.6857318, pb_ratio=0.44417399, ps_ratio=1.05591565
+              pcf_ratio=1.13130764
+    行2: market_cap=178534447421.6, circulating_market_cap=178531031940.0, pe_ratio=3.68172992, pb_ratio=0.44369172, ps_ratio=1.05476916
+              pcf_ratio=1.1300793
+    行3: market_cap=176787914783.78, circulating_market_cap=176784532714.5, pe_ratio=3.645713, pb_ratio=0.43935125, ps_ratio=1.04445077
+              pcf_ratio=1.11902417
+
+    [baostock]
+    行1: pe_ratio=3.685732, ps_ratio=1.055916, pb_ratio=None, pcf_ratio=None
+    行2: pe_ratio=3.68173, ps_ratio=1.054769, pb_ratio=None, pcf_ratio=None
+    行3: pe_ratio=3.645713, ps_ratio=1.044451, pb_ratio=None, pcf_ratio=None
 
     [lixinger]
     行1: circulating_market_cap=178725087410, market_cap=178728506603.58, pb_ratio=0.4514, pcf_ratio=1.1313, pe_ratio=3.6857
@@ -330,7 +388,9 @@
   数据源              行数     列数                   日期范围 状态        
   ------------------------------------------------------------
   mock              2     10 2024-03-31 ~ 2024-06-30 ok        
-  baostock          0      0                    N/A empty     
+  akshare           2     10 2024-03-31 ~ 2024-06-30 ok        
+  eastmoney         2     10 2024-03-31 ~ 2024-06-30 ok        
+  baostock          0     23                    N/A empty     
   tushare           0      0                    N/A empty     
   lixinger          0      0                    N/A empty     
   jk2bt           ERR          RuntimeError: jk2bt. error     
@@ -344,6 +404,18 @@
     行2: roe=14.82, roa=8.72, gross_profit_margin=34.06, net_profit_margin=15.37, debt_to_asset=45.33
               current_ratio=1.9, quick_ratio=1.35, asset_turnover=1.72, inventory_turnover=5.78, receivables_turnover=18.07
 
+    [akshare]
+    行1: roe=0.0315, roa=0.002638975218, gross_profit_margin=nan, net_profit_margin=0.385143151922, debt_to_asset=0.915248338482
+              current_ratio=nan, quick_ratio=nan, asset_turnover=0.006851933378, inventory_turnover=nan, receivables_turnover=nan
+    行2: roe=0.0579, roa=0.004563735121, gross_profit_margin=nan, net_profit_margin=0.335515739252, debt_to_asset=0.916255433363
+              current_ratio=nan, quick_ratio=nan, asset_turnover=0.01360214913, inventory_turnover=nan, receivables_turnover=nan
+
+    [eastmoney]
+    行1: roe=0.0308, roa=0.002606, gross_profit_margin=nan, net_profit_margin=nan, debt_to_asset=0.915248
+              current_ratio=nan, quick_ratio=nan, asset_turnover=nan, inventory_turnover=nan, receivables_turnover=nan
+    行2: roe=0.0537, roa=0.004497999999999999, gross_profit_margin=nan, net_profit_margin=nan, debt_to_asset=0.916255
+              current_ratio=nan, quick_ratio=nan, asset_turnover=nan, inventory_turnover=nan, receivables_turnover=nan
+
 ================================================================================
   接口: get_trading_calendar (交易日历)
 ================================================================================
@@ -351,7 +423,9 @@
   数据源              行数     列数                   日期范围 状态        
   ------------------------------------------------------------
   mock            118      0 2024-01-02 ~ 2024-06-28 ok        
-  baostock          0      0                    N/A empty     
+  akshare         117      0 2024-01-02 ~ 2024-06-28 ok        
+  eastmoney       117      0 2024-01-02 ~ 2024-06-28 ok        
+  baostock        117      0 2024-01-02 ~ 2024-06-28 ok        
   tushare           0      0                    N/A empty     
   lixinger        117      0 2024-01-02 ~ 2024-06-28 ok        
   jk2bt           ERR          RuntimeError: jk2bt. error     
@@ -369,6 +443,9 @@
   数据源              行数     列数                   日期范围 状态        
   ------------------------------------------------------------
   mock            118      4 2024-01-02 ~ 2024-06-28 ok        
+  akshare         134     12 2024-01-02 ~ 2024-06-28 ok        
+  eastmoney       134     12 2024-01-02 ~ 2024-06-28 ok        
+  tushare           0      0                    N/A empty     
   lixinger        129      6 2024-01-01 ~ 2024-06-27 ok        
   tickflow          0      0                    N/A empty     
   jk2bt           ERR          RuntimeError: jk2bt. error     
@@ -379,6 +456,22 @@
     行1: yield_1y=1.7548, yield_5y=2.4403, yield_10y=2.8074, yield_30y=3.1621
     行2: yield_1y=1.7573, yield_5y=2.4467, yield_10y=2.8017, yield_30y=3.1576
     行3: yield_1y=1.7592, yield_5y=2.4431, yield_10y=2.7916, yield_30y=3.1514
+
+    [akshare]
+    行1: yield_cn_2y=2.2462, yield_cn_5y=2.4374, yield_cn_10y=2.5601, yield_cn_30y=2.8422, yield_cn_spread_10_2=0.3139
+              cn_gdp_yoy=nan, yield_us_2y=4.33, yield_us_5y=3.93, yield_us_10y=3.95, yield_us_30y=4.08, yield_us_spread_10_2=-0.38, us_gdp_yoy=nan
+    行2: yield_cn_2y=2.2558, yield_cn_5y=2.4212, yield_cn_10y=2.5531, yield_cn_30y=2.8402, yield_cn_spread_10_2=0.2973
+              cn_gdp_yoy=nan, yield_us_2y=4.33, yield_us_5y=3.9, yield_us_10y=3.91, yield_us_30y=4.05, yield_us_spread_10_2=-0.42, us_gdp_yoy=nan
+    行3: yield_cn_2y=2.2554, yield_cn_5y=2.4089, yield_cn_10y=2.5368, yield_cn_30y=2.817, yield_cn_spread_10_2=0.2814
+              cn_gdp_yoy=nan, yield_us_2y=4.38, yield_us_5y=3.97, yield_us_10y=3.99, yield_us_30y=4.13, yield_us_spread_10_2=-0.39, us_gdp_yoy=nan
+
+    [eastmoney]
+    行1: 中国国债收益率2年=2.2462, yield_5y=2.4374, yield_10y=2.5601, yield_30y=2.8422, 中国国债收益率10年-2年=0.3139
+              中国GDP年增率=nan, 美国国债收益率2年=4.33, 美国国债收益率5年=3.93, 美国国债收益率10年=3.95, 美国国债收益率30年=4.08, 美国国债收益率10年-2年=-0.38, 美国GDP年增率=nan
+    行2: 中国国债收益率2年=2.2558, yield_5y=2.4212, yield_10y=2.5531, yield_30y=2.8402, 中国国债收益率10年-2年=0.2973
+              中国GDP年增率=nan, 美国国债收益率2年=4.33, 美国国债收益率5年=3.9, 美国国债收益率10年=3.91, 美国国债收益率30年=4.05, 美国国债收益率10年-2年=-0.42, 美国GDP年增率=nan
+    行3: 中国国债收益率2年=2.2554, yield_5y=2.4089, yield_10y=2.5368, yield_30y=2.817, 中国国债收益率10年-2年=0.2814
+              中国GDP年增率=nan, 美国国债收益率2年=4.38, 美国国债收益率5年=3.97, 美国国债收益率10年=3.99, 美国国债收益率30年=4.13, 美国国债收益率10年-2年=-0.39, 美国GDP年增率=nan
 
     [lixinger]
     行1: shibor_3m=0.0245, shibor_1y=0.02532, shibor_on=0.01586, areaCode=cn, lpr_1y=nan
@@ -395,6 +488,9 @@
   数据源              行数     列数                   日期范围 状态        
   ------------------------------------------------------------
   mock            118      5 2024-01-02 ~ 2024-06-28 ok        
+  akshare           0      5                    N/A empty     
+  eastmoney         0     12                    N/A empty     
+  tushare           0      0                    N/A empty     
   lixinger          0      0                    N/A empty     
   tickflow          0      0                    N/A empty     
   jk2bt           ERR          RuntimeError: jk2bt. error     
@@ -413,6 +509,8 @@
   数据源              行数     列数                   日期范围 状态        
   ------------------------------------------------------------
   mock            118      3 2024-01-02 ~ 2024-06-28 ok        
+  akshare         114      3 2024-01-02 ~ 2024-06-28 ok        
+  eastmoney       114     12 2024-01-02 ~ 2024-06-28 ok        
   tushare           0      0                    N/A empty     
   lixinger        117      2 2024-01-01 ~ 2024-06-27 ok        
   tickflow          0      0                    N/A empty     
@@ -424,6 +522,19 @@
     行1: net_inflow=-4602911623.4, buy_amount=45761432475.88, sell_amount=50364344099.28
     行2: net_inflow=-2133782584.8, buy_amount=42646047263.04, sell_amount=44779829847.84
     行3: net_inflow=-5097836889.38, buy_amount=44821519096.09, sell_amount=49919355985.48
+
+    [akshare]
+    行1: net_inflow=-52.693900000000006, buy_amount=441.06559999999996, sell_amount=493.75949999999995
+    行2: net_inflow=16.8905, buy_amount=484.2174, sell_amount=467.3269
+    行3: net_inflow=-39.3636, buy_amount=440.76489999999995, sell_amount=480.1285
+
+    [eastmoney]
+    行1: net_inflow=-52.693900000000006, buy_amount=441.06559999999996, sell_amount=493.75949999999995, 历史累计净买额=1.76303215, 当日资金流入=-33.7373
+              当日余额=1073.7373, 持股市值=1972017499915.61, 领涨股=游族网络, 领涨股-涨跌幅=10.03, 沪深300=2962.28, 沪深300-涨跌幅=-0.43, 领涨股-代码=002174.SZ
+    行2: net_inflow=16.8905, buy_amount=484.2174, sell_amount=467.3269, 历史累计净买额=1.7647211999999999, 当日资金流入=39.3776
+              当日余额=1000.6224000000001, 持股市值=1968431710505.26, 领涨股=华森制药, 领涨股-涨跌幅=10.03, 沪深300=2967.25, 沪深300-涨跌幅=0.17, 领涨股-代码=002907.SZ
+    行3: net_inflow=-39.3636, buy_amount=440.76489999999995, sell_amount=480.1285, 历史累计净买额=1.7607848400000004, 当日资金流入=-14.739
+              当日余额=1054.739, 持股市值=1948155623686.45, 领涨股=成都先导, 领涨股-涨跌幅=14.34, 沪深300=2954.35, 沪深300-涨跌幅=-0.43, 领涨股-代码=688222.SH
 
     [lixinger]
     行1: net_inflow=1448729414267.0, hold_ratio=0.03096111188865068

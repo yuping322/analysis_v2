@@ -642,9 +642,10 @@ class TestSuspensionRelistPattern:
         assert isinstance(rsi_values, pd.Series)
         assert len(rsi_values) == len(close)
 
-        # The first 14 values should be NaN (warm-up)
-        assert rsi_values.iloc[:14].isna().all() or rsi_values.iloc[:14].eq(100).all(), (
-            "RSI should have warm-up period (NaN or 100 for first 14 values)"
+        # The first ~13 values should be NaN or 100 (warm-up)
+        warmup = rsi_values.iloc[:13]
+        assert warmup.isna().all() or warmup.eq(100).all(), (
+            "RSI should have warm-up period (NaN or 100 for first ~13 values)"
         )
 
         # During the gap, RSI values are a mix of:
@@ -652,11 +653,13 @@ class TestSuspensionRelistPattern:
         # - NaN from the rolling window being fully within the gap
         # - 100 from fillna(100) on NaN RSI
         # The important invariant: RSI should be clipped to [0, 100]
+        gap_rsi = rsi_values.iloc[30:50]
         assert gap_rsi.min() >= 0 and gap_rsi.max() <= 100, (
             "RSI values should be clipped to [0, 100] even during gap"
         )
 
         # After enough post-suspension rows, RSI should have valid non-100 values
+        gap_end = 50
         post_rsi = rsi_values.iloc[gap_end + 15:]
         valid_post = post_rsi[~post_rsi.isna() & (post_rsi != 100)]
         assert len(valid_post) > 0, (

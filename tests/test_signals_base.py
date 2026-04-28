@@ -15,6 +15,7 @@ import pytest
 
 from analysis_v2.signals.base import SignalBase, SignalDetector
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
+from analysis_v2.data.mock_adapter import MockDataSource
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -75,88 +76,6 @@ class FailingSignal(SignalBase):
 
     def detect(self, symbol, end_date=None):
         raise RuntimeError("Signal detection failed")
-
-
-class MockDataSource(AbstractDataSource):
-    """Minimal mock data source for testing."""
-
-    def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
-        return pd.DataFrame()
-
-    def get_stock_daily_batch(self, symbols, start_date=None, end_date=None, count=None, adjust="qfq"):
-        return {}
-
-    def get_stock_minute(self, symbol, date, freq="5min"):
-        return pd.DataFrame()
-
-    def get_call_auction(self, symbol, date):
-        return pd.DataFrame()
-
-    def get_valuation(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_valuation_batch(self, symbols, start_date=None, end_date=None):
-        return {}
-
-    def get_index_valuation(self, index_symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_financial(self, symbol, table, period="quarterly"):
-        return pd.DataFrame()
-
-    def get_finance_indicators(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_dividend(self, symbol):
-        return pd.DataFrame()
-
-    def get_index_daily(self, symbol, start_date=None, end_date=None, count=None):
-        return pd.DataFrame()
-
-    def get_index_components(self, index_symbol, date):
-        return []
-
-    def get_industry_daily(self, industry_name, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_industry_list(self, level="sw_l1"):
-        return []
-
-    def get_industry_classification(self, symbols, level="sw_l1"):
-        return pd.DataFrame()
-
-    def get_bond_yield(self, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_market_spot(self, date):
-        return pd.DataFrame()
-
-    def get_money_flow(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_north_money(self, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_north_money_holdings(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_analyst_forecast(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_shareholder_data(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_macro_indicator(self, indicator_type, start_date=None, end_date=None):
-        return pd.DataFrame()
-
-    def get_trading_calendar(self, start_date=None, end_date=None):
-        return pd.DatetimeIndex([])
-
-    def get_stock_info(self, symbol):
-        return {}
-
-    def get_margin_trading(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
 
 
 # ─── SignalBase: Abstract method enforcement ─────────────────────────────────
