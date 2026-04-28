@@ -776,7 +776,7 @@ class MockDataSource(AbstractDataSource):
             # 营业净收益（营业收入 - 营业成本 - 期间费用）
             net_operate_income = revenues - costs - (revenues * rng.uniform(0.02, 0.10) * rng.uniform(0.95, 1.05, n))
 
-            return pd.DataFrame({
+            df = pd.DataFrame({
                 "营业收入": np.round(revenues, 2),
                 "营业成本": np.round(costs, 2),
                 "营业利润": np.round(operating_profit, 2),
@@ -796,6 +796,31 @@ class MockDataSource(AbstractDataSource):
                 "投资收益": np.round(invest_income_associates, 2),
                 "营业净收益": np.round(net_operate_income, 2),
             }, index=pd.DatetimeIndex(dates))
+
+            col_map = {
+                "营业收入": "operating_revenue",
+                "营业成本": "operating_cost",
+                "营业利润": "operating_profit",
+                "利润总额": "total_profit",
+                "净利润": "net_profit",
+                "净利润(归属母公司股东的净利润)": "net_profit_parent",
+                "归属于母公司股东的净利润": "net_profit_parent",
+                "每股收益": "eps",
+                "营业总收入": "operating_revenue",
+                "销售费用": "sale_expense",
+                "管理费用": "admin_expense",
+                "财务费用": "financial_expense",
+                "利息支出": "interest_expense",
+                "所得税费用": "income_tax_expense",
+                "扣除非经常性损益后的净利润": "adjusted_net_profit",
+            }
+            standard_cols = [
+                "net_profit", "operating_revenue", "operating_cost", "operating_profit",
+                "total_profit", "net_profit_parent", "sale_expense", "admin_expense",
+                "financial_expense", "interest_expense", "income_tax_expense", "eps",
+                "adjusted_net_profit",
+            ]
+            return df.rename(columns=col_map)[[c for c in standard_cols if c in df.columns]]
 
         elif table == "balance":
             # 资产负债表
@@ -823,7 +848,7 @@ class MockDataSource(AbstractDataSource):
             accounts_payable = revenues * rng.uniform(0.04, 0.25)
             inventory = revenues * rng.uniform(0.05, 0.35)
 
-            return pd.DataFrame({
+            df = pd.DataFrame({
                 "资产总计": np.round(total_assets, 2),
                 "流动资产合计": np.round(current_assets, 2),
                 "非流动资产合计": np.round(non_current_assets, 2),
@@ -843,6 +868,36 @@ class MockDataSource(AbstractDataSource):
                 "总股本": np.round(chars["market_cap"] / (base_price if (base_price := chars["base_price"]) > 0 else 10), 0).astype(int),
             }, index=pd.DatetimeIndex(dates))
 
+            col_map = {
+                "资产总计": "total_assets",
+                "流动资产合计": "current_assets",
+                "非流动资产合计": "non_current_assets",
+                "负债合计": "total_liabilities",
+                "流动负债合计": "current_liabilities",
+                "非流动负债合计": "non_current_liabilities",
+                "股东权益合计": "total_equity",
+                "应收账款": "accounts_receivable",
+                "应付账款": "accounts_payable",
+                "存货": "inventory",
+                "应收票据": "notes_receivable",
+                "预付账款": "prepayments",
+                "长期借款": "long_term_debt",
+                "应付债券": "bonds_payable",
+                "货币资金": "monetary_fund",
+                "固定资产": "fixed_assets",
+                "总股本": "total_shares",
+            }
+            standard_cols = [
+                "total_assets", "total_liabilities", "total_equity", "current_assets",
+                "current_liabilities", "inventory", "accounts_receivable", "accounts_payable",
+                "notes_receivable", "notes_payable", "advance_receipts", "cash_equivalents",
+                "fixed_assets", "total_shares", "long_term_debt", "bonds_payable",
+                "intangible_assets", "goodwill", "non_current_liabilities", "prepayments",
+                "monetary_fund", "construction_in_progress", "engineering_materials",
+                "contract_liability",
+            ]
+            return df.rename(columns=col_map)[[c for c in standard_cols if c in df.columns]]
+
         else:  # cashflow
             # 现金流量表
             # 经营现金流 = 净利润 * 经营现金转化率（通常 0.8-1.5）
@@ -860,12 +915,18 @@ class MockDataSource(AbstractDataSource):
             # 现金净增加额
             net_cash_flow = operating_cash_flow + investing_cash_flow + financing_cash_flow
 
-            return pd.DataFrame({
+            df = pd.DataFrame({
                 "经营活动产生的现金流量净额": np.round(operating_cash_flow, 2),
                 "投资活动产生的现金流量净额": np.round(investing_cash_flow, 2),
                 "筹资活动产生的现金流量净额": np.round(financing_cash_flow, 2),
                 "现金及现金等价物净增加额": np.round(net_cash_flow, 2),
             }, index=pd.DatetimeIndex(dates))
+
+            col_map = {
+                "经营活动产生的现金流量净额": "operating_cash_flow",
+            }
+            standard_cols = ["operating_cash_flow", "goods_sale_cash"]
+            return df.rename(columns=col_map)[[c for c in standard_cols if c in df.columns]]
 
     def get_finance_indicators(
         self,

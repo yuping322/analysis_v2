@@ -99,7 +99,30 @@ class EFinanceDataSource(AbstractDataSource):
         return result
 
     def get_stock_minute(self, symbol: str, date: str, freq: MinuteFreq = "5min") -> pd.DataFrame:
-        raise NotImplementedError("eFinance does not support get_stock_minute")
+        try:
+            self._ensure_efinance()
+            code = self._normalize_symbol(symbol)
+            freq_map = {"1min": 1, "5min": 5, "15min": 15, "30min": 30, "60min": 60}
+            klt = freq_map.get(freq, 5)
+            df = self._efinance.stock.get_quote_history(code, klt=klt)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            drop_cols = [col for col in ["股票名称", "股票代码"] if col in df.columns]
+            df = df.drop(columns=drop_cols)
+            col_map = {
+                "日期": "date", "开盘": "open", "最高": "high", "最低": "low", "收盘": "close",
+                "成交量": "volume", "成交额": "amount",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                date_ts = pd.Timestamp(date)
+                df = df[df["date"].astype(str).str.startswith(date_ts.strftime("%Y-%m-%d"))]
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            return df
+        except Exception as e:
+            logger.error(f"get_stock_minute for {symbol}: {e}")
+            return pd.DataFrame()
 
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
         return pd.DataFrame()
@@ -219,7 +242,7 @@ class EFinanceDataSource(AbstractDataSource):
         raise NotImplementedError("eFinance does not support get_trading_calendar")
 
     def get_stock_info(self, symbol: str) -> Dict:
-        return {}
+        raise NotImplementedError("eFinance does not support get_stock_info")
 
     def get_ah_premium(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         raise NotImplementedError("eFinance does not support get_ah_premium")
@@ -229,49 +252,92 @@ class EFinanceDataSource(AbstractDataSource):
 
     # ==================== 7-12. 扩展方法 ====================
 
-    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_limit_down_pool(self, date: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_limit_list(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_block_deal_summary(self, date: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_restricted_release(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_goodwill_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_performance_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_performance_express(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_institutional_research(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_concept_list(self) -> pd.DataFrame: return pd.DataFrame()
-    def get_concept_constituents(self, concept_code: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_stock_industry(self, symbol: str) -> Dict: return {}
-    def get_name_history(self, symbol: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_st_stocks(self) -> List[str]: return []
-    def get_etf_list(self) -> pd.DataFrame: return pd.DataFrame()
-    def get_etf_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_fund_nav(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_convert_bond_list(self) -> pd.DataFrame: return pd.DataFrame()
-    def get_convert_bond_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_lof_list(self) -> pd.DataFrame: return pd.DataFrame()
-    def get_cpi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_ppi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_shibor_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_social_financing(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_foreign_trade(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_macro_series(self, indicators: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_top_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_top10_float_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_institution_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_shareholder_changes(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
+    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_dragon_tiger_list")
+    def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_dragon_tiger_summary")
+    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_limit_up_pool")
+    def get_limit_down_pool(self, date: str) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_limit_down_pool")
+    def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_limit_stats")
+    def get_limit_list(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_limit_list")
+    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_block_deal")
+    def get_block_deal_summary(self, date: str) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_block_deal_summary")
+    def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_equity_pledge")
+    def get_restricted_release(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_restricted_release")
+    def get_goodwill_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_goodwill_data")
+    def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_repurchase_data")
+    def get_performance_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_performance_forecast")
+    def get_performance_express(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_performance_express")
+    def get_institutional_research(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_institutional_research")
+    def get_concept_list(self) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_concept_list")
+    def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_concept_constituents")
+    def get_stock_industry(self, symbol: str) -> Dict:
+        raise NotImplementedError("eFinance does not support get_stock_industry")
+    def get_name_history(self, symbol: str) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_name_history")
+    def get_st_stocks(self) -> List[str]:
+        raise NotImplementedError("eFinance does not support get_st_stocks")
+    def get_etf_list(self) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_etf_list")
+    def get_etf_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_etf_hist")
+    def get_fund_nav(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_fund_nav")
+    def get_convert_bond_list(self) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_convert_bond_list")
+    def get_convert_bond_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_convert_bond_hist")
+    def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_fund_portfolio")
+    def get_lof_list(self) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_lof_list")
+    def get_cpi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_cpi_data")
+    def get_ppi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_ppi_data")
+    def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_pmi_index")
+    def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_m2_supply")
+    def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_gdp")
+    def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_gold_price")
+    def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_crude_oil")
+    def get_shibor_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_shibor_rate")
+    def get_social_financing(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_social_financing")
+    def get_foreign_trade(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_foreign_trade")
+    def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_currency_exchange_rate")
+    def get_macro_series(self, indicators: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_macro_series")
+    def get_top_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_top_shareholders")
+    def get_top10_float_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_top10_float_shareholders")
+    def get_institution_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_institution_holdings")
+    def get_shareholder_changes(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_shareholder_changes")
 
 
 def init_efinance_data_source() -> None:

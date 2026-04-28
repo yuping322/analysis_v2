@@ -825,7 +825,7 @@ class SharpeRatio20RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -846,7 +846,7 @@ class SharpeRatio60RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -867,7 +867,7 @@ class SharpeRatio120RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -890,7 +890,7 @@ class Variance20RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -907,7 +907,7 @@ class Variance60RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -924,7 +924,7 @@ class Variance120RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -943,7 +943,7 @@ class Skewness20RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -960,7 +960,7 @@ class Skewness60RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -977,7 +977,7 @@ class Skewness120RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -996,7 +996,7 @@ class Kurtosis20RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -1013,7 +1013,7 @@ class Kurtosis60RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -1030,7 +1030,7 @@ class Kurtosis120RiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)

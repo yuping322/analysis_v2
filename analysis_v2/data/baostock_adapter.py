@@ -164,8 +164,9 @@ class BaoStockDataSource(AbstractDataSource):
         try:
             self._ensure_connected()
             bs_symbol = self._normalize_symbol(symbol)
-            # BaoStock provides PE/PB/PS/PCF through query_history_k_data_plus
-            fields = "date,peTTM,pb,psTTM,pcfTTM"
+            # BaoStock only supports peTTM and psTTM fields
+            # pb and pcfTTM fields return error_code 10004012
+            fields = "date,peTTM,psTTM"
 
             # Estimate date range if not provided
             start = start_date or (pd.Timestamp.today() - pd.Timedelta(days=365*3)).strftime("%Y-%m-%d")
@@ -175,16 +176,19 @@ class BaoStockDataSource(AbstractDataSource):
                 bs_symbol, fields,
                 start_date=start,
                 end_date=end,
-                frequency="d", adjustflag="3",
+                frequency="d", adjustflag="2",
             )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
             df = self._set_datetime_index(df, "date")
-            df = df.rename(columns={"peTTM": "pe_ratio", "pb": "pb_ratio", "psTTM": "ps_ratio", "pcfTTM": "pcf_ratio"})
-            df = self._to_numeric_cols(df, ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio"])
+            df = df.rename(columns={"peTTM": "pe_ratio", "psTTM": "ps_ratio"})
+            df = self._to_numeric_cols(df, ["pe_ratio", "ps_ratio"])
+            # Add pb_ratio and pcf_ratio as NaN since BaoStock doesn't support them
+            df["pb_ratio"] = None
+            df["pcf_ratio"] = None
             # Remove rows where all valuation fields are empty
-            val_cols = [c for c in ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio"] if c in df.columns]
+            val_cols = [c for c in ["pe_ratio", "ps_ratio"] if c in df.columns]
             if val_cols:
                 df = df.dropna(subset=val_cols, how="all")
             if df.empty:

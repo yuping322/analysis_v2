@@ -187,7 +187,8 @@ class ScoreFactor(FactorBase):
             weights = [1.0 / len(factors)] * len(factors)
 
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        # 需要更多历史数据用于Z-Score标准化
+        fetch_count = count if count is not None and count > 0 else 500
 
         score: Optional[pd.Series] = None
 
@@ -203,6 +204,19 @@ class ScoreFactor(FactorBase):
 
             if factor_series.empty:
                 continue
+
+            # 对于低频数据（财务指标），向前填充到高频
+            if len(factor_series) < fetch_count * 0.5:
+                # 获取估值因子的日期索引作为参考
+                if score is not None:
+                    factor_series = factor_series.reindex(score.index).ffill()
+                else:
+                    # 先获取一个高频因子作为参考
+                    ref_factor = FactorRegistry.get("pe_ratio")
+                    if ref_factor:
+                        ref_series = ref_factor.compute(symbol, end_date=end_date, count=fetch_count)
+                        if not ref_series.empty:
+                            factor_series = factor_series.reindex(ref_series.index).ffill()
 
             mean_vals = factor_series.expanding(min_periods=1).mean().shift(1)
             std_vals = factor_series.expanding(min_periods=2).std().shift(1)

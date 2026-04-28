@@ -338,3 +338,140 @@ def forward_fill_to_calendar(
     else:
         result = result.ffill()
     return result
+
+
+def rename_columns_safe(df: pd.DataFrame, col_map: dict) -> pd.DataFrame:
+    """
+    安全重命名 DataFrame 列，只映射存在的列。
+
+    Args:
+        df: 待处理的 DataFrame
+        col_map: 列名映射字典 {原列名: 新列名}
+
+    Returns:
+        重命名后的 DataFrame
+
+    示例:
+        col_map = {"日期": "date", "开盘": "open", "最高": "high"}
+        df = rename_columns_safe(df, col_map)
+    """
+    if df is None or df.empty:
+        return df
+    rename_dict = {k: v for k, v in col_map.items() if k in df.columns}
+    return df.rename(columns=rename_dict)
+
+
+def ensure_numeric(df: pd.DataFrame, cols: list) -> pd.DataFrame:
+    """
+    批量将指定列转换为数值类型。
+
+    Args:
+        df: 待处理的 DataFrame
+        cols: 需要转换的列名列表
+
+    Returns:
+        转换后的 DataFrame
+
+    示例:
+        df = ensure_numeric(df, ["open", "high", "low", "close"])
+    """
+    if df is None or df.empty:
+        return df
+    df = df.copy()
+    for col in cols:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df
+
+
+def ensure_datetime_index(
+    df: pd.DataFrame,
+    date_col: str = "date",
+    drop_col: bool = True,
+) -> pd.DataFrame:
+    """
+    将指定列转换为 DatetimeIndex。
+
+    Args:
+        df: 待处理的 DataFrame
+        date_col: 作为日期的列名，默认 "date"
+        drop_col: 是否删除原日期列，默认 True
+
+    Returns:
+        以日期为索引的 DataFrame
+
+    示例:
+        df = ensure_datetime_index(df, "date")
+    """
+    if df is None or df.empty:
+        return df
+    df = df.copy()
+    if date_col in df.columns:
+        df[date_col] = pd.to_datetime(df[date_col])
+        df = df.set_index(date_col)
+        if drop_col and date_col in df.columns:
+            df = df.drop(columns=[date_col], errors="ignore")
+    df.index = pd.DatetimeIndex(df.index)
+    return df.sort_index()
+
+
+def keep_columns(df: pd.DataFrame, columns: list, fill_na: bool = False) -> pd.DataFrame:
+    """
+    只保留指定的列，过滤掉其他列。
+
+    Args:
+        df: 待处理的 DataFrame
+        columns: 要保留的列名列表
+        fill_na: 是否用 NaN 填充不存在的列，默认 False
+
+    Returns:
+        只包含指定列的 DataFrame
+
+    示例:
+        df = keep_columns(df, ["open", "high", "low", "close", "volume"])
+    """
+    if df is None or df.empty:
+        return df
+    df = df.copy()
+    if fill_na:
+        for col in columns:
+            if col not in df.columns:
+                df[col] = np.nan
+    existing_cols = [col for col in columns if col in df.columns]
+    return df[existing_cols]
+
+
+def merge_on_date(
+    dfs: list,
+    how: str = "outer",
+    date_col: str = "date",
+) -> pd.DataFrame:
+    """
+    合并多个 DataFrame，按日期列对齐。
+
+    Args:
+        dfs: DataFrame 列表
+        how: 合并方式，"inner", "outer", "left", "right"
+        date_col: 日期列名
+
+    Returns:
+        合并后的 DataFrame
+    """
+    if not dfs:
+        return pd.DataFrame()
+    result = dfs[0]
+    for df in dfs[1:]:
+        if df is None or df.empty:
+            continue
+        if result.empty:
+            result = df
+            continue
+        if date_col in result.columns and date_col in df.columns:
+            result = pd.merge(result, df, on=date_col, how=how)
+        elif date_col in result.columns:
+            result = pd.merge(result, df, left_on=date_col, right_index=True, how=how)
+        elif date_col in df.columns:
+            result = pd.merge(result, df, left_index=True, right_on=date_col, how=how)
+        else:
+            result = pd.concat([result, df], axis=1)
+    return result

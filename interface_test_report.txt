@@ -1,6 +1,6 @@
 ================================================================================
   全接口跨数据源测试报告
-  时间: 2026-04-28 01:03:35
+  时间: 2026-04-28 11:58:16
   数据源: mock, baostock, efinance, tushare
   测试接口数: 72
 ================================================================================
@@ -9,9 +9,9 @@
 
 数据源                   成功      未实现       错误       覆盖接口
 -------------------------------------------------------
-mock                  72        0        0         72
+mock                  69        0        3         72
 baostock              52       20        0         72
-efinance              50       22        0         72
+efinance               7       65        0         72
 tushare               58       14        0         72
 
 --- 按分类详细结果 ---
@@ -22,61 +22,61 @@ tushare               58       14        0         72
 ======================================================================
 
   接口: get_stock_daily
-    [mock        ] SUCCESS  (10 rows, 7 cols, 3ms)
+    [mock        ] SUCCESS  (10 rows, 7 cols, 2ms)
       列: open, high, low, close, volume, amount, turnover_rate
       示例: {'open': 9.76, 'high': 10.0, 'low': 9.53, 'close': 9.76, 'volume': 5978649, 'amount': 58340537.17, 'turnover_rate': 0.00...
-    [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [baostock    ] SUCCESS  (0 rows, 0 cols, 75049ms)
+    [efinance    ] SUCCESS  (10 rows, 10 cols, 223ms)
+      列: open, close, high, low, volume, amount, amplitude, change_pct, change, turnover_rate
+      示例: {'open': 9.29, 'close': 9.26, 'high': 9.32, 'low': 9.24, 'volume': 681217, 'amount': 688669914.12, 'amplitude': 0.86, 'c...
+    [tushare     ] SUCCESS  (10 rows, 10 cols, 71ms)
+      列: ts_code, open, high, low, close, pre_close, change, pct_chg, volume, amount
+      示例: {'ts_code': '000001.SZ', 'open': 10.13, 'high': 10.16, 'low': 10.08, 'close': 10.1, 'pre_close': 10.18, 'change': -0.08,...
     列名对比:
       共有列 (0): 
+      [efinance] 独有: amount, amplitude, change, change_pct, close, high, low, open, turnover_rate, volume
       [mock] 独有: amount, close, high, low, open, turnover_rate, volume
+      [tushare] 独有: amount, change, close, high, low, open, pct_chg, pre_close, ts_code, volume
 
   接口: get_stock_daily_batch
-    [mock        ] SUCCESS  (1 rows, 3 cols, 28ms)
+    [mock        ] SUCCESS  (1 rows, 3 cols, 25ms)
       列: 000001, 000002, 600000
       示例: {'000001':             open  high   low  close    volume       amount  turnover_rate
 date                               ...
-    [baostock    ] SUCCESS  (1 rows, 3 cols, 0ms)
+    [baostock    ] SUCCESS  (1 rows, 3 cols, 1ms)
       列: 000001, 000002, 600000
       示例: {'000001': Empty DataFrame
 Columns: []
 Index: [], '000002': Empty DataFrame
 Columns: []
 Index: [], '600000': Empty DataF...
-    [efinance    ] SUCCESS  (1 rows, 3 cols, 313ms)
+    [efinance    ] SUCCESS  (1 rows, 3 cols, 792ms)
       列: 000001, 000002, 600000
-      示例: {'000001': Empty DataFrame
-Columns: []
-Index: [], '000002': Empty DataFrame
-Columns: []
-Index: [], '600000': Empty DataF...
-    [tushare     ] SUCCESS  (1 rows, 3 cols, 617ms)
+      示例: {'000001':              open  close   high  ...  change_pct  change  turnover_rate
+date                             ... ...
+    [tushare     ] SUCCESS  (1 rows, 3 cols, 1138ms)
       列: 000001, 000002, 600000
-      示例: {'000001': Empty DataFrame
-Columns: []
-Index: [], '000002': Empty DataFrame
-Columns: []
-Index: [], '600000': Empty DataF...
+      示例: {'000001':               ts_code   open   high  ...  pct_chg      volume       amount
+date                              ...
     列名对比:
       共有列 (3): 000001, 000002, 600000
 
   接口: get_stock_minute
-    [mock        ] SUCCESS  (48 rows, 6 cols, 1ms)
+    [mock        ] SUCCESS  (48 rows, 6 cols, 0ms)
       列: open, high, low, close, volume, amount
       示例: {'open': 10.12, 'high': 10.12, 'low': 10.12, 'close': 10.12, 'volume': 115978, 'amount': 1174143.44}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] NOT_IMPL
+    [efinance    ] SUCCESS  (0 rows, 0 cols, 44ms)
     [tushare     ] NOT_IMPL
     列名对比:
       共有列 (0): 
       [mock] 独有: amount, close, high, low, open, volume
 
   接口: get_call_auction
-    [mock        ] SUCCESS  (21 rows, 5 cols, 1ms)
+    [mock        ] SUCCESS  (21 rows, 5 cols, 0ms)
       列: price, volume, amount, bid_volume, ask_volume
       示例: {'price': 9.96, 'volume': 351, 'amount': 3495.33, 'bid_volume': 326, 'ask_volume': 320}
-    [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [baostock    ] SUCCESS  (0 rows, 0 cols, 1ms)
     [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
     [tushare     ] NOT_IMPL
     列名对比:
@@ -88,22 +88,22 @@ Index: [], '600000': Empty DataF...
 ======================================================================
 
   接口: get_valuation
-    [mock        ] SUCCESS  (118 rows, 6 cols, 2ms)
+    [mock        ] SUCCESS  (118 rows, 6 cols, 1ms)
       列: pe_ratio, pb_ratio, ps_ratio, pcf_ratio, market_cap, circulating_market_cap
       示例: {'pe_ratio': 24.99, 'pb_ratio': 3.92, 'ps_ratio': 4.4, 'pcf_ratio': 17.27, 'market_cap': 380846685708.21, 'circulating_m...
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 1ms)
+    [tushare     ] SUCCESS  (0 rows, 0 cols, 34ms)
     列名对比:
       共有列 (0): 
       [mock] 独有: circulating_market_cap, market_cap, pb_ratio, pcf_ratio, pe_ratio, ps_ratio
 
   接口: get_valuation_batch
-    [mock        ] SUCCESS  (1 rows, 3 cols, 4ms)
+    [mock        ] SUCCESS  (1 rows, 3 cols, 3ms)
       列: 000001, 000002, 600000
       示例: {'000001':             pe_ratio  pb_ratio  ...    market_cap  circulating_market_cap
 2024-01-02     24.99      3.92  ......
-    [baostock    ] SUCCESS  (1 rows, 3 cols, 0ms)
+    [baostock    ] SUCCESS  (1 rows, 3 cols, 1ms)
       列: 000001, 000002, 600000
       示例: {'000001': Empty DataFrame
 Columns: []
@@ -117,7 +117,7 @@ Columns: []
 Index: [], '000002': Empty DataFrame
 Columns: []
 Index: [], '600000': Empty DataF...
-    [tushare     ] SUCCESS  (1 rows, 3 cols, 1ms)
+    [tushare     ] SUCCESS  (1 rows, 3 cols, 86ms)
       列: 000001, 000002, 600000
       示例: {'000001': Empty DataFrame
 Columns: []
@@ -140,45 +140,36 @@ Index: [], '600000': Empty DataF...
 ======================================================================
 
   接口: get_financial_income
-    [mock        ] SUCCESS  (55 rows, 16 cols, 1ms)
-      列: 营业收入, 营业成本, 营业利润, 利润总额, 净利润, 净利润(归属母公司股东的净利润), 归属于母公司股东的净利润, 每股收益, 营业总收入, 销售费用, 管理费用, 财务费用 ... (+4)
-      示例: {'营业收入': 134441561502.44, '营业成本': 98763859985.04, '营业利润': 21953217550.08, '利润总额': 20872766276.51, '净利润': 15934697873.03,...
-    [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [mock        ] ERROR  IndexError: list index out of range
+    [baostock    ] SUCCESS  (0 rows, 0 cols, 1ms)
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 1ms)
+    [tushare     ] SUCCESS  (0 rows, 0 cols, 37ms)
     列名对比:
       共有列 (0): 
-      [mock] 独有: 净利润, 净利润(归属母公司股东的净利润), 利息支出, 利润总额, 归属于母公司股东的净利润, 所得税费用, 扣除非经常性损益后的净利润, 每股收益, 管理费用, 营业利润, 营业总收入, 营业成本, 营业收入, 财务费用, 资产减值损失, 销售费用
 
   接口: get_financial_balance
-    [mock        ] SUCCESS  (55 rows, 17 cols, 1ms)
-      列: 资产总计, 流动资产合计, 非流动资产合计, 负债合计, 流动负债合计, 非流动负债合计, 股东权益合计, 应收账款, 应付账款, 存货, 应收票据, 预付账款 ... (+5)
-      示例: {'资产总计': 140563637429.48, '流动资产合计': 80299774468.99, '非流动资产合计': 60263862960.49, '负债合计': 66396266256.85, '流动负债合计': 4220612...
-    [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [mock        ] ERROR  IndexError: list index out of range
+    [baostock    ] SUCCESS  (0 rows, 0 cols, 1ms)
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [tushare     ] SUCCESS  (0 rows, 0 cols, 32ms)
     列名对比:
       共有列 (0): 
-      [mock] 独有: 固定资产, 存货, 应付债券, 应付账款, 应收票据, 应收账款, 总股本, 流动负债合计, 流动资产合计, 股东权益合计, 负债合计, 货币资金, 资产总计, 长期借款, 非流动负债合计, 非流动资产合计, 预付账款
 
   接口: get_financial_cashflow
-    [mock        ] SUCCESS  (55 rows, 4 cols, 1ms)
-      列: 经营活动产生的现金流量净额, 投资活动产生的现金流量净额, 筹资活动产生的现金流量净额, 现金及现金等价物净增加额
-      示例: {'经营活动产生的现金流量净额': 29671625459.93, '投资活动产生的现金流量净额': -4887776628.72, '筹资活动产生的现金流量净额': -22474176.12, '现金及现金等价物净增加额': 247613...
+    [mock        ] ERROR  IndexError: list index out of range
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [tushare     ] SUCCESS  (0 rows, 0 cols, 31ms)
     列名对比:
       共有列 (0): 
-      [mock] 独有: 投资活动产生的现金流量净额, 现金及现金等价物净增加额, 筹资活动产生的现金流量净额, 经营活动产生的现金流量净额
 
   接口: get_finance_indicators
-    [mock        ] SUCCESS  (2 rows, 10 cols, 1ms)
+    [mock        ] SUCCESS  (2 rows, 10 cols, 0ms)
       列: roe, roa, gross_profit_margin, net_profit_margin, debt_to_asset, current_ratio, quick_ratio, asset_turnover, inventory_turnover, receivables_turnover
       示例: {'roe': 14.11, 'roa': 7.93, 'gross_profit_margin': 36.24, 'net_profit_margin': 16.9, 'debt_to_asset': 36.49, 'current_ra...
-    [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [baostock    ] SUCCESS  (0 rows, 0 cols, 1ms)
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [tushare     ] SUCCESS  (0 rows, 0 cols, 32ms)
     列名对比:
       共有列 (0): 
       [mock] 独有: asset_turnover, current_ratio, debt_to_asset, gross_profit_margin, inventory_turnover, net_profit_margin, quick_ratio, receivables_turnover, roa, roe
@@ -187,12 +178,15 @@ Index: [], '600000': Empty DataF...
     [mock        ] SUCCESS  (8 rows, 3 cols, 0ms)
       列: cash_dividend, stock_dividend, stock_split
       示例: {'cash_dividend': 0.47, 'stock_dividend': 0.1, 'stock_split': 0.5}
-    [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [baostock    ] SUCCESS  (0 rows, 0 cols, 1ms)
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [tushare     ] SUCCESS  (51 rows, 14 cols, 32ms)
+      列: ts_code, end_date, ann_date, div_proc, stk_div, stk_bo_rate, stk_co_rate, cash_div, cash_div_tax, record_date, ex_date, pay_date ... (+2)
+      示例: {'ts_code': '000001.SZ', 'end_date': '20251231', 'ann_date': '20260321', 'div_proc': '预案', 'stk_div': 0.0, 'stk_bo_rate'...
     列名对比:
       共有列 (0): 
       [mock] 独有: cash_dividend, stock_dividend, stock_split
+      [tushare] 独有: ann_date, cash_div, cash_div_tax, div_listdate, div_proc, end_date, ex_date, imp_ann_date, pay_date, record_date, stk_bo_rate, stk_co_rate, stk_div, ts_code
 
 ======================================================================
   指数与行业 (5)
@@ -203,20 +197,23 @@ Index: [], '600000': Empty DataF...
       列: open, high, low, close, volume, amount
       示例: {'open': 4571.86, 'high': 4610.82, 'low': 4539.4, 'close': 4574.32, 'volume': 41886511995, 'amount': 191602209770198.62}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 1ms)
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] SUCCESS  (10 rows, 10 cols, 106ms)
+      列: open, close, high, low, volume, amount, amplitude, change_pct, change, turnover_rate
+      示例: {'open': 3521.44, 'close': 3536.2, 'high': 3540.79, 'low': 3520.74, 'volume': 137433438, 'amount': 232293851893.9, 'ampl...
+    [tushare     ] SUCCESS  (0 rows, 0 cols, 34ms)
     列名对比:
       共有列 (0): 
+      [efinance] 独有: amount, amplitude, change, change_pct, close, high, low, open, turnover_rate, volume
       [mock] 独有: amount, close, high, low, open, volume
 
   接口: get_index_components
     [mock        ] SUCCESS  (294 rows, 1 cols, 1ms)
       列: items
-      示例: ['002325.XSHE', '605674.XSHG', '002742.XSHE']
+      示例: ['605679.XSHG', '603094.XSHG', '300914.XSHE']
     [baostock    ] SUCCESS  (0 rows, 1 cols, 0ms)
       列: items
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 1 cols, 0ms)
+    [tushare     ] SUCCESS  (0 rows, 1 cols, 35ms)
       列: items
     列名对比:
       共有列 (1): items
@@ -261,15 +258,17 @@ Index: [], '600000': Empty DataF...
     [tushare     ] NOT_IMPL
 
   接口: get_market_spot
-    [mock        ] SUCCESS  (200 rows, 9 cols, 2ms)
+    [mock        ] SUCCESS  (200 rows, 9 cols, 1ms)
       列: name, close, change_pct, volume, amount, market_cap, pe_ratio, pb_ratio, turnover_rate
       示例: {'name': '模拟股票000595', 'close': 7.54, 'change_pct': -2.86, 'volume': 3663628, 'amount': 27627192.48, 'market_cap': 55932...
     [baostock    ] NOT_IMPL
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] SUCCESS  (5846 rows, 8 cols, 333ms)
+      列: name, close, change_pct, volume, amount, market_cap, pe_ratio, turnover_rate
+      示例: {'name': '美邦科技', 'close': 14.78, 'change_pct': 23.68, 'volume': 80254.0, 'amount': 109310933.06, 'market_cap': 122969600...
     [tushare     ] NOT_IMPL
     列名对比:
-      共有列 (0): 
-      [mock] 独有: amount, change_pct, close, market_cap, name, pb_ratio, pe_ratio, turnover_rate, volume
+      共有列 (8): amount, change_pct, close, market_cap, name, pe_ratio, turnover_rate, volume
+      [mock] 独有: pb_ratio
 
   接口: get_money_flow
     [mock        ] SUCCESS  (118 rows, 5 cols, 1ms)
@@ -285,10 +284,13 @@ Index: [], '600000': Empty DataF...
       示例: {'net_inflow': -4602911623.4, 'buy_amount': 45761432475.88, 'sell_amount': 50364344099.28}
     [baostock    ] NOT_IMPL
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [tushare     ] SUCCESS  (114 rows, 6 cols, 39ms)
+      列: ggt_ss, ggt_sz, hgt, sgt, north_money, south_money
+      示例: {'ggt_ss': '15196.43', 'ggt_sz': '13741.32', 'hgt': '-1118.83', 'sgt': '-4150.56', 'north_money': '-5269.39', 'south_mon...
     列名对比:
       共有列 (0): 
       [mock] 独有: buy_amount, net_inflow, sell_amount
+      [tushare] 独有: ggt_ss, ggt_sz, hgt, north_money, sgt, south_money
 
   接口: get_north_money_holdings
     [mock        ] SUCCESS  (118 rows, 3 cols, 1ms)
@@ -325,20 +327,19 @@ Index: [], '600000': Empty DataF...
     [baostock    ] SUCCESS  (0 rows, 1 cols, 0ms)
       列: date
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 1 cols, 0ms)
+    [tushare     ] SUCCESS  (0 rows, 1 cols, 30ms)
       列: date
     列名对比:
       共有列 (1): date
 
   接口: get_stock_info
-    [mock        ] SUCCESS  (1 rows, 5 cols, 1ms)
+    [mock        ] SUCCESS  (1 rows, 5 cols, 0ms)
       列: name, industry, list_date, delist_date, special_name
       示例: {'name': '平安银行', 'industry': np.str_('机械设备'), 'list_date': '2008-02-14', 'delist_date': None, 'special_name': None}
     [baostock    ] SUCCESS  (1 rows, 0 cols, 0ms)
       示例: {}
-    [efinance    ] SUCCESS  (1 rows, 0 cols, 0ms)
-      示例: {}
-    [tushare     ] SUCCESS  (1 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
+    [tushare     ] SUCCESS  (1 rows, 0 cols, 30ms)
       示例: {}
     列名对比:
       共有列 (0): 
@@ -356,7 +357,7 @@ Index: [], '600000': Empty DataF...
       示例: {'margin_balance': 5216154173.02, 'margin_buy': 324589087.63, 'margin_repay': 342655756.59, 'short_balance': 330956830.7...
     [baostock    ] NOT_IMPL
     [efinance    ] NOT_IMPL
-    [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [tushare     ] SUCCESS  (0 rows, 0 cols, 35ms)
     列名对比:
       共有列 (0): 
       [mock] 独有: margin_balance, margin_buy, margin_repay, short_balance, short_sell
@@ -364,7 +365,7 @@ Index: [], '600000': Empty DataF...
   接口: get_limit_list
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -376,7 +377,7 @@ Index: [], '600000': Empty DataF...
   接口: get_dragon_tiger_list
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -384,7 +385,7 @@ Index: [], '600000': Empty DataF...
   接口: get_dragon_tiger_summary
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -392,7 +393,7 @@ Index: [], '600000': Empty DataF...
   接口: get_limit_up_pool
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -400,7 +401,7 @@ Index: [], '600000': Empty DataF...
   接口: get_limit_down_pool
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -408,7 +409,7 @@ Index: [], '600000': Empty DataF...
   接口: get_limit_stats
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -416,7 +417,7 @@ Index: [], '600000': Empty DataF...
   接口: get_block_deal
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -424,7 +425,7 @@ Index: [], '600000': Empty DataF...
   接口: get_block_deal_summary
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -436,7 +437,7 @@ Index: [], '600000': Empty DataF...
   接口: get_equity_pledge
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -444,7 +445,7 @@ Index: [], '600000': Empty DataF...
   接口: get_restricted_release
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -452,7 +453,7 @@ Index: [], '600000': Empty DataF...
   接口: get_goodwill_data
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -460,7 +461,7 @@ Index: [], '600000': Empty DataF...
   接口: get_repurchase_data
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -468,7 +469,7 @@ Index: [], '600000': Empty DataF...
   接口: get_performance_forecast
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -476,17 +477,17 @@ Index: [], '600000': Empty DataF...
   接口: get_performance_express
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
 
   接口: get_institutional_research
-    [mock        ] SUCCESS  (20 rows, 4 cols, 2ms)
+    [mock        ] SUCCESS  (20 rows, 4 cols, 1ms)
       列: 调研机构, 调研对象, 股票代码, 调研方式
       示例: {'调研机构': np.str_('华泰证券'), '调研对象': '000001', '股票代码': '000001', '调研方式': np.str_('电话会议')}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -501,7 +502,7 @@ Index: [], '600000': Empty DataF...
       列: 板块名称, 板块代码
       示例: {'板块名称': '概念板块0', '板块代码': 'bk0000'}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -512,7 +513,7 @@ Index: [], '600000': Empty DataF...
       列: 股票代码, 股票简称
       示例: {'股票代码': '600313', '股票简称': '股票600313'}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -524,8 +525,7 @@ Index: [], '600000': Empty DataF...
       示例: {'symbol': '000001', 'name': '平安银行', 'industry': np.str_('计算机'), 'concept': []}
     [baostock    ] SUCCESS  (1 rows, 0 cols, 0ms)
       示例: {}
-    [efinance    ] SUCCESS  (1 rows, 0 cols, 0ms)
-      示例: {}
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (1 rows, 0 cols, 0ms)
       示例: {}
     列名对比:
@@ -535,7 +535,7 @@ Index: [], '600000': Empty DataF...
   接口: get_name_history
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -546,8 +546,7 @@ Index: [], '600000': Empty DataF...
       示例: ['002798', '002497', '600021']
     [baostock    ] SUCCESS  (0 rows, 1 cols, 0ms)
       列: items
-    [efinance    ] SUCCESS  (0 rows, 1 cols, 0ms)
-      列: items
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 1 cols, 0ms)
       列: items
     列名对比:
@@ -562,18 +561,18 @@ Index: [], '600000': Empty DataF...
       列: 基金代码, 基金简称, 类型
       示例: {'基金代码': '15000', '基金简称': 'ETF0', '类型': np.str_('ETF')}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
       [mock] 独有: 基金代码, 基金简称, 类型
 
   接口: get_etf_hist
-    [mock        ] SUCCESS  (118 rows, 7 cols, 2ms)
+    [mock        ] SUCCESS  (118 rows, 7 cols, 1ms)
       列: date, open, high, low, close, volume, amount
       示例: {'date': Timestamp('2024-01-02 00:00:00'), 'open': 2.374, 'high': 2.402, 'low': 2.359, 'close': 2.386, 'volume': 1714097...
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -584,7 +583,7 @@ Index: [], '600000': Empty DataF...
       列: 单位净值, 累计净值, 日增长率
       示例: {'单位净值': 0.8595, '累计净值': 1.2334, '日增长率': 0.13}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -595,18 +594,18 @@ Index: [], '600000': Empty DataF...
       列: 债券代码, 债券名称, 正股代码, 正股名称, 转债价格, 转股溢价率
       示例: {'债券代码': '117967', '债券名称': '转债001', '正股代码': '600306', '正股名称': '正股0', '转债价格': 112.0, '转股溢价率': 7.83}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
       [mock] 独有: 债券代码, 债券名称, 正股代码, 正股名称, 转债价格, 转股溢价率
 
   接口: get_convert_bond_hist
-    [mock        ] SUCCESS  (118 rows, 6 cols, 2ms)
+    [mock        ] SUCCESS  (118 rows, 6 cols, 1ms)
       列: open, high, low, close, volume, amount
       示例: {'open': 111.42, 'high': 112.55, 'low': 111.26, 'close': 111.96, 'volume': 44325, 'amount': 8210435.09}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -617,7 +616,7 @@ Index: [], '600000': Empty DataF...
       列: 股票代码, 股票名称, 持仓市值, 持仓比例, 季度
       示例: {'股票代码': '600578', '股票名称': '持仓股87', '持仓市值': 59881661.01, '持仓比例': 5.15, '季度': '2024Q4'}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -628,7 +627,7 @@ Index: [], '600000': Empty DataF...
       列: 基金代码, 基金简称, 基金类型, 成立日期
       示例: {'基金代码': '163923', '基金简称': 'LOF001', '基金类型': np.str_('混合型'), '成立日期': '2016-01-02'}
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -642,7 +641,7 @@ Index: [], '600000': Empty DataF...
     [mock        ] SUCCESS  (130 rows, 1 cols, 1ms)
       列: shibor
       示例: {'shibor': 2.2215}
-    [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [baostock    ] SUCCESS  (0 rows, 0 cols, 2ms)
     [efinance    ] NOT_IMPL
     [tushare     ] NOT_IMPL
     列名对比:
@@ -652,7 +651,7 @@ Index: [], '600000': Empty DataF...
   接口: get_cpi_data
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -660,7 +659,7 @@ Index: [], '600000': Empty DataF...
   接口: get_ppi_data
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -668,7 +667,7 @@ Index: [], '600000': Empty DataF...
   接口: get_pmi_index
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -676,7 +675,7 @@ Index: [], '600000': Empty DataF...
   接口: get_m2_supply
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -684,7 +683,7 @@ Index: [], '600000': Empty DataF...
   接口: get_gdp
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -692,7 +691,7 @@ Index: [], '600000': Empty DataF...
   接口: get_gold_price
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -700,7 +699,7 @@ Index: [], '600000': Empty DataF...
   接口: get_crude_oil
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -708,7 +707,7 @@ Index: [], '600000': Empty DataF...
   接口: get_shibor_rate
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] SUCCESS  (0 rows, 0 cols, 0ms)
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -716,7 +715,7 @@ Index: [], '600000': Empty DataF...
   接口: get_social_financing
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] NOT_IMPL
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -724,7 +723,7 @@ Index: [], '600000': Empty DataF...
   接口: get_foreign_trade
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] NOT_IMPL
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -732,7 +731,7 @@ Index: [], '600000': Empty DataF...
   接口: get_currency_exchange_rate
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] NOT_IMPL
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -740,7 +739,7 @@ Index: [], '600000': Empty DataF...
   接口: get_macro_series
     [mock        ] SUCCESS  (0 rows, 0 cols, 0ms)
     [baostock    ] NOT_IMPL
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -750,11 +749,11 @@ Index: [], '600000': Empty DataF...
 ======================================================================
 
   接口: get_top_shareholders
-    [mock        ] SUCCESS  (80 rows, 5 cols, 3ms)
+    [mock        ] SUCCESS  (80 rows, 5 cols, 2ms)
       列: 股东名称, 持股数量, 持股比例, 持股变化, 股票代码
       示例: {'股东名称': '公募资产', '持股数量': 888475701.0, '持股比例': 8.53, '持股变化': -0.59, '股票代码': '000001'}
     [baostock    ] NOT_IMPL
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -765,7 +764,7 @@ Index: [], '600000': Empty DataF...
       列: 股东名称, 持股数量, 持股比例, 持股变化, 股票代码
       示例: {'股东名称': '公募资本', '持股数量': 180816624.0, '持股比例': 14.12, '持股变化': -2.36, '股票代码': '000001'}
     [baostock    ] NOT_IMPL
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -776,7 +775,7 @@ Index: [], '600000': Empty DataF...
       列: 机构数, 机构持股比例, 机构持股数量, 机构持股变化, 股票代码
       示例: {'机构数': 123, '机构持股比例': 76.84, '机构持股数量': 172302655.0, '机构持股变化': -4.06, '股票代码': '000001'}
     [baostock    ] NOT_IMPL
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -787,7 +786,7 @@ Index: [], '600000': Empty DataF...
       列: 股票代码, 股东名称, 变动类型, 变动数量, 变动比例
       示例: {'股票代码': '000001', '股东名称': '股东44', '变动类型': np.str_('增持'), '变动数量': 88564275.0, '变动比例': 4.309}
     [baostock    ] NOT_IMPL
-    [efinance    ] SUCCESS  (0 rows, 0 cols, 0ms)
+    [efinance    ] NOT_IMPL
     [tushare     ] SUCCESS  (0 rows, 0 cols, 0ms)
     列名对比:
       共有列 (0): 
@@ -796,7 +795,9 @@ Index: [], '600000': Empty DataF...
 
 --- 错误汇总 ---
 
-  无错误
+  [mock        ] get_financial_income: IndexError: list index out of range
+  [mock        ] get_financial_balance: IndexError: list index out of range
+  [mock        ] get_financial_cashflow: IndexError: list index out of range
 
 
 --- 各接口耗时对比 (ms) ---
@@ -805,76 +806,76 @@ Index: [], '600000': Empty DataF...
 ---------------------------------------------------------------------------------------
 get_ah_premium                                 0            -            -            -
 get_analyst_forecast                           0            -            -            -
-get_block_deal                                 0            0            0            0
-get_block_deal_summary                         0            0            0            0
+get_block_deal                                 0            0            -            0
+get_block_deal_summary                         0            0            -            0
 get_bond_yield                                 1            -            -            -
-get_call_auction                               1            0            0            -
-get_concept_constituents                       0            0            0            0
-get_concept_list                               0            0            0            0
-get_convert_bond_hist                          2            0            0            0
-get_convert_bond_list                          4            0            0            0
-get_cpi_data                                   0            0            0            0
-get_crude_oil                                  0            0            0            0
-get_currency_exchange_rate                     0            -            0            0
-get_dividend                                   0            0            -            0
-get_dragon_tiger_list                          0            0            0            0
-get_dragon_tiger_summary                       0            0            0            0
-get_equity_pledge                              0            0            0            0
-get_etf_hist                                   2            0            0            0
-get_etf_list                                   1            0            0            0
-get_finance_indicators                         1            0            -            0
-get_financial_balance                          1            0            -            0
-get_financial_cashflow                         1            0            -            0
-get_financial_income                           1            0            -            1
-get_foreign_trade                              0            -            0            0
-get_fund_nav                                   1            0            0            0
-get_fund_portfolio                             0            0            0            0
-get_gdp                                        0            0            0            0
-get_gold_price                                 0            0            0            0
-get_goodwill_data                              0            0            0            0
-get_index_components                           1            0            -            0
-get_index_daily                                1            0            1            0
+get_call_auction                               0            1            0            -
+get_concept_constituents                       0            0            -            0
+get_concept_list                               0            0            -            0
+get_convert_bond_hist                          1            0            -            0
+get_convert_bond_list                          4            0            -            0
+get_cpi_data                                   0            0            -            0
+get_crude_oil                                  0            0            -            0
+get_currency_exchange_rate                     0            -            -            0
+get_dividend                                   0            1            -           32
+get_dragon_tiger_list                          0            0            -            0
+get_dragon_tiger_summary                       0            0            -            0
+get_equity_pledge                              0            0            -            0
+get_etf_hist                                   1            0            -            0
+get_etf_list                                   1            0            -            0
+get_finance_indicators                         0            1            -           32
+get_financial_balance                          -            1            -           32
+get_financial_cashflow                         -            0            -           31
+get_financial_income                           -            1            -           37
+get_foreign_trade                              0            -            -            0
+get_fund_nav                                   1            0            -            0
+get_fund_portfolio                             0            0            -            0
+get_gdp                                        0            0            -            0
+get_gold_price                                 0            0            -            0
+get_goodwill_data                              0            0            -            0
+get_index_components                           1            0            -           35
+get_index_daily                                1            0          106           34
 get_index_valuation                            1            -            -            -
 get_industry_classification                    0            0            -            -
 get_industry_daily                             1            -            -            -
 get_industry_list                              0            -            -            -
-get_institution_holdings                       1            -            0            0
-get_institutional_research                     2            0            0            0
-get_limit_down_pool                            0            0            0            0
-get_limit_list                                 0            0            0            0
-get_limit_stats                                0            0            0            0
-get_limit_up_pool                              0            0            0            0
-get_lof_list                                   2            0            0            0
-get_m2_supply                                  0            0            0            0
-get_macro_indicator_shibor                     1            0            -            -
-get_macro_series                               0            -            0            0
-get_margin_trading                             1            -            -            0
-get_market_spot                                2            -            0            -
+get_institution_holdings                       1            -            -            0
+get_institutional_research                     1            0            -            0
+get_limit_down_pool                            0            0            -            0
+get_limit_list                                 0            0            -            0
+get_limit_stats                                0            0            -            0
+get_limit_up_pool                              0            0            -            0
+get_lof_list                                   2            0            -            0
+get_m2_supply                                  0            0            -            0
+get_macro_indicator_shibor                     1            2            -            -
+get_macro_series                               0            -            -            0
+get_margin_trading                             1            -            -           35
+get_market_spot                                1            -          333            -
 get_money_flow                                 1            -            -            -
-get_name_history                               0            0            0            0
-get_north_money                                1            -            -            0
+get_name_history                               0            0            -            0
+get_north_money                                1            -            -           39
 get_north_money_holdings                       1            -            -            -
-get_performance_express                        0            0            0            0
-get_performance_forecast                       0            0            0            0
-get_pmi_index                                  0            0            0            0
-get_ppi_data                                   0            0            0            0
-get_repurchase_data                            0            0            0            0
-get_restricted_release                         0            0            0            0
-get_shareholder_changes                        1            -            0            0
+get_performance_express                        0            0            -            0
+get_performance_forecast                       0            0            -            0
+get_pmi_index                                  0            0            -            0
+get_ppi_data                                   0            0            -            0
+get_repurchase_data                            0            0            -            0
+get_restricted_release                         0            0            -            0
+get_shareholder_changes                        1            -            -            0
 get_shareholder_data                           0            -            -            -
-get_shibor_rate                                0            0            0            0
-get_social_financing                           0            -            0            0
-get_st_stocks                                  0            0            0            0
-get_stock_daily                                3            0            0            0
-get_stock_daily_batch                         28            0          313          617
-get_stock_industry                             0            0            0            0
-get_stock_info                                 1            0            0            0
-get_stock_minute                               1            0            -            -
-get_top10_float_shareholders                   2            -            0            0
-get_top_shareholders                           3            -            0            0
-get_trading_calendar                           1            0            -            0
-get_valuation                                  2            0            -            1
-get_valuation_batch                            4            0            0            1
+get_shibor_rate                                0            0            -            0
+get_social_financing                           0            -            -            0
+get_st_stocks                                  0            0            -            0
+get_stock_daily                                2        75049          223           71
+get_stock_daily_batch                         25            1          792         1138
+get_stock_industry                             0            0            -            0
+get_stock_info                                 0            0            -           30
+get_stock_minute                               0            0           44            -
+get_top10_float_shareholders                   2            -            -            0
+get_top_shareholders                           2            -            -            0
+get_trading_calendar                           1            0            -           30
+get_valuation                                  1            0            -           34
+get_valuation_batch                            3            1            0           86
 
 
 --- 数据一致性分析 ---
@@ -907,8 +908,9 @@ get_valuation_batch                            4            0            0      
   get_currency_exchange_rate: 0% 一致
     共有: 0 / 全部: 0
   get_dividend: 0% 一致
-    共有: 0 / 全部: 3
+    共有: 0 / 全部: 17
     mock 独有: cash_dividend, stock_dividend, stock_split
+    tushare 独有: ann_date, cash_div, cash_div_tax, div_listdate, div_proc, end_date, ex_date, imp_ann_date, pay_date,
   get_dragon_tiger_list: 0% 一致
     共有: 0 / 全部: 0
   get_dragon_tiger_summary: 0% 一致
@@ -925,14 +927,11 @@ get_valuation_batch                            4            0            0      
     共有: 0 / 全部: 10
     mock 独有: asset_turnover, current_ratio, debt_to_asset, gross_profit_margin, inventory_turnover, net_profit_ma
   get_financial_balance: 0% 一致
-    共有: 0 / 全部: 17
-    mock 独有: 固定资产, 存货, 应付债券, 应付账款, 应收票据, 应收账款, 总股本, 流动负债合计, 流动资产合计, 股东权益合计, 负债合计, 货币资金, 资产总计, 长期借款, 非流动负债合计, 非流动资
+    共有: 0 / 全部: 0
   get_financial_cashflow: 0% 一致
-    共有: 0 / 全部: 4
-    mock 独有: 投资活动产生的现金流量净额, 现金及现金等价物净增加额, 筹资活动产生的现金流量净额, 经营活动产生的现金流量净额
+    共有: 0 / 全部: 0
   get_financial_income: 0% 一致
-    共有: 0 / 全部: 16
-    mock 独有: 净利润, 净利润(归属母公司股东的净利润), 利息支出, 利润总额, 归属于母公司股东的净利润, 所得税费用, 扣除非经常性损益后的净利润, 每股收益, 管理费用, 营业利润, 营业总收入, 营业成本
+    共有: 0 / 全部: 0
   get_foreign_trade: 0% 一致
     共有: 0 / 全部: 0
   get_fund_nav: 0% 一致
@@ -948,7 +947,8 @@ get_valuation_batch                            4            0            0      
   get_goodwill_data: 0% 一致
     共有: 0 / 全部: 0
   get_index_daily: 0% 一致
-    共有: 0 / 全部: 6
+    共有: 0 / 全部: 10
+    efinance 独有: amount, amplitude, change, change_pct, close, high, low, open, turnover_rate, volume
     mock 独有: amount, close, high, low, open, volume
   get_industry_classification: 0% 一致
     共有: 0 / 全部: 3
@@ -980,14 +980,15 @@ get_valuation_batch                            4            0            0      
   get_margin_trading: 0% 一致
     共有: 0 / 全部: 5
     mock 独有: margin_balance, margin_buy, margin_repay, short_balance, short_sell
-  get_market_spot: 0% 一致
-    共有: 0 / 全部: 9
-    mock 独有: amount, change_pct, close, market_cap, name, pb_ratio, pe_ratio, turnover_rate, volume
+  get_market_spot: 89% 一致
+    共有: 8 / 全部: 9
+    mock 独有: pb_ratio
   get_name_history: 0% 一致
     共有: 0 / 全部: 0
   get_north_money: 0% 一致
-    共有: 0 / 全部: 3
+    共有: 0 / 全部: 9
     mock 独有: buy_amount, net_inflow, sell_amount
+    tushare 独有: ggt_ss, ggt_sz, hgt, north_money, sgt, south_money
   get_performance_express: 0% 一致
     共有: 0 / 全部: 0
   get_performance_forecast: 0% 一致
@@ -1008,8 +1009,10 @@ get_valuation_batch                            4            0            0      
   get_social_financing: 0% 一致
     共有: 0 / 全部: 0
   get_stock_daily: 0% 一致
-    共有: 0 / 全部: 7
+    共有: 0 / 全部: 13
+    efinance 独有: amount, amplitude, change, change_pct, close, high, low, open, turnover_rate, volume
     mock 独有: amount, close, high, low, open, turnover_rate, volume
+    tushare 独有: amount, change, close, high, low, open, pct_chg, pre_close, ts_code, volume
   get_stock_industry: 0% 一致
     共有: 0 / 全部: 4
     mock 独有: concept, industry, name, symbol

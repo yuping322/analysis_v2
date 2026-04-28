@@ -182,21 +182,14 @@ else:
     # ── 扩展移动平均 ────────────────────────────────────────────────
 
     for _p in [5, 10, 14, 20, 21, 26, 30, 50, 60]:
-        FactorRegistry.register(f"talib_DEMA_{_p}", talib_DEMA, inputs=["close"],
-                        params={"timeperiod": _p}, category="talib",
-                        description=f"TA-Lib DEMA 双重指数移动平均 ({_p})")
-        FactorRegistry.register(f"talib_TEMA_{_p}", talib_TEMA, inputs=["close"],
-                        params={"timeperiod": _p}, category="talib",
-                        description=f"TA-Lib TEMA 三重指数移动平均 ({_p})")
-        FactorRegistry.register(f"talib_TRIMA_{_p}", talib_TRIMA, inputs=["close"],
-                        params={"timeperiod": _p}, category="talib",
-                        description=f"TA-Lib TRIMA 三角移动平均 ({_p})")
-        FactorRegistry.register(f"talib_KAMA_{_p}", talib_KAMA, inputs=["close"],
-                        params={"timeperiod": _p}, category="talib",
-                        description=f"TA-Lib KAMA 考夫曼自适应移动平均 ({_p})")
+        # T3需要更多历史数据，warmup期约为timeperiod的6倍
+        # 为了返回250个有效值，需要额外获取warmup数据
+        t3_warmup = _p * 6  # T3的warmup期
+        t3_default_count = 250 + t3_warmup if _p >= 50 else None
         FactorRegistry.register(f"talib_T3_{_p}", talib_T3, inputs=["close"],
                         params={"timeperiod": _p, "vfactor": 0.7}, category="talib",
-                        description=f"TA-Lib T3 三重指数平滑 ({_p})")
+                        description=f"TA-Lib T3 三重指数平滑 ({_p})",
+                        default_count=t3_default_count)
 
     FactorRegistry.register("talib_MAMA", talib_MAMA, inputs=["close"],
                     params={"fastlimit": 0.5, "slowlimit": 0.05}, category="talib", description="TA-Lib MAMA MESA自适应移动平均")
@@ -218,7 +211,8 @@ else:
                         description=f"TA-Lib ROCR100 变动率比值百分比 ({_p})")
         FactorRegistry.register(f"talib_TRIX_{_p}", talib_TRIX, inputs=["close"],
                         params={"timeperiod": _p}, category="talib",
-                        description=f"TA-Lib TRIX 三重指数平滑 ({_p})")
+                        description=f"TA-Lib TRIX 三重指数平滑 ({_p})",
+                        default_count=250 + _p * 3 if _p >= 50 else None)
 
     # ── MACD 变体 ──────────────────────────────────────────────────
 

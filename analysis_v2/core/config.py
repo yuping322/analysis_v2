@@ -208,7 +208,7 @@ TICKFLOW_API_KEY = get_env("TICKFLOW_API_KEY", "tk_657cd2fb49e34410828d9e1ffef70
 LOOKBACK_DAYS = 250
 
 # 因子计算默认数据量（未指定 count 时的默认值）
-DEFAULT_COUNT = 500
+DEFAULT_COUNT = 250
 
 # 因子 count fallback（count 未指定或为 0 时使用的较大默认值）
 FACTOR_FALLBACK_COUNT = 250

@@ -21,89 +21,35 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 
-# ============================================================================
-# 模块加载 (绕过 unavailable packages)
-# ============================================================================
-
 PROJECT_ROOT = Path(__file__).parent
-BASE = str(PROJECT_ROOT / "analysis_v2")
+sys.path.insert(0, str(PROJECT_ROOT))
 
-# Create stub modules for unavailable packages
-for stub in ['akshare', 'baostock', 'requests', 'curl_cffi', 'curl_cffi.requests',
-             'jk2bt', 'duckdb', 'talib', 'tushare', 'lixinger']:
-    mod = pytypes.ModuleType(stub)
-    sys.modules[stub] = mod
+from analysis_v2.core.config import DEFAULT_DATA_SOURCE
+from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
+from analysis_v2.data.mock_adapter import MockDataSource
+from analysis_v2.data.baostock_adapter import BaoStockDataSource
+from analysis_v2.data.efinance_adapter import EFinanceDataSource
+from analysis_v2.data.tushare_adapter import TushareDataSource
 
-# Create the analysis_v2 package stub
-pkg = pytypes.ModuleType('analysis_v2')
-sys.modules['analysis_v2'] = pkg
-
-
-def load_module(name, path):
-    """手动加载模块，绕过包 __init__.py 的自动导入"""
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    # Set parent reference
-    parts = name.rsplit('.', 1)
-    if len(parts) > 1:
-        parent = sys.modules.get(parts[0])
-        if parent:
-            setattr(parent, parts[1], mod)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-# Load in dependency order
-config = load_module('analysis_v2.core.config', f'{BASE}/core/config.py')
-types_mod = load_module('analysis_v2.core.types', f'{BASE}/core/types.py')
-utils_mod = load_module('analysis_v2.core.utils', f'{BASE}/core/utils.py')
-
-# Load cache subpackage
-cache_pkg = load_module('analysis_v2.core.cache', f'{BASE}/core/cache/__init__.py')
-cache_store = load_module('analysis_v2.core.cache.store', f'{BASE}/core/cache/store.py')
-cache_memory = load_module('analysis_v2.core.cache.memory', f'{BASE}/core/cache/memory.py')
-cache_manager = load_module('analysis_v2.core.cache.manager', f'{BASE}/core/cache/manager.py')
-
-# Load abstract_data_source (核心!)
-abs_ds = load_module('analysis_v2.data.abstract_data_source', f'{BASE}/data/abstract_data_source.py')
-AbstractDataSource = abs_ds.AbstractDataSource
-DataSourceContext = abs_ds.DataSourceContext
-
-# Load all adapters
-mock_mod = load_module('analysis_v2.data.mock_adapter', f'{BASE}/data/mock_adapter.py')
-MockDataSource = mock_mod.MockDataSource
-
-# Try to load real adapters (may fail if dependencies not available)
 ADAPTERS = {"mock": MockDataSource}
 
-for adapter_name, adapter_file in [
-    ("akshare", "akshare_adapter.py"),
-    ("eastmoney", "eastmoney_adapter.py"),
-    ("baostock", "baostock_adapter.py"),
-    ("efinance", "efinance_adapter.py"),
-    ("tushare", "tushare_adapter.py"),
-    ("lixinger", "lixinger_adapter.py"),
-    ("jk2bt", "jk2bt_data_adapter.py"),
-    ("tickflow", "tickflow_adapter.py"),
-]:
-    try:
-        mod = load_module(f'analysis_v2.data.{adapter_name}', f'{BASE}/data/{adapter_file}')
-        class_name = None
-        for attr in dir(mod):
-            if attr.endswith('DataSource') and attr != 'AbstractDataSource':
-                class_name = attr
-                break
-            if 'DataSource' in attr and attr != 'AbstractDataSource' and attr != 'DataSourceContext':
-                class_name = attr
-                break
-        if class_name:
-            ADAPTERS[adapter_name] = getattr(mod, class_name)
-            print(f"  已加载数据源: {adapter_name} ({class_name})")
-        else:
-            print(f"  跳过数据源: {adapter_name} (未找到 DataSource 类)")
-    except Exception as e:
-        print(f"  跳过数据源: {adapter_name} ({type(e).__name__}: {e})")
+try:
+    ADAPTERS["baostock"] = BaoStockDataSource
+    print(f"  已加载数据源: baostock (BaoStockDataSource)")
+except Exception as e:
+    print(f"  跳过数据源: baostock ({type(e).__name__}: {e})")
+
+try:
+    ADAPTERS["efinance"] = EFinanceDataSource
+    print(f"  已加载数据源: efinance (EFinanceDataSource)")
+except Exception as e:
+    print(f"  跳过数据源: efinance ({type(e).__name__}: {e})")
+
+try:
+    ADAPTERS["tushare"] = TushareDataSource
+    print(f"  已加载数据源: tushare (TushareDataSource)")
+except Exception as e:
+    print(f"  跳过数据源: tushare ({type(e).__name__}: {e})")
 
 
 # ============================================================================

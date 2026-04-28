@@ -83,7 +83,9 @@ class IndicatorFactor(FactorBase):
         count: Optional[int] = None,
         **kwargs,
     ) -> Union[pd.Series, pd.DataFrame]:
-        df = self.fetch_ohlcv(symbol, end_date=end_date, count=count or self._default_count)
+        # 获取数据：使用default_count（可能比DEFAULT_COUNT大，用于warmup）
+        fetch_count = count or self._default_count
+        df = self.fetch_ohlcv(symbol, end_date=end_date, count=fetch_count)
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -98,17 +100,30 @@ class IndicatorFactor(FactorBase):
             args = [_COLS[c](df) for c in self._inputs]
             result = self._func(*args, **params)
 
+        # 如果未指定count，裁剪结果到DEFAULT_COUNT（排除warmup NaN）
+        # 如果指定了count，裁剪到count
+        target_count = count if count is not None else DEFAULT_COUNT
         if isinstance(result, pd.Series):
+            if len(result) > target_count:
+                result = result.tail(target_count)
             return result
         if isinstance(result, pd.DataFrame):
+            if len(result) > target_count:
+                result = result.tail(target_count)
             return result
         if isinstance(result, tuple):
-            return pd.DataFrame(dict(zip(self._output_names, result)), index=df.index)
+            df_result = pd.DataFrame(dict(zip(self._output_names, result)), index=df.index)
+            if len(df_result) > target_count:
+                df_result = df_result.tail(target_count)
+            return df_result
         if isinstance(result, dict):
-            return pd.DataFrame(
+            df_result = pd.DataFrame(
                 {self._output_names[i]: v for i, v in enumerate(result.values())},
                 index=df.index,
             )
+            if len(df_result) > target_count:
+                df_result = df_result.tail(target_count)
+            return df_result
         return pd.Series(result, index=df.index, name=self._output_names[0])
 
 

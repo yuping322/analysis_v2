@@ -822,6 +822,33 @@ class AKShareDataSource(AbstractDataSource):
                 if new_cols:
                     df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
 
+            standard_cols = ["date"]
+            if table == "income":
+                standard_cols += [
+                    "total_revenue", "operating_revenue", "total_operating_cost",
+                    "operating_cost", "sale_expense", "admin_expense", "financial_expense",
+                    "research_expense", "operating_profit", "total_profit", "income_tax_expense",
+                    "net_profit", "net_profit_parent", "adjusted_net_profit", "minority_interest",
+                    "eps", "diluted_eps", "asset_impairment_loss", "invest_income",
+                    "non_operating_income", "non_operating_expense",
+                ]
+            elif table == "balance":
+                standard_cols += [
+                    "total_assets", "total_current_assets", "total_non_current_assets",
+                    "total_liabilities", "total_current_liabilities", "total_non_current_liabilities",
+                    "total_equity", "equity_parent", "current_assets", "cash_equivalents",
+                    "notes_receivable", "accounts_receivable", "inventory", "prepayments",
+                    "fixed_assets", "construction_in_progress", "intangible_assets",
+                    "long_term_debt", "bonds_payable", "total_shares", "capital_reserve",
+                    "surplus_reserve", "undistributed_profit", "non_current_liabilities",
+                ]
+            elif table == "cashflow":
+                standard_cols += [
+                    "net_operate_cash_flow", "goods_service_cash",
+                    "net_invest_cash_flow", "net_finance_cash_flow",
+                ]
+            df = df[[c for c in standard_cols if c in df.columns]]
+
             return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_financial for {symbol}, table={table}", e)
@@ -1317,8 +1344,6 @@ class AKShareDataSource(AbstractDataSource):
 
             col_map = {
                 "日期": "date",
-                "收盘价": "close",
-                "涨跌幅": "change_pct",
                 "主力净流入-净额": "net_inflow",
                 "主力净流入-净占比": "net_inflow_pct",
                 "小单净流入-净额": "net_inflow_small",
@@ -1332,8 +1357,10 @@ class AKShareDataSource(AbstractDataSource):
             }
 
             df = self._normalize_df_columns(df, col_map)
+            standard_cols = ["date", "net_inflow", "net_inflow_small", "net_inflow_medium", "net_inflow_large", "net_inflow_super"]
+            df = df[[c for c in standard_cols if c in df.columns]]
             df = self._set_datetime_index(df, "date")
-            numeric_cols = ["close", "change_pct", "net_inflow", "net_inflow_pct", "net_inflow_small", "net_inflow_small_pct", "net_inflow_medium", "net_inflow_medium_pct", "net_inflow_large", "net_inflow_large_pct", "net_inflow_super", "net_inflow_super_pct"]
+            numeric_cols = ["net_inflow", "net_inflow_pct", "net_inflow_small", "net_inflow_small_pct", "net_inflow_medium", "net_inflow_medium_pct", "net_inflow_large", "net_inflow_large_pct", "net_inflow_super", "net_inflow_super_pct"]
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
             if start_date:
@@ -1371,6 +1398,8 @@ class AKShareDataSource(AbstractDataSource):
             }
 
             df = self._normalize_df_columns(df, col_map)
+            standard_cols = ["date", "net_inflow", "buy_amount", "sell_amount"]
+            df = df[[c for c in standard_cols if c in df.columns]]
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["net_inflow", "buy_amount", "sell_amount"])
 
