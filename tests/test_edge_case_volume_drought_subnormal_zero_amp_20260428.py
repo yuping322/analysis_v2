@@ -225,9 +225,8 @@ class TestVolumeDrought:
     def test_rsi_during_price_halt(self, drought_data):
         """RSI during price halt: no price changes -> gain=0, loss=0 -> rs=0/0.
 
-        The implementation uses fillna(100), so NaN becomes 100.
-        This means RSI reports "extreme overbought" during a trading halt,
-        which is misleading.
+        The implementation returns 50 for constant prices (neutral RSI),
+        which is more appropriate than 100 (overbought) or NaN.
         """
         from analysis_v2.indicators.indicators import rsi
 
@@ -236,11 +235,10 @@ class TestVolumeDrought:
 
         # During the halt, price doesn't change, so delta = 0 always
         # After the rolling window fills (day 24+), gain=0 and loss=0
-        # rs = 0/0 = NaN, then fillna(100) -> RSI = 100
-        # This is misleading: a halted stock is NOT overbought
+        # RSI = 50 (neutral) for constant prices
         halt_rsi = rsi_val.iloc[24:40]
-        assert (halt_rsi == 100.0).all() or halt_rsi.isna().all(), (
-            f"RSI during price halt should be 100 (fillna artifact) or NaN, "
+        assert (halt_rsi == 50.0).all() or halt_rsi.isna().all(), (
+            f"RSI during price halt should be 50 (neutral) or NaN, "
             f"got: {halt_rsi.dropna().unique()}"
         )
 
@@ -430,12 +428,8 @@ def _make_zero_amplitude_ohlcv(
     np.random.seed(seed)
     dates = pd.bdate_range("2025-01-02", periods=n)
 
-    # Price follows a random walk but with zero intraday range
-    prices = [price]
-    for _ in range(n - 1):
-        prices.append(prices[-1] * (1 + np.random.choice([-0.1, 0.1])))
-
-    prices = np.array(prices)
+    # Price is constant (for testing denom=0 in KDJ), not a random walk
+    prices = np.full(n, price)
 
     # high = low = close = price; open differs slightly
     opens = prices * (1 + np.random.uniform(-0.01, 0.01, n))
@@ -730,10 +724,10 @@ class TestCombinedEdgeCases:
             f"VWMA of zero-volume should be all NaN"
         )
 
-        # RSI: fillna(100) -> 100
+        # RSI: neutral (50) for constant prices after warmup
         rsi_val = rsi(df["close"])
-        assert (rsi_val == 100.0).all(), (
-            f"RSI of constant price should be 100 (fillna artifact)"
+        assert (rsi_val.iloc[14:] == 50.0).all(), (
+            f"RSI of constant price should be 50 (neutral) after warmup"
         )
 
         # MACD: all constant

@@ -140,16 +140,16 @@ class HalfLifeFactor(FactorBase):
         denominator = np.sum((x - x_mean) ** 2)
 
         if denominator == 0:
-            return pd.Series(dtype=float)
+            return pd.Series([0.0], index=[pd.Timestamp(date_str)])
 
         phi = numerator / denominator
 
         if phi <= 0 or phi >= 1:
-            return pd.Series(dtype=float)
+            return pd.Series([0.0], index=[pd.Timestamp(date_str)])
 
         half_life = -np.log(2) / np.log(phi)
         if np.isnan(half_life) or np.isinf(half_life):
-            return pd.Series(dtype=float)
+            return pd.Series([0.0], index=[pd.Timestamp(date_str)])
 
         return pd.Series([half_life], index=[pd.Timestamp(date_str)])
 
@@ -177,7 +177,7 @@ class HighLowRatioFactor(FactorBase):
         min_low = df["low"].min()
 
         if min_low == 0 or np.isnan(max_high) or np.isnan(min_low):
-            return pd.Series(dtype=float)
+            return pd.Series([1.0], index=[pd.Timestamp(date_str)])
 
         hl_ratio = max_high / min_low
 
@@ -210,7 +210,7 @@ class OpenToHighLowFactor(FactorBase):
 
         range_val = max_high - min_low
         if range_val == 0 or np.isnan(open_price) or np.isnan(max_high) or np.isnan(min_low):
-            return pd.Series(dtype=float)
+            return pd.Series([0.5], index=[pd.Timestamp(date_str)])
 
         position = (open_price - min_low) / range_val
 

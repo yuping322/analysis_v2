@@ -853,6 +853,21 @@ class MockDataSource(AbstractDataSource):
             notes_payable = accounts_payable * rng.uniform(0.05, 0.15)
             advance_receipts = revenues * rng.uniform(0.01, 0.05)
 
+            # 无形资产（通常为非流动资产的5%-20%）
+            intangible_assets = non_current_assets * rng.uniform(0.05, 0.20)
+
+            # 商誉（通常为总资产的0%-5%）
+            goodwill = total_assets * rng.uniform(0.0, 0.05)
+
+            # 在建工程
+            construction_in_progress = non_current_assets * rng.uniform(0.05, 0.15)
+
+            # 工程物资
+            engineering_materials = non_current_assets * rng.uniform(0.01, 0.05)
+
+            # 总股本
+            total_shares_val = np.round(chars["market_cap"] / (base_price if (base_price := chars["base_price"]) > 0 else 10), 0).astype(int)
+
             df = pd.DataFrame({
                 "资产总计": np.round(total_assets, 2),
                 "流动资产合计": np.round(current_assets, 2),
@@ -870,10 +885,14 @@ class MockDataSource(AbstractDataSource):
                 "应付债券": np.round(total_liabilities * rng.uniform(0.0, 0.1), 2),
                 "货币资金": np.round(total_assets * rng.uniform(0.05, 0.20), 2),
                 "固定资产": np.round(non_current_assets * rng.uniform(0.3, 0.7), 2),
-                "总股本": np.round(chars["market_cap"] / (base_price if (base_price := chars["base_price"]) > 0 else 10), 0).astype(int),
+                "总股本": total_shares_val,
                 "现金及现金等价物": np.round(cash_equivalents, 2),
                 "应付票据": np.round(notes_payable, 2),
                 "合同负债": np.round(advance_receipts, 2),
+                "无形资产": np.round(intangible_assets, 2),
+                "商誉": np.round(goodwill, 2),
+                "在建工程": np.round(construction_in_progress, 2),
+                "工程物资": np.round(engineering_materials, 2),
             }, index=pd.DatetimeIndex(dates))
 
             col_map = {
@@ -897,6 +916,10 @@ class MockDataSource(AbstractDataSource):
                 "现金及现金等价物": "cash_equivalents",
                 "应付票据": "notes_payable",
                 "合同负债": "contract_liability",
+                "无形资产": "intangible_assets",
+                "商誉": "goodwill",
+                "在建工程": "construction_in_progress",
+                "工程物资": "engineering_materials",
             }
             standard_cols = [
                 "total_assets", "total_liabilities", "total_equity", "current_assets",
@@ -927,19 +950,36 @@ class MockDataSource(AbstractDataSource):
             # 现金净增加额
             net_cash_flow = operating_cash_flow + investing_cash_flow + financing_cash_flow
 
+            # 销售商品提供劳务收到的现金（通常为营业收入的80%-120%）
+            goods_sale_cash = revenues * rng.uniform(0.80, 1.20) * rng.uniform(0.95, 1.05, n)
+
+            # 支付给职工以及为职工支付的现金
+            employee_cash = revenues * rng.uniform(0.03, 0.08) * rng.uniform(0.95, 1.05, n)
+
+            # 营业利润（基于营收和成本比例）
+            cost_ratio = rng.uniform(0.55, 0.85)
+            expense_ratio = rng.uniform(0.05, 0.15)
+            operating_profit_cf = revenues * (1 - cost_ratio - expense_ratio)
+
+            # 支付的各项税费（基于营业利润估算）
+            tax_cash = operating_profit_cf * rng.uniform(0.10, 0.20) * rng.uniform(0.95, 1.05, n)
+
             df = pd.DataFrame({
                 "经营活动产生的现金流量净额": np.round(operating_cash_flow, 2),
                 "投资活动产生的现金流量净额": np.round(investing_cash_flow, 2),
                 "筹资活动产生的现金流量净额": np.round(financing_cash_flow, 2),
                 "现金及现金等价物净增加额": np.round(net_cash_flow, 2),
+                "销售商品、提供劳务收到的现金": np.round(goods_sale_cash, 2),
+                "支付给职工以及为职工支付的现金": np.round(employee_cash, 2),
+                "支付的各项税费": np.round(tax_cash, 2),
             }, index=pd.DatetimeIndex(dates))
 
-            col_map = {
-                "经营活动产生的现金流量净额": "operating_cash_flow",
-            }
-            standard_cols = ["operating_cash_flow", "goods_sale_cash"]
-            renamed = df.rename(columns=col_map)
-            return renamed[[c for c in standard_cols if c in renamed.columns]]
+            # 保持中文列名不变，让 _normalize_cashflow 等函数进行标准化映射
+            # 同时添加英文别名以便其他代码使用
+            df["goods_service_cash"] = df["销售商品、提供劳务收到的现金"]
+            df["net_operate_cash_flow"] = df["经营活动产生的现金流量净额"]
+            
+            return df
 
     def get_finance_indicators(
         self,
@@ -971,33 +1011,33 @@ class MockDataSource(AbstractDataSource):
         info = self.get_stock_info(symbol)
         industry = info.get("industry", "")
 
-        # ROE: 好公司 15%-25%，一般公司 5%-15%
-        target_roe = rng.uniform(5, 25)
+        # ROE: 好公司 15%-25%，一般公司 5%-15% (存储为小数 0.05-0.25)
+        target_roe = rng.uniform(0.05, 0.25)
         roe = np.zeros(n)
         roe[0] = target_roe * rng.uniform(0.8, 1.2)
         for i in range(1, n):
-            roe[i] = roe[i - 1] + 0.1 * (target_roe - roe[i - 1]) + rng.normal(0, 1.5)
-        roe = np.clip(roe, -10, 40)
+            roe[i] = roe[i - 1] + 0.02 * (target_roe - roe[i - 1]) + rng.normal(0, 0.015)
+        roe = np.clip(roe, -0.10, 0.40)
 
         # ROA: 通常为 ROE 的 30%-60%
         roa = roe * rng.uniform(0.3, 0.6) * rng.uniform(0.95, 1.05, n)
-        roa = np.clip(roa, -5, 20)
+        roa = np.clip(roa, -0.05, 0.20)
 
-        # 毛利率：不同行业差异大
-        target_gross = rng.uniform(15, 70)
-        gross_profit_margin = target_gross + rng.normal(0, 2, n)
-        gross_profit_margin = np.clip(gross_profit_margin, 5, 90)
+        # 毛利率：不同行业差异大 (存储为小数)
+        target_gross = rng.uniform(0.15, 0.70)
+        gross_profit_margin = target_gross + rng.normal(0, 0.02, n)
+        gross_profit_margin = np.clip(gross_profit_margin, 0.05, 0.90)
 
-        # 净利率：通常为毛利率的 20%-60%
+        # 净利率：通常为毛利率的 20%-60% (存储为小数)
         net_profit_margin = gross_profit_margin * rng.uniform(0.2, 0.6) * rng.uniform(0.95, 1.05, n)
-        net_profit_margin = np.clip(net_profit_margin, -10, 50)
+        net_profit_margin = np.clip(net_profit_margin, -0.10, 0.50)
 
-        # 资产负债率
-        target_debt = rng.uniform(30, 70)
-        debt_to_asset = target_debt + rng.normal(0, 3, n)
-        debt_to_asset = np.clip(debt_to_asset, 10, 90)
+        # 资产负债率 (存储为小数)
+        target_debt = rng.uniform(0.30, 0.70)
+        debt_to_asset = target_debt + rng.normal(0, 0.03, n)
+        debt_to_asset = np.clip(debt_to_asset, 0.10, 0.90)
 
-        # 流动比率
+        # 流动比率 (保持原值，单位倍数)
         current_ratio = rng.uniform(0.8, 3.0) + rng.normal(0, 0.15, n)
         current_ratio = np.clip(current_ratio, 0.3, 5.0)
 
@@ -1005,15 +1045,15 @@ class MockDataSource(AbstractDataSource):
         quick_ratio = current_ratio - rng.uniform(0.3, 0.8)
         quick_ratio = np.clip(quick_ratio, 0.2, 4.0)
 
-        # 总资产周转率
+        # 总资产周转率 (次)
         asset_turnover = rng.uniform(0.3, 2.0) + rng.normal(0, 0.1, n)
         asset_turnover = np.clip(asset_turnover, 0.1, 4.0)
 
-        # 存货周转率
+        # 存货周转率 (次)
         inventory_turnover = rng.uniform(3, 15) + rng.normal(0, 1, n)
         inventory_turnover = np.clip(inventory_turnover, 1, 30)
 
-        # 应收账款周转率
+        # 应收账款周转率 (次)
         receivables_turnover = rng.uniform(4, 20) + rng.normal(0, 1.5, n)
         receivables_turnover = np.clip(receivables_turnover, 2, 40)
 

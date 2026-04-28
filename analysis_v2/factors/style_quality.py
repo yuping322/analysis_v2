@@ -51,6 +51,7 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
         "扣除非经常性损益后的净利润": "adjusted_net_profit",
         "投资收益": "invest_income_associates",
         "营业净收益": "net_operate_income",
+        "营业税金及附加": "operating_tax",
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
@@ -62,14 +63,14 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     field_map = {
         "资产总计": "total_assets", "负债合计": "total_liabilities",
         "股东权益合计": "total_equity", "流动资产合计": "current_assets",
-        "流动资产": "current_assets", "流动负债合计": "current_liabilities",
-        "流动负债": "current_liabilities", "存货": "inventory",
+        "流动负债合计": "current_liabilities",
+        "存货": "inventory",
         "应收账款": "accounts_receivable", "应付账款": "accounts_payable",
         "长期借款": "long_term_debt", "固定资产": "fixed_assets",
         "货币资金": "cash_equivalents", "应付票据": "notes_payable",
         "应收票据": "notes_receivable", "预收账款": "advance_receipts",
         "合同负债": "contract_liability", "非流动负债合计": "non_current_liabilities",
-        "非流动负债": "non_current_liabilities", "非流动资产合计": "non_current_assets",
+        "非流动资产合计": "non_current_assets",
         "预付账款": "prepayments", "应付债券": "bonds_payable",
     }
     for old, new in field_map.items():
