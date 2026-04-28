@@ -39,13 +39,27 @@ class OpeningReturnFactor(FactorBase):
         if "prev_close" in df.columns:
             prev_close = float(df["prev_close"].iloc[0])
         else:
-            prev_close = first_open
+            prev_close = self._get_prev_close(symbol, date_str)
 
-        if prev_close == 0.0:
+        if prev_close == 0.0 or np.isnan(prev_close):
             return pd.Series(dtype=float)
 
         opening_ret = (first_open - prev_close) / prev_close
         return pd.Series([opening_ret], index=[pd.Timestamp(date_str)])
+
+    def _get_prev_close(self, symbol: str, date_str: str) -> float:
+        try:
+            prev_date = pd.Timestamp(date_str) - pd.DateOffset(days=1)
+            while prev_date.dayofweek >= 5:
+                prev_date = prev_date - pd.DateOffset(days=1)
+            prev_df = self.data_source.get_stock_daily(
+                symbol, end_date=prev_date.strftime("%Y-%m-%d"), count=1, adjust="qfq"
+            )
+            if not prev_df.empty:
+                return float(prev_df["close"].iloc[-1])
+        except Exception:
+            pass
+        return np.nan
 
 
 @FactorRegistry.register("closing_return", aliases=["close_ret", "收盘收益率"])

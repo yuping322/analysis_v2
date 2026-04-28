@@ -138,30 +138,41 @@ class FactorResult:
             result["date"] = pd.to_datetime(result["date"])
         return result
 
-    def to_panel(self) -> Dict[str, pd.DataFrame]:
+    def to_panel(self) -> pd.DataFrame:
         """
         返回面板数据格式（因子 x 日期 x 证券的扁平化）
 
         Returns:
-            Dict[str, DataFrame]，key 为因子名，value 为 DataFrame(index=日期, columns=证券)
+            DataFrame，index=(date, security) MultiIndex，columns=因子名
         """
-        result = {}
+        records = []
         for factor in self.factors:
             df = self.data.get(factor)
-            if df is not None and not df.empty:
-                result[factor] = df.copy()
+            if df is None or df.empty:
+                continue
+            for date in df.index:
+                for security in df.columns:
+                    records.append({
+                        "date": date,
+                        "security": security,
+                        factor: df.loc[date, security],
+                    })
+
+        if not records:
+            return pd.DataFrame()
+
+        result = pd.DataFrame(records)
+        if not result.empty:
+            result["date"] = pd.to_datetime(result["date"])
+            result = result.set_index(["date", "security"])
         return result
 
-    def summary(self) -> Dict[str, Any]:
+    def summary(self) -> pd.DataFrame:
         """
         因子数据摘要统计
 
         Returns:
-            Dict，包括:
-            - factor_names: 因子列表
-            - securities: 证券列表
-            - dates: 日期列表
-            - stats: 每个因子的统计信息
+            DataFrame，每行一个因子，包含统计信息
         """
         stats = []
         for factor in self.factors:
@@ -183,12 +194,11 @@ class FactorResult:
                 "null_pct": float(series.isna().mean()),
             })
 
-        return {
-            "factor_names": self.factors,
-            "securities": self.securities,
-            "dates": [str(d) for d in self.dates],
-            "stats": stats,
-        }
+        if not stats:
+            return pd.DataFrame()
+
+        result = pd.DataFrame(stats)
+        return result
 
     def __repr__(self) -> str:
         return (

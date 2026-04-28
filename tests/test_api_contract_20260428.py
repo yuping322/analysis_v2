@@ -216,7 +216,7 @@ class TestFactorReturnTypeContract:
             'high': np.arange(101.0, 121.0),
             'low': np.arange(99.0, 119.0),
             'close': np.arange(100.5, 120.5),
-            'volume': np.arange(1000000, 1020000),
+            'volume': np.arange(1000000, 1020000, 1000),
         }, index=pd.date_range('2026-01-01', periods=20, freq='B'))
 
         ef.fetch_ohlcv = lambda *a, **k: mock_df

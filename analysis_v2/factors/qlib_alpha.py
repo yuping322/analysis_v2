@@ -3777,10 +3777,10 @@ class Alpha191_028(FactorBase):
 
 @FactorRegistry.register("alpha191_029", aliases=["alpha191_029"])
 class Alpha191_029(FactorBase):
-    """Alpha191 #029: Formula variant."""
+    """Alpha191 #029: (Close - MEAN(Close, 12)) / MEAN(Close, 12) * 100"""
     name = "alpha191_029"
     category = "alpha191"
-    description = "Alpha191 factor 029"
+    description = "Alpha191 factor 029: Price deviation from 12-day mean"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3790,14 +3790,8 @@ class Alpha191_029(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        openn = df["open"].astype(float)
-        high = df["high"].astype(float)
-        low = df["low"].astype(float)
-        volume = df["volume"].astype(float)
-        vw = vwap(df)
-        
-        # Placeholder implementation - returns close
-        result = close
+        mean_close_12 = ts_mean(close, 12)
+        result = safe_divide(close - mean_close_12, mean_close_12) * 100
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -3884,10 +3878,10 @@ class Alpha191_032(FactorBase):
 
 @FactorRegistry.register("alpha191_033", aliases=["alpha191_033"])
 class Alpha191_033(FactorBase):
-    """Alpha191 #033: Formula variant."""
+    """Alpha191 #033: MEAN(Close, 12) / Close"""
     name = "alpha191_033"
     category = "alpha191"
-    description = "Alpha191 factor 033"
+    description = "Alpha191 factor 033: 12-day mean price relative to close"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3897,14 +3891,7 @@ class Alpha191_033(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        openn = df["open"].astype(float)
-        high = df["high"].astype(float)
-        low = df["low"].astype(float)
-        volume = df["volume"].astype(float)
-        vw = vwap(df)
-        
-        # Placeholder implementation - returns close
-        result = close
+        result = safe_divide(ts_mean(close, 12), close)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4094,10 +4081,10 @@ class Alpha191_039(FactorBase):
 
 @FactorRegistry.register("alpha191_040", aliases=["alpha191_040"])
 class Alpha191_040(FactorBase):
-    """Alpha191 #040: Formula variant."""
+    """Alpha191 #040: (Rank(TSMax(Delta((VWAP),3),5))*-1)"""
     name = "alpha191_040"
     category = "alpha191"
-    description = "Alpha191 factor 040"
+    description = "Alpha191 factor 040: Rank of 5-day max of VWAP delta"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4106,15 +4093,10 @@ class Alpha191_040(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
-        close = df["close"].astype(float)
-        openn = df["open"].astype(float)
-        high = df["high"].astype(float)
-        low = df["low"].astype(float)
-        volume = df["volume"].astype(float)
         vw = vwap(df)
-        
-        # Placeholder implementation - returns close
-        result = close
+        delta_vwap = delta(vw, 3)
+        ts_max_delta = ts_max(delta_vwap, 5)
+        result = rank(ts_max_delta) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]

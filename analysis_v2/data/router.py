@@ -105,6 +105,11 @@ _RETRY_CONFIG = {
     "_default": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
 }
 
+
+def get_retry_config(func_name: str) -> dict:
+    return _RETRY_CONFIG.get(func_name, _RETRY_CONFIG["_default"])
+
+
 _DEFAULT_PRIORITY = {
     "daily_ohlcv": ["eastmoney", "akshare", "lixinger", "efinance", "tushare"],
     "valuation": ["akshare", "lixinger", "tushare"],
@@ -122,19 +127,19 @@ _METHOD_PRIORITY = {
     "get_stock_daily": ["tushare", "lixinger", "eastmoney", "akshare", "efinance", "jk2bt", "tickflow"],
     "get_stock_daily_batch": ["tushare", "lixinger", "eastmoney", "akshare", "efinance", "jk2bt", "tickflow"],
     "get_stock_minute": ["eastmoney", "akshare", "tickflow"],
-    "get_index_daily": ["eastmoney", "efinance", "lixinger", "akshare", "tickflow"],
+    "get_index_daily": ["lixinger", "eastmoney", "akshare", "efinance", "tickflow"],
 
-    "get_valuation": ["akshare", "lixinger", "tushare", "jk2bt"],
-    "get_valuation_batch": ["akshare", "lixinger", "tushare", "jk2bt"],
-    "get_index_valuation": ["akshare", "lixinger", "jk2bt"],
+    "get_valuation": ["akshare", "eastmoney", "tushare", "jk2bt", "lixinger"],
+    "get_valuation_batch": ["akshare", "eastmoney", "tushare", "jk2bt", "lixinger"],
+    "get_index_valuation": ["akshare", "eastmoney", "jk2bt", "lixinger"],
 
     "get_financial": ["eastmoney", "akshare", "lixinger", "tushare", "jk2bt"],
-    "get_finance_indicators": ["eastmoney", "akshare", "lixinger", "tushare", "jk2bt"],
+    "get_finance_indicators": ["akshare", "eastmoney", "tushare", "jk2bt", "lixinger"],
     "get_dividend": ["eastmoney", "lixinger", "tushare", "akshare"],
 
-    "get_north_money": ["akshare", "lixinger", "eastmoney", "jk2bt"],
-    "get_north_money_holdings": ["akshare", "lixinger", "eastmoney", "jk2bt"],
-    "get_money_flow": ["akshare", "lixinger", "eastmoney", "jk2bt"],
+    "get_north_money": ["akshare", "eastmoney", "jk2bt", "lixinger"],
+    "get_north_money_holdings": ["tushare", "akshare", "eastmoney", "jk2bt", "lixinger"],
+    "get_money_flow": ["akshare", "eastmoney", "jk2bt", "lixinger"],
 
     "get_bond_yield": ["akshare", "lixinger"],
     "get_macro_indicator": ["akshare", "lixinger", "jk2bt"],
@@ -142,23 +147,23 @@ _METHOD_PRIORITY = {
     "get_ppi_data": ["akshare", "lixinger"],
     "get_pmi_index": ["akshare", "lixinger"],
     "get_m2_supply": ["akshare", "lixinger"],
-    "get_gdp": ["akshare", "lixinger"],
-    "get_gold_price": ["akshare", "lixinger"],
-    "get_crude_oil": ["akshare", "lixinger"],
+    "get_gdp": ["lixinger", "akshare"],
+    "get_gold_price": ["lixinger", "akshare"],
+    "get_crude_oil": ["lixinger", "akshare"],
     "get_shibor_rate": ["akshare", "lixinger"],
     "get_social_financing": ["akshare", "lixinger"],
     "get_foreign_trade": ["akshare", "lixinger"],
-    "get_currency_exchange_rate": ["akshare", "lixinger"],
+    "get_currency_exchange_rate": ["lixinger", "akshare", "eastmoney"],
     "get_macro_series": ["akshare", "lixinger"],
 
     "get_stock_info": ["lixinger", "eastmoney", "akshare", "tickflow"],
     "get_trading_calendar": ["akshare", "eastmoney", "lixinger", "tickflow", "jk2bt"],
     "get_ah_premium": ["akshare", "lixinger", "jk2bt"],
     "get_margin_trading": ["akshare", "lixinger", "eastmoney", "jk2bt"],
-    "get_shareholder_data": ["akshare", "lixinger", "eastmoney", "jk2bt"],
+    "get_shareholder_data": ["lixinger", "jk2bt", "akshare", "eastmoney"],
 
     "get_index_components": ["eastmoney", "akshare", "lixinger", "jk2bt"],
-    "get_industry_daily": ["akshare", "lixinger", "jk2bt"],
+    "get_industry_daily": ["tushare", "akshare", "eastmoney", "jk2bt", "lixinger"],
     "get_industry_list": ["eastmoney", "akshare", "jk2bt"],
     "get_industry_classification": ["eastmoney", "akshare", "lixinger", "jk2bt"],
 
@@ -169,21 +174,21 @@ _METHOD_PRIORITY = {
     "get_limit_stats": ["eastmoney", "akshare", "lixinger"],
     "get_limit_list": ["eastmoney", "akshare", "jk2bt"],
     "get_block_deal": ["lixinger", "eastmoney", "akshare"],
-    "get_block_deal_summary": ["lixinger", "eastmoney", "akshare"],
+    "get_block_deal_summary": ["akshare", "eastmoney", "lixinger"],
 
     "get_equity_pledge": ["eastmoney", "lixinger"],
     "get_restricted_release": ["eastmoney", "lixinger"],
-    "get_goodwill_data": ["eastmoney", "lixinger"],
+    "get_goodwill_data": ["akshare", "lixinger", "eastmoney"],
     "get_repurchase_data": ["eastmoney", "lixinger"],
-    "get_performance_forecast": ["eastmoney", "lixinger", "akshare"],
-    "get_performance_express": ["eastmoney", "lixinger", "akshare"],
+    "get_performance_forecast": ["lixinger", "akshare", "eastmoney"],
+    "get_performance_express": ["akshare", "lixinger", "eastmoney"],
     "get_institutional_research": ["eastmoney", "akshare"],
 
     "get_concept_list": ["akshare", "eastmoney"],
     "get_concept_constituents": ["akshare", "eastmoney"],
-    "get_stock_industry": ["lixinger", "akshare", "eastmoney"],
+    "get_stock_industry": ["akshare", "eastmoney", "lixinger"],
     "get_name_history": ["eastmoney", "akshare", "lixinger"],
-    "get_st_stocks": ["akshare", "eastmoney", "lixinger"],
+    "get_st_stocks": ["eastmoney", "akshare", "lixinger"],
 
     "get_etf_list": ["lixinger", "akshare", "eastmoney"],
     "get_etf_hist": ["lixinger", "akshare", "eastmoney", "tickflow"],
@@ -193,9 +198,9 @@ _METHOD_PRIORITY = {
     "get_fund_portfolio": ["eastmoney", "akshare", "lixinger"],
     "get_lof_list": ["lixinger", "akshare", "eastmoney"],
 
-    "get_top_shareholders": ["akshare", "eastmoney"],
-    "get_top10_float_shareholders": ["akshare", "eastmoney"],
-    "get_institution_holdings": ["akshare", "eastmoney"],
+    "get_top_shareholders": ["lixinger", "akshare", "eastmoney"],
+    "get_top10_float_shareholders": ["lixinger", "akshare", "eastmoney"],
+    "get_institution_holdings": ["lixinger", "akshare", "eastmoney"],
     "get_shareholder_changes": ["akshare", "eastmoney"],
 
     "get_analyst_forecast": ["akshare", "eastmoney", "jk2bt"],

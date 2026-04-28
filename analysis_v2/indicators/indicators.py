@@ -190,8 +190,8 @@ def rsi(close: pd.Series, window: int = 14) -> pd.Series:
         RSI序列 (0-100)
     """
     delta = close.diff()
-    gain = delta.where(delta > 0, 0).rolling(window=window).mean()
-    loss = (-delta.where(delta < 0, 0)).rolling(window=window).mean()
+    gain = delta.clip(lower=0).rolling(window=window).mean()
+    loss = (-delta.clip(upper=0)).rolling(window=window).mean()
     with np.errstate(divide='ignore', invalid='ignore'):
         rs = gain / loss
         rsi_value = 100 - (100 / (1 + rs))

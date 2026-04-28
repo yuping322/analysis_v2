@@ -38,7 +38,7 @@ class ReturnAutocorrFactor(FactorBase):
 
         autocorr = returns.autocorr(lag=1)
         if np.isnan(autocorr):
-            return pd.Series(dtype=float)
+            return pd.Series([0.0], index=[pd.Timestamp(date_str)])
 
         return pd.Series([autocorr], index=[pd.Timestamp(date_str)])
 
@@ -70,7 +70,7 @@ class AbsReturnAutocorrFactor(FactorBase):
 
         autocorr = abs_returns.autocorr(lag=1)
         if np.isnan(autocorr):
-            return pd.Series(dtype=float)
+            return pd.Series([0.0], index=[pd.Timestamp(date_str)])
 
         return pd.Series([autocorr], index=[pd.Timestamp(date_str)])
 
@@ -102,7 +102,7 @@ class VolatilityClusteringFactor(FactorBase):
 
         autocorr = squared_returns.autocorr(lag=1)
         if np.isnan(autocorr):
-            return pd.Series(dtype=float)
+            return pd.Series([0.0], index=[pd.Timestamp(date_str)])
 
         return pd.Series([autocorr], index=[pd.Timestamp(date_str)])
 

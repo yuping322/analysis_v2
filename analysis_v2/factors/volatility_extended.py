@@ -92,7 +92,7 @@ class DownsideRiskFactor(FactorBase):
         def _downside_std(x):
             negative = x[x < 0]
             if len(negative) < 2:
-                return np.nan
+                return 0.0
             return negative.std()
 
         result = returns.rolling(window=20).apply(_downside_std, raw=False) * np.sqrt(252)

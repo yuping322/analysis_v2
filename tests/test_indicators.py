@@ -352,10 +352,10 @@ class TestRSI:
         assert result.iloc[-1] == pytest.approx(0.0)
 
     def test_rsi_constant_prices(self):
-        """With constant prices, RSI should be 100 (no losses, RS -> inf)."""
+        """With constant prices, RSI should be 50 (both gains and losses are 0)."""
         closes = _series([50.0] * 30)
         result = rsi(closes, 14)
-        assert result.iloc[-1] == pytest.approx(100.0)
+        assert result.iloc[-1] == pytest.approx(50.0)
 
     def test_rsi_known_values(self):
         """Manually compute RSI for a small series."""
@@ -427,12 +427,12 @@ class TestKDJ:
         assert valid_j.max() >= valid_k.max() or valid_j.min() <= valid_k.min()
 
     def test_kdj_constant_prices(self):
-        """With constant high=low=close, RSV is undefined (0/0) -> NaN."""
+        """With constant high=low=close, RSV is undefined (0/0) -> 50 (neutral)."""
         highs = _series([100.0] * 20)
         lows = _series([100.0] * 20)
         closes = _series([100.0] * 20)
         k, d, j = kdj(highs, lows, closes, n=9)
-        assert k.dropna().empty or k.iloc[-1] != k.iloc[-1]
+        assert k.iloc[-1] == pytest.approx(50.0)
 
     def test_kdj_at_lowest_close(self):
         """When close = lowest low, RSV = 0, so K and D trend toward 0."""

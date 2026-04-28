@@ -1116,9 +1116,10 @@ class DataSourceContext:
         Raises:
             RuntimeError: 如果数据源未初始化
         """
-        if cls._data_source is None:
-            raise RuntimeError("数据源未初始化")
-        return cls._data_source
+        with cls._lock:
+            if cls._data_source is None:
+                raise RuntimeError("数据源未初始化")
+            return cls._data_source
 
     @classmethod
     def _lazy_init(cls) -> None:

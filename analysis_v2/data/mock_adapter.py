@@ -243,7 +243,6 @@ INDUSTRY_VALUATION = {
     "综合": {"pe": 25.0, "pb": 2.0},
     "环保": {"pe": 22.0, "pb": 2.0},
     "美容护理": {"pe": 35.0, "pb": 6.0},
-    "石油": {"pe": 9.0, "pb": 0.9},
 }
 
 
@@ -282,11 +281,11 @@ class MockDataSource(AbstractDataSource):
     def _get_trading_dates(self, start_date: Optional[str], end_date: Optional[str]) -> pd.DatetimeIndex:
         """获取交易日序列（排除周末和中国节假日）"""
         if start_date is not None and end_date is not None:
-            all_dates = pd.bdate_range(start=start_date, end=end_date)
+            all_dates = pd.date_range(start=start_date, end=end_date, freq='B')
         else:
             default_start = "2020-01-01" if start_date is None else start_date
             default_end = "2026-12-31" if end_date is None else end_date
-            all_dates = pd.bdate_range(start=default_start, end=default_end)
+            all_dates = pd.date_range(start=default_start, end=default_end, freq='B')
 
         holiday_dates = pd.to_datetime(list(_CHINA_HOLIDAYS))
         all_dates = all_dates[~all_dates.isin(holiday_dates)]
@@ -369,15 +368,13 @@ class MockDataSource(AbstractDataSource):
         annual_drift = chars["annual_drift"]
         daily_drift = annual_drift / 252
 
-        # 生成对数收益率（包含一定的均值回归）
         returns = np.zeros(n)
         mean_price = base_price
         for i in range(n):
-            # 均值回归项
-            mean_reversion = -0.01 * (base_price - mean_price) / base_price if i > 0 else 0
+            mean_reversion = -0.01 * (mean_price - base_price) / base_price
             returns[i] = daily_drift + mean_reversion + rng.normal(0, volatility / np.sqrt(252))
+            mean_price = base_price + np.sum(returns[:i+1])
 
-        # 生成价格序列
         log_prices = np.log(base_price) + np.cumsum(returns)
         closes = np.exp(log_prices)
         closes = np.clip(closes, base_price * 0.3, base_price * 3.0)
@@ -497,10 +494,10 @@ class MockDataSource(AbstractDataSource):
 
         # 生成价格序列（日内随机游走）
         base_price = chars["base_price"]
-        intraday_vol = chars["volatility"] / np.sqrt(252) * 0.3
+        intraday_vol = chars["volatility"] / np.sqrt(252) * 1.0
         price_changes = rng.normal(0, intraday_vol, n)
         closes = base_price + np.cumsum(price_changes)
-        closes = np.clip(closes, base_price * 0.95, base_price * 1.05)
+        closes = np.clip(closes, base_price * 0.90, base_price * 1.10)
 
         # OHLC
         opens = closes + rng.normal(0, intraday_vol * 0.3, n)
@@ -720,13 +717,13 @@ class MockDataSource(AbstractDataSource):
         # 因为 QE 会在边界对齐，导致实际生成日期数 < n
         if period == "quarterly":
             n = 55
-            dates = pd.bdate_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE-DEC")
         elif period == "annual":
             n = 25
-            dates = pd.bdate_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BAYE")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BAE-DEC")
         else:  # ttm
             n = 55
-            dates = pd.bdate_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE-DEC")
 
         n = len(dates)
 
@@ -958,13 +955,13 @@ class MockDataSource(AbstractDataSource):
         - 各行业有不同的指标中枢
         """
         if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="QE")
+            dates = pd.date_range(start=start_date, end=end_date, freq="BQE-DEC")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=55, freq="QE")
+            dates = pd.date_range(start=start_date, periods=55, freq="BQE-DEC")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=55, freq="QE")
+            dates = pd.date_range(end=end_date, periods=55, freq="BQE-DEC")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=55, freq="QE")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=55, freq="BQE-DEC")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)
@@ -1254,7 +1251,7 @@ class MockDataSource(AbstractDataSource):
         amount = volume * closes
 
         # 计算涨跌幅（百分比）
-        change_pct = np.zeros(n)
+        change_pct = np.full(n, np.nan)
         for i in range(1, n):
             change_pct[i] = (closes[i] - closes[i - 1]) / closes[i - 1] * 100
 
@@ -1639,10 +1636,12 @@ class MockDataSource(AbstractDataSource):
             rng = self._get_symbol_rng(code, "name")
             name = f"模拟股票{code6}"
 
-        # 行业：根据代码前缀和行业映射
-        industry_seed = self._hash_to_int(f"{code6}_industry")
-        industry_rng = np.random.RandomState(industry_seed)
-        industry = industry_rng.choice(SW_L1_INDUSTRIES)
+        # 行业：使用与 get_industry_classification 一致的哈希逻辑
+        industry_seed = self._hash_to_int(f"{code6}_sw_l1")
+        industry_idx = industry_seed % len(SW_L1_INDUSTRIES)
+        industry = SW_L1_INDUSTRIES[industry_idx]
+
+        industry_rng = self._get_symbol_rng(code, "industry")
 
         # 上市日期：根据代码前缀判断
         if code6.startswith(("688", "689")):
@@ -1769,13 +1768,13 @@ class MockDataSource(AbstractDataSource):
         - 预测区间有上下限
         """
         if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="QE")
+            dates = pd.date_range(start=start_date, end=end_date, freq="BQE-DEC")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=12, freq="QE")
+            dates = pd.date_range(start=start_date, periods=12, freq="BQE-DEC")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=12, freq="QE")
+            dates = pd.date_range(end=end_date, periods=12, freq="BQE-DEC")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="QE")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="BQE-DEC")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)
@@ -1822,13 +1821,13 @@ class MockDataSource(AbstractDataSource):
         - 数据通常按季度更新
         """
         if start_date and end_date:
-            dates = pd.date_range(start=start_date, end=end_date, freq="QE")
+            dates = pd.date_range(start=start_date, end=end_date, freq="BQE-DEC")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=20, freq="QE")
+            dates = pd.date_range(start=start_date, periods=20, freq="BQE-DEC")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=20, freq="QE")
+            dates = pd.date_range(end=end_date, periods=20, freq="BQE-DEC")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="QE")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="BQE-DEC")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)
@@ -2076,7 +2075,7 @@ class MockDataSource(AbstractDataSource):
             return pd.DataFrame()
         info = self.get_stock_info(symbol)
         current_name = info.get("name", f"股票{code}")
-        dates = pd.bdate_range(end=datetime.now(), periods=n, freq="YE")
+        dates = pd.date_range(end=datetime.now(), periods=n, freq="YE")
         data = []
         for i, d in enumerate(dates):
             old_name = f"原名{i+1}"

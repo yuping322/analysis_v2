@@ -210,8 +210,8 @@ class IntermittencyFactor(FactorBase):
         r2_sum = float(np.sum(returns**2))
         r4_sum = float(np.sum(returns**4))
 
-        if r4_sum == 0.0:
-            return pd.Series(dtype=float)
+        if r4_sum < 1e-10:
+            return pd.Series([0.0], index=[pd.Timestamp(date_str)])
 
         intermittency = (r2_sum**2) / r4_sum
         return pd.Series([intermittency], index=[pd.Timestamp(date_str)])
