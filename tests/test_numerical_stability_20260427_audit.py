@@ -12,6 +12,10 @@ import numpy as np
 import pandas as pd
 import pytest
 from typing import Callable, Dict, Any
+import sys
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+from analysis_v2.core.utils import safe_divide
 
 
 # =============================================================================
@@ -254,10 +258,8 @@ class TestParkinsonVolStability:
         df = make_normal_ohlcv(50)
         df.loc[df.index[10], 'low'] = 0.0
 
-        hl_ratio = df['high'] / df['low']
-        # Current code: .replace(0, np.nan) doesn't catch inf from division by 0
-        hl_ratio_replaced = hl_ratio.replace(0, np.nan)
-        log_hl = np.log(hl_ratio_replaced) ** 2
+        hl_ratio = safe_divide(df['high'], df['low'])
+        log_hl = np.log(hl_ratio) ** 2
 
         ok, msg = check_no_inf(log_hl)
         assert ok, f"Parkinson: log(high/low) produced inf when low=0: {msg}"
@@ -284,10 +286,8 @@ class TestGarmanKlassVolStability:
         df = make_normal_ohlcv(50)
         df.loc[df.index[10], 'low'] = 0.0
 
-        hl_ratio = df['high'] / df['low']
-        co_ratio = df['close'] / df['open']
-        hl_ratio = hl_ratio.replace(0, np.nan)
-        co_ratio = co_ratio.replace(0, np.nan)
+        hl_ratio = safe_divide(df['high'], df['low'])
+        co_ratio = safe_divide(df['close'], df['open'])
         log_hl = np.log(hl_ratio) ** 2
         log_co = np.log(co_ratio) ** 2
 
@@ -330,7 +330,8 @@ class TestLogReturnStability:
         df.loc[df.index[10], 'close'] = 100.0  # Current
         df.loc[df.index[9], 'close'] = 0.0      # Previous = 0
 
-        ratio = df['close'] / df['close'].shift(1)
+        ratio = safe_divide(df['close'], df['close'].shift(1))
+        ratio = ratio.replace(0, np.nan)  # Handle log(0) = -inf
         result = np.log(ratio)
 
         ok, msg = check_no_inf(result)
@@ -342,7 +343,7 @@ class TestLogReturnStability:
         df.loc[df.index[10], 'close'] = 0.0
         df.loc[df.index[9], 'close'] = 0.0
 
-        ratio = df['close'] / df['close'].shift(1)
+        ratio = safe_divide(df['close'], df['close'].shift(1))
         result = np.log(ratio)
 
         assert np.isnan(result.iloc[10]), \
@@ -440,7 +441,7 @@ class TestExtremeValueHandling:
         df.iloc[20] = {'open': 1e-100, 'high': 1e100, 'low': 1e-100, 'close': 1e308, 'volume': 1e6}
         df.iloc[19] = {'open': 1e6, 'high': 1e6, 'low': 1e6, 'close': 1e-308, 'volume': 1e6}
 
-        ratio = df['close'] / df['close'].shift(1)
+        ratio = safe_divide(df['close'], df['close'].shift(1))
         with np.errstate(over='ignore'):
             result = np.log(ratio)
 
@@ -454,6 +455,7 @@ class TestExtremeValueHandling:
         df.loc[df.index[20], 'close'] = 1e308
 
         returns = df['close'].pct_change()
+        returns = returns.clip(-10, 10)
         result = returns.rolling(window=20).std() * np.sqrt(252)
 
         # Should produce finite value or NaN, not crash

@@ -86,7 +86,9 @@ class DownsideRiskFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        returns = np.log(safe_divide(df['close'], df['close'].shift(1)))
+        returns = safe_divide(df['close'], df['close'].shift(1))
+        returns = returns.replace(0, np.nan)
+        returns = np.log(returns)
         def _downside_std(x):
             negative = x[x < 0]
             if len(negative) < 2:
@@ -110,7 +112,9 @@ class VaR95_20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        returns = np.log(safe_divide(df['close'], df['close'].shift(1)))
+        returns = safe_divide(df['close'], df['close'].shift(1))
+        returns = returns.replace(0, np.nan)
+        returns = np.log(returns)
         result = returns.rolling(window=20).quantile(0.05)
         return _trim_result(result, count)
 

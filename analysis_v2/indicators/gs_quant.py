@@ -65,8 +65,10 @@ def gs_sharpe_ratio(returns: pd.Series, risk_free_rate: float = 0.02,
                     annualization_factor: int = 252) -> float:
     """夏普比率"""
     excess = returns - risk_free_rate / annualization_factor
-    if len(excess) < 2 or excess.std() == 0:
+    if len(excess) < 2:
         return np.nan
+    if excess.std() == 0:
+        return 0.0
     return np.sqrt(annualization_factor) * excess.mean() / excess.std()
 
 

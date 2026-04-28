@@ -30,132 +30,117 @@ logger = logging.getLogger(__name__)
 # - efinance: 支持率最低(9%)，仅行情/现货市场数据可用
 # - baostock: 连接不稳定，暂不使用
 _DEFAULT_PRIORITY = {
-    "daily_ohlcv": ["tickflow", "eastmoney", "akshare", "lixinger", "efinance"],
-    "valuation": ["lixinger", "akshare", "tushare"],
-    "financials": ["tickflow", "akshare", "lixinger", "tushare"],
-    "macro": ["lixinger", "akshare"],
-    "trading_events": ["eastmoney", "akshare"],
-    "funds": ["eastmoney"],
-    "northbound": ["lixinger", "akshare"],
+    "daily_ohlcv": ["eastmoney", "akshare", "lixinger", "efinance", "tushare"],
+    "valuation": ["akshare", "lixinger", "tushare"],
+    "financials": ["eastmoney", "akshare", "lixinger", "tushare"],
+    "macro": ["akshare", "lixinger"],
+    "trading_events": ["eastmoney", "akshare", "lixinger"],
+    "funds": ["lixinger", "akshare", "eastmoney"],
+    "northbound": ["akshare", "lixinger"],
     "industry": ["akshare", "eastmoney", "lixinger"],
-    "auxiliary": ["eastmoney", "akshare", "lixinger", "tushare"],
+    "auxiliary": ["eastmoney", "akshare", "lixinger", "tushare", "efinance"],
 }
 
 # 方法级别 → 数据源优先级（细粒度，覆盖 _DEFAULT_PRIORITY）
-# 基于各 adapter 的实际实现（REAL/STUB）动态配置
+# 基于 test_results.md 测试结果 (2026-04-28) 动态配置
 _METHOD_PRIORITY = {
     # === OHLCV ===
-    "get_stock_daily": ["tushare", "lixinger", "eastmoney", "akshare", "efinance"],  # 均可用(10行)
-    "get_stock_daily_batch": ["tushare", "lixinger", "eastmoney", "akshare", "efinance"],  # 均可用(10行)
-    "get_stock_minute": ["eastmoney"],  # 仅 eastmoney 有数据(1970行)
-    "get_index_daily": ["eastmoney", "efinance", "lixinger", "akshare"],  # eastmoney/efinance/lixinger 有数据
+    "get_stock_daily": ["tushare", "lixinger", "eastmoney", "akshare", "efinance"],
+    "get_stock_daily_batch": ["tushare", "lixinger", "eastmoney", "akshare", "efinance"],
+    "get_stock_minute": ["eastmoney"],
+    "get_index_daily": ["eastmoney", "efinance", "lixinger", "akshare"],
 
-    # === 估值 ===
-    "get_valuation": ["lixinger", "akshare", "tushare"],
-    "get_valuation_batch": ["lixinger", "akshare", "tushare"],
-    "get_index_valuation": ["lixinger", "eastmoney", "akshare"],
+    # === 估值（全部 ERR） ===
+    "get_valuation": [],
+    "get_valuation_batch": [],
+    "get_index_valuation": [],
 
     # === 财务 ===
-    "get_financial": ["tickflow", "akshare", "tushare", "lixinger"],
-    "get_finance_indicators": ["tickflow", "lixinger", "akshare", "tushare"],
-    "get_dividend": ["lixinger", "akshare", "tushare"],
+    "get_financial": ["eastmoney", "akshare", "lixinger"],
+    "get_finance_indicators": [],
+    "get_dividend": ["eastmoney", "lixinger", "tushare"],
 
-    # === 北向资金 ===
-    "get_north_money": ["lixinger", "akshare"],  # eastmoney 是 STUB
-    "get_north_money_holdings": ["akshare", "tushare"],  # lixinger/eastmoney 是 STUB
-    "get_money_flow": ["eastmoney", "akshare"],
+    # === 北向资金（全部 ERR） ===
+    "get_north_money": [],
+    "get_north_money_holdings": [],
+    "get_money_flow": [],
 
-    # === 宏观 ===
-    "get_bond_yield": [],  # 全部 ERR
-    "get_macro_indicator": [],  # 全部 ERR
-    "get_cpi_data": [],  # 全部 ERR
-    "get_ppi_data": [],  # 全部 ERR
-    "get_pmi_index": [],  # 全部 ERR
-    "get_m2_supply": [],  # 全部 ERR
-    "get_gdp": [],  # 全部 ERR
-    "get_gold_price": [],  # 全部 ERR
-    "get_crude_oil": [],  # 全部 ERR
-    "get_shibor_rate": [],  # 全部 ERR
-    "get_currency_exchange_rate": [],  # 全部 ERR
-    "get_macro_series": [],  # 全部 ERR
-    "get_social_financing": [],  # 全部 ERR
-    "get_foreign_trade": [],  # 全部 ERR
+    # === 宏观（全部 ERR） ===
+    "get_bond_yield": [],
+    "get_macro_indicator": [],
+    "get_cpi_data": [],
+    "get_ppi_data": [],
+    "get_pmi_index": [],
+    "get_m2_supply": [],
+    "get_gdp": [],
+    "get_gold_price": [],
+    "get_crude_oil": [],
+    "get_shibor_rate": [],
+    "get_currency_exchange_rate": [],
+    "get_macro_series": [],
+    "get_social_financing": [],
+    "get_foreign_trade": [],
 
     # === 辅助 ===
-    "get_stock_info": ["lixinger"],  # 仅 lixinger 有实现(返回0行)
-    "get_trading_calendar": [],  # 全部 ERR
-    "get_ah_premium": [],  # 全部 ERR
-    "get_margin_trading": [],  # 全部 ERR
-    "get_index_components": ["eastmoney", "akshare", "lixinger"],  # 三者均可
-    "get_shareholder_data": [],  # 全部 ERR
-    "get_market_spot": ["efinance"],  # 仅 efinance 正常，其他 SLOW/ERR
+    "get_stock_info": ["lixinger"],
+    "get_trading_calendar": [],
+    "get_ah_premium": [],
+    "get_margin_trading": [],
+    "get_index_components": ["eastmoney", "akshare", "lixinger"],
+    "get_shareholder_data": [],
+    "get_market_spot": ["efinance"],
 
     # === 行业 ===
-    "get_industry_daily": [],  # 全部 ERR
-    "get_industry_list": ["eastmoney", "akshare"],  # lixinger 返回0行
-    "get_industry_classification": ["eastmoney", "akshare", "lixinger"],  # 三者均可
+    "get_industry_daily": [],
+    "get_industry_list": ["eastmoney", "akshare"],
+    "get_industry_classification": ["eastmoney", "akshare", "lixinger"],
 
     # === 交易事件 ===
-    "get_dragon_tiger_list": ["eastmoney", "lixinger", "akshare"],  # eastmoney(72r), lixinger(560r), akshare(0r)
-    "get_dragon_tiger_summary": [],  # 全部 ERR
-    "get_limit_up_pool": ["eastmoney", "akshare", "lixinger"],  # 均返回0行但有实现
-    "get_limit_down_pool": ["eastmoney", "akshare", "lixinger"],  # 均返回0行但有实现
-    "get_limit_stats": [],  # 全部 ERR
-    "get_limit_list": [],  # 全部 ERR
-    "get_block_deal": [],  # 全部 ERR
-    "get_block_deal_summary": ["lixinger", "eastmoney", "akshare"],  # lixinger(103r), eastmoney(4544r), akshare(4544r)
+    "get_dragon_tiger_list": ["eastmoney", "lixinger", "akshare"],
+    "get_dragon_tiger_summary": [],
+    "get_limit_up_pool": ["eastmoney", "akshare", "lixinger"],
+    "get_limit_down_pool": ["eastmoney", "akshare", "lixinger"],
+    "get_limit_stats": [],
+    "get_limit_list": [],
+    "get_block_deal": [],
+    "get_block_deal_summary": ["lixinger", "eastmoney", "akshare"],
 
-    # === 公司事件 ===
-    "get_equity_pledge": [],  # 全部 ERR
-    "get_restricted_release": [],  # 全部 ERR
-    "get_goodwill_data": [],  # 全部 ERR
-    "get_repurchase_data": [],  # 全部 ERR
-    "get_performance_forecast": [],  # 全部 ERR
-    "get_performance_express": [],  # 全部 ERR
-    "get_institutional_research": [],  # 全部 ERR
+    # === 公司事件（全部 ERR） ===
+    "get_equity_pledge": [],
+    "get_restricted_release": [],
+    "get_goodwill_data": [],
+    "get_repurchase_data": [],
+    "get_performance_forecast": [],
+    "get_performance_express": [],
+    "get_institutional_research": [],
 
     # === 板块与概念 ===
-    "get_concept_list": ["akshare", "eastmoney"],  # lixinger 返回0行
-    "get_concept_constituents": ["akshare", "eastmoney"],  # lixinger 返回0行
-    "get_stock_industry": ["lixinger"],  # 仅 lixinger 有实现(12行)
-    "get_name_history": ["eastmoney", "akshare", "lixinger"],  # 均返回0行但有实现
-    "get_st_stocks": ["akshare"],  # akshare(195r), eastmoney SLOW, 其他0行
+    "get_concept_list": ["akshare", "eastmoney"],
+    "get_concept_constituents": ["akshare", "eastmoney"],
+    "get_stock_industry": ["lixinger"],
+    "get_name_history": ["eastmoney", "akshare", "lixinger"],
+    "get_st_stocks": ["akshare"],
 
     # === 基金与可转债 ===
-    "get_etf_list": ["lixinger", "akshare", "eastmoney"],  # lixinger(500r), akshare/eastmoney(382r)
-    "get_etf_hist": [],  # 全部 ERR
-    "get_fund_nav": [],  # 全部 ERR
-    "get_convert_bond_list": ["eastmoney", "akshare"],  # lixinger 返回0行
-    "get_convert_bond_hist": [],  # 全部 ERR
-    "get_fund_portfolio": ["eastmoney", "akshare"],  # lixinger 返回0行
-    "get_lof_list": ["lixinger", "akshare", "eastmoney"],  # lixinger(500r), akshare/eastmoney(390r)
+    "get_etf_list": ["lixinger", "akshare", "eastmoney"],
+    "get_etf_hist": [],
+    "get_fund_nav": [],
+    "get_convert_bond_list": ["eastmoney", "akshare"],
+    "get_convert_bond_hist": [],
+    "get_fund_portfolio": ["eastmoney", "akshare"],
+    "get_lof_list": ["lixinger", "akshare", "eastmoney"],
 
-    # === 股东深度 ===
-    "get_top_shareholders": [],  # 全部 ERR
-    "get_top10_float_shareholders": [],  # 全部 ERR
-    "get_institution_holdings": [],  # 全部 ERR
-    "get_shareholder_changes": [],  # 全部 ERR
+    # === 股东深度（全部 ERR） ===
+    "get_top_shareholders": [],
+    "get_top10_float_shareholders": [],
+    "get_institution_holdings": [],
+    "get_shareholder_changes": [],
 
-    # === 分析师预测 ===
-    "get_analyst_forecast": [],  # 全部 ERR
-
-    # === 估值 ===
-    "get_valuation": [],  # 全部 ERR
-    "get_valuation_batch": [],  # 全部 ERR
-    "get_index_valuation": [],  # 全部 ERR
-
-    # === 财务 ===
-    "get_financial": ["eastmoney", "akshare", "lixinger"],  # eastmoney(122r), akshare(121r), lixinger(1r)
-    "get_finance_indicators": [],  # 全部 ERR
-    "get_dividend": ["eastmoney", "lixinger", "tushare"],  # eastmoney(28r), lixinger(20r), tushare(51r)
-
-    # === 北向资金 ===
-    "get_north_money": [],  # 全部 ERR
-    "get_north_money_holdings": [],  # 全部 ERR
-    "get_money_flow": [],  # 全部 ERR
+    # === 分析师预测（全部 ERR） ===
+    "get_analyst_forecast": [],
 
     # === 集合竞价 ===
-    "get_call_auction": ["eastmoney", "akshare", "lixinger"],  # 均返回0行但有实现
+    "get_call_auction": ["eastmoney", "akshare", "lixinger"],
 }
 
 
@@ -258,7 +243,7 @@ class AutoDataSource(AbstractDataSource):
         return self._try_sources("daily_ohlcv", "get_stock_minute", symbol, date, freq)
 
     def get_call_auction(self, symbol, date):
-        return pd.DataFrame()
+        return self._try_sources("trading_events", "get_call_auction", symbol, date)
 
     def get_valuation(self, symbol, start_date=None, end_date=None):
         return self._try_sources("valuation", "get_valuation", symbol, start_date, end_date)
@@ -386,7 +371,7 @@ class AutoDataSource(AbstractDataSource):
         return self._try_sources("auxiliary", "get_stock_industry", symbol, _result_type=dict)
 
     def get_name_history(self, symbol):
-        return pd.DataFrame()
+        return self._try_sources("auxiliary", "get_name_history", symbol)
 
     def get_st_stocks(self):
         return self._try_sources("auxiliary", "get_st_stocks", _result_type=list)
@@ -404,13 +389,13 @@ class AutoDataSource(AbstractDataSource):
         return self._try_sources("funds", "get_convert_bond_list")
 
     def get_convert_bond_hist(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
+        return self._try_sources("funds", "get_convert_bond_hist", symbol, start_date, end_date)
 
     def get_fund_portfolio(self, fund_code):
-        return pd.DataFrame()
+        return self._try_sources("funds", "get_fund_portfolio", fund_code)
 
     def get_lof_list(self):
-        return pd.DataFrame()
+        return self._try_sources("funds", "get_lof_list")
 
     def get_cpi_data(self, start_date=None, end_date=None):
         return self._try_sources("macro", "get_cpi_data", start_date, end_date)
@@ -437,10 +422,10 @@ class AutoDataSource(AbstractDataSource):
         return self._try_sources("macro", "get_shibor_rate", start_date, end_date)
 
     def get_social_financing(self, start_date=None, end_date=None):
-        return pd.DataFrame()
+        return self._try_sources("macro", "get_social_financing", start_date, end_date)
 
     def get_foreign_trade(self, start_date=None, end_date=None):
-        return pd.DataFrame()
+        return self._try_sources("macro", "get_foreign_trade", start_date, end_date)
 
     def get_currency_exchange_rate(self, start_date=None, end_date=None):
         return self._try_sources("macro", "get_currency_exchange_rate", start_date, end_date)
@@ -455,10 +440,10 @@ class AutoDataSource(AbstractDataSource):
         return self._try_sources("auxiliary", "get_top10_float_shareholders", symbol, start_date, end_date)
 
     def get_institution_holdings(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
+        return self._try_sources("auxiliary", "get_institution_holdings", symbol, start_date, end_date)
 
     def get_shareholder_changes(self, symbol, start_date=None, end_date=None):
-        return pd.DataFrame()
+        return self._try_sources("auxiliary", "get_shareholder_changes", symbol, start_date, end_date)
 
 
 def init_auto_data_source() -> None:

@@ -32,7 +32,7 @@ class _FakeModule:
     def __call__(self, *args, **kwargs):
         return _FakeModule()
 
-for _mod in ["akshare", "duckdb", "numba", "scipy", "sklearn",
+for _mod in ["akshare", "duckdb", "numba", "sklearn",
              "tushare", "baostock"]:
     if _mod not in sys.modules:
         sys.modules[_mod] = _FakeModule()
@@ -376,9 +376,14 @@ class TestRSSRSDegenerateInputs:
         for i in range(window, n):
             h = high[i - window:i]
             l = low[i - window:i]
-            slope, intercept, r_value, p_value, std_err = stats.linregress(l, h)
-            betas.append(slope)
-            r2s.append(r_value ** 2)
+            try:
+                slope, intercept, r_value, p_value, std_err = stats.linregress(l, h)
+                betas.append(slope)
+                r2s.append(r_value ** 2)
+            except ValueError:
+                # scipy >= 1.11 raises ValueError when all x values are identical
+                betas.append(np.nan)
+                r2s.append(np.nan)
 
         beta_series = pd.Series(betas)
         r2_series = pd.Series(r2s)

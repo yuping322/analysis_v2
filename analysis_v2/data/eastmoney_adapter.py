@@ -1377,10 +1377,21 @@ class EastMoneyDataSource(AbstractDataSource):
     def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         self._require_available()
         try:
-            df = ak.macro_china_oil_price_em()
+            df = ak.energy_oil_hist()
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df
+            col_map = {"调整日期": "date", "汽油价格": "gasoline_price", "柴油价格": "diesel_price", "汽油涨跌": "gasoline_change", "柴油涨跌": "diesel_change"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, ["gasoline_price", "diesel_price", "gasoline_change", "diesel_change"])
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
         except Exception as e:
             _log_api_error("get_crude_oil", e)
             return pd.DataFrame()
@@ -1433,10 +1444,21 @@ class EastMoneyDataSource(AbstractDataSource):
     def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         self._require_available()
         try:
-            df = ak.macro_china_exchange_rate()
+            df = ak.currency_boc_sina()
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df
+            col_map = {"日期": "date", "中行汇买价": "buy_rate", "中行钞买价": "cash_buy_rate", "中行钞卖价/汇卖价": "sell_rate", "央行中间价": "middle_rate"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, ["buy_rate", "cash_buy_rate", "sell_rate", "middle_rate"])
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
         except Exception as e:
             _log_api_error("get_currency_exchange_rate", e)
             return pd.DataFrame()

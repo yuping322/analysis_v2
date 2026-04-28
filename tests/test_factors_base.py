@@ -246,16 +246,14 @@ class TestFactorBaseDataSource:
         """Inline warmup logic: fetch_count = max(count + 50, 100) if count else 100."""
         factor = concrete_factor()
         # count=50 => fetch_count = max(50+50, 100) = 100
-        mock_data_source.get_stock_daily.reset_mock()
-        mock_data_source.get_stock_daily.return_value = pd.DataFrame({"close": range(100)})
-        df = factor.data_source.get_stock_daily("000001.SZ", end_date="2026-04-01", count=100, adjust="qfq")
-        assert len(df) == 100
+        with patch.object(mock_data_source, 'get_stock_daily', return_value=pd.DataFrame({"close": range(100)})) as mock_method:
+            df = factor.data_source.get_stock_daily("000001.SZ", end_date="2026-04-01", count=100, adjust="qfq")
+            assert len(df) == 100
+            mock_method.assert_called_once()
 
     def test_inline_warmup_respects_default(self, concrete_factor, mock_data_source):
         """Inline warmup: count=10, warmup=50 => 60, but default=100 => fetch 100."""
         factor = concrete_factor()
-        mock_data_source.get_stock_daily.reset_mock()
-        mock_data_source.get_stock_daily.return_value = pd.DataFrame({"close": range(100)})
         kwargs = {"count": 10}
         count = kwargs.get("count")
         fetch_count = max(count + 50, 100) if count else 100

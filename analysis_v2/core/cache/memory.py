@@ -105,8 +105,11 @@ def get_data_cache() -> DataCache:
     return _global_cache
 
 
+import functools
+
 def cached_fetch(func):
     """装饰器：缓存数据获取函数的结果"""
+    @functools.wraps(func)
     def wrapper(*args, **kwargs):
         key = make_cache_key(func.__name__, *args, **kwargs)
         result = _global_cache.get(key)

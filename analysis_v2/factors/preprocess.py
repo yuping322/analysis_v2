@@ -208,6 +208,7 @@ def standardize_cross_section(
     winsorize: bool = True,
     winsorize_n: float = 3.0,
     axis: int = 1,
+    winsorize_first: Optional[bool] = None,
 ) -> pd.DataFrame:
     """
     截面标准化
@@ -230,8 +231,10 @@ def standardize_cross_section(
     pd.DataFrame
         Standardized matrix.
     """
+    effective_winsorize = winsorize_first if winsorize_first is not None else winsorize
+
     def _standardize(s: pd.Series) -> pd.Series:
-        return standardize_series(s, winsorize=winsorize, winsorize_n=winsorize_n, method=method)
+        return standardize_series(s, winsorize=effective_winsorize, winsorize_n=winsorize_n, method=method)
 
     return df.apply(_standardize, axis=axis)
 

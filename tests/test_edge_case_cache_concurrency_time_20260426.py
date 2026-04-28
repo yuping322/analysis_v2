@@ -397,8 +397,8 @@ class TestTimeBoundaries:
         assert "ma_20" in result.columns
         # The first value after the suspension gap should be finite or NaN
         # (not inf, not a crash)
-        close_idx = df.index.get_loc(active_dates[16])  # first row after gap
-        ma_val = result.loc[close_idx, "ma_20"]
+        # active_dates[15] is the first date after the gap, at integer position 15
+        ma_val = result.iloc[15]["ma_20"]
         assert not (isinstance(ma_val, float) and np.isinf(ma_val)), (
             f"MA produced inf at suspension gap boundary: {ma_val}"
         )

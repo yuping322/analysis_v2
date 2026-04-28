@@ -820,7 +820,9 @@ class MockDataSource(AbstractDataSource):
                 "financial_expense", "interest_expense", "income_tax_expense", "eps",
                 "adjusted_net_profit",
             ]
-            return df.rename(columns=col_map)[[c for c in standard_cols if c in df.columns]]
+            renamed = df.rename(columns=col_map)
+            renamed = renamed.loc[:, ~renamed.columns.duplicated()]
+            return renamed[[c for c in standard_cols if c in renamed.columns]]
 
         elif table == "balance":
             # 资产负债表
@@ -848,6 +850,10 @@ class MockDataSource(AbstractDataSource):
             accounts_payable = revenues * rng.uniform(0.04, 0.25)
             inventory = revenues * rng.uniform(0.05, 0.35)
 
+            cash_equivalents = total_assets * rng.uniform(0.03, 0.15)
+            notes_payable = accounts_payable * rng.uniform(0.05, 0.15)
+            advance_receipts = revenues * rng.uniform(0.01, 0.05)
+
             df = pd.DataFrame({
                 "资产总计": np.round(total_assets, 2),
                 "流动资产合计": np.round(current_assets, 2),
@@ -866,6 +872,9 @@ class MockDataSource(AbstractDataSource):
                 "货币资金": np.round(total_assets * rng.uniform(0.05, 0.20), 2),
                 "固定资产": np.round(non_current_assets * rng.uniform(0.3, 0.7), 2),
                 "总股本": np.round(chars["market_cap"] / (base_price if (base_price := chars["base_price"]) > 0 else 10), 0).astype(int),
+                "现金及现金等价物": np.round(cash_equivalents, 2),
+                "应付票据": np.round(notes_payable, 2),
+                "合同负债": np.round(advance_receipts, 2),
             }, index=pd.DatetimeIndex(dates))
 
             col_map = {
@@ -886,6 +895,9 @@ class MockDataSource(AbstractDataSource):
                 "货币资金": "monetary_fund",
                 "固定资产": "fixed_assets",
                 "总股本": "total_shares",
+                "现金及现金等价物": "cash_equivalents",
+                "应付票据": "notes_payable",
+                "合同负债": "contract_liability",
             }
             standard_cols = [
                 "total_assets", "total_liabilities", "total_equity", "current_assets",
@@ -896,7 +908,8 @@ class MockDataSource(AbstractDataSource):
                 "monetary_fund", "construction_in_progress", "engineering_materials",
                 "contract_liability",
             ]
-            return df.rename(columns=col_map)[[c for c in standard_cols if c in df.columns]]
+            renamed = df.rename(columns=col_map)
+            return renamed[[c for c in standard_cols if c in renamed.columns]]
 
         else:  # cashflow
             # 现金流量表
@@ -926,7 +939,8 @@ class MockDataSource(AbstractDataSource):
                 "经营活动产生的现金流量净额": "operating_cash_flow",
             }
             standard_cols = ["operating_cash_flow", "goods_sale_cash"]
-            return df.rename(columns=col_map)[[c for c in standard_cols if c in df.columns]]
+            renamed = df.rename(columns=col_map)
+            return renamed[[c for c in standard_cols if c in renamed.columns]]
 
     def get_finance_indicators(
         self,

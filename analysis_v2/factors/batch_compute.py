@@ -76,6 +76,9 @@ def compute_macd(
     price_col: str = "close"
 ) -> pd.DataFrame:
     """计算MACD"""
+    for col in ["high", "low", price_col]:
+        if col not in df.columns:
+            raise KeyError(f"compute_macd requires '{col}' column, but got columns: {list(df.columns)}")
     result = df[["date", "symbol"]].copy()
     if df.empty:
         result["macd_dif"] = pd.Series(dtype=float)
@@ -361,6 +364,7 @@ def compute_all_technical(df: pd.DataFrame, target_date: Optional[pd.Timestamp] 
         return pd.DataFrame()
 
     df = df.copy()
+    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
 
     # 检测 date 列是否是整数索引
     date_is_int = df["date"].dtype in [np.int64, np.int32, np.int_]

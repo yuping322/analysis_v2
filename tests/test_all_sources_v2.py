@@ -175,9 +175,14 @@ def get_test_args(method_name):
 
 
 def call_method(adapter, method_name: str) -> tuple:
-    """调用接口"""
+    """调用接口
+
+    Returns:
+        (status, elapsed, rows, cols, error)
+        status: "OK" | "EMPTY" | "ERR" | "NI" | "SLOW"
+    """
     if not hasattr(adapter, method_name):
-        return False, 0, 0, 0, "方法不存在"
+        return "NI", 0, 0, 0, "方法不存在"
 
     method = getattr(adapter, method_name)
     args = get_test_args(method_name)
@@ -187,18 +192,35 @@ def call_method(adapter, method_name: str) -> tuple:
         result = method(**args)
         elapsed = time.time() - start
 
+        if elapsed > 10:
+            return "SLOW", elapsed, 0, 0, None
+
         if isinstance(result, pd.DataFrame):
-            return True, elapsed, len(result), len(result.columns), None
+            rows, cols = len(result), len(result.columns)
+            if rows == 0:
+                return "EMPTY", elapsed, 0, cols, None
+            return "OK", elapsed, rows, cols, None
         elif isinstance(result, (list, dict)):
             rows = len(result) if isinstance(result, list) else sum(len(v) for v in result.values()) if result else 0
-            return True, elapsed, rows, 0, None
+            if rows == 0:
+                return "EMPTY", elapsed, 0, 0, None
+            return "OK", elapsed, rows, 0, None
+        elif isinstance(result, pd.DatetimeIndex):
+            if len(result) == 0:
+                return "EMPTY", elapsed, 0, 0, None
+            return "OK", elapsed, len(result), 0, None
         elif result is not None and hasattr(result, '__len__'):
-            return True, elapsed, len(result), 0, None
+            if len(result) == 0:
+                return "EMPTY", elapsed, 0, 0, None
+            return "OK", elapsed, len(result), 0, None
         else:
-            return True, elapsed, 0, 0, None
+            return "OK", elapsed, 0, 0, None
+    except NotImplementedError as e:
+        elapsed = time.time() - start
+        return "NI", elapsed, 0, 0, str(e)[:80]
     except Exception as e:
         elapsed = time.time() - start
-        return False, elapsed, 0, 0, str(e)[:80]
+        return "ERR", elapsed, 0, 0, str(e)[:80]
 
 
 def main():
@@ -209,13 +231,17 @@ def main():
     for method in methods:
         row = {'interface': method}
         for name, adapter in ADAPTERS.items():
-            ok, elapsed, rows, cols, error = call_method(adapter, method)
-            if not ok:
-                row[name] = f"ERR"
-            elif elapsed > 10:
+            status, elapsed, rows, cols, error = call_method(adapter, method)
+            if status == "OK":
+                row[name] = f"OK({rows}r,{cols}c)"
+            elif status == "EMPTY":
+                row[name] = f"EMPTY"
+            elif status == "NI":
+                row[name] = f"NI"
+            elif status == "SLOW":
                 row[name] = f"SLOW"
             else:
-                row[name] = f"OK({rows}r,{cols}c)"
+                row[name] = f"ERR"
         results.append(row)
 
     # Print CSV
@@ -227,9 +253,21 @@ def main():
     print("\n# Summary")
     for name in ADAPTERS.keys():
         ok = sum(1 for r in results if r[name].startswith('OK'))
-        slow = sum(1 for r in results if 'SLOW' in r[name])
+        empty = sum(1 for r in results if r[name] == 'EMPTY')
+        ni = sum(1 for r in results if r[name] == 'NI')
         err = sum(1 for r in results if r[name] == 'ERR')
-        print(f"# {name}: OK={ok}, SLOW={slow}, ERR={err}, Total={ok+slow+err}")
+        slow = sum(1 for r in results if 'SLOW' in r[name])
+        print(f"# {name}: OK={ok}, EMPTY={empty}, NI={ni}, ERR={err}, SLOW={slow}, Total={ok+empty+ni+err+slow}")
+
+    # Detailed error report
+    print("\n# Error Details")
+    for r in results:
+        errs = []
+        for name in ADAPTERS.keys():
+            if r[name] in ('ERR', 'NI'):
+                errs.append(f"{name}={r[name]}")
+        if errs:
+            print(f"  {r['interface']}: {', '.join(errs)}")
 
 if __name__ == "__main__":
     main()

@@ -2,7 +2,7 @@
 因子计算基类与注册表
 """
 from abc import ABC, abstractmethod
-from typing import Optional, List, Dict, Any, Callable
+from typing import Optional, List, Dict, Any, Callable, Union, Union, Union
 import pandas as pd
 import numpy as np
 import ast
@@ -98,7 +98,7 @@ class FactorBase(ABC, FetchMixin):
         symbol: str,
         end_date: Optional[str] = None,
         **kwargs
-    ) -> pd.Series:
+    ) -> Union[pd.Series, pd.DataFrame]:
         """
         计算因子值 — 时序计算，只负责单股/单时间序列
 
@@ -274,7 +274,7 @@ class ExpressionFactor(FactorBase):
         end_date: Optional[str] = None,
         count: int = DEFAULT_COUNT,
         **kwargs
-    ) -> pd.Series:
+    ) -> Union[pd.Series, pd.DataFrame]:
         """
         计算表达式因子
 
@@ -366,7 +366,9 @@ class ExpressionFactor(FactorBase):
         使用 compile + eval 配合受限的 globals/locals。
         """
         code = compile(tree, '<expression>', 'eval')
-        result = eval(code, {"__builtins__": {}}, context)
+        restricted_globals = {"__builtins__": {}}
+        restricted_globals.update(context)
+        result = eval(code, restricted_globals, context)
         return result
 
     def _build_context(self, df: pd.DataFrame) -> Dict[str, Any]:
@@ -410,6 +412,7 @@ class ExpressionFactor(FactorBase):
             "all": all,
             "round": round,
             "pow": pow,
+            "globals": globals,
         }
 
         context.update(ExpressionFactor._expression_funcs)

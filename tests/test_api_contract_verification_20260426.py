@@ -7,6 +7,7 @@ Tests to verify:
 """
 
 import inspect
+import time
 import unittest
 from typing import Optional, List, Dict, get_type_hints
 from unittest.mock import patch, MagicMock

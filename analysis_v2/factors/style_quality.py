@@ -2198,7 +2198,7 @@ class ROATTM8YFactor(FactorBase):
             return pd.Series(dtype=float)
 
         one_plus_roa = 1 + roa
-        cumulative_product = one_plus_roa.rolling(window=32, min_periods=16).apply(lambda x: np.prod(x), raw=True)
+        cumulative_product = one_plus_roa.rolling(window=32, min_periods=16).apply(lambda x: np.nanprod(x), raw=True)
         result = cumulative_product ** (1.0 / 8) - 1
         return _apply_filter(result, end_date, **kwargs)
 
@@ -2255,7 +2255,7 @@ class ROETTM8YFactor(FactorBase):
             return pd.Series(dtype=float)
 
         one_plus_roe = 1 + roe
-        cumulative_product = one_plus_roe.rolling(window=32, min_periods=16).apply(lambda x: np.prod(x), raw=True)
+        cumulative_product = one_plus_roe.rolling(window=32, min_periods=16).apply(lambda x: np.nanprod(x), raw=True)
         result = cumulative_product ** (1.0 / 8) - 1
         return _apply_filter(result, end_date, **kwargs)
 

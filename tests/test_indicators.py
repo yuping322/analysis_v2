@@ -644,34 +644,37 @@ class TestOBV:
         closes = _series([100, 101, 100, 102, 101])
         volumes = _series([1000, 2000, 1500, 3000, 2500])
         result = obv(closes, volumes)
-        assert result.iloc[0] == pytest.approx(1000.0)
-        assert result.iloc[1] == pytest.approx(3000.0)
-        assert result.iloc[2] == pytest.approx(1500.0)
-        assert result.iloc[3] == pytest.approx(4500.0)
-        assert result.iloc[4] == pytest.approx(2000.0)
+        # First element is 0 (no prior direction info)
+        assert result.iloc[0] == pytest.approx(0.0)
+        assert result.iloc[1] == pytest.approx(2000.0)
+        assert result.iloc[2] == pytest.approx(500.0)
+        assert result.iloc[3] == pytest.approx(3500.0)
+        assert result.iloc[4] == pytest.approx(1000.0)
 
     def test_obv_uptrend_adds_volume(self):
         """In a pure uptrend, OBV = cumulative sum of all volumes."""
         closes = _series([100, 101, 102, 103, 104])
         volumes = _series([1000, 2000, 3000, 4000, 5000])
         result = obv(closes, volumes)
-        assert list(result) == pytest.approx([1000, 3000, 6000, 10000, 15000])
+        # First element is 0, rest are cumulative
+        assert list(result) == pytest.approx([0, 2000, 5000, 9000, 14000])
 
     def test_obv_downtrend_subtracts_volume(self):
-        """In a pure downtrend, OBV = volume[0] - cumsum of rest."""
+        """In a pure downtrend, OBV = -cumsum of volumes (starting from 0)."""
         closes = _series([104, 103, 102, 101, 100])
         volumes = _series([1000, 2000, 3000, 4000, 5000])
         result = obv(closes, volumes)
-        assert result.iloc[0] == pytest.approx(1000.0)
-        assert result.iloc[1] == pytest.approx(-1000.0)
-        assert result.iloc[4] == pytest.approx(-13000.0)
+        assert result.iloc[0] == pytest.approx(0.0)
+        assert result.iloc[1] == pytest.approx(-2000.0)
+        assert result.iloc[4] == pytest.approx(-14000.0)
 
     def test_obv_flat_prices(self):
         """When prices don't change, direction=0, volume not added."""
         closes = _series([100, 100, 100, 100])
         volumes = _series([1000, 2000, 3000, 4000])
         result = obv(closes, volumes)
-        assert list(result) == pytest.approx([1000, 1000, 1000, 1000])
+        # All zeros since no direction info
+        assert list(result) == pytest.approx([0, 0, 0, 0])
 
     def test_obv_empty(self):
         closes = pd.Series([], dtype=float)

@@ -1035,15 +1035,17 @@ class IncReturnFactor(FactorBase):
         if roe_factor is None:
             return pd.Series(dtype=float)
 
-        roe = roe_factor.compute(symbol, end_date=None, **kwargs)
+        count = kwargs.get("count")
+        fetch_count = max(count or 8, 12) + 4
+        roe = roe_factor.compute(symbol, end_date=None, count=fetch_count)
         if roe.empty:
             return pd.Series(dtype=float)
 
         series = roe - roe.shift(4)
+        series = series.dropna()
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
         if count is not None and count > 0:
             series = series.tail(count)
 

@@ -87,12 +87,8 @@ class TestAutoDataSourceRoutingCompleteness:
             except (OSError, TypeError):
                 pass
 
-        # 已知 9 个硬编码 stub
-        expected_stubs = {
-            "get_call_auction", "get_name_history", "get_convert_bond_hist",
-            "get_fund_portfolio", "get_lof_list", "get_social_financing",
-            "get_foreign_trade", "get_institution_holdings", "get_shareholder_changes",
-        }
+        # 已知 0 个硬编码 stub（已全部改用 _try_sources 路由）
+        expected_stubs = set()
         assert set(hardcoded_stubs) == expected_stubs, (
             f"硬编码 stub 方法与预期不一致。\n"
             f"预期: {expected_stubs}\n"

@@ -126,13 +126,12 @@ class TestFetcherContractAlignment:
         assert abstract_date_param.default is inspect.Parameter.empty, \
             "AbstractDataSource.get_index_components should have date as required parameter"
 
-        # fetcher 中允许 None，但应确保传入 None 时不会导致 TypeError
+        # fetcher 中 date 也应为必填参数，与抽象接口对齐
         fetcher_sig = inspect.signature(get_index_components)
         fetcher_date_param = fetcher_sig.parameters['date']
 
-        # 如果 fetcher 允许 None，应有保护逻辑
-        assert fetcher_date_param.default is not inspect.Parameter.empty or fetcher_date_param.default is None, \
-            "fetcher.get_index_components should handle None date gracefully"
+        assert fetcher_date_param.default is inspect.Parameter.empty, \
+            "fetcher.get_index_components should have date as required parameter, matching AbstractDataSource"
 
     def test_fetcher_get_market_spot_date_param(self):
         """验证 fetcher.get_market_spot 的 date 参数处理"""

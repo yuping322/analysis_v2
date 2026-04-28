@@ -219,7 +219,9 @@ def compute_returns(
         收益率序列
     """
     if method == "log":
-        return np.log(safe_divide(prices, prices.shift(1)))
+        ratio = safe_divide(prices, prices.shift(1))
+        ratio = ratio.replace(0, np.nan)  # Handle log(0) = -inf
+        return np.log(ratio)
     else:
         return prices.pct_change()
 
@@ -273,11 +275,7 @@ def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def trim_result(result, count):
-    """Trim result to requested count and drop leading NaN values (warm-up period)."""
-    if isinstance(result, pd.Series):
-        result = result.dropna()
-    elif isinstance(result, pd.DataFrame):
-        result = result.dropna(how='all')
+    """Trim result to requested count (return only the last `count` rows)."""
     if count is not None and count > 0:
         return result.tail(count)
     return result

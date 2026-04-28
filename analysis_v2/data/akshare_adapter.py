@@ -1844,10 +1844,14 @@ class AKShareDataSource(AbstractDataSource):
         """龙虎榜统计"""
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_lhb_stock_statistic_em(symbol=ak_symbol)
+            df = ak.stock_lhb_stock_statistic_em()
             if df is None or df.empty:
                 return pd.DataFrame()
+            ak_symbol = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == ak_symbol]
+            elif "CODE" in df.columns:
+                df = df[df["CODE"] == ak_symbol]
             return df
         except Exception as e:
             _log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
@@ -1994,14 +1998,25 @@ class AKShareDataSource(AbstractDataSource):
     # ==================== 8. 公司事件 ====================
 
     def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """股权质押 - 个股明细"""
+        """股权质押 - 个股明细
+
+        注意: stock_gpzy_pledge_ratio_detail_em() 无 symbol 参数，
+        需要遍历 251 页数据后客户端过滤，速度很慢。
+        如需快速获取，考虑使用 EastMoney 或其他数据源。
+
+        因子使用场景: 公司事件 (Company Events) 因子
+        - 字段: symbol, shareholder, pledged_shares, pledged_ratio, start_date, end_date, pledgee, is_released
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            # 使用 per-stock 版本
-            df = ak.stock_gpzy_individual_pledge_ratio_detail_em(symbol=ak_symbol)
+            df = ak.stock_gpzy_pledge_ratio_detail_em()
             if df is None or df.empty:
                 return pd.DataFrame()
+            if "代码" in df.columns:
+                df = df[df["代码"] == ak_symbol]
+            elif "股票代码" in df.columns:
+                df = df[df["股票代码"] == ak_symbol]
             return df
         except Exception as e:
             _log_api_error(f"get_equity_pledge for {symbol}", e)
@@ -2433,13 +2448,23 @@ class AKShareDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """原油价格"""
         self._require_available()
         try:
-            df = ak.macro_china_oil_price_em()
+            df = ak.energy_oil_hist()
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df
+            col_map = {"调整日期": "date", "汽油价格": "gasoline_price", "柴油价格": "diesel_price", "汽油涨跌": "gasoline_change", "柴油涨跌": "diesel_change"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, ["gasoline_price", "diesel_price", "gasoline_change", "diesel_change"])
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
         except Exception as e:
             _log_api_error("get_crude_oil", e)
             return pd.DataFrame()
@@ -2473,13 +2498,23 @@ class AKShareDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """汇率数据"""
         self._require_available()
         try:
-            df = ak.macro_china_exchange_rate()
+            df = ak.currency_boc_sina()
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df
+            col_map = {"日期": "date", "中行汇买价": "buy_rate", "中行钞买价": "cash_buy_rate", "中行钞卖价/汇卖价": "sell_rate", "央行中间价": "middle_rate"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, ["buy_rate", "cash_buy_rate", "sell_rate", "middle_rate"])
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
         except Exception as e:
             _log_api_error("get_currency_exchange_rate", e)
             return pd.DataFrame()
@@ -2664,3 +2699,642 @@ def init_akshare_data_source() -> None:
     """初始化 AKShare 数据源"""
     from .abstract_data_source import DataSourceContext
     DataSourceContext.set_data_source(AKShareDataSource())
+
+
+# ==================== 更多备用数据源独立实现 ====================
+
+
+def get_market_spot_em(
+    date: str,
+) -> pd.DataFrame:
+    """通过东方财富获取全市场行情快照
+
+    返回字段: symbol, name, close, change_pct, change, volume, amount,
+              amplitude, high, low, open, prev_close, volume_ratio, turnover_rate,
+              pe_ratio, pb_ratio, market_cap, circulating_market_cap, speed,
+              change_5min, change_60d, change_ytd
+    """
+    try:
+        df = ak.stock_zh_a_spot_em()
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        col_map = {
+            "代码": "symbol",
+            "名称": "name",
+            "最新价": "close",
+            "涨跌幅": "change_pct",
+            "涨跌额": "change",
+            "成交量": "volume",
+            "成交额": "amount",
+            "振幅": "amplitude",
+            "最高": "high",
+            "最低": "low",
+            "今开": "open",
+            "昨收": "prev_close",
+            "量比": "volume_ratio",
+            "换手率": "turnover_rate",
+            "市盈率-动态": "pe_ratio",
+            "市净率": "pb_ratio",
+            "总市值": "market_cap",
+            "流通市值": "circulating_market_cap",
+            "涨速": "speed",
+            "5分钟涨跌": "change_5min",
+            "60日涨跌幅": "change_60d",
+            "年初至今涨跌幅": "change_ytd",
+        }
+
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+        numeric_cols = ["close", "change_pct", "change", "volume", "amount", "amplitude", "high", "low", "open", "prev_close", "volume_ratio", "turnover_rate", "market_cap", "pe_ratio", "pb_ratio", "circulating_market_cap", "speed", "change_5min", "change_60d", "change_ytd"]
+        for col in numeric_cols:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+
+        if "symbol" in df.columns:
+            df = df.set_index("symbol")
+
+        return df
+    except Exception as e:
+        logger.error(f"get_market_spot_em failed: {e}")
+        return pd.DataFrame()
+
+
+def get_index_components_csindex(
+    index_symbol: str,
+    date: str,
+) -> List[str]:
+    """通过中证指数获取指数成分股列表
+
+    比新浪版本更可靠，尤其对中证系列指数。
+    """
+    try:
+        ak_symbol = index_symbol.split(".")[0] if "." in index_symbol else index_symbol
+
+        df = ak.index_stock_cons_csindex(symbol=ak_symbol)
+
+        if df is None or df.empty:
+            return []
+
+        code_col = None
+        for col in df.columns:
+            if "成分券代码" in col or "代码" in col or "code" in col.lower() or "symbol" in col.lower():
+                code_col = col
+                break
+
+        if code_col is None:
+            return []
+
+        codes = df[code_col].tolist()
+        normalized = [c.split(".")[0] if isinstance(c, str) and "." in c else str(c) for c in codes]
+        return list(dict.fromkeys(normalized))
+    except Exception as e:
+        logger.error(f"get_index_components_csindex for {index_symbol} failed: {e}")
+        return []
+
+
+def get_industry_daily_em(
+    industry_name: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> pd.DataFrame:
+    """通过东方财富获取行业指数日线数据
+
+    返回字段: date, open, high, low, close, volume, amount, change_pct
+    """
+    try:
+        df_names = ak.stock_board_industry_name_em()
+
+        if df_names is None or df_names.empty:
+            return pd.DataFrame()
+
+        name_col = "板块名称" if "板块名称" in df_names.columns else df_names.columns[0]
+        matched = df_names[df_names[name_col] == industry_name]
+        if matched.empty:
+            for _, row in df_names.iterrows():
+                if industry_name in str(row[name_col]):
+                    matched = pd.DataFrame([row])
+                    break
+
+        if matched.empty:
+            return pd.DataFrame()
+
+        board_code = matched.iloc().get("板块代码", "")
+        if not board_code:
+            for col in matched.columns:
+                if "代码" in col or "code" in col.lower():
+                    board_code = str(matched[col].iloc[0])
+                    break
+
+        if not board_code:
+            return pd.DataFrame()
+
+        sd = start_date if start_date else "20200101"
+        ed = end_date if end_date else "20500101"
+
+        df_hist = ak.stock_board_industry_hist_em(symbol=board_code, start_date=sd, end_date=ed, period="日k", adjust="")
+
+        if df_hist is None or df_hist.empty:
+            return pd.DataFrame()
+
+        col_map = {
+            "日期": "date",
+            "开盘": "open",
+            "最高": "high",
+            "最低": "low",
+            "收盘": "close",
+            "成交量": "volume",
+            "成交额": "amount",
+            "涨跌幅": "change_pct",
+        }
+
+        df_hist = df_hist.rename(columns={k: v for k, v in col_map.items() if k in df_hist.columns})
+        if "date" not in df_hist.columns:
+            return pd.DataFrame()
+
+        df_hist["date"] = pd.to_datetime(df_hist["date"], errors="coerce")
+        df_hist = df_hist.dropna(subset=["date"])
+        df_hist = df_hist.set_index("date")
+        df_hist.index = pd.DatetimeIndex(df_hist.index)
+
+        for col in ["open", "high", "low", "close", "volume", "amount", "change_pct"]:
+            if col in df_hist.columns:
+                df_hist[col] = pd.to_numeric(df_hist[col], errors="coerce")
+
+        if start_date:
+            df_hist = df_hist[df_hist.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df_hist = df_hist[df_hist.index <= pd.Timestamp(end_date)]
+
+        return df_hist.sort_index() if not df_hist.empty else pd.DataFrame()
+    except Exception as e:
+        logger.error(f"get_industry_daily_em for {industry_name} failed: {e}")
+        return pd.DataFrame()
+
+
+def get_industry_list_em() -> List[str]:
+    """通过东方财富获取行业分类列表"""
+    try:
+        df = ak.stock_board_industry_name_em()
+
+        if df is None or df.empty:
+            return []
+
+        name_col = "板块名称" if "板块名称" in df.columns else df.columns[0]
+        return df[name_col].dropna().unique().tolist()
+    except Exception as e:
+        logger.error(f"get_industry_list_em failed: {e}")
+        return []
+
+
+def get_dragon_tiger_list_sina(date: str) -> pd.DataFrame:
+    """通过新浪获取龙虎榜明细
+
+    返回字段: code, name, close, change_pct, turnover_rate, amount,
+              net_inflow, buy_amount, sell_amount, reason
+    """
+    try:
+        fmt_date = date.replace("-", "")
+        df = ak.stock_lhb_detail_daily_sina(date=fmt_date)
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        col_map = {
+            "代码": "code",
+            "名称": "name",
+            "收盘价": "close",
+            "涨跌幅": "change_pct",
+            "换手率": "turnover_rate",
+            "成交额": "amount",
+            "龙虎榜净买额": "net_inflow",
+            "龙虎榜买入额": "buy_amount",
+            "龙虎榜卖出额": "sell_amount",
+            "上榜原因": "reason",
+        }
+
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+        return df
+    except Exception as e:
+        logger.error(f"get_dragon_tiger_list_sina for {date} failed: {e}")
+        return pd.DataFrame()
+
+
+def get_restricted_release_sina(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> pd.DataFrame:
+    """通过新浪获取限售解禁数据"""
+    try:
+        sd = start_date.replace("-", "") if start_date else ""
+        ed = end_date.replace("-", "") if end_date else ""
+
+        df = ak.stock_restricted_release_queue_sina(start_date=sd, end_date=ed)
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        return df
+    except Exception as e:
+        logger.error(f"get_restricted_release_sina failed: {e}")
+        return pd.DataFrame()
+
+
+def get_etf_list_em() -> pd.DataFrame:
+    """通过东方财富获取ETF实时行情列表
+
+    返回字段: 代码, 名称, 最新价, 涨跌幅, 成交量, 成交额, 开盘价, 最高价, 最低价, 昨收等
+    """
+    try:
+        df = ak.fund_etf_spot_em()
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        return df
+    except Exception as e:
+        logger.error(f"get_etf_list_em failed: {e}")
+        return pd.DataFrame()
+
+
+def get_etf_hist_sina(
+    symbol: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> pd.DataFrame:
+    """通过新浪获取ETF历史行情
+
+    返回字段: date, open, high, low, close, volume
+    注意: 新浪ETF历史没有amount字段，volume单位是手
+    """
+    try:
+        ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
+        prefix = "sh" if ak_symbol.startswith("5") or ak_symbol.startswith("1") else "sz"
+        sina_symbol = f"{prefix}{ak_symbol}"
+
+        sd = start_date.replace("-", "")[:8] if start_date else "20200101"
+        ed = end_date.replace("-", "")[:8] if end_date else "20500101"
+
+        df = ak.fund_etf_hist_sina(symbol=sina_symbol)
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        col_map = {
+            "date": "date",
+            "open": "open",
+            "high": "high",
+            "low": "low",
+            "close": "close",
+            "volume": "volume",
+        }
+
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+        if "date" not in df.columns:
+            return pd.DataFrame()
+
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+        df = df.dropna(subset=["date"])
+        df = df.set_index("date")
+        df.index = pd.DatetimeIndex(df.index)
+
+        for col in ["open", "high", "low", "close", "volume"]:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+
+        if start_date:
+            df = df[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df[df.index <= pd.Timestamp(end_date)]
+
+        return df.sort_index() if not df.empty else pd.DataFrame()
+    except Exception as e:
+        logger.error(f"get_etf_hist_sina for {symbol} failed: {e}")
+        return pd.DataFrame()
+
+
+def get_name_history_sina(symbol: str) -> pd.DataFrame:
+    """通过新浪获取股票更名历史
+
+    返回字段: date, old_name, new_name, symbol
+    """
+    try:
+        ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
+
+        df = ak.stock_info_change_name(symbol=ak_symbol)
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        col_map = {
+            "日期": "date",
+            "变更前": "old_name",
+            "变更后": "new_name",
+            "代码": "symbol",
+        }
+
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+        keep_cols = [c for c in ["date", "old_name", "new_name", "symbol"] if c in df.columns]
+        if "date" not in keep_cols:
+            return pd.DataFrame()
+
+        df = df[keep_cols]
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+
+        return df.sort_index()
+    except Exception as e:
+        logger.error(f"get_name_history_sina for {symbol} failed: {e}")
+        return pd.DataFrame()
+
+
+def get_concept_list_ths() -> pd.DataFrame:
+    """通过同花顺获取概念板块列表
+
+    返回字段: 板块代码, 板块名称, 涨跌幅, 领涨股票等
+    """
+    try:
+        df = ak.stock_board_concept_info_ths()
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        return df
+    except Exception as e:
+        logger.error(f"get_concept_list_ths failed: {e}")
+        return pd.DataFrame()
+
+
+def get_margin_trading_detail(
+    symbol: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> pd.DataFrame:
+    """通过交易所明细获取融资融券数据
+
+    比汇总版本更直接，不需要日期循环。
+    返回字段: date, symbol, margin_balance, margin_buy, margin_repay,
+              short_balance, short_sell, short_buy, short_repay
+    """
+    try:
+        ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
+        is_sh = ak_symbol.startswith("6")
+
+        if start_date and end_date:
+            sd = start_date.replace("-", "")
+            ed = end_date.replace("-", "")
+        elif start_date:
+            sd = start_date.replace("-", "")
+            ed = pd.Timestamp.today().strftime("%Y%m%d")
+        else:
+            sd = (pd.Timestamp.today() - pd.Timedelta(days=30)).strftime("%Y%m%d")
+            ed = pd.Timestamp.today().strftime("%Y%m%d")
+
+        if is_sh:
+            df = ak.stock_margin_detail_sse(start_date=sd, end_date=ed)
+        else:
+            df = ak.stock_margin_detail_szse(start_date=sd, end_date=ed)
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        if "信用交易日期" in df.columns:
+            df = df.rename(columns={"信用交易日期": "date"})
+        elif "日期" in df.columns:
+            df = df.rename(columns={"日期": "date"})
+
+        if "标的证券代码" in df.columns:
+            df = df.rename(columns={"标的证券代码": "symbol"})
+        elif "证券代码" in df.columns:
+            df = df.rename(columns={"证券代码": "symbol"})
+
+        if "symbol" in df.columns:
+            df = df[df["symbol"] == ak_symbol]
+
+        if df.empty:
+            return pd.DataFrame()
+
+        col_map = {
+            "融资余额": "margin_balance",
+            "融资买入额": "margin_buy",
+            "融资偿还额": "margin_repay",
+            "融券余量": "short_balance",
+            "融券卖出量": "short_sell",
+            "融券卖出额": "short_sell_amount",
+        }
+
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.dropna(subset=["date"])
+            df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+
+        numeric_cols = ["margin_balance", "margin_buy", "margin_repay", "short_balance", "short_sell", "short_sell_amount"]
+        for col in numeric_cols:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+
+        if start_date:
+            df = df[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df[df.index <= pd.Timestamp(end_date)]
+
+        return df.sort_index() if not df.empty else pd.DataFrame()
+    except Exception as e:
+        logger.error(f"get_margin_trading_detail for {symbol} failed: {e}")
+        return pd.DataFrame()
+
+
+def get_top_shareholders_top10(
+    symbol: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> pd.DataFrame:
+    """通过东方财富十大股东接口获取股东数据
+
+    比 detail 版本更简洁，直接返回排名列表。
+    返回字段: date, shareholder_name, hold_shares, hold_ratio, hold_change
+    """
+    try:
+        symbol_code = symbol.split(".")[0] if "." in symbol else symbol
+
+        if end_date:
+            date_str = end_date.replace("-", "")
+        else:
+            date_str = pd.Timestamp.today().strftime("%Y%m%d")
+
+        df = ak.stock_gdfx_top_10_em(symbol=symbol_code, date=date_str)
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        col_map = {
+            "更新日期": "date",
+            "股东名称": "shareholder_name",
+            "持股数": "hold_shares",
+            "持股比例": "hold_ratio",
+            "增减": "hold_change",
+        }
+
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+
+        for col in ["hold_shares", "hold_ratio", "hold_change"]:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+
+        if start_date:
+            df = df[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df[df.index <= pd.Timestamp(end_date)]
+
+        return df.sort_index() if not df.empty else pd.DataFrame()
+    except Exception as e:
+        logger.error(f"get_top_shareholders_top10 for {symbol} failed: {e}")
+        return pd.DataFrame()
+
+
+def get_top10_float_shareholders_top10(
+    symbol: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> pd.DataFrame:
+    """通过东方财富十大流通股东接口获取股东数据
+
+    返回字段: date, shareholder_name, hold_shares, hold_ratio, hold_change
+    """
+    try:
+        symbol_code = symbol.split(".")[0] if "." in symbol else symbol
+
+        if end_date:
+            date_str = end_date.replace("-", "")
+        else:
+            date_str = pd.Timestamp.today().strftime("%Y%m%d")
+
+        df = ak.stock_gdfx_free_top_10_em(symbol=symbol_code, date=date_str)
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        col_map = {
+            "更新日期": "date",
+            "股东名称": "shareholder_name",
+            "持股数": "hold_shares",
+            "持股比例": "hold_ratio",
+            "增减": "hold_change",
+        }
+
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+
+        for col in ["hold_shares", "hold_ratio", "hold_change"]:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+
+        if start_date:
+            df = df[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df[df.index <= pd.Timestamp(end_date)]
+
+        return df.sort_index() if not df.empty else pd.DataFrame()
+    except Exception as e:
+        logger.error(f"get_top10_float_shareholders_top10 for {symbol} failed: {e}")
+        return pd.DataFrame()
+
+
+def get_stock_info_em(symbol: str) -> Dict:
+    """通过东方财富获取股票基本信息
+
+    返回字段: name, industry, list_date, delist_date, special_name
+    """
+    try:
+        ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
+
+        df = ak.stock_individual_info_em(symbol=ak_symbol)
+
+        if df is None or df.empty:
+            return {}
+
+        info_dict = {}
+        for _, row in df.iterrows():
+            key = str(row.iloc[0]) if len(row) > 0 else ""
+            value = str(row.iloc[1]) if len(row) > 1 else ""
+
+            if "公司" in key or "名称" in key or "name" in key.lower():
+                info_dict["name"] = value
+            elif "行业" in key or "industry" in key.lower():
+                info_dict["industry"] = value
+            elif "上市" in key or "list" in key.lower():
+                info_dict["list_date"] = value
+            elif "退市" in key or "delist" in key.lower():
+                info_dict["delist_date"] = value
+            elif "ST" in key or "特殊" in key:
+                info_dict["special_name"] = value
+
+        info_dict.setdefault("name", None)
+        info_dict.setdefault("industry", None)
+        info_dict.setdefault("list_date", None)
+        info_dict.setdefault("delist_date", None)
+        info_dict.setdefault("special_name", None)
+
+        return info_dict
+    except Exception as e:
+        logger.error(f"get_stock_info_em for {symbol} failed: {e}")
+        return {}
+
+
+def get_social_financing_shrzgm(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> pd.DataFrame:
+    """通过社会融资规模接口获取社融数据
+
+    比新增信贷更全面，包含社融总量。
+    返回字段: date, shrzgm (社会融资规模)
+    """
+    try:
+        df = ak.macro_china_shrzgm()
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        col_map = {
+            "月份": "date",
+            "社会融资规模": "shrzgm",
+            "社融增量": "shrzgm_increment",
+        }
+
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+        if "date" in df.columns:
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+
+        for col in ["shrzgm", "shrzgm_increment"]:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+
+        if start_date:
+            df = df[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df[df.index <= pd.Timestamp(end_date)]
+
+        return df.sort_index() if not df.empty else pd.DataFrame()
+    except Exception as e:
+        logger.error(f"get_social_financing_shrzgm failed: {e}")
+        return pd.DataFrame()

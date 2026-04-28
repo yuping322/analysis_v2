@@ -718,7 +718,7 @@ class TestSuspensionRelistPattern:
         # Total length is pre + susp + post = 30 + 20 + 30 = 80
         # Recovery should happen within the post-suspension period.
         # Use a point well within the post-suspension data.
-        recovery_point = gap_start + susp + 15  # 65 (5 entries into the post-suspension period)
+        recovery_point = gap_start + 20 + 15  # 65 (5 entries into the post-suspension period)
         post_dif = dif.iloc[recovery_point:]
         valid_dif = post_dif[~post_dif.isna()]
         assert len(valid_dif) > 0, (
@@ -789,10 +789,10 @@ class TestSuspensionRelistPattern:
         # Normal symbol should have more non-NaN factor values than suspended
         normal_factors = result[result["symbol"] == "SYM_NORMAL"].select_dtypes(
             include=[np.number]
-        ).drop(columns=["date"] if "date" in result.columns else [])
+        )
         suspended_factors = result[result["symbol"] == "SYM_SUSPENDED"].select_dtypes(
             include=[np.number]
-        ).drop(columns=["date"] if "date" in result.columns else [])
+        )
 
         normal_non_nan = normal_factors.notna().sum().sum()
         suspended_non_nan = suspended_factors.notna().sum().sum()

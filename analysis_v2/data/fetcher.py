@@ -367,7 +367,7 @@ def get_index_daily(
 @cached_fetch
 def get_index_components(
     index_symbol: str,
-    date: Optional[str] = None,
+    date: str,
 ) -> List[str]:
     """
     获取指数在指定日期的成分股列表
@@ -442,7 +442,7 @@ def get_industry_list(
 
 @cached_fetch
 def get_industry_classification(
-    symbols: Optional[List[str]] = None,
+    symbols: List[str],
     level: Literal["sw_l1", "sw_l2", "sw_l3"] = "sw_l1",
 ) -> pd.DataFrame:
     """

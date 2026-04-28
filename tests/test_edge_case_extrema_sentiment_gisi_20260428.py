@@ -37,7 +37,7 @@ import pytest
 # ── Mock heavy dependencies before any imports ───────────────────────────────
 
 for _mod in ('akshare', 'talib', 'talib.abstract', 'talib.stream',
-             'numba', 'duckdb', 'requests', 'scipy', 'sklearn'):
+             'numba', 'duckdb', 'requests', 'sklearn'):
     if _mod not in sys.modules:
         sys.modules[_mod] = MagicMock()
 

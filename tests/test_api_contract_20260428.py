@@ -7,7 +7,7 @@
 """
 import inspect
 import pytest
-from typing import get_type_hints, get_origin, get_args
+from typing import get_type_hints, get_origin, get_args, Dict
 import pandas as pd
 
 
@@ -128,6 +128,8 @@ class TestAbstractDataSourceContract:
             'get_ah_premium', 'get_margin_trading',
         ]
 
+        batch_methods = {'get_stock_daily_batch', 'get_valuation_batch'}
+
         undeclared = []
         for method_name in core_methods:
             method = getattr(AbstractDataSource, method_name, None)
@@ -135,13 +137,15 @@ class TestAbstractDataSourceContract:
                 continue
             hints = get_type_hints(method)
             return_type = hints.get('return')
-            if return_type != pd.DataFrame:
+            if method_name in batch_methods:
+                expected = Dict[str, pd.DataFrame]
+            else:
+                expected = pd.DataFrame
+            if return_type != expected:
                 undeclared.append(method_name)
 
-        # This documents the finding: many methods don't declare return type
-        # After fixing, this assertion should be updated
         assert not undeclared, (
-            f"These AbstractDataSource methods don't declare pd.DataFrame return type: {undeclared}"
+            f"These AbstractDataSource methods don't declare correct return type: {undeclared}"
         )
 
 

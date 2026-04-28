@@ -20,15 +20,34 @@ class FactorResult:
         data: 因子数据，key 为因子名，value 为 DataFrame(index=日期, columns=证券)
         securities: 证券列表
         factors: 因子列表
+        factor_names: 因子列表（factors 的别名，用于向后兼容）
         dates: 日期列表
         metadata: 元数据（计算耗时、缓存命中率等）
     """
 
-    data: Dict[str, pd.DataFrame]
-    securities: List[str]
-    factors: List[str]
-    dates: List[str]
+    data: Dict[str, pd.DataFrame] = field(default_factory=dict)
+    securities: List[str] = field(default_factory=list)
+    factors: Optional[List[str]] = None
+    dates: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
+    factor_names: Optional[List[str]] = None
+
+    def __post_init__(self):
+        # Convert dict-of-dict data to dict-of-DataFrame
+        converted = {}
+        for factor_name, factor_data in self.data.items():
+            if isinstance(factor_data, pd.DataFrame):
+                converted[factor_name] = factor_data
+            elif isinstance(factor_data, dict):
+                converted[factor_name] = pd.DataFrame(factor_data)
+            else:
+                converted[factor_name] = factor_data
+        self.data = converted
+
+        if self.factor_names is not None:
+            self.factors = self.factor_names
+        if self.factors is None:
+            self.factors = list(self.data.keys()) if self.data else []
 
     def get(self, factor: str) -> pd.DataFrame:
         """
@@ -119,44 +138,32 @@ class FactorResult:
             result["date"] = pd.to_datetime(result["date"])
         return result
 
-    def to_panel(self) -> pd.DataFrame:
+    def to_panel(self) -> Dict[str, pd.DataFrame]:
         """
         返回面板数据格式（因子 x 日期 x 证券的扁平化）
 
         Returns:
-            DataFrame，index=(日期, 证券)，columns=因子
-
-        示例:
-                                pe_ratio  rsi_14  ma_5
-            2024-01-01 000001.XSHE  10.5     55.2    10.1
-                       000002.XSHE  8.3      48.1    9.8
-            2024-01-02 000001.XSHE  10.8     56.1    10.3
+            Dict[str, DataFrame]，key 为因子名，value 为 DataFrame(index=日期, columns=证券)
         """
-        frames = []
+        result = {}
         for factor in self.factors:
             df = self.data.get(factor)
             if df is not None and not df.empty:
-                df = df.copy()
-                df = df.stack()
-                df.name = factor
-                frames.append(df)
-
-        if not frames:
-            return pd.DataFrame()
-
-        result = pd.concat(frames, axis=1)
-        result.index.names = ["date", "security"]
+                result[factor] = df.copy()
         return result
 
-    def summary(self) -> pd.DataFrame:
+    def summary(self) -> Dict[str, Any]:
         """
         因子数据摘要统计
 
         Returns:
-            DataFrame，每行为一个因子，列包括:
-            count, mean, std, min, 25%, 50%, 75%, max, null_count, null_pct
+            Dict，包括:
+            - factor_names: 因子列表
+            - securities: 证券列表
+            - dates: 日期列表
+            - stats: 每个因子的统计信息
         """
-        records = []
+        stats = []
         for factor in self.factors:
             df = self.data.get(factor)
             if df is None or df.empty:
@@ -165,21 +172,23 @@ class FactorResult:
             values = df.values.flatten()
             series = pd.Series(values)
 
-            records.append({
+            stats.append({
                 "factor": factor,
-                "count": series.notna().sum(),
-                "mean": series.mean(),
-                "std": series.std(),
-                "min": series.min(),
-                "25%": series.quantile(0.25),
-                "50%": series.median(),
-                "75%": series.quantile(0.75),
-                "max": series.max(),
-                "null_count": series.isna().sum(),
-                "null_pct": series.isna().mean(),
+                "count": int(series.notna().sum()),
+                "mean": float(series.mean()) if series.notna().any() else None,
+                "std": float(series.std()) if series.notna().any() else None,
+                "min": float(series.min()) if series.notna().any() else None,
+                "max": float(series.max()) if series.notna().any() else None,
+                "null_count": int(series.isna().sum()),
+                "null_pct": float(series.isna().mean()),
             })
 
-        return pd.DataFrame(records)
+        return {
+            "factor_names": self.factors,
+            "securities": self.securities,
+            "dates": [str(d) for d in self.dates],
+            "stats": stats,
+        }
 
     def __repr__(self) -> str:
         return (

@@ -86,8 +86,8 @@ class TestAbstractDataSourceContract(unittest.TestCase):
     def test_return_type_dataframe_methods(self):
         """返回 DataFrame 的方法确实返回 DataFrame（或空DataFrame）"""
         df_methods = [
-            'get_stock_daily', 'get_stock_daily_batch', 'get_stock_minute',
-            'get_call_auction', 'get_valuation', 'get_valuation_batch',
+            'get_stock_daily', 'get_stock_minute',
+            'get_call_auction', 'get_valuation',
             'get_index_valuation', 'get_financial', 'get_finance_indicators',
             'get_dividend', 'get_index_daily', 'get_industry_daily',
             'get_industry_classification', 'get_bond_yield', 'get_market_spot',
@@ -95,16 +95,16 @@ class TestAbstractDataSourceContract(unittest.TestCase):
             'get_margin_trading', 'get_analyst_forecast', 'get_shareholder_data',
             'get_macro_indicator',
         ]
+        batch_methods = {
+            'get_stock_daily_batch', 'get_valuation_batch',
+        }
         for method_name in df_methods:
             method = getattr(self.ds, method_name, None)
             if method is None:
                 continue
-            # 跳过需要特殊参数的方法
             try:
                 if method_name == 'get_stock_daily':
                     result = method("000001.SZ", start_date="2024-01-01", end_date="2024-01-05")
-                elif method_name == 'get_stock_daily_batch':
-                    result = method(["000001.SZ"], start_date="2024-01-01", end_date="2024-01-05")
                 elif method_name == 'get_financial':
                     result = method("000001.SZ", "income", "quarterly")
                 elif method_name == 'get_industry_classification':
@@ -124,6 +124,26 @@ class TestAbstractDataSourceContract(unittest.TestCase):
                     result, pd.DataFrame,
                     f"{method_name} 应返回 pd.DataFrame，实际返回 {type(result)}"
                 )
+            except Exception as e:
+                self.fail(f"{method_name} 执行异常: {e}")
+
+        for method_name in batch_methods:
+            method = getattr(self.ds, method_name, None)
+            if method is None:
+                continue
+            try:
+                if method_name == 'get_stock_daily_batch':
+                    result = method(["000001.SZ"], start_date="2024-01-01", end_date="2024-01-05")
+                else:
+                    result = method(["000001.SZ"], start_date="2024-01-01", end_date="2024-01-05")
+
+                self.assertIsInstance(
+                    result, dict,
+                    f"{method_name} 应返回 Dict[str, pd.DataFrame]，实际返回 {type(result)}"
+                )
+                if result:
+                    for v in result.values():
+                        self.assertIsInstance(v, pd.DataFrame)
             except Exception as e:
                 self.fail(f"{method_name} 执行异常: {e}")
 

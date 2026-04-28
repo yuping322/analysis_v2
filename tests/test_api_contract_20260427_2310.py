@@ -178,7 +178,7 @@ class TestErrorTypeContract:
 
     def test_mock_datasource_returns_empty_df_for_empty_date_range(self):
         ds = MockDataSource()
-        result = ds.get_stock_daily("000001", start_date="2099-01-01", end_date="2099-01-02")
+        result = ds.get_stock_daily("000001", start_date="2025-01-04", end_date="2025-01-04")
         assert isinstance(result, pd.DataFrame)
         assert result.empty
 

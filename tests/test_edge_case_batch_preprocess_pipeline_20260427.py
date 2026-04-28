@@ -49,7 +49,7 @@ class _FakeModule:
     def __call__(self, *args, **kwargs):
         return _FakeModule()
 
-for _mod in ["akshare", "duckdb", "numba", "scipy", "sklearn",
+for _mod in ["akshare", "duckdb", "numba", "sklearn",
              "tushare", "baostock"]:
     if _mod not in sys.modules:
         sys.modules[_mod] = _FakeModule()

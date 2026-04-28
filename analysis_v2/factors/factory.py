@@ -83,8 +83,13 @@ class IndicatorFactor(FactorBase):
         count: Optional[int] = None,
         **kwargs,
     ) -> Union[pd.Series, pd.DataFrame]:
-        # 获取数据：使用default_count（可能比DEFAULT_COUNT大，用于warmup）
-        fetch_count = count or self._default_count
+        # 获取数据：多取50天用于预热，避免技术指标产生NaN
+        # 如果指定了count，至少取 count + 50（用于预热）
+        # 如果未指定count，使用 default_count（如果为None则用DEFAULT_COUNT）
+        if count is not None:
+            fetch_count = max(count + 50, self._default_count or DEFAULT_COUNT)
+        else:
+            fetch_count = self._default_count or DEFAULT_COUNT
         df = self.fetch_ohlcv(symbol, end_date=end_date, count=fetch_count)
         if df.empty:
             return pd.Series(dtype=float)
