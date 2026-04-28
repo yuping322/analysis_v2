@@ -144,20 +144,6 @@ class Jk2btDataAdapter(AbstractDataSource):
             except Exception:
                 continue
         
-        # Fallback: try get_stock_pe_pb for pe_ratio and pb_ratio
-        if not any("pe_ratio" in d.columns for d in dfs) or not any("pb_ratio" in d.columns for d in dfs):
-            try:
-                pe_pb_df = self._adapter.get_stock_pe_pb(symbol=symbol)
-                if pe_pb_df is not None and not pe_pb_df.empty:
-                    if "pe" in pe_pb_df.columns and not any("pe_ratio" in d.columns for d in dfs):
-                        pe_pb_df = pe_pb_df.rename(columns={"pe": "pe_ratio"})
-                        dfs.append(pe_pb_df[["date", "pe_ratio"]])
-                    if "pb" in pe_pb_df.columns and not any("pb_ratio" in d.columns for d in dfs):
-                        pe_pb_df = pe_pb_df.rename(columns={"pb": "pb_ratio"})
-                        dfs.append(pe_pb_df[["date", "pb_ratio"]])
-            except Exception:
-                pass
-        
         if not dfs:
             return pd.DataFrame()
         
@@ -287,9 +273,8 @@ class Jk2btDataAdapter(AbstractDataSource):
             df = get_index_daily(symbol, start=start_date, end=end_date)
             return self._normalize_ohlcv(df)
         except ImportError:
-            # fallback 到 adapter 方法
-            df = self._adapter.get_index_daily_raw(symbol=f"sh{symbol}")
-            return self._normalize_ohlcv(df)
+            warnings.warn("get_index_daily not available in jk2bt.data")
+            return pd.DataFrame()
 
     def get_index_components(
         self,

@@ -634,7 +634,7 @@ class Alpha101_015(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
-        fetch_count = count + 60
+        fetch_count = count + 100
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -3639,8 +3639,7 @@ class Alpha191_024(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
-        # 需要额外获取230天数据用于correlation(..., 230)
-        fetch_count = count + 230
+        fetch_count = count + 230 + 10
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)

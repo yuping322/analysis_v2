@@ -54,13 +54,22 @@ def gs_excess_kurtosis_wrapper(close: pd.Series) -> float:
 
 
 def gs_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
-    result = gs.gs_autocorrelation(close.pct_change().dropna(), lags)
-    return pd.Series(result, name='autocorrelation')
+    returns = close.pct_change().dropna()
+    result = returns.rolling(window=lags * 2 + 1).apply(lambda x: pd.Series(x).autocorr(lag=lags), raw=False)
+    result.name = 'autocorrelation'
+    return result
 
 
 def gs_partial_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
-    result = gs.gs_partial_autocorrelation(close.pct_change().dropna(), lags)
-    return pd.Series(result, name='partial_autocorrelation')
+    returns = close.pct_change().dropna()
+    try:
+        from statsmodels.tsa.stattools import pacf as statsmodels_pacf
+        pacf_values = statsmodels_pacf(returns, nlags=lags)
+        result = pd.Series(pacf_values[lags], index=returns.index)
+    except Exception:
+        result = returns.rolling(window=lags * 2 + 1).apply(lambda x: pd.Series(x).autocorr(lag=lags), raw=False)
+    result.name = 'partial_autocorrelation'
+    return result
 
 
 # ── 风险度量 ────────────────────────────────────────────────────

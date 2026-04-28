@@ -298,7 +298,7 @@ class MLEVFactor(FactorBase):
             return pd.Series(dtype=float)
         market_cap = valuation["market_cap"].astype(float)
 
-        market_cap_aligned = market_cap.reindex(non_current_liab.index).astype(float)
+        market_cap_aligned = market_cap.reindex(non_current_liab.index, method='ffill').astype(float)
         denominator = non_current_liab + market_cap_aligned
         result = safe_divide(non_current_liab, denominator)
         return _apply_filter(result, end_date, **kwargs)
@@ -2193,7 +2193,14 @@ class ROATTM8YFactor(FactorBase):
         if roa_factor is None:
             return pd.Series(dtype=float)
 
-        roa = roa_factor.compute(symbol, end_date=end_date, **kwargs)
+        count = kwargs.get("count")
+        internal_count = (count + 32) if count else 70
+
+        kwargs_internal = kwargs.copy()
+        kwargs_internal["count"] = internal_count
+        kwargs_internal.pop("end_date", None)
+
+        roa = roa_factor.compute(symbol, **kwargs_internal)
         if len(roa) < 16:
             return pd.Series(dtype=float)
 
@@ -2250,7 +2257,14 @@ class ROETTM8YFactor(FactorBase):
         if roe_factor is None:
             return pd.Series(dtype=float)
 
-        roe = roe_factor.compute(symbol, end_date=end_date, **kwargs)
+        count = kwargs.get("count")
+        internal_count = (count + 32) if count else 70
+
+        kwargs_internal = kwargs.copy()
+        kwargs_internal["count"] = internal_count
+        kwargs_internal.pop("end_date", None)
+
+        roe = roe_factor.compute(symbol, **kwargs_internal)
         if len(roe) < 16:
             return pd.Series(dtype=float)
 

@@ -69,9 +69,8 @@ class AKShareDataSource(AbstractDataSource):
     """AKShare 数据源实现
 
     多数据源策略：
-    - 股票日线：新浪 API (主) + 腾讯 API (备用)
-    - 指数日线：腾讯 API (stock_zh_index_daily_tx)
-    - 分时数据：腾讯 API (stock_zh_a_minute)
+    - 股票日线：新浪 API
+    - 分时数据：腾讯 API
     - 行业数据：同花顺
     - 股票信息：巨潮资讯
     - 行情快照：新浪 API
@@ -79,7 +78,27 @@ class AKShareDataSource(AbstractDataSource):
     数据源字段说明：
     - 新浪API返回: volume(股), amount(元) - 完整数据
     - 腾讯API返回: 只有amount(万元)，volume通过 amount/close 推算
+
+    内部备用方法通过 _BACKUP_METHODS 定义，供 router 层自动发现和尝试。
     """
+
+    _BACKUP_METHODS = {
+        "get_market_spot": ["get_market_spot_em"],
+        "get_index_components": ["get_index_components_csindex"],
+        "get_industry_daily": ["get_industry_daily_em"],
+        "get_industry_list": ["get_industry_list_em"],
+        "get_dragon_tiger_list": ["get_dragon_tiger_list_sina"],
+        "get_restricted_release": ["get_restricted_release_sina"],
+        "get_etf_list": ["get_etf_list_em"],
+        "get_etf_hist": ["get_etf_hist_sina"],
+        "get_name_history": ["get_name_history_sina"],
+        "get_concept_list": ["get_concept_list_ths"],
+        "get_margin_trading": ["get_margin_trading_detail"],
+        "get_top_shareholders": ["get_top_shareholders_top10"],
+        "get_top10_float_shareholders": ["get_top10_float_shareholders_top10"],
+        "get_stock_info": ["get_stock_info_em"],
+        "get_social_financing": ["get_social_financing_shrzgm"],
+    }
 
     def __init__(self):
         """初始化适配器"""
@@ -417,10 +436,6 @@ class AKShareDataSource(AbstractDataSource):
                 self._warn_non_trading_day(end_date)
 
             df = self._fetch_sina_daily(symbol, start_date, end_date, adjust)
-
-            if df.empty:
-                logger.warning(f"新浪API获取失败，尝试腾讯API备用: {symbol}")
-                df = self._fetch_tx_daily(symbol, start_date, end_date, adjust)
 
             if count is not None and not df.empty:
                 df = df.tail(count)

@@ -244,6 +244,8 @@ class ScoreFactor(FactorBase):
         if count is not None and count > 0:
             score = score.tail(count)
 
+        score = score.dropna()
+
         return score
 
 

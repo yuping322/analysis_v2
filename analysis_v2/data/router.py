@@ -2,10 +2,19 @@
 
 实现 AutoDataSource，根据数据类型自动选择最优数据源。
 支持按优先级依次尝试，首个成功返回数据的源被使用。
+
+核心特性：
+- 方法级优先级配置
+- 重试机制（指数退避）
+- Circuit Breaker（连续失败3次后暂停60秒）
+- 错误分类（可重试 vs API错误）
 """
 
 import logging
-from typing import Optional, List, Dict
+import time
+from collections import defaultdict
+from enum import Enum
+from typing import Optional, List, Dict, Any
 
 import pandas as pd
 
@@ -21,14 +30,81 @@ from .abstract_data_source import (
 
 logger = logging.getLogger(__name__)
 
-# 数据类型 → 数据源优先级（粗粒度，作为方法级配置的回退）
-# 测试结果 (2026-04-28):
-# - lixinger: 支持率最高(36%)，财务/ETF/LOF/龙虎榜数据较好
-# - eastmoney: 支持率30%，财务数据字段最全面(97列)
-# - akshare: 支持率31%，ST股票数据好(195行)
-# - tushare: 支持率31%，分红数据较好(51行)
-# - efinance: 支持率最低(9%)，仅行情/现货市场数据可用
-# - baostock: 连接不稳定，暂不使用
+
+class ErrorType(Enum):
+    RETRYABLE = "retryable"
+    API_ERROR = "api_error"
+    FATAL = "fatal"
+
+
+RETRYABLE_EXCEPTIONS = (ConnectionError, TimeoutError, OSError)
+API_ERROR_EXCEPTIONS = (KeyError, ValueError, TypeError, IndexError)
+
+
+def classify_error(e: Exception) -> ErrorType:
+    if isinstance(e, RETRYABLE_EXCEPTIONS):
+        return ErrorType.RETRYABLE
+    elif isinstance(e, API_ERROR_EXCEPTIONS):
+        return ErrorType.API_ERROR
+    else:
+        return ErrorType.FATAL
+
+
+class CircuitBreaker:
+    failure_threshold = 3
+    recovery_timeout = 60.0
+
+    def __init__(self):
+        self._failures: Dict[str, int] = defaultdict(int)
+        self._last_failure: Dict[str, float] = {}
+
+    def is_open(self, source: str) -> bool:
+        if self._failures[source] < self.failure_threshold:
+            return False
+        elapsed = time.time() - self._last_failure.get(source, 0)
+        if elapsed > self.recovery_timeout:
+            self._failures[source] = 0
+            return False
+        return True
+
+    def record_success(self, source: str):
+        self._failures[source] = 0
+
+    def record_failure(self, source: str):
+        self._failures[source] += 1
+        self._last_failure[source] = time.time()
+
+
+_RETRY_CONFIG = {
+    "get_stock_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_stock_daily_batch": {"max_retries": 1, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_index_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_valuation": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
+    "get_valuation_batch": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_financial": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
+    "get_finance_indicators": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
+    "get_dividend": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_index_components": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_industry_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_trading_calendar": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_industry_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_etf_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_concept_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_st_stocks": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_etf_hist": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_convert_bond_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_lof_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_stock_info": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_market_spot": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_industry_classification": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_dragon_tiger_list": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_limit_up_pool": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_limit_down_pool": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_fund_nav": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_fund_portfolio": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "_default": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+}
+
 _DEFAULT_PRIORITY = {
     "daily_ohlcv": ["eastmoney", "akshare", "lixinger", "efinance", "tushare"],
     "valuation": ["akshare", "lixinger", "tushare"],
@@ -41,125 +117,106 @@ _DEFAULT_PRIORITY = {
     "auxiliary": ["eastmoney", "akshare", "lixinger", "tushare", "efinance"],
 }
 
-# 方法级别 → 数据源优先级（细粒度，覆盖 _DEFAULT_PRIORITY）
-# 基于 test_results.md 测试结果 (2026-04-28) 动态配置
+
 _METHOD_PRIORITY = {
-    # === OHLCV ===
-    "get_stock_daily": ["tushare", "lixinger", "eastmoney", "akshare", "efinance"],
-    "get_stock_daily_batch": ["tushare", "lixinger", "eastmoney", "akshare", "efinance"],
-    "get_stock_minute": ["eastmoney"],
-    "get_index_daily": ["eastmoney", "efinance", "lixinger", "akshare"],
+    "get_stock_daily": ["tushare", "lixinger", "eastmoney", "akshare", "efinance", "jk2bt", "tickflow"],
+    "get_stock_daily_batch": ["tushare", "lixinger", "eastmoney", "akshare", "efinance", "jk2bt", "tickflow"],
+    "get_stock_minute": ["eastmoney", "akshare", "tickflow"],
+    "get_index_daily": ["eastmoney", "efinance", "lixinger", "akshare", "tickflow"],
 
-    # === 估值（全部 ERR） ===
-    "get_valuation": [],
-    "get_valuation_batch": [],
-    "get_index_valuation": [],
+    "get_valuation": ["akshare", "lixinger", "tushare", "jk2bt"],
+    "get_valuation_batch": ["akshare", "lixinger", "tushare", "jk2bt"],
+    "get_index_valuation": ["akshare", "lixinger", "jk2bt"],
 
-    # === 财务 ===
-    "get_financial": ["eastmoney", "akshare", "lixinger"],
-    "get_finance_indicators": [],
-    "get_dividend": ["eastmoney", "lixinger", "tushare"],
+    "get_financial": ["eastmoney", "akshare", "lixinger", "tushare", "jk2bt"],
+    "get_finance_indicators": ["eastmoney", "akshare", "lixinger", "tushare", "jk2bt"],
+    "get_dividend": ["eastmoney", "lixinger", "tushare", "akshare"],
 
-    # === 北向资金（全部 ERR） ===
-    "get_north_money": [],
-    "get_north_money_holdings": [],
-    "get_money_flow": [],
+    "get_north_money": ["akshare", "lixinger", "eastmoney", "jk2bt"],
+    "get_north_money_holdings": ["akshare", "lixinger", "eastmoney", "jk2bt"],
+    "get_money_flow": ["akshare", "lixinger", "eastmoney", "jk2bt"],
 
-    # === 宏观（全部 ERR） ===
-    "get_bond_yield": [],
-    "get_macro_indicator": [],
-    "get_cpi_data": [],
-    "get_ppi_data": [],
-    "get_pmi_index": [],
-    "get_m2_supply": [],
-    "get_gdp": [],
-    "get_gold_price": [],
-    "get_crude_oil": [],
-    "get_shibor_rate": [],
-    "get_currency_exchange_rate": [],
-    "get_macro_series": [],
-    "get_social_financing": [],
-    "get_foreign_trade": [],
+    "get_bond_yield": ["akshare", "lixinger"],
+    "get_macro_indicator": ["akshare", "lixinger", "jk2bt"],
+    "get_cpi_data": ["akshare", "lixinger"],
+    "get_ppi_data": ["akshare", "lixinger"],
+    "get_pmi_index": ["akshare", "lixinger"],
+    "get_m2_supply": ["akshare", "lixinger"],
+    "get_gdp": ["akshare", "lixinger"],
+    "get_gold_price": ["akshare", "lixinger"],
+    "get_crude_oil": ["akshare", "lixinger"],
+    "get_shibor_rate": ["akshare", "lixinger"],
+    "get_social_financing": ["akshare", "lixinger"],
+    "get_foreign_trade": ["akshare", "lixinger"],
+    "get_currency_exchange_rate": ["akshare", "lixinger"],
+    "get_macro_series": ["akshare", "lixinger"],
 
-    # === 辅助 ===
-    "get_stock_info": ["lixinger"],
-    "get_trading_calendar": [],
-    "get_ah_premium": [],
-    "get_margin_trading": [],
-    "get_index_components": ["eastmoney", "akshare", "lixinger"],
-    "get_shareholder_data": [],
-    "get_market_spot": ["efinance"],
+    "get_stock_info": ["lixinger", "eastmoney", "akshare", "tickflow"],
+    "get_trading_calendar": ["akshare", "eastmoney", "lixinger", "tickflow", "jk2bt"],
+    "get_ah_premium": ["akshare", "lixinger", "jk2bt"],
+    "get_margin_trading": ["akshare", "lixinger", "eastmoney", "jk2bt"],
+    "get_shareholder_data": ["akshare", "lixinger", "eastmoney", "jk2bt"],
 
-    # === 行业 ===
-    "get_industry_daily": [],
-    "get_industry_list": ["eastmoney", "akshare"],
-    "get_industry_classification": ["eastmoney", "akshare", "lixinger"],
+    "get_index_components": ["eastmoney", "akshare", "lixinger", "jk2bt"],
+    "get_industry_daily": ["akshare", "lixinger", "jk2bt"],
+    "get_industry_list": ["eastmoney", "akshare", "jk2bt"],
+    "get_industry_classification": ["eastmoney", "akshare", "lixinger", "jk2bt"],
 
-    # === 交易事件 ===
     "get_dragon_tiger_list": ["eastmoney", "lixinger", "akshare"],
-    "get_dragon_tiger_summary": [],
+    "get_dragon_tiger_summary": ["eastmoney", "lixinger", "akshare"],
     "get_limit_up_pool": ["eastmoney", "akshare", "lixinger"],
     "get_limit_down_pool": ["eastmoney", "akshare", "lixinger"],
-    "get_limit_stats": [],
-    "get_limit_list": [],
-    "get_block_deal": [],
+    "get_limit_stats": ["eastmoney", "akshare", "lixinger"],
+    "get_limit_list": ["eastmoney", "akshare", "jk2bt"],
+    "get_block_deal": ["lixinger", "eastmoney", "akshare"],
     "get_block_deal_summary": ["lixinger", "eastmoney", "akshare"],
 
-    # === 公司事件（全部 ERR） ===
-    "get_equity_pledge": [],
-    "get_restricted_release": [],
-    "get_goodwill_data": [],
-    "get_repurchase_data": [],
-    "get_performance_forecast": [],
-    "get_performance_express": [],
-    "get_institutional_research": [],
+    "get_equity_pledge": ["eastmoney", "lixinger"],
+    "get_restricted_release": ["eastmoney", "lixinger"],
+    "get_goodwill_data": ["eastmoney", "lixinger"],
+    "get_repurchase_data": ["eastmoney", "lixinger"],
+    "get_performance_forecast": ["eastmoney", "lixinger", "akshare"],
+    "get_performance_express": ["eastmoney", "lixinger", "akshare"],
+    "get_institutional_research": ["eastmoney", "akshare"],
 
-    # === 板块与概念 ===
     "get_concept_list": ["akshare", "eastmoney"],
     "get_concept_constituents": ["akshare", "eastmoney"],
-    "get_stock_industry": ["lixinger"],
+    "get_stock_industry": ["lixinger", "akshare", "eastmoney"],
     "get_name_history": ["eastmoney", "akshare", "lixinger"],
-    "get_st_stocks": ["akshare"],
+    "get_st_stocks": ["akshare", "eastmoney", "lixinger"],
 
-    # === 基金与可转债 ===
     "get_etf_list": ["lixinger", "akshare", "eastmoney"],
-    "get_etf_hist": [],
-    "get_fund_nav": [],
+    "get_etf_hist": ["lixinger", "akshare", "eastmoney", "tickflow"],
+    "get_fund_nav": ["akshare", "lixinger", "eastmoney"],
     "get_convert_bond_list": ["eastmoney", "akshare"],
-    "get_convert_bond_hist": [],
-    "get_fund_portfolio": ["eastmoney", "akshare"],
+    "get_convert_bond_hist": ["eastmoney", "akshare", "tickflow"],
+    "get_fund_portfolio": ["eastmoney", "akshare", "lixinger"],
     "get_lof_list": ["lixinger", "akshare", "eastmoney"],
 
-    # === 股东深度（全部 ERR） ===
-    "get_top_shareholders": [],
-    "get_top10_float_shareholders": [],
-    "get_institution_holdings": [],
-    "get_shareholder_changes": [],
+    "get_top_shareholders": ["akshare", "eastmoney"],
+    "get_top10_float_shareholders": ["akshare", "eastmoney"],
+    "get_institution_holdings": ["akshare", "eastmoney"],
+    "get_shareholder_changes": ["akshare", "eastmoney"],
 
-    # === 分析师预测（全部 ERR） ===
-    "get_analyst_forecast": [],
+    "get_analyst_forecast": ["akshare", "eastmoney", "jk2bt"],
 
-    # === 集合竞价 ===
-    "get_call_auction": ["eastmoney", "akshare", "lixinger"],
+    "get_call_auction": ["eastmoney", "akshare", "tickflow"],
 }
 
 
 class AutoDataSource(AbstractDataSource):
-    """自动路由数据源
-
-    根据数据类型优先级尝试多个数据源，返回首个成功的数据。
-    """
-
     def __init__(self, priority: Optional[Dict[str, List[str]]] = None):
         self._priority = priority or _DEFAULT_PRIORITY
         self._sources: Dict[str, AbstractDataSource] = {}
+        self._circuit_breaker = CircuitBreaker()
         self._init_sources()
 
     def _init_sources(self):
-        """懒加载初始化所有可能的数据源"""
         all_sources = set()
         for sources in self._priority.values():
             all_sources.update(sources)
+        for method_sources in _METHOD_PRIORITY.values():
+            all_sources.update(method_sources)
 
         for source_name in all_sources:
             try:
@@ -184,45 +241,33 @@ class AutoDataSource(AbstractDataSource):
                 elif source_name == "tickflow":
                     from .tickflow_adapter import TickFlowDataSource
                     self._sources[source_name] = TickFlowDataSource()
+                elif source_name == "jk2bt":
+                    from .jk2bt_data_adapter import Jk2btDataAdapter
+                    self._sources[source_name] = Jk2btDataAdapter()
             except Exception as e:
                 logger.debug(f"Failed to initialize {source_name}: {e}")
 
     def _get_sources_for_method(self, method_name: str, data_type: str):
-        """获取某个方法的源优先级列表。优先方法级，回退数据类型级。"""
         if method_name in _METHOD_PRIORITY:
             return _METHOD_PRIORITY[method_name]
         return self._priority.get(data_type, ["akshare"])
 
-    def _try_sources(self, data_type: str, func_name: str, *args, **kwargs):
-        """按优先级尝试数据源，优先方法级配置，回退数据类型级配置"""
-        sources = self._get_sources_for_method(func_name, data_type)
-        result_type = kwargs.pop("_result_type", pd.DataFrame)
-        for source_name in sources:
-            source = self._sources.get(source_name)
-            if source is None:
-                continue
-            try:
-                method = getattr(source, func_name, None)
-                if method is None:
-                    continue
-                result = method(*args, **kwargs)
-                if result is not None:
-                    if isinstance(result, pd.DataFrame) and result.empty:
-                        continue
-                    if isinstance(result, list) and len(result) == 0:
-                        continue
-                    if isinstance(result, dict):
-                        if len(result) == 0:
-                            continue
-                        if all(isinstance(v, pd.DataFrame) and v.empty for v in result.values()):
-                            continue
-                return result
-            except NotImplementedError:
-                continue
-            except Exception as e:
-                logger.warning(f"{source_name}.{func_name} failed: {e}")
-                continue
-        # 如果所有源都失败，返回空结果
+    def _is_valid_result(self, result: Any) -> bool:
+        if result is None:
+            return False
+        if isinstance(result, pd.DataFrame):
+            return not result.empty
+        if isinstance(result, list):
+            return len(result) > 0
+        if isinstance(result, dict):
+            if len(result) == 0:
+                return False
+            if all(isinstance(v, pd.DataFrame) and v.empty for v in result.values()):
+                return False
+            return True
+        return True
+
+    def _empty_result(self, result_type: Any):
         if result_type == pd.DataFrame:
             return pd.DataFrame()
         elif result_type == list:
@@ -231,7 +276,86 @@ class AutoDataSource(AbstractDataSource):
             return {}
         return None
 
-    # ==================== 所有抽象方法通过 _try_sources 路由 ====================
+    def _try_sources(self, data_type: str, func_name: str, *args, **kwargs):
+        sources = self._get_sources_for_method(func_name, data_type)
+        retry_config = get_retry_config(func_name)
+        max_retries = retry_config["max_retries"]
+        backoff = retry_config["backoff"]
+        backoff_factor = retry_config["backoff_factor"]
+        result_type = kwargs.pop("_result_type", pd.DataFrame)
+
+        for source_name in sources:
+            if self._circuit_breaker.is_open(source_name):
+                logger.debug(f"{source_name} circuit breaker open, skipping")
+                continue
+
+            source = self._sources.get(source_name)
+            if source is None:
+                continue
+
+            backup_methods = getattr(source, "_BACKUP_METHODS", {}).get(func_name, [])
+            all_methods = [func_name] + backup_methods
+
+            source_success = False
+            for method_name in all_methods:
+                method = getattr(source, method_name, None)
+                if method is None:
+                    continue
+
+                for attempt in range(max_retries + 1):
+                    try:
+                        result = method(*args, **kwargs)
+
+                        if self._is_valid_result(result):
+                            self._circuit_breaker.record_success(source_name)
+                            return result
+
+                        if attempt == 0 and method_name == func_name:
+                            logger.warning(f"{source_name}.{method_name} returned empty result")
+
+                        if method_name == func_name:
+                            break
+
+                    except NotImplementedError:
+                        if method_name == func_name:
+                            break
+
+                    except Exception as e:
+                        error_type = classify_error(e)
+
+                        if error_type == ErrorType.RETRYABLE:
+                            if attempt < max_retries:
+                                delay = backoff * (backoff_factor ** attempt)
+                                logger.warning(
+                                    f"{source_name}.{method_name} failed (retryable), "
+                                    f"attempt {attempt + 1}/{max_retries}, "
+                                    f"retrying in {delay:.1f}s: {e}"
+                                )
+                                time.sleep(delay)
+                                continue
+                            else:
+                                logger.error(
+                                    f"{source_name}.{method_name} failed after {max_retries} retries: {e}"
+                                )
+                                if method_name == func_name:
+                                    break
+
+                        elif error_type == ErrorType.API_ERROR:
+                            logger.error(f"{source_name}.{method_name} failed (api_error): {e}")
+                            if method_name == func_name:
+                                break
+
+                        else:
+                            logger.error(f"{source_name}.{method_name} failed (fatal): {e}")
+                            if method_name == func_name:
+                                break
+
+                if source_success:
+                    break
+
+            self._circuit_breaker.record_failure(source_name)
+
+        return self._empty_result(result_type)
 
     def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
         return self._try_sources("daily_ohlcv", "get_stock_daily", symbol, start_date, end_date, count, adjust)
@@ -313,8 +437,6 @@ class AutoDataSource(AbstractDataSource):
 
     def get_margin_trading(self, symbol, start_date=None, end_date=None):
         return self._try_sources("auxiliary", "get_margin_trading", symbol, start_date, end_date)
-
-    # ==================== 扩展方法 ====================
 
     def get_dragon_tiger_list(self, date):
         return self._try_sources("trading_events", "get_dragon_tiger_list", date)

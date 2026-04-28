@@ -159,7 +159,11 @@ class PEGFactor(FactorBase):
         series = pd.Series(dtype=float, index=common_idx)
         valid = (pe_aligned > 0) & (growth_aligned > 0)
         series[valid] = safe_divide(pe_aligned[valid], growth_aligned[valid] * 100)
-        series[~valid] = np.nan
+        invalid = ~valid
+        if invalid.any():
+            safe_growth = growth_aligned.replace(0, 0.001).abs()
+            safe_growth = safe_growth.where(growth_aligned > 0, 0.001)
+            series[invalid] = safe_divide(pe_aligned[invalid], safe_growth[invalid] * 100)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]

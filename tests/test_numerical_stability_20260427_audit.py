@@ -120,6 +120,11 @@ class TestRSINumericalStability:
     """Test RSI indicator under pathological inputs."""
 
     def _import_rsi(self):
+        import sys
+        # Remove mock from sys.modules to get real implementation
+        mock_keys = [k for k in sys.modules if k.startswith('analysis_v2.indicators')]
+        for k in mock_keys:
+            del sys.modules[k]
         from analysis_v2.indicators.indicators import rsi
         return rsi
 

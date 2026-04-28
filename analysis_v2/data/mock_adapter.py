@@ -813,12 +813,14 @@ class MockDataSource(AbstractDataSource):
                 "利息支出": "interest_expense",
                 "所得税费用": "income_tax_expense",
                 "扣除非经常性损益后的净利润": "adjusted_net_profit",
+                "投资收益": "invest_income_associates",
+                "营业净收益": "net_operate_income",
             }
             standard_cols = [
                 "net_profit", "operating_revenue", "operating_cost", "operating_profit",
                 "total_profit", "net_profit_parent", "sale_expense", "admin_expense",
                 "financial_expense", "interest_expense", "income_tax_expense", "eps",
-                "adjusted_net_profit",
+                "adjusted_net_profit", "invest_income_associates", "net_operate_income",
             ]
             renamed = df.rename(columns=col_map)
             renamed = renamed.loc[:, ~renamed.columns.duplicated()]
@@ -901,7 +903,7 @@ class MockDataSource(AbstractDataSource):
             }
             standard_cols = [
                 "total_assets", "total_liabilities", "total_equity", "current_assets",
-                "current_liabilities", "inventory", "accounts_receivable", "accounts_payable",
+                "non_current_assets", "current_liabilities", "inventory", "accounts_receivable", "accounts_payable",
                 "notes_receivable", "notes_payable", "advance_receipts", "cash_equivalents",
                 "fixed_assets", "total_shares", "long_term_debt", "bonds_payable",
                 "intangible_assets", "goodwill", "non_current_liabilities", "prepayments",
