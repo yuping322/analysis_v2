@@ -273,7 +273,11 @@ def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def trim_result(result, count):
-    """Trim result to requested count."""
+    """Trim result to requested count and drop leading NaN values (warm-up period)."""
+    if isinstance(result, pd.Series):
+        result = result.dropna()
+    elif isinstance(result, pd.DataFrame):
+        result = result.dropna(how='all')
     if count is not None and count > 0:
         return result.tail(count)
     return result

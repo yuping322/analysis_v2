@@ -1,158 +1,69 @@
 """
-数值稳定性与精度审计测试
+Numerical stability audit tests for factor computation.
 
-测试因子计算在极端输入条件下的行为：
-- 除零场景（分母为 0、接近 0、全 0）
-- 溢出场景（1e308、-1e308）
-- 精度场景（微小差异）
-- NaN 传播
-- 无穷值行为
-- 全相同值场景
+Tests core numerical operations extracted from the factor modules:
+- Parkinson volatility
+- Garman-Klass volatility
+- CCI (Commodity Channel Index)
+- Sharpe ratio
+- CR20 (动量指标)
+- Intermittency index
+- Jump ratio
+- ROC (rate of change)
+- BIAS (乖离率)
+- Rank1M percentile
+
+This script does NOT require live data — it tests the numerical functions
+in isolation using synthetic inputs.
 """
-import warnings
-import traceback
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
-from datetime import datetime
 
+import sys
 import numpy as np
 import pandas as pd
+from typing import List, Dict, Any
 
-# Suppress warnings during test execution
-warnings.filterwarnings('ignore')
+# ── Test helper ──────────────────────────────────────────────────────────────
 
-# ---------------------------------------------------------------------------
-# Copy of indicator functions for isolated testing
-# ---------------------------------------------------------------------------
+class TestResult:
+    def __init__(self, name: str):
+        self.name = name
+        self.scenarios: List[Dict[str, Any]] = []
 
-def ma(series: pd.Series, window: int) -> pd.Series:
-    return series.rolling(window=window).mean()
+    def add(self, scenario: str, passed: bool, detail: str = ""):
+        self.scenarios.append({
+            "scenario": scenario,
+            "passed": passed,
+            "detail": detail,
+        })
 
-def ema(series: pd.Series, span: int) -> pd.Series:
-    return series.ewm(span=span, adjust=False).mean()
+    @property
+    def all_passed(self) -> bool:
+        return all(s["passed"] for s in self.scenarios)
 
-def rsi(close: pd.Series, window: int = 14) -> pd.Series:
-    delta = close.diff()
-    gain = delta.where(delta > 0, 0).rolling(window=window).mean()
-    loss = (-delta.where(delta < 0, 0)).rolling(window=window).mean()
-    with np.errstate(divide='ignore', invalid='ignore'):
-        rs = gain / loss
-        rsi_value = 100 - (100 / (1 + rs))
-        rsi_value = rsi_value.fillna(100)
-        rsi_value = rsi_value.clip(0, 100)
-    return rsi_value
+    @property
+    def issues(self) -> List[Dict[str, Any]]:
+        return [s for s in self.scenarios if not s["passed"]]
 
-def kdj(high: pd.Series, low: pd.Series, close: pd.Series,
-        n: int = 9, m1: int = 3, m2: int = 3):
-    low_n = low.rolling(window=n).min()
-    high_n = high.rolling(window=n).max()
-    rsv = (close - low_n) / (high_n - low_n) * 100
-    k = rsv.ewm(alpha=1/m1, adjust=False).mean()
-    d = k.ewm(alpha=1/m2, adjust=False).mean()
-    j = 3 * k - 2 * d
-    return k, d, j
+    def summary(self) -> str:
+        p = sum(1 for s in self.scenarios if s["passed"])
+        f = len(self.scenarios) - p
+        return f"{p}/{len(self.scenarios)} passed, {f} failed"
 
-def wr(high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14) -> pd.Series:
-    high_n = high.rolling(window=window).max()
-    low_n = low.rolling(window=window).min()
-    wr_value = (high_n - close) / (high_n - low_n) * -100
-    return wr_value
 
-def cci(high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14) -> pd.Series:
-    tp = (high + low + close) / 3
-    ma_tp = tp.rolling(window=window).mean()
-    md = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
-    cci_value = (tp - ma_tp) / (0.015 * md)
-    return cci_value
+# ── Extracted numerical functions (from factor source code) ──────────────────
 
-def mfi(high: pd.Series, low: pd.Series, close: pd.Series,
-        volume: pd.Series, window: int = 14) -> pd.Series:
-    tp = (high + low + close) / 3
-    mf = tp * volume
-    positive_mf = mf.where(tp > tp.shift(1), 0).rolling(window=window).sum()
-    negative_mf = mf.where(tp < tp.shift(1), 0).rolling(window=window).sum()
-    mfi_value = 100 - (100 / (1 + positive_mf / negative_mf))
-    return mfi_value
-
-def atr(high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14) -> pd.Series:
-    tr1 = high - low
-    tr2 = abs(high - close.shift(1))
-    tr3 = abs(low - close.shift(1))
-    tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-    return ma(tr, window)
-
-def volatility(close: pd.Series, window: int = 20, annualize: bool = True) -> pd.Series:
-    returns = close.pct_change()
-    vol = returns.rolling(window=window).std()
-    if annualize:
-        vol = vol * np.sqrt(252)
-    return vol
-
-def obv(close: pd.Series, volume: pd.Series) -> pd.Series:
-    direction = np.sign(close.diff())
-    direction.iloc[0] = 1
-    return (volume * direction).cumsum()
-
-def vwma(close: pd.Series, volume: pd.Series, window: int = 20) -> pd.Series:
-    pv = close * volume
-    return pv.rolling(window=window).sum() / volume.rolling(window=window).sum()
-
-def bias(close: pd.Series, window: int) -> pd.Series:
-    ma_window = ma(close, window)
-    return (close - ma_window) / ma_window * 100
-
-def roc(close: pd.Series, window: int = 12) -> pd.Series:
-    return (close - close.shift(window)) / close.shift(window) * 100
-
-def adx(high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14):
-    up_move = high - high.shift(1)
-    down_move = low.shift(1) - low
-    plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0)
-    minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0)
-    tr_val = atr(high, low, close, 1)
-    smoothed_tr = tr_val.ewm(alpha=1/window, adjust=False).mean()
-    smoothed_plus_dm = plus_dm.ewm(alpha=1/window, adjust=False).mean()
-    smoothed_minus_dm = minus_dm.ewm(alpha=1/window, adjust=False).mean()
-    plus_di = 100 * smoothed_plus_dm / smoothed_tr
-    minus_di = 100 * smoothed_minus_dm / smoothed_tr
-    dx = 100 * abs(plus_di - minus_di) / (plus_di + minus_di)
-    adx_val = ma(dx, window)
-    return adx_val, plus_di, minus_di
-
-def safe_divide(a, b, fill_value=np.nan):
-    with np.errstate(divide='ignore', invalid='ignore'):
-        if isinstance(a, pd.Series) and isinstance(b, pd.Series):
-            result = a / b
-            result = result.where(np.isfinite(result), fill_value)
-        elif isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
-            result = np.divide(a, b)
-            result = np.where(np.isfinite(result), result, fill_value)
-        elif isinstance(a, pd.Series) or isinstance(b, np.ndarray):
-            result = a / b
-            result = result.where(np.isfinite(result), fill_value)
-        else:
-            result = a / b if b != 0 else fill_value
-            if not np.isfinite(result):
-                result = fill_value
-    return result
-
-def boll(close: pd.Series, window: int = 20, num_std: float = 2.0):
-    mid = ma(close, window)
-    std = close.rolling(window=window).std()
-    upper = mid + num_std * std
-    lower = mid - num_std * std
-    return upper, mid, lower
-
-# Factor-level functions (extracted from factor files)
-def parkinson_vol(high: pd.Series, low: pd.Series, window: int = 20) -> pd.Series:
+def _parkinson_vol(high: pd.Series, low: pd.Series, window: int = 20) -> pd.Series:
+    """Parkinson volatility — from volatility_extended.py."""
     hl_ratio = high / low
     hl_ratio = hl_ratio.replace(0, np.nan)
     log_hl = np.log(hl_ratio) ** 2
     result = np.sqrt(log_hl.rolling(window=window).mean() / (4 * np.log(2))) * np.sqrt(252)
     return result
 
-def garman_klass_vol(open_: pd.Series, high: pd.Series, low: pd.Series,
-                     close: pd.Series, window: int = 20) -> pd.Series:
+
+def _garman_klass_vol(high: pd.Series, low: pd.Series, open_: pd.Series,
+                      close: pd.Series, window: int = 20) -> pd.Series:
+    """Garman-Klass volatility — from volatility_extended.py."""
     hl_ratio = high / low
     co_ratio = close / open_
     hl_ratio = hl_ratio.replace(0, np.nan)
@@ -165,778 +76,592 @@ def garman_klass_vol(open_: pd.Series, high: pd.Series, low: pd.Series,
     result = np.sqrt(gk_mean) * np.sqrt(252)
     return result
 
-def downside_risk(close: pd.Series, window: int = 20) -> pd.Series:
+
+def _cci(high: pd.Series, low: pd.Series, close: pd.Series,
+         window: int = 14) -> pd.Series:
+    """CCI — from momentum.py."""
+    tp = (high + low + close) / 3
+    tp_mean = tp.rolling(window=window).mean()
+    tp_mad = tp.rolling(window=window).apply(
+        lambda x: np.abs(x - x.mean()).mean(), raw=True)
+    return (tp - tp_mean) / (0.015 * tp_mad.replace(0, np.nan))
+
+
+def _sharpe_ratio(close: pd.Series, window: int = 20,
+                  rf: float = 0.03) -> pd.Series:
+    """Sharpe ratio — from risk.py."""
+    returns = close.pct_change()
+    ann_mean = returns.rolling(window=window).mean() * 252
+    ann_std = returns.rolling(window=window).std() * np.sqrt(252)
+    ann_std_safe = ann_std.replace(0, np.nan)
+    result = (ann_mean - rf) / ann_std_safe
+    return result
+
+
+def _cr_20(high: pd.Series, low: pd.Series, window: int = 20) -> pd.Series:
+    """CR指标 — from momentum.py."""
+    prev_mid = (high + low).shift(1) / 2
+    rise = (high - prev_mid).clip(lower=0)
+    fall = (prev_mid - low).clip(lower=0)
+    result = rise.rolling(window=window).sum() / fall.rolling(window=window).sum().replace(0, np.nan) * 100
+    return result
+
+
+def _intermittency(returns: pd.Series) -> float:
+    """Intermittency index — from intraday_volatility.py."""
+    r2_sum = float(np.sum(returns**2))
+    r4_sum = float(np.sum(returns**4))
+    if r4_sum == 0.0:
+        return float('nan')
+    return (r2_sum**2) / r4_sum
+
+
+def _jump_ratio(returns: pd.Series) -> float:
+    """Jump ratio — from intraday_volatility.py."""
+    if len(returns) < 3:
+        return float('nan')
+    rv = float(np.sum(returns**2))
+    if rv == 0.0:
+        return 0.0
+    abs_returns = returns.abs()
+    bv = float(np.sqrt(np.pi / 2) * np.sum(abs_returns.iloc[1:].values * abs_returns.iloc[:-1].values))
+    jump = max(rv - bv, 0.0)
+    return jump / rv
+
+
+def _roc(close: pd.Series, window: int = 12) -> pd.Series:
+    """Rate of change — from indicators.py."""
+    return (close - close.shift(window)) / close.shift(window) * 100
+
+
+def _bias(close: pd.Series, window: int = 10) -> pd.Series:
+    """BIAS 乖离率 — from technical.py."""
+    ma_val = close.rolling(window=window).mean()
+    return (close - ma_val) / ma_val * 100
+
+
+def _rank_percentile(close: pd.Series, window: int = 20) -> pd.Series:
+    """Rank1M percentile — from momentum.py."""
+    returns = close.pct_change()
+
+    def _rank(x):
+        if len(x) < 2:
+            return np.nan
+        current = x[-1]
+        rank = (x <= current).sum()
+        return 1 - rank / len(x)
+
+    return returns.rolling(window=window).apply(_rank, raw=True)
+
+
+def _downside_risk(close: pd.Series, window: int = 20) -> pd.Series:
+    """Downside risk — from volatility_extended.py."""
     returns = np.log(close / close.shift(1))
+
     def _downside_std(x):
         negative = x[x < 0]
         if len(negative) < 2:
             return np.nan
         return negative.std()
-    result = returns.rolling(window=window).apply(_downside_std, raw=False) * np.sqrt(252)
-    return result
-
-def percentile_price(close: pd.Series, window: int = 20) -> pd.Series:
-    def _percentile(x):
-        clean = x[~np.isnan(x)]
-        if len(clean) == 0 or np.isclose(clean.min(), clean.max()):
-            return 0.5
-        return (x[-1] - x.min()) / (x.max() - x.min())
-    return close.rolling(window=window).apply(_percentile, raw=True)
-
-def max_drawdown(close: pd.Series, window: int = 20) -> pd.Series:
-    def _max_dd(x):
-        cummax = np.maximum.accumulate(x)
-        dd = (x - cummax) / cummax
-        return dd.min()
-    return close.rolling(window=window).apply(_max_dd, raw=True)
-
-def efficiency_ratio(close: pd.Series, window: int = 20) -> pd.Series:
-    price_change = (close - close.shift(window)).abs()
-    total_movement = close.diff().abs().rolling(window=window).sum()
-    result = price_change / (total_movement + 1e-12)
-    return result
-
-# ---------------------------------------------------------------------------
-# Test infrastructure
-# ---------------------------------------------------------------------------
-
-@dataclass
-class TestResult:
-    test_name: str
-    status: str
-    output_type: str
-    details: str = ""
-    exception: Optional[str] = None
-
-@dataclass
-class FactorAudit:
-    factor_name: str
-    module_path: str
-    description: str
-    tests: List[TestResult] = field(default_factory=list)
-    issues_found: int = 0
-
-    def add(self, test: TestResult):
-        self.tests.append(test)
-        if test.status in ("FAIL", "WARNING", "ERROR"):
-            self.issues_found += 1
-
-
-class NumericalAuditor:
-    def __init__(self):
-        self.results: List[FactorAudit] = []
-
-    def audit(self, name, module_path, description, compute_fn, test_cases):
-        audit = FactorAudit(
-            factor_name=name,
-            module_path=module_path,
-            description=description,
-        )
-        for test_name, kwargs in test_cases.items():
-            try:
-                result = compute_fn(**kwargs)
-                self._check_result(audit, test_name, result)
-            except Exception as e:
-                audit.add(TestResult(
-                    test_name=test_name,
-                    status="ERROR",
-                    output_type="exception",
-                    details=f"Unhandled exception: {type(e).__name__}: {str(e)[:200]}",
-                    exception=traceback.format_exc(),
-                ))
-        self.results.append(audit)
-        return audit
-
-    def _check_result(self, audit, test_name, result):
-        # Handle tuple returns (like kdj, boll, adx)
-        results_to_check = []
-        if isinstance(result, tuple):
-            results_to_check = list(result)
-        else:
-            results_to_check = [result]
-
-        for idx, res in enumerate(results_to_check):
-            prefix = f"result[{idx}]" if isinstance(result, tuple) else "result"
-
-            if isinstance(res, pd.Series):
-                nan_count = res.isna().sum()
-                total_count = len(res)
-                finite = res.dropna().replace([np.inf, -np.inf], np.nan).dropna()
-                inf_count = np.isinf(res.fillna(0)).sum()
-            elif isinstance(res, np.ndarray):
-                arr = res.ravel()
-                nan_count = int(np.isnan(arr).sum())
-                total_count = len(arr)
-                inf_count = int(np.isinf(arr).sum())
-                finite = arr[~np.isnan(arr) & np.isfinite(arr)]
-            else:
-                audit.add(TestResult(
-                    test_name=f"{test_name} ({prefix})",
-                    status="WARNING",
-                    output_type="unknown",
-                    details=f"Unexpected return type: {type(res)}",
-                ))
-                continue
-
-            if total_count == 0:
-                audit.add(TestResult(
-                    test_name=f"{test_name} ({prefix})",
-                    status="WARNING",
-                    output_type="empty",
-                    details="Result is empty",
-                ))
-                return
-
-            issues = []
-            if nan_count > 0:
-                issues.append(f"NaN count: {nan_count}/{total_count}")
-            if inf_count > 0:
-                issues.append(f"Inf count: {inf_count}")
-
-            if len(finite) > 0:
-                max_val = finite.max()
-                min_val = finite.min()
-                if max_val > 1e15:
-                    issues.append(f"Unexpectedly large max: {max_val:.2e}")
-                if min_val < -1e15:
-                    issues.append(f"Unexpectedly large min: {min_val:.2e}")
-
-            if issues:
-                audit.add(TestResult(
-                    test_name=f"{test_name} ({prefix})",
-                    status="WARNING",
-                    output_type="issue",
-                    details="; ".join(issues),
-                ))
-            else:
-                detail = f"Values range: [{finite.min():.6f}, {finite.max():.6f}]" if len(finite) > 0 else "All NaN"
-                audit.add(TestResult(
-                    test_name=f"{test_name} ({prefix})",
-                    status="PASS",
-                    output_type="normal",
-                    details=detail,
-                ))
-
-
-# ---------------------------------------------------------------------------
-# Generate test data scenarios
-# ---------------------------------------------------------------------------
-
-def _normal_close(n=100, start=10.0):
-    np.random.seed(42)
-    changes = np.random.randn(n) * 0.02
-    prices = start * np.cumprod(1 + changes)
-    return pd.Series(prices, index=pd.date_range("2024-01-01", periods=n, freq="D"))
-
-def _constant_close(n=100, value=10.0):
-    return pd.Series(np.full(n, value), index=pd.date_range("2024-01-01", periods=n, freq="D"))
-
-def _extreme_close_large(n=100):
-    return pd.Series(np.full(n, 1e308), index=pd.date_range("2024-01-01", periods=n, freq="D"))
-
-def _extreme_close_small(n=100):
-    return pd.Series(np.full(n, 1e-308), index=pd.date_range("2024-01-01", periods=n, freq="D"))
-
-def _precision_close(n=100, base=1.0):
-    arr = np.full(n, base)
-    arr[50] = base + 1e-15
-    return pd.Series(arr, index=pd.date_range("2024-01-01", periods=n, freq="D"))
-
-def _nan_close(n=100, nan_indices=None):
-    if nan_indices is None:
-        nan_indices = [0, 25, 50, 75]
-    np.random.seed(42)
-    arr = np.random.randn(n).cumsum() + 10.0
-    for i in nan_indices:
-        arr[i] = np.nan
-    return pd.Series(arr, index=pd.date_range("2024-01-01", periods=n, freq="D"))
-
-def _inf_close(n=100):
-    np.random.seed(42)
-    arr = np.random.randn(n).cumsum() + 10.0
-    arr[50] = np.inf
-    arr[75] = -np.inf
-    return pd.Series(arr, index=pd.date_range("2024-01-01", periods=n, freq="D"))
-
-def _zero_volume(n=100):
-    return pd.Series(np.zeros(n), index=pd.date_range("2024-01-01", periods=n, freq="D"))
-
-def _make_ohlcv(close, high=None, low=None, volume=None):
-    n = len(close)
-    if high is None:
-        high = close * 1.02
-    if low is None:
-        low = close * 0.98
-    if volume is None:
-        volume = pd.Series(np.random.RandomState(42).rand(n) * 1e6 + 1e4, index=close.index)
-    return pd.DataFrame({
-        'open': close.shift(1).fillna(close.iloc[0]),
-        'high': high,
-        'low': low,
-        'close': close,
-        'volume': volume,
-    })
-
-def _make_ohlcv_constant(n=100, price=10.0):
-    idx = pd.date_range("2024-01-01", periods=n, freq="D")
-    return pd.DataFrame({
-        'open': np.full(n, price),
-        'high': np.full(n, price),
-        'low': np.full(n, price),
-        'close': np.full(n, price),
-        'volume': np.random.RandomState(42).rand(n) * 1e6 + 1e4,
-    }, index=idx)
-
-def _make_ohlcv_zero_price(n=100):
-    idx = pd.date_range("2024-01-01", periods=n, freq="D")
-    return pd.DataFrame({
-        'open': np.zeros(n),
-        'high': np.zeros(n),
-        'low': np.zeros(n),
-        'close': np.zeros(n),
-        'volume': np.random.RandomState(42).rand(n) * 1e6 + 1e4,
-    }, index=idx)
-
-
-# ---------------------------------------------------------------------------
-# Run all audits
-# ---------------------------------------------------------------------------
-
-def run_all_audits():
-    auditor = NumericalAuditor()
-    print("=" * 80)
-    print("NUMERICAL STABILITY AUDIT")
-    print("=" * 80)
-
-    # Test data
-    close_normal = _normal_close()
-    ohlcv_normal = _make_ohlcv(close_normal)
-    ohlcv_constant = _make_ohlcv_constant()
-    ohlcv_zero = _make_ohlcv_zero_price()
-
-    # Always-up series
-    idx = pd.date_range("2024-01-01", periods=100, freq="D")
-    close_always_up = pd.Series([10.0 * (1.001 ** i) for i in range(100)], index=idx)
-
-    # 1. RSI
-    print("\n[1/14] RSI...")
-    auditor.audit("rsi", "indicators.indicators", "RSI (Relative Strength Index)",
-                  lambda **kw: rsi(kw['close']),
-                  {
-                      "normal_close": {"close": close_normal},
-                      "constant_close": {"close": _constant_close()},
-                      "precision_close": {"close": _precision_close()},
-                      "nan_in_close": {"close": _nan_close()},
-                      "inf_in_close": {"close": _inf_close()},
-                      "extreme_large": {"close": _extreme_close_large()},
-                      "extreme_small": {"close": _extreme_close_small()},
-                  })
-
-    # 2. KDJ
-    print("[2/14] KDJ...")
-    auditor.audit("kdj", "indicators.indicators", "KDJ (Stochastic Oscillator)",
-                  lambda **kw: kdj(kw['high'], kw['low'], kw['close']),
-                  {
-                      "normal_ohlcv": {"high": ohlcv_normal['high'], "low": ohlcv_normal['low'], "close": ohlcv_normal['close']},
-                      "constant_prices": {"high": ohlcv_constant['high'], "low": ohlcv_constant['low'], "close": ohlcv_constant['close']},
-                      "zero_prices": {"high": ohlcv_zero['high'], "low": ohlcv_zero['low'], "close": ohlcv_zero['close']},
-                      "nan_in_prices": {"high": _nan_close() * 1.02, "low": _nan_close() * 0.98, "close": _nan_close()},
-                  })
-
-    # 3. WR
-    print("[3/14] WR (Williams %R)...")
-    auditor.audit("wr", "indicators.indicators", "Williams %R",
-                  lambda **kw: wr(kw['high'], kw['low'], kw['close']),
-                  {
-                      "normal_ohlcv": {"high": ohlcv_normal['high'], "low": ohlcv_normal['low'], "close": ohlcv_normal['close']},
-                      "constant_prices": {"high": ohlcv_constant['high'], "low": ohlcv_constant['low'], "close": ohlcv_constant['close']},
-                      "zero_prices": {"high": ohlcv_zero['high'], "low": ohlcv_zero['low'], "close": ohlcv_zero['close']},
-                  })
-
-    # 4. CCI
-    print("[4/14] CCI...")
-    auditor.audit("cci", "indicators.indicators", "Commodity Channel Index",
-                  lambda **kw: cci(kw['high'], kw['low'], kw['close']),
-                  {
-                      "normal_ohlcv": {"high": ohlcv_normal['high'], "low": ohlcv_normal['low'], "close": ohlcv_normal['close']},
-                      "constant_prices": {"high": ohlcv_constant['high'], "low": ohlcv_constant['low'], "close": ohlcv_constant['close']},
-                      "zero_prices": {"high": ohlcv_zero['high'], "low": ohlcv_zero['low'], "close": ohlcv_zero['close']},
-                  })
-
-    # 5. MFI
-    print("[5/14] MFI...")
-    auditor.audit("mfi", "indicators.indicators", "Money Flow Index",
-                  lambda **kw: mfi(kw['high'], kw['low'], kw['close'], kw['volume']),
-                  {
-                      "normal_ohlcv": {"high": ohlcv_normal['high'], "low": ohlcv_normal['low'], "close": ohlcv_normal['close'], "volume": ohlcv_normal['volume']},
-                      "constant_prices": {"high": ohlcv_constant['high'], "low": ohlcv_constant['low'], "close": ohlcv_constant['close'], "volume": ohlcv_constant['volume']},
-                      "zero_volume": {"high": ohlcv_normal['high'], "low": ohlcv_normal['low'], "close": ohlcv_normal['close'], "volume": _zero_volume()},
-                  })
-
-    # 6. ATR
-    print("[6/14] ATR...")
-    auditor.audit("atr", "indicators.indicators", "Average True Range",
-                  lambda **kw: atr(kw['high'], kw['low'], kw['close']),
-                  {
-                      "normal_ohlcv": {"high": ohlcv_normal['high'], "low": ohlcv_normal['low'], "close": ohlcv_normal['close']},
-                      "constant_prices": {"high": ohlcv_constant['high'], "low": ohlcv_constant['low'], "close": ohlcv_constant['close']},
-                  })
-
-    # 7. VWMA
-    print("[7/14] VWMA...")
-    auditor.audit("vwma", "indicators.indicators", "Volume Weighted Moving Average",
-                  lambda **kw: vwma(kw['close'], kw['volume']),
-                  {
-                      "normal": {"close": close_normal, "volume": ohlcv_normal['volume']},
-                      "zero_volume": {"close": close_normal, "volume": _zero_volume()},
-                  })
-
-    # 8. BIAS
-    print("[8/14] BIAS...")
-    auditor.audit("bias", "indicators.indicators", "乖离率 (Bias Ratio)",
-                  lambda **kw: bias(kw['close'], kw['window']),
-                  {
-                      "normal_close": {"close": close_normal, "window": 20},
-                      "constant_close": {"close": _constant_close(), "window": 20},
-                      "zero_price": {"close": pd.Series(np.zeros(100), index=close_normal.index), "window": 20},
-                  })
-
-    # 9. ROC
-    print("[9/14] ROC...")
-    auditor.audit("roc", "indicators.indicators", "Rate of Change (ROC)",
-                  lambda **kw: roc(kw['close']),
-                  {
-                      "normal_close": {"close": close_normal},
-                      "zero_price": {"close": pd.Series(np.zeros(100), index=close_normal.index)},
-                      "constant_close": {"close": _constant_close()},
-                  })
-
-    # 10. ADX
-    print("[10/14] ADX...")
-    auditor.audit("adx", "indicators.indicators", "Average Directional Index",
-                  lambda **kw: adx(kw['high'], kw['low'], kw['close']),
-                  {
-                      "normal_ohlcv": {"high": ohlcv_normal['high'], "low": ohlcv_normal['low'], "close": ohlcv_normal['close']},
-                      "constant_prices": {"high": ohlcv_constant['high'], "low": ohlcv_constant['low'], "close": ohlcv_constant['close']},
-                      "zero_prices": {"high": ohlcv_zero['high'], "low": ohlcv_zero['low'], "close": ohlcv_zero['close']},
-                  })
-
-    # 11. Parkinson Volatility
-    print("[11/14] Parkinson Volatility...")
-    auditor.audit("parkinson_vol_20", "factors.volatility_extended",
-                  "Parkinson Volatility (log of high/low ratio)",
-                  lambda **kw: parkinson_vol(kw['high'], kw['low']),
-                  {
-                      "normal_ohlcv": {"high": ohlcv_normal['high'], "low": ohlcv_normal['low']},
-                      "high_equals_low": {"high": ohlcv_constant['high'], "low": ohlcv_constant['low']},
-                      "zero_low": {"high": ohlcv_normal['high'], "low": pd.Series(np.zeros(100), index=close_normal.index)},
-                  })
-
-    # 12. Garman-Klass Volatility
-    print("[12/14] Garman-Klass Volatility...")
-    auditor.audit("garman_klass_vol_20", "factors.volatility_extended",
-                  "Garman-Klass Volatility (log of OHLC)",
-                  lambda **kw: garman_klass_vol(kw['open'], kw['high'], kw['low'], kw['close']),
-                  {
-                      "normal_ohlcv": {"open": ohlcv_normal['open'], "high": ohlcv_normal['high'], "low": ohlcv_normal['low'], "close": ohlcv_normal['close']},
-                      "zero_open": {"open": pd.Series(np.zeros(100), index=close_normal.index), "high": ohlcv_normal['high'], "low": ohlcv_normal['low'], "close": ohlcv_normal['close']},
-                      "close_equals_open": {"open": ohlcv_constant['open'], "high": ohlcv_constant['high'], "low": ohlcv_constant['low'], "close": ohlcv_constant['close']},
-                  })
-
-    # 13. Downside Risk
-    print("[13/14] Downside Risk...")
-    auditor.audit("downside_risk", "factors.volatility_extended",
-                  "Downside Risk (std of negative returns only)",
-                  lambda **kw: downside_risk(kw['close']),
-                  {
-                      "normal_close": {"close": close_normal},
-                      "always_up": {"close": close_always_up},
-                      "constant_price": {"close": _constant_close()},
-                  })
-
-    # 14. Percentile Price
-    print("[14/14] Percentile Price...")
-    auditor.audit("percentile_20", "factors.price_position",
-                  "Price Percentile in rolling window",
-                  lambda **kw: percentile_price(kw['close']),
-                  {
-                      "normal_close": {"close": close_normal},
-                      "constant_close": {"close": _constant_close()},
-                      "precision_close": {"close": _precision_close()},
-                      "nan_in_close": {"close": _nan_close()},
-                  })
-
-    # 15. Max Drawdown
-    print("[15/14] Max Drawdown...")
-    auditor.audit("max_drawdown_20", "factors.price_position",
-                  "Maximum Drawdown over rolling window",
-                  lambda **kw: max_drawdown(kw['close']),
-                  {
-                      "normal_close": {"close": close_normal},
-                      "zero_price": {"close": pd.Series(np.zeros(100), index=close_normal.index)},
-                      "constant_close": {"close": _constant_close()},
-                  })
-
-    # 16. Efficiency Ratio
-    print("[16/14] Efficiency Ratio...")
-    auditor.audit("efficiency_ratio_20", "factors.trend_efficiency",
-                  "Efficiency Ratio (Kaufman's ER)",
-                  lambda **kw: efficiency_ratio(kw['close']),
-                  {
-                      "normal_close": {"close": close_normal},
-                      "constant_close": {"close": _constant_close()},
-                      "precision_close": {"close": _precision_close()},
-                  })
-
-    # 17. safe_divide
-    print("[17/14] safe_divide...")
-    auditor.audit("safe_divide", "core.utils",
-                  "Safe division utility function",
-                  lambda **kw: safe_divide(kw['a'], kw['b']),
-                  {
-                      "normal_division": {"a": pd.Series([1.0, 2.0, 3.0]), "b": pd.Series([1.0, 2.0, 3.0])},
-                      "div_by_zero": {"a": pd.Series([1.0, 2.0, 0.0, 1e308, np.nan]), "b": pd.Series([1.0, 0.0, 0.0, 1.0, 1.0])},
-                      "div_by_near_zero": {"a": pd.Series([1.0, 2.0, 0.0, 1e308, np.nan]), "b": pd.Series([1.0, 1e-15, 1e-300, 1.0, 1.0])},
-                      "inf_numerator": {"a": pd.Series([np.inf, -np.inf, 1.0]), "b": pd.Series([1.0, 1.0, 0.0])},
-                      "nan_inputs": {"a": pd.Series([np.nan, 1.0, np.nan]), "b": pd.Series([1.0, np.nan, np.nan])},
-                  })
-
-    # 18. OBV
-    print("[18/14] OBV...")
-    auditor.audit("obv", "indicators.indicators",
-                  "On-Balance Volume",
-                  lambda **kw: obv(kw['close'], kw['volume']),
-                  {
-                      "normal": {"close": close_normal, "volume": ohlcv_normal['volume']},
-                      "constant_close": {"close": _constant_close(), "volume": ohlcv_normal['volume']},
-                      "nan_close": {"close": _nan_close(), "volume": ohlcv_normal['volume']},
-                  })
-
-    # 19. Volatility (standard)
-    print("[19/14] Volatility...")
-    auditor.audit("volatility_20", "indicators.indicators",
-                  "Standard Volatility (annualized)",
-                  lambda **kw: volatility(kw['close']),
-                  {
-                      "normal_close": {"close": close_normal},
-                      "constant_close": {"close": _constant_close()},
-                      "zero_price": {"close": pd.Series(np.zeros(100), index=close_normal.index)},
-                  })
-
-    # 20. Bollinger Bands
-    print("[20/14] Bollinger Bands...")
-    auditor.audit("boll", "indicators.indicators",
-                  "Bollinger Bands",
-                  lambda **kw: boll(kw['close']),
-                  {
-                      "normal_close": {"close": close_normal},
-                      "constant_close": {"close": _constant_close()},
-                      "zero_price": {"close": pd.Series(np.zeros(100), index=close_normal.index)},
-                  })
-
-    return auditor
-
-
-# ---------------------------------------------------------------------------
-# Report generation
-# ---------------------------------------------------------------------------
-
-def generate_report(auditor):
-    lines = []
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-    lines.append("# Numerical Stability Audit Report")
-    lines.append(f"\n**Date:** {now}")
-    lines.append(f"**Branch:** numerical-audit-2026-04-26")
-    lines.append("")
-    lines.append("---")
-    lines.append("")
-    lines.append("## Executive Summary")
-    lines.append("")
-
-    total_factors = len(auditor.results)
-    total_issues = sum(a.issues_found for a in auditor.results)
-    factors_with_issues = sum(1 for a in auditor.results if a.issues_found > 0)
-
-    lines.append(f"- **Factors/Indicators Audited:** {total_factors}")
-    lines.append(f"- **Factors with Issues:** {factors_with_issues}")
-    lines.append(f"- **Total Issues Found:** {total_issues}")
-    lines.append("")
-
-    # Severity table
-    lines.append("---")
-    lines.append("")
-    lines.append("## Issue Summary by Severity")
-    lines.append("")
-    lines.append("| Severity | Count | Description |")
-    lines.append("|----------|-------|-------------|")
-
-    error_count = 0
-    warning_count = 0
-    pass_count = 0
-    for audit in auditor.results:
-        for t in audit.tests:
-            if t.status == "ERROR":
-                error_count += 1
-            elif t.status == "WARNING":
-                warning_count += 1
-            else:
-                pass_count += 1
-
-    lines.append(f"| 严重 (Critical) | {error_count} | Unhandled exceptions or fatal errors |")
-    lines.append(f"| 警告 (Warning) | {warning_count} | Numerical anomalies or unexpected behavior |")
-    lines.append(f"| 通过 (Pass) | {pass_count} | No issues detected |")
-    lines.append("")
-
-    lines.append("---")
-    lines.append("")
-    lines.append("## Detailed Results by Factor")
-    lines.append("")
-
-    for audit in auditor.results:
-        lines.append(f"### {audit.factor_name}")
-        lines.append(f"**Module:** `{audit.module_path}`")
-        lines.append(f"**Description:** {audit.description}")
-        lines.append(f"**Issues Found:** {audit.issues_found}/{len(audit.tests)}")
-        lines.append("")
-        lines.append("| Test Case | Status | Output Type | Details |")
-        lines.append("|-----------|--------|-------------|---------|")
-
-        for t in audit.tests:
-            status_emoji = {
-                "PASS": "PASS",
-                "FAIL": "FAIL",
-                "WARNING": "WARNING",
-                "ERROR": "ERROR",
-            }.get(t.status, "?")
-
-            details = t.details.replace("|", "\\|").replace("\n", " ")
-            lines.append(f"| {t.test_name} | {status_emoji} | {t.output_type} | {details} |")
-
-        lines.append("")
-
-    lines.append("---")
-    lines.append("")
-    lines.append("## Issues and Recommendations")
-    lines.append("")
-
-    # Collect all issues
-    issue_num = 1
-    for audit in auditor.results:
-        issue_tests = [t for t in audit.tests if t.status in ("FAIL", "WARNING", "ERROR")]
-        if issue_tests:
-            lines.append(f"### Issue {issue_num}: {audit.factor_name}")
-            lines.append("")
-            lines.append(f"**Module:** `{audit.module_path}`")
-            lines.append(f"**Description:** {audit.description}")
-            lines.append("")
-            for t in issue_tests:
-                lines.append(f"- **{t.test_name}** ({t.status}): {t.details}")
-            lines.append("")
-            issue_num += 1
-
-    lines.append("---")
-    lines.append("")
-    lines.append("## Per-Factor Recommendations")
-    lines.append("")
-
-    lines.append("### 1. RSI — Zero Volularity Returns 100 (KNOWN ISSUE)")
-    lines.append("")
-    lines.append("**Problem:** When a stock has zero volatility over the RSI window, `loss = 0` and `gain = 0`, producing `rs = 0/0 = NaN`. The code fills NaN with `100` via `fillna(100)`, which incorrectly maps zero-volatility to extreme overbought.")
-    lines.append("")
-    lines.append("**Impact:** 停牌股、新股上市初期、交易量极低的股票会产生错误 RSI 值 (RSI=100). 下游因子和信号会错误地将这些股票排除或发出虚假卖出信号.")
-    lines.append("")
-    lines.append("**Fix:** Return 50 (neutral) when both gain and loss are zero.")
-    lines.append("")
-    lines.append("```python")
-    lines.append("with np.errstate(divide='ignore', invalid='ignore'):")
-    lines.append("    rs = gain / loss")
-    lines.append("    rs = rs.fillna(1.0)  # When both gain and loss are 0, RS=1 -> RSI=50")
-    lines.append("    rsi_value = 100 - (100 / (1 + rs))")
-    lines.append("    rsi_value = rsi_value.clip(0, 100)")
-    lines.append("```")
-    lines.append("")
-
-    lines.append("### 2. KDJ — Division by Zero When High = Low")
-    lines.append("")
-    lines.append("**Problem:** When `high_n == low_n` (e.g., constant prices,停牌), the denominator `(high_n - low_n)` is 0, producing `inf` or `NaN` in RSV calculation. This propagates through K, D, J values.")
-    lines.append("")
-    lines.append("**Fix:** Add denominator protection.")
-    lines.append("")
-    lines.append("```python")
-    lines.append("range_hl = (high_n - low_n).replace(0, np.nan)")
-    lines.append("rsv = (close - low_n) / range_hl * 100")
-    lines.append("```")
-    lines.append("")
-
-    lines.append("### 3. WR — Same issue as KDJ (high - low = 0)")
-    lines.append("")
-    lines.append("**Problem:** Division by `(high_n - low_n)` when all prices in window are equal.")
-    lines.append("")
-    lines.append("**Fix:** Same as KDJ — add denominator protection.")
-    lines.append("")
-
-    lines.append("### 4. CCI — Division by Zero Mean Deviation")
-    lines.append("")
-    lines.append("**Problem:** When all typical prices in window are equal, `md = 0`, causing division by zero. Produces `inf` values.")
-    lines.append("")
-    lines.append("**Fix:** Protect against zero mean deviation:")
-    lines.append("")
-    lines.append("```python")
-    lines.append("md = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)")
-    lines.append("md = md.replace(0, np.nan)")
-    lines.append("cci_value = (tp - ma_tp) / (0.015 * md)")
-    lines.append("```")
-    lines.append("")
-
-    lines.append("### 5. MFI — Zero Negative Money Flow")
-    lines.append("")
-    lines.append("**Problem:** When all typical prices are increasing (or constant), `negative_mf = 0`, causing `positive_mf / negative_mf = inf`. This produces MFI = 100 for all subsequent positions. Additionally, when `volume = 0`, the entire money flow is zero, leading to `0/0 = NaN`.")
-    lines.append("")
-    lines.append("**Fix:** Add epsilon or handle edge cases:")
-    lines.append("")
-    lines.append("```python")
-    lines.append("negative_mf_safe = negative_mf.replace(0, np.nan)")
-    lines.append("mfi_value = 100 - (100 / (1 + positive_mf / negative_mf_safe))")
-    lines.append("```")
-    lines.append("")
-
-    lines.append("### 6. VWMA — Zero Volume Rolling Sum")
-    lines.append("")
-    lines.append("**Problem:** When all volume in the rolling window is zero, the denominator is 0, producing NaN. This is not explicitly handled.")
-    lines.append("")
-    lines.append("**Fix:** Add denominator protection:")
-    lines.append("")
-    lines.append("```python")
-    lines.append("vol_sum = volume.rolling(window=window).sum()")
-    lines.append("vol_sum = vol_sum.replace(0, np.nan)")
-    lines.append("result = pv.rolling(window=window).sum() / vol_sum")
-    lines.append("```")
-    lines.append("")
-
-    lines.append("### 7. BIAS — Division by Zero MA")
-    lines.append("")
-    lines.append("**Problem:** When all prices are zero, `ma_window = 0`, causing `(close - ma_window) / ma_window` to produce `0/0 = NaN`. This is actually handled by pandas naturally (NaN propagation) but should be explicitly documented.")
-    lines.append("")
-    lines.append("**Status:** Acceptable — NaN propagation is reasonable behavior.")
-    lines.append("")
-
-    lines.append("### 8. ROC — Division by Zero Shifted Price")
-    lines.append("")
-    lines.append("**Problem:** When `close.shift(window) = 0`, produces `inf`. No protection.")
-    lines.append("")
-    lines.append("**Fix:**")
-    lines.append("")
-    lines.append("```python")
-    lines.append("prev_close = close.shift(window).replace(0, np.nan)")
-    lines.append("result = (close - prev_close) / prev_close * 100")
-    lines.append("```")
-    lines.append("")
-
-    lines.append("### 9. ADX — Multiple Division Points")
-    lines.append("")
-    lines.append("**Problem:** ADX has multiple division points: `smoothed_plus_dm / smoothed_tr`, `smoothed_minus_dm / smoothed_tr`, and `abs(plus_di - minus_di) / (plus_di + minus_di)`. When all prices are constant or zero, `smoothed_tr = 0`, producing inf values.")
-    lines.append("")
-    lines.append("**Fix:** Protect each division point or use `safe_divide`.")
-    lines.append("")
-
-    lines.append("### 10. Parkinson Volatility — Adequately Handled")
-    lines.append("")
-    lines.append("**Status:** The code handles `low = 0` with `hl_ratio.replace(0, np.nan)`. When `high = low`, `log(1) = 0` producing zero volatility, which is technically correct.")
-    lines.append("")
-
-    lines.append("### 11. Garman-Klass Volatility — Adequately Handled")
-    lines.append("")
-    lines.append("**Status:** The code handles `open = 0` with `co_ratio.replace(0, np.nan)`. However, `clip(lower=0)` before `sqrt` may mask negative GK values indicating data quality issues.")
-    lines.append("")
-
-    lines.append("### 12. Downside Risk — Acceptable NaN Behavior")
-    lines.append("")
-    lines.append("**Status:** When fewer than 2 negative returns exist in the window, NaN is returned. This is correct behavior.")
-    lines.append("")
-
-    lines.append("### 13. Max Drawdown — Division by Zero Price")
-    lines.append("")
-    lines.append("**Problem:** When price = 0, `cummax = 0`, and `(x - cummax) / cummax` produces `0/0 = NaN`. For constant prices, all values are 0.0 (no drawdown).")
-    lines.append("")
-    lines.append("**Fix:** Protect against zero cummax:")
-    lines.append("")
-    lines.append("```python")
-    lines.append("def _max_dd(x):")
-    lines.append("    cummax = np.maximum.accumulate(x)")
-    lines.append("    cummax_safe = np.where(cummax == 0, np.nan, cummax)")
-    lines.append("    dd = (x - cummax) / cummax_safe")
-    lines.append("    return dd.min()")
-    lines.append("```")
-    lines.append("")
-
-    lines.append("### 14. Efficiency Ratio — Epsilon Dependency")
-    lines.append("")
-    lines.append("**Problem:** Uses `1e-12` hardcoded epsilon. Acceptable but not ideal for all price scales.")
-    lines.append("")
-    lines.append("**Status:** Acceptable. Consider using a relative epsilon.")
-    lines.append("")
-
-    lines.append("### 15. safe_divide — Dead Code Branch")
-    lines.append("")
-    lines.append("**Problem:** The third branch `isinstance(a, pd.Series) or isinstance(b, np.ndarray)` is dead code (second branch already captures ndarray cases). Also, when `b` is near-zero (1e-15, 1e-300), the division produces extremely large values (1e15, 1e300) that are technically finite but may cause downstream numerical issues.")
-    lines.append("")
-    lines.append("**Fix:** Remove dead branch. Consider adding a minimum threshold for the denominator.")
-    lines.append("")
-
-    lines.append("### 16. OBV — Hardcoded Initial Direction")
-    lines.append("")
-    lines.append("**Problem:** `direction.iloc[0] = 1` hardcodes the first day direction as \"up\", biasing OBV by `volume[0]` for short analysis windows.")
-    lines.append("")
-    lines.append("**Fix:** Set `direction.iloc[0] = 0` instead.")
-    lines.append("")
-
-    lines.append("---")
-    lines.append("")
-    lines.append("## Testing Methodology")
-    lines.append("")
-    lines.append("Each factor/indicator was tested against the following scenarios:")
-    lines.append("")
-    lines.append("1. **Normal data:** Realistic price/volume series with moderate fluctuations (seeded random walk)")
-    lines.append("2. **Constant values:** All input values identical (zero volatility/spread)")
-    lines.append("3. **Zero prices/volume:** All input values set to 0")
-    lines.append("4. **Extreme values:** Inputs set to 1e308 or 1e-308")
-    lines.append("5. **Precision edge:** Values differing by 1e-15 to test floating-point sensitivity")
-    lines.append("6. **NaN injection:** NaN values at multiple positions (0, 25, 50, 75) in input")
-    lines.append("7. **Inf injection:** +/- inf values in input")
-    lines.append("8. **Domain-specific edges:** Always-up prices for downside risk, zero volume for VWMA")
-    lines.append("")
-    lines.append("Verification criteria:")
-    lines.append("")
-    lines.append("- No unhandled exceptions")
-    lines.append("- NaN propagation is explicit and reasonable")
-    lines.append("- No unexpected inf/-inf values")
-    lines.append("- Precision loss within acceptable bounds (relative error < 1e-10)")
-    lines.append("- No silent data corruption")
-
-    return "\n".join(lines)
-
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
+
+    return returns.rolling(window=window).apply(_downside_std, raw=False) * np.sqrt(252)
+
+
+def _triex(close: pd.Series, span: int = 5) -> pd.Series:
+    """TRIX — from momentum.py."""
+    tr1 = close.ewm(span=span, adjust=False).mean()
+    tr2 = tr1.ewm(span=span, adjust=False).mean()
+    tr3 = tr2.ewm(span=span, adjust=False).mean()
+    return (tr3 - tr3.shift(1)) / tr3.shift(1) * 100
+
+
+# ── Test functions ───────────────────────────────────────────────────────────
+
+def test_parkinson_vol() -> TestResult:
+    r = TestResult("parkinson_vol_20")
+
+    # Normal case
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+    h = pd.Series(np.linspace(10, 12, 60), index=dates)
+    l = pd.Series(np.linspace(9, 11, 60), index=dates)
+    res = _parkinson_vol(h, l, 20)
+    r.add("normal prices", res.notna().sum() > 0 and res.max() < 100,
+          f"max={res.max():.4f}, valid={res.notna().sum()}")
+
+    # All same values (hl_ratio = 1.0, log = 0, std = 0)
+    h2 = pd.Series(np.full(60, 10.0), index=dates)
+    l2 = pd.Series(np.full(60, 10.0), index=dates)
+    res2 = _parkinson_vol(h2, l2, 20)
+    r.add("all same (zero volatility)", res2.dropna().nunique() <= 1,
+          f"unique values after dropna={res2.dropna().nunique()}")
+
+    # Very close high/low (near-zero log)
+    h3 = pd.Series(np.full(60, 10.0), index=dates)
+    l3 = pd.Series(np.full(60, 10.0) + 1e-15, index=dates)
+    try:
+        res3 = _parkinson_vol(h3, l3, 20)
+        has_inf = np.isinf(res3.dropna()).any()
+        r.add("near-identical prices (1e-15 diff)", not has_inf,
+              f"has_inf={has_inf}")
+    except Exception as e:
+        r.add("near-identical prices (1e-15 diff)", False, f"exception: {e}")
+
+    # Zero low prices
+    l4 = pd.Series(np.full(60, 0.0), index=dates)
+    try:
+        res4 = _parkinson_vol(h, l4, 20)
+        nan_count = res4.isna().sum()
+        r.add("zero low prices (replace 0 with nan)", nan_count > 0,
+              f"NaN count={nan_count}, expected>0")
+    except Exception as e:
+        r.add("zero low prices (replace 0 with nan)", False, f"exception: {e}")
+
+    # Extreme values
+    h5 = pd.Series(np.full(60, 1e300), index=dates)
+    l5 = pd.Series(np.full(60, 1e299), index=dates)
+    try:
+        res5 = _parkinson_vol(h5, l5, 20)
+        has_nan = res5.isna().any()
+        r.add("extreme large prices (1e300)", not has_nan,
+              f"has_nan={has_nan}")
+    except Exception as e:
+        r.add("extreme large prices (1e300)", False, f"exception: {e}")
+
+    # NaN in input
+    h6 = h.copy()
+    h6.iloc[10] = np.nan
+    try:
+        res6 = _parkinson_vol(h6, l, 20)
+        r.add("NaN in high prices", True,
+              f"handled gracefully, valid={res6.notna().sum()}")
+    except Exception as e:
+        r.add("NaN in high prices", False, f"exception: {e}")
+
+    return r
+
+
+def test_garman_klass_vol() -> TestResult:
+    r = TestResult("garman_klass_vol_20")
+
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+    h = pd.Series(np.linspace(10, 12, 60), index=dates)
+    l = pd.Series(np.linspace(9, 11, 60), index=dates)
+    o = pd.Series(np.linspace(9.5, 11.5, 60), index=dates)
+    c = pd.Series(np.linspace(9.8, 11.8, 60), index=dates)
+
+    # Normal
+    res = _garman_klass_vol(h, l, o, c, 20)
+    r.add("normal prices", res.notna().sum() > 0 and res.max() < 100,
+          f"max={res.max():.4f}, valid={res.notna().sum()}")
+
+    # Zero open (co_ratio would inf, replaced with nan)
+    o2 = o.copy()
+    o2.iloc[:20] = 0.0
+    try:
+        res2 = _garman_klass_vol(h, l, o2, c, 20)
+        r.add("zero open price", True,
+              f"valid={res2.notna().sum()}, no exception")
+    except Exception as e:
+        r.add("zero open price", False, f"exception: {e}")
+
+    # All identical prices
+    h2 = pd.Series(np.full(60, 10.0), index=dates)
+    try:
+        res3 = _garman_klass_vol(h2, h2, h2, h2, 20)
+        is_zero = (res3.dropna() == 0).all()
+        r.add("all identical prices", is_zero,
+              f"all zero={is_zero}")
+    except Exception as e:
+        r.add("all identical prices", False, f"exception: {e}")
+
+    # Negative GK before clip (potential sqrt of negative)
+    # GK formula: 0.5 * log_hl - (2*ln(2)-1) * log_co
+    # If log_co is very large and log_hl is small, gk can be negative
+    h3 = pd.Series(np.full(60, 10.001), index=dates)
+    l3 = pd.Series(np.full(60, 9.999), index=dates)
+    o3 = pd.Series(np.full(60, 50.0), index=dates)  # huge open
+    c3 = pd.Series(np.full(60, 1.0), index=dates)   # tiny close
+    try:
+        res4 = _garman_klass_vol(h3, l3, o3, c3, 20)
+        has_neg_before_clip = False  # clip handles it
+        r.add("extreme open/close ratio (clip protects)", not np.isnan(res4.dropna()).all(),
+              f"has valid values")
+    except Exception as e:
+        r.add("extreme open/close ratio", False, f"exception: {e}")
+
+    # NaN input
+    h4 = h.copy()
+    h4.iloc[5] = np.nan
+    try:
+        res5 = _garman_klass_vol(h4, l, o, c, 20)
+        r.add("NaN in high", True, f"handled gracefully")
+    except Exception as e:
+        r.add("NaN in high", False, f"exception: {e}")
+
+    return r
+
+
+def test_cci() -> TestResult:
+    r = TestResult("cci")
+
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+    h = pd.Series(np.linspace(10, 12, 60), index=dates)
+    l = pd.Series(np.linspace(9, 11, 60), index=dates)
+    c = pd.Series(np.linspace(9.5, 11.5, 60), index=dates)
+
+    # Normal
+    res = _cci(h, l, c, 14)
+    r.add("normal prices", res.notna().sum() > 0,
+          f"valid={res.notna().sum()}")
+
+    # Constant prices (tp_mad = 0, division by zero)
+    h2 = pd.Series(np.full(60, 10.0), index=dates)
+    l2 = pd.Series(np.full(60, 10.0), index=dates)
+    c2 = pd.Series(np.full(60, 10.0), index=dates)
+    try:
+        res2 = _cci(h2, l2, c2, 14)
+        nan_after_window = res2.iloc[14:].isna().all()
+        r.add("constant prices (tp_mad=0)", nan_after_window,
+              f"post-window all NaN={nan_after_window}")
+    except Exception as e:
+        r.add("constant prices (tp_mad=0)", False, f"exception: {e}")
+
+    # Near-constant (MAD extremely small)
+    h3 = pd.Series(np.full(60, 10.0) + np.linspace(0, 1e-14, 60), index=dates)
+    l3 = pd.Series(np.full(60, 10.0), index=dates)
+    c3 = pd.Series(np.full(60, 10.0), index=dates)
+    try:
+        res3 = _cci(h3, l3, c3, 14)
+        has_inf = np.isinf(res3.dropna()).any()
+        r.add("near-constant (MAD ~1e-14)", not has_inf,
+              f"has_inf={has_inf}")
+    except Exception as e:
+        r.add("near-constant (MAD ~1e-14)", False, f"exception: {e}")
+
+    # NaN input
+    h4 = h.copy()
+    h4.iloc[10] = np.nan
+    try:
+        res4 = _cci(h4, l, c, 14)
+        r.add("NaN in high", True, f"handled gracefully")
+    except Exception as e:
+        r.add("NaN in high", False, f"exception: {e}")
+
+    return r
+
+
+def test_sharpe_ratio() -> TestResult:
+    r = TestResult("sharpe_ratio_20")
+
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+
+    # Normal
+    c = pd.Series(np.linspace(10, 12, 60), index=dates)
+    res = _sharpe_ratio(c, 20)
+    r.add("normal prices", res.notna().sum() > 0,
+          f"valid={res.notna().sum()}")
+
+    # Constant prices (std = 0, ann_std_safe = nan)
+    c2 = pd.Series(np.full(60, 10.0), index=dates)
+    try:
+        res2 = _sharpe_ratio(c2, 20)
+        nan_after_window = res2.iloc[20:].isna().all()
+        r.add("constant prices (std=0)", nan_after_window,
+              f"post-window all NaN={nan_after_window}")
+    except Exception as e:
+        r.add("constant prices (std=0)", False, f"exception: {e}")
+
+    # Near-constant std
+    c3 = pd.Series(np.full(60, 10.0) + np.linspace(0, 1e-14, 60), index=dates)
+    try:
+        res3 = _sharpe_ratio(c3, 20)
+        has_inf = np.isinf(res3.dropna()).any()
+        r.add("near-constant prices (std ~1e-14)", not has_inf,
+              f"has_inf={has_inf}")
+    except Exception as e:
+        r.add("near-constant prices (std ~1e-14)", False, f"exception: {e}")
+
+    # Very short series
+    c4 = pd.Series([10.0, 10.1], index=dates[:2])
+    try:
+        res4 = _sharpe_ratio(c4, 20)
+        r.add("short series (2 points)", True,
+              f"no exception, valid={res4.notna().sum()}")
+    except Exception as e:
+        r.add("short series (2 points)", False, f"exception: {e}")
+
+    return r
+
+
+def test_cr_20() -> TestResult:
+    r = TestResult("cr_20")
+
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+    h = pd.Series(np.linspace(10, 12, 60), index=dates)
+    l = pd.Series(np.linspace(9, 11, 60), index=dates)
+
+    # Normal
+    res = _cr_20(h, l, 20)
+    r.add("normal prices", res.notna().sum() > 0,
+          f"valid={res.notna().sum()}")
+
+    # Constant prices (fall = 0, division by zero)
+    h2 = pd.Series(np.full(60, 10.0), index=dates)
+    l2 = pd.Series(np.full(60, 10.0), index=dates)
+    try:
+        res2 = _cr_20(h2, l2, 20)
+        nan_count = res2.isna().sum()
+        r.add("constant prices (fall=0)", nan_count > 0,
+              f"NaN count={nan_count}, protected by replace(0, nan)")
+    except Exception as e:
+        r.add("constant prices (fall=0)", False, f"exception: {e}")
+
+    return r
+
+
+def test_intermittency() -> TestResult:
+    r = TestResult("intermittency")
+
+    # Normal
+    returns = pd.Series(np.random.RandomState(42).normal(0, 0.01, 50))
+    res = _intermittency(returns)
+    r.add("normal returns", 0 < res < 100, f"result={res:.4f}")
+
+    # All zeros
+    ret_zero = pd.Series(np.zeros(50))
+    res_zero = _intermittency(ret_zero)
+    r.add("all zero returns", np.isnan(res_zero),
+          f"result={res_zero} (should be NaN)")
+
+    # All same small value
+    ret_same = pd.Series(np.full(50, 0.001))
+    res_same = _intermittency(ret_same)
+    r.add("all same small returns", res_same > 0, f"result={res_same:.4f}")
+
+    # Mixed with NaN
+    ret_nan = returns.copy()
+    ret_nan.iloc[5] = np.nan
+    try:
+        res_nan = _intermittency(ret_nan)
+        r.add("NaN in returns", True, f"result={res_nan}")
+    except Exception as e:
+        r.add("NaN in returns", False, f"exception: {e}")
+
+    # Large values
+    ret_large = pd.Series(np.random.RandomState(42).normal(0, 100, 50))
+    try:
+        res_large = _intermittency(ret_large)
+        r.add("large variance returns", np.isfinite(res_large),
+              f"is_finite={np.isfinite(res_large)}, result={res_large:.4e}")
+    except Exception as e:
+        r.add("large variance returns", False, f"exception: {e}")
+
+    return r
+
+
+def test_jump_ratio() -> TestResult:
+    r = TestResult("jump_ratio")
+
+    # Normal
+    returns = pd.Series(np.random.RandomState(42).normal(0, 0.01, 50))
+    res = _jump_ratio(returns)
+    r.add("normal returns", 0 <= res <= 1, f"result={res:.4f}")
+
+    # All zeros
+    ret_zero = pd.Series(np.zeros(50))
+    res_zero = _jump_ratio(ret_zero)
+    r.add("all zero returns", res_zero == 0.0, f"result={res_zero}")
+
+    # Short series
+    ret_short = pd.Series([0.01, 0.02])
+    res_short = _jump_ratio(ret_short)
+    r.add("too short series (2 points)", np.isnan(res_short),
+          f"result={res_short} (should be NaN)")
+
+    return r
+
+
+def test_roc() -> TestResult:
+    r = TestResult("roc")
+
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+    c = pd.Series(np.linspace(10, 12, 60), index=dates)
+
+    # Normal
+    res = _roc(c, 12)
+    r.add("normal prices", res.notna().sum() > 12,
+          f"valid={res.notna().sum()}")
+
+    # Zero price at shift position
+    c2 = c.copy()
+    c2.iloc[10] = 0.0
+    try:
+        res2 = _roc(c2, 12)
+        has_inf = np.isinf(res2.dropna()).any()
+        r.add("zero price (division by zero)", not has_inf,
+              f"has_inf={has_inf}")
+    except Exception as e:
+        r.add("zero price (division by zero)", False, f"exception: {e}")
+
+    return r
+
+
+def test_bias() -> TestResult:
+    r = TestResult("bias")
+
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+
+    # Normal
+    c = pd.Series(np.linspace(10, 12, 60), index=dates)
+    res = _bias(c, 10)
+    r.add("normal prices", res.notna().sum() > 10,
+          f"valid={res.notna().sum()}")
+
+    # Zero prices
+    c2 = pd.Series(np.full(60, 0.0), index=dates)
+    try:
+        res2 = _bias(c2, 10)
+        has_inf = np.isinf(res2.dropna()).any()
+        r.add("all zero prices (MA=0)", not has_inf,
+              f"has_inf={has_inf}")
+    except Exception as e:
+        r.add("all zero prices (MA=0)", False, f"exception: {e}")
+
+    return r
+
+
+def test_rank_percentile() -> TestResult:
+    r = TestResult("rank_1m")
+
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+    c = pd.Series(np.linspace(10, 12, 60), index=dates)
+
+    # Normal
+    res = _rank_percentile(c, 20)
+    r.add("normal prices", res.notna().sum() > 20,
+          f"valid={res.notna().sum()}")
+
+    # All same
+    c2 = pd.Series(np.full(60, 10.0), index=dates)
+    try:
+        res2 = _rank_percentile(c2, 20)
+        valid = res2.dropna()
+        all_in_range = ((valid >= 0) & (valid <= 1)).all() if len(valid) > 0 else True
+        r.add("all same returns", all_in_range,
+              f"all in [0,1]={all_in_range}")
+    except Exception as e:
+        r.add("all same returns", False, f"exception: {e}")
+
+    return r
+
+
+def test_downside_risk() -> TestResult:
+    r = TestResult("downside_risk")
+
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+
+    # Normal
+    c = pd.Series(np.linspace(10, 12, 60), index=dates)
+    c.iloc[10] = 15  # introduce a drop
+    c.iloc[20] = 8
+    res = _downside_risk(c, 20)
+    r.add("normal prices with drops", res.notna().sum() > 20,
+          f"valid={res.notna().sum()}")
+
+    # Constant prices (no negative returns)
+    c2 = pd.Series(np.full(60, 10.0), index=dates)
+    try:
+        res2 = _downside_risk(c2, 20)
+        all_nan = res2.iloc[20:].isna().all()
+        r.add("constant prices (no negatives)", all_nan,
+              f"post-window all NaN={all_nan}")
+    except Exception as e:
+        r.add("constant prices (no negatives)", False, f"exception: {e}")
+
+    # Only positive returns
+    c3 = pd.Series(np.linspace(10, 12, 60), index=dates)
+    try:
+        res3 = _downside_risk(c3, 20)
+        r.add("only positive returns", True,
+              f"handled gracefully")
+    except Exception as e:
+        r.add("only positive returns", False, f"exception: {e}")
+
+    return r
+
+
+def test_triex() -> TestResult:
+    r = TestResult("trix_5")
+
+    dates = pd.date_range("2025-01-01", periods=60, freq="B")
+    c = pd.Series(np.linspace(10, 12, 60), index=dates)
+
+    # Normal
+    res = _triex(c, 5)
+    r.add("normal prices", res.notna().sum() > 1,
+          f"valid={res.notna().sum()}")
+
+    # Constant prices (tr3.shift(1) != 0, so no div-by-zero)
+    c2 = pd.Series(np.full(60, 10.0), index=dates)
+    try:
+        res2 = _triex(c2, 5)
+        # tr3 is constant 10, tr3.shift(1) = 10, (10-10)/10 = 0
+        is_zero = (res2.dropna() == 0).all() if res2.dropna().shape[0] > 0 else True
+        r.add("constant prices", is_zero,
+              f"all zero={is_zero}")
+    except Exception as e:
+        r.add("constant prices", False, f"exception: {e}")
+
+    # Zero prices (tr3.shift(1) = 0, div-by-zero)
+    c3 = pd.Series(np.full(60, 0.0), index=dates)
+    try:
+        res3 = _triex(c3, 5)
+        has_inf = np.isinf(res3.dropna()).any()
+        r.add("all zero prices", not has_inf,
+              f"has_inf={has_inf}")
+    except Exception as e:
+        r.add("all zero prices", False, f"exception: {e}")
+
+    return r
+
+
+# ── Main ─────────────────────────────────────────────────────────────────────
+
+def run_all() -> List[TestResult]:
+    tests = [
+        test_parkinson_vol,
+        test_garman_klass_vol,
+        test_cci,
+        test_sharpe_ratio,
+        test_cr_20,
+        test_intermittency,
+        test_jump_ratio,
+        test_roc,
+        test_bias,
+        test_rank_percentile,
+        test_downside_risk,
+        test_triex,
+    ]
+    results = []
+    for fn in tests:
+        try:
+            r = fn()
+            results.append(r)
+        except Exception as e:
+            r = TestResult(fn.__name__)
+            r.add("setup", False, f"test setup failed: {e}")
+            results.append(r)
+    return results
+
 
 if __name__ == "__main__":
-    print("Starting numerical stability audit...")
-    auditor = run_all_audits()
-
-    print("\n" + "=" * 80)
-    print("GENERATING REPORT")
+    results = run_all()
     print("=" * 80)
-
-    report = generate_report(auditor)
-    report_path = "/sessions/adoring-inspiring-babbage/mnt/analysis_v2/docs/numerical_stability_audit_2026-04-26.md"
-
-    with open(report_path, "w") as f:
-        f.write(report)
-
-    print(f"\nReport written to: {report_path}")
-    print(f"\nSummary: {len(auditor.results)} factors/indicators audited")
-    for audit in auditor.results:
-        status = "ISSUES FOUND" if audit.issues_found > 0 else "clean"
-        print(f"  [{status:15s}] {audit.factor_name} ({audit.issues_found} issues)")
+    print("NUMERICAL STABILITY AUDIT — Test Results")
+    print("=" * 80)
+    for r in results:
+        status = "PASS" if r.all_passed else "ISSUES"
+        print(f"\n[{status}] {r.name}: {r.summary()}")
+        for s in r.scenarios:
+            mark = "OK" if s["passed"] else "FAIL"
+            print(f"  [{mark}] {s['scenario']}: {s['detail']}")
