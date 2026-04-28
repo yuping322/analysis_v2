@@ -66,6 +66,8 @@ def run_daily(
         return {"status": "error", "reason": "no_daily_data"}
 
     logger.info("Step 2: Computing factors...")
+    from ..factors.qlib_factors import clear_qlib_cache
+    clear_qlib_cache()
     computer = FactorComputer()
     result = computer.compute(date, symbols, data_loader=loader)
 
@@ -147,6 +149,9 @@ def run_range(
     results = []
     for i, date in enumerate(dates):
         logger.info("\n[%d/%d] Processing date: %s", i + 1, len(dates), date)
+        # Clear qlib factor cache between dates to avoid stale data
+        from ..factors.qlib_factors import clear_qlib_cache
+        clear_qlib_cache()
         result = _compute_one_day(date, symbols, loader, force_refresh)
         results.append(result)
 

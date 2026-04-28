@@ -121,11 +121,8 @@ class Rank1mFactor(FactorBase):
 # CCI 顺势指标
 # =============================================================================
 
-def _cci(high, low, close, window):
-    tp = (high + low + close) / 3
-    tp_mean = tp.rolling(window=window).mean()
-    tp_mad = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
-    return (tp - tp_mean) / (0.015 * tp_mad.replace(0, np.nan))
+# CCI 函数统一使用 indicators.cci，替换本地重复定义
+from ..indicators import cci as _cci
 
 
 @FactorRegistry.register("cci_10", aliases=["CCI10"])

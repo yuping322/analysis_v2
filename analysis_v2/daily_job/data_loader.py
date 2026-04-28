@@ -62,6 +62,8 @@ class DataLoader(AbstractDataSource):
         load_stats = {"success": 0, "partial": 0, "failed": 0, "details": []}
 
         data_sources = [
+            # 交易日历必须最先加载（财务数据 forward-fill 依赖）
+            ("trading_calendar", lambda: self._load_trading_calendar(), 1),
             ("daily", lambda: self._load_daily(symbols), len(symbols)),
             ("valuation", lambda: self._load_valuation(date, symbols), len(symbols)),
             ("index_daily", lambda: self._load_index_daily(), len(INDICES)),
@@ -75,7 +77,6 @@ class DataLoader(AbstractDataSource):
             ("dividend", lambda: self._load_dividend(symbols), len(symbols)),
             ("stock_info", lambda: self._load_stock_info(symbols), len(symbols)),
             ("bond_yield", lambda: self._load_bond_yield(), 1),
-            ("trading_calendar", lambda: self._load_trading_calendar(), 1),
             ("shareholder", lambda: self._load_shareholder_data(symbols), len(symbols)),
             ("analyst_forecast", lambda: self._load_analyst_forecast(symbols), len(symbols)),
             ("macro", lambda: self._load_macro_indicator(), 1),
@@ -185,6 +186,12 @@ class DataLoader(AbstractDataSource):
         df = self._daily_by_symbol.get(symbol)
         if df is None or df.empty:
             return pd.DataFrame()
+        if end_date is not None:
+            end_ts = pd.Timestamp(end_date)
+            df = df[df.index <= end_ts]
+        if start_date is not None:
+            start_ts = pd.Timestamp(start_date)
+            df = df[df.index >= start_ts]
         if count is not None and count > 0:
             df = df.tail(count)
         return df
@@ -861,9 +868,14 @@ class DataLoader(AbstractDataSource):
         return pd.DataFrame()
 
     def _load_financial(self, symbols: List[str]) -> pd.DataFrame:
-        """加载财务报表（三张表）"""
+        """加载财务报表（三张表），并将季度数据 forward-fill 到交易日
+
+        季度财报的报告日期（如 2026-03-31）与交易日（如 2026-04-28）不对齐。
+        此方法将季度数据按交易日 reindex + ffill，使因子计算时每个交易日
+        都能取到最新可用的财报数据。
+        """
         logger.info("Loading financial data for %d symbols", len(symbols))
-        rows = []
+        raw_rows = []
         tables = ["income", "balance", "cashflow"]
         for symbol in symbols:
             for table in tables:
@@ -873,13 +885,54 @@ class DataLoader(AbstractDataSource):
                         df = df.copy()
                         df["symbol"] = symbol
                         df["table"] = table
-                        rows.append(df)
+                        raw_rows.append(df)
                 except Exception as e:
                     logger.debug("Failed to load financial %s for %s: %s", table, symbol, e)
 
-        if not rows:
+        if not raw_rows:
             return pd.DataFrame()
-        return pd.concat(rows, ignore_index=False)
+
+        combined = pd.concat(raw_rows, ignore_index=False)
+
+        # 获取交易日历用于 forward-fill
+        calendar = self._data.get("trading_calendar")
+        if calendar is None or len(calendar) == 0:
+            logger.warning("No trading calendar available, skipping financial ffill")
+            return combined
+
+        calendar = pd.DatetimeIndex(calendar)
+
+        # 按 symbol + table 分组，将季度数据 ffill 到交易日
+        filled_rows = []
+        for (symbol, table), group in combined.groupby(["symbol", "table"]):
+            group = group.drop(columns=["symbol", "table"], errors="ignore").copy()
+            if not isinstance(group.index, pd.DatetimeIndex):
+                group.index = pd.to_datetime(group.index)
+
+            # 确定需要填充的日期范围：从财报最早日期到日历最后一天
+            start = max(group.index.min(), calendar.min())
+            end = calendar.max()
+            target_dates = calendar[(calendar >= start) & (calendar <= end)]
+
+            if len(target_dates) == 0:
+                continue
+
+            # 将季度数据 reindex 到交易日 + ffill
+            filled = group.reindex(target_dates).ffill()
+            filled = filled.dropna(how="all")  # 删除财报数据开始前的全 NaN 行
+
+            if filled.empty:
+                continue
+
+            filled.index.name = "date"
+            filled["symbol"] = symbol
+            filled["table"] = table
+            filled_rows.append(filled)
+
+        if not filled_rows:
+            return pd.DataFrame()
+
+        return pd.concat(filled_rows, ignore_index=False)
 
     def _load_finance_indicators(self, symbols: List[str]) -> pd.DataFrame:
         """加载财务指标"""

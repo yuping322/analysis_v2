@@ -77,6 +77,38 @@ class MA20Factor(FactorBase):
         return _trim_result(result, count)
 
 
+@FactorRegistry.register("ma_60", aliases=["MA60", "ma60"])
+class MA60Factor(FactorBase):
+    name = "ma_60"
+    category = "technical"
+    description = "60日均线"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['close'], 60)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("ma_120", aliases=["MA120", "ma120"])
+class MA120Factor(FactorBase):
+    name = "ma_120"
+    category = "technical"
+    description = "120日均线"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['close'], 120)
+        return _trim_result(result, count)
+
+
 @FactorRegistry.register("ema_5", aliases=["EMA5", "ema5"])
 class EMA5Factor(FactorBase):
     name = "ema_5"
@@ -257,91 +289,97 @@ class AroonDownFactor(FactorBase):
         return _trim_result(result, count)
 
 
-def _cci(high, low, close, window):
-    tp = (high + low + close) / 3
-    tp_mean = tp.rolling(window=window).mean()
-    tp_mad = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
-    return (tp - tp_mean) / (0.015 * tp_mad.replace(0, np.nan))
+# (已删除) _cci 函数统一使用 indicators.cci，此处定义未在 technical.py 中被调用，故移除
+# def _cci(high, low, close, window):
+#     tp = (high + low + close) / 3
+#     tp_mean = tp.rolling(window=window).mean()
+#     tp_mad = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
+#     return (tp - tp_mean) / (0.015 * tp_mad.replace(0, np.nan))
 
 
-@FactorRegistry.register("mac_5", aliases=["MAC5", "mac5"])
-class MAC5Factor(FactorBase):
-    name = "mac_5"
-    category = "technical"
-    description = "5日移动平均线"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df['close'], 5)
-        return _trim_result(result, count)
-
-
-@FactorRegistry.register("mac_10", aliases=["MAC10", "mac10"])
-class MAC10Factor(FactorBase):
-    name = "mac_10"
-    category = "technical"
-    description = "10日移动平均线"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df['close'], 10)
-        return _trim_result(result, count)
+# (已删除) mac_5 与 ma_5 完全重复，统一使用 ma_5
+# @FactorRegistry.register("mac_5", aliases=["MAC5", "mac5"])
+# class MAC5Factor(FactorBase):
+#     name = "mac_5"
+#     category = "technical"
+#     description = "5日移动平均线"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         count = kwargs.get("count")
+#         fetch_count = max(count + 50, 250) if count else 250
+#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+#         if df.empty:
+#             return pd.Series(dtype=float)
+#         result = ma(df['close'], 5)
+#         return _trim_result(result, count)
 
 
-@FactorRegistry.register("mac_20", aliases=["MAC20", "mac20"])
-class MAC20Factor(FactorBase):
-    name = "mac_20"
-    category = "technical"
-    description = "20日移动平均线"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df['close'], 20)
-        return _trim_result(result, count)
-
-
-@FactorRegistry.register("mac_60", aliases=["MAC60", "mac60"])
-class MAC60Factor(FactorBase):
-    name = "mac_60"
-    category = "technical"
-    description = "60日长周期均线"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df['close'], 60)
-        return _trim_result(result, count)
+# (已删除) mac_10 与 ma_10 完全重复，统一使用 ma_10
+# @FactorRegistry.register("mac_10", aliases=["MAC10", "mac10"])
+# class MAC10Factor(FactorBase):
+#     name = "mac_10"
+#     category = "technical"
+#     description = "10日移动平均线"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         count = kwargs.get("count")
+#         fetch_count = max(count + 50, 250) if count else 250
+#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+#         if df.empty:
+#             return pd.Series(dtype=float)
+#         result = ma(df['close'], 10)
+#         return _trim_result(result, count)
 
 
-@FactorRegistry.register("mac_120", aliases=["MAC120", "mac120"])
-class MAC120Factor(FactorBase):
-    name = "mac_120"
-    category = "technical"
-    description = "120日长周期均线"
+# (已删除) mac_20 与 ma_20 完全重复，统一使用 ma_20
+# @FactorRegistry.register("mac_20", aliases=["MAC20", "mac20"])
+# class MAC20Factor(FactorBase):
+#     name = "mac_20"
+#     category = "technical"
+#     description = "20日移动平均线"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         count = kwargs.get("count")
+#         fetch_count = max(count + 50, 250) if count else 250
+#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+#         if df.empty:
+#             return pd.Series(dtype=float)
+#         result = ma(df['close'], 20)
+#         return _trim_result(result, count)
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df['close'], 120)
-        return _trim_result(result, count)
+
+# (已删除) mac_60 与 ma_60 完全重复，统一使用 ma_60
+# @FactorRegistry.register("mac_60", aliases=["MAC60", "mac60"])
+# class MAC60Factor(FactorBase):
+#     name = "mac_60"
+#     category = "technical"
+#     description = "60日长周期均线"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         count = kwargs.get("count")
+#         fetch_count = max(count + 50, 250) if count else 250
+#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+#         if df.empty:
+#             return pd.Series(dtype=float)
+#         result = ma(df['close'], 60)
+#         return _trim_result(result, count)
+
+
+# (已删除) mac_120 与 ma_120 完全重复，统一使用 ma_120
+# @FactorRegistry.register("mac_120", aliases=["MAC120", "mac120"])
+# class MAC120Factor(FactorBase):
+#     name = "mac_120"
+#     category = "technical"
+#     description = "120日长周期均线"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         count = kwargs.get("count")
+#         fetch_count = max(count + 50, 250) if count else 250
+#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+#         if df.empty:
+#             return pd.Series(dtype=float)
+#         result = ma(df['close'], 120)
+#         return _trim_result(result, count)
 
 
 @FactorRegistry.register("average_share_turnover_annual", aliases=["AVERAGE_SHARE_TURNOVER_ANNUAL"])
@@ -385,32 +423,32 @@ class ShareTurnoverMonthlyFactor(FactorBase):
 class BollUpFactor(FactorBase):
     name = "boll_up"
     category = "technical"
-    description = "布林带上轨"
+    description = "布林带上轨 (boll 因子的子列引用)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
+        boll_factor = FactorRegistry.get("boll")
+        if boll_factor is None:
             return pd.Series(dtype=float)
-        upper, mid, lower = boll(df['close'])
-        return _trim_result(upper, count)
+        result_df = boll_factor.compute(symbol, end_date=end_date, **kwargs)
+        if result_df.empty:
+            return pd.Series(dtype=float)
+        return result_df['boll_upper']
 
 
 @FactorRegistry.register("boll_down", aliases=["BOLL_DOWN"])
 class BollDownFactor(FactorBase):
     name = "boll_down"
     category = "technical"
-    description = "布林带下轨"
+    description = "布林带下轨 (boll 因子的子列引用)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
+        boll_factor = FactorRegistry.get("boll")
+        if boll_factor is None:
             return pd.Series(dtype=float)
-        upper, mid, lower = boll(df['close'])
-        return _trim_result(lower, count)
+        result_df = boll_factor.compute(symbol, end_date=end_date, **kwargs)
+        if result_df.empty:
+            return pd.Series(dtype=float)
+        return result_df['boll_lower']
 
 
 @FactorRegistry.register("atr_6", aliases=["ATR6", "atr6"])
@@ -868,14 +906,13 @@ class EMAC60Factor(FactorBase):
 class MACDCFactor(FactorBase):
     name = "macdc"
     category = "technical"
-    description = "MACD柱状图变化 = MACD柱状图的差值"
+    description = "MACD柱状图变化 = MACD柱状图的差值 (macd 因子的派生引用)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
+        macd_factor = FactorRegistry.get("macd")
+        if macd_factor is None:
             return pd.Series(dtype=float)
-        dif, dea, hist = macd(df['close'])
-        result = hist - hist.shift(1)
-        return _trim_result(result, count)
+        result_df = macd_factor.compute(symbol, end_date=end_date, **kwargs)
+        if result_df.empty:
+            return pd.Series(dtype=float)
+        return result_df['macd_hist'].diff()

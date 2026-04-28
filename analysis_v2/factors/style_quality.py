@@ -1527,29 +1527,30 @@ class MLEVFactor(FactorBase):
         return result
 
 
-@FactorRegistry.register(
-    "net_asset_growth_rate",
-    aliases=["net_asset_growth_rate"],
-)
-class NetAssetGrowthRateFactor(FactorBase):
-    name = "net_asset_growth_rate"
-    category = "quality"
-    description = "净资产增长率 = (当季股东权益 / 三季度前股东权益) - 1"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        balance = _normalize_balance(balance_raw)
-
-        if balance.empty or "total_equity" not in balance.columns:
-            return pd.Series(dtype=float)
-
-        total_equity = balance["total_equity"].astype(float)
-        if len(total_equity) < 4:
-            return pd.Series(dtype=float)
-
-        equity_prev = total_equity.shift(3)
-        result = safe_divide(total_equity, equity_prev) - 1
-        return _apply_filter(result, end_date, **kwargs)
+# (已删除) net_asset_growth_rate 与 financials.py 的版本代码完全相同，统一使用 financials.py 版本
+# @FactorRegistry.register(
+#     "net_asset_growth_rate",
+#     aliases=["net_asset_growth_rate"],
+# )
+# class NetAssetGrowthRateFactor(FactorBase):
+#     name = "net_asset_growth_rate"
+#     category = "quality"
+#     description = "净资产增长率 = (当季股东权益 / 三季度前股东权益) - 1"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+#         balance = _normalize_balance(balance_raw)
+# 
+#         if balance.empty or "total_equity" not in balance.columns:
+#             return pd.Series(dtype=float)
+# 
+#         total_equity = balance["total_equity"].astype(float)
+#         if len(total_equity) < 4:
+#             return pd.Series(dtype=float)
+# 
+#         equity_prev = total_equity.shift(3)
+#         result = safe_divide(total_equity, equity_prev) - 1
+#         return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(
     "net_non_operating_income_to_total_profit",
@@ -2100,62 +2101,63 @@ class QuickRatioFactor(FactorBase):
 
         return ratio
 
+# (已删除) rnoa_ttm 与 financials.py 的 rnoa_ttm 同名但公式不同。financials.py 使用直接法（NOA = total_assets - current_liab）更可靠，保留该版本
+# @FactorRegistry.register(
+#     "rnoa_ttm",
+#     aliases=["rnoa_ttm"],
+# )
+# class RNOATTMQualityFactor(FactorBase):
+#     name = "rnoa_ttm"
+#     category = "quality"
+#     description = "经营资产回报率TTM = 销售利润率 * 经营资产周转率"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+#         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+#         income = _normalize_income(income_raw)
+#         balance = _normalize_balance(balance_raw)
+# 
+#         if income.empty or balance.empty:
+#             return pd.Series(dtype=float)
+# 
+#         revenue = _get_revenue(income)
+#         if revenue is None:
+#             return pd.Series(dtype=float)
+# 
+#         if "operating_profit" in income.columns:
+#             op_profit = income["operating_profit"].astype(float)
+#         elif "total_profit" in income.columns:
+#             op_profit = income["total_profit"].astype(float)
+#         else:
+#             return pd.Series(dtype=float)
+# 
+#         total_assets = balance.get("total_assets", pd.Series(np.nan, index=balance.index)).astype(float)
+# 
+#         common_idx = revenue.index.intersection(op_profit.index).intersection(total_assets.index)
+#         if len(common_idx) < 4:
+#             return pd.Series(dtype=float)
+# 
+#         revenue = revenue.loc[common_idx]
+#         op_profit = op_profit.loc[common_idx]
+#         total_assets = total_assets.loc[common_idx]
+# 
+#         ttm_revenue = _calc_ttm(revenue)
+#         ttm_op_profit = _calc_ttm(op_profit)
+# 
+#         profit_margin = safe_divide(ttm_op_profit, ttm_revenue)
+#         asset_turnover = safe_divide(ttm_revenue, total_assets)
+# 
+#         result = profit_margin * asset_turnover
+#         return _apply_filter(result, end_date, **kwargs)
+
 @FactorRegistry.register(
-    "rnoa_ttm",
-    aliases=["rnoa_ttm"],
-)
-class RNOATTMQualityFactor(FactorBase):
-    name = "rnoa_ttm"
-    category = "quality"
-    description = "经营资产回报率TTM = 销售利润率 * 经营资产周转率"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_revenue(income)
-        if revenue is None:
-            return pd.Series(dtype=float)
-
-        if "operating_profit" in income.columns:
-            op_profit = income["operating_profit"].astype(float)
-        elif "total_profit" in income.columns:
-            op_profit = income["total_profit"].astype(float)
-        else:
-            return pd.Series(dtype=float)
-
-        total_assets = balance.get("total_assets", pd.Series(np.nan, index=balance.index)).astype(float)
-
-        common_idx = revenue.index.intersection(op_profit.index).intersection(total_assets.index)
-        if len(common_idx) < 4:
-            return pd.Series(dtype=float)
-
-        revenue = revenue.loc[common_idx]
-        op_profit = op_profit.loc[common_idx]
-        total_assets = total_assets.loc[common_idx]
-
-        ttm_revenue = _calc_ttm(revenue)
-        ttm_op_profit = _calc_ttm(op_profit)
-
-        profit_margin = safe_divide(ttm_op_profit, ttm_revenue)
-        asset_turnover = safe_divide(ttm_revenue, total_assets)
-
-        result = profit_margin * asset_turnover
-        return _apply_filter(result, end_date, **kwargs)
-
-@FactorRegistry.register(
-    "roa_ttm",
-    aliases=["roa_ttm", "资产回报率TTM", "roa"],
+    "roa_ttm_eop",
+    aliases=["roa_ttm_eop", "资产回报率TTM(期末)"],
 )
 class ROATTMQualityFactor(FactorBase):
-    name = "roa_ttm"
+    name = "roa_ttm_eop"
     category = "quality"
-    description = "资产回报率TTM = 净利润(TTM) / 期末总资产"
+    description = "资产回报率TTM(EOP) = 净利润(TTM) / 期末总资产 (区别于 financials.py roa_ttm 使用平均资产)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2365,43 +2367,44 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
         result = safe_divide(ttm_sale, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
-@FactorRegistry.register(
-    "super_quick_ratio",
-    aliases=["super_quick_ratio", "超速动比率"],
-)
-class SuperQuickRatioFactor(FactorBase):
-    name = "super_quick_ratio"
-    category = "quality"
-    description = "超速动比率 = (流动资产 - 存货) / 流动负债"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        required = ["current_assets", "current_liabilities"]
-        if not all(c in df.columns for c in required):
-            return pd.Series(dtype=float)
-
-        current_assets = df["current_assets"].astype(float)
-        current_liabilities = df["current_liabilities"].astype(float)
-
-        if "inventory" not in df.columns:
-            return pd.Series(dtype=float)
-
-        inventory = df["inventory"].astype(float)
-
-        quick_assets = current_assets - inventory
-        ratio = safe_divide(quick_assets, current_liabilities)
-
-        if end_date:
-            ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            ratio = ratio.tail(count)
-
-        return ratio
+# (已删除) super_quick_ratio 与 quick_ratio 完全重复（公式相同），统一使用 quick_ratio
+# @FactorRegistry.register(
+#     "super_quick_ratio",
+#     aliases=["super_quick_ratio", "超速动比率"],
+# )
+# class SuperQuickRatioFactor(FactorBase):
+#     name = "super_quick_ratio"
+#     category = "quality"
+#     description = "超速动比率 = (流动资产 - 存货) / 流动负债"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+#         if df.empty:
+#             return pd.Series(dtype=float)
+# 
+#         required = ["current_assets", "current_liabilities"]
+#         if not all(c in df.columns for c in required):
+#             return pd.Series(dtype=float)
+# 
+#         current_assets = df["current_assets"].astype(float)
+#         current_liabilities = df["current_liabilities"].astype(float)
+# 
+#         if "inventory" not in df.columns:
+#             return pd.Series(dtype=float)
+# 
+#         inventory = df["inventory"].astype(float)
+# 
+#         quick_assets = current_assets - inventory
+#         ratio = safe_divide(quick_assets, current_liabilities)
+# 
+#         if end_date:
+#             ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
+# 
+#         count = kwargs.get("count")
+#         if count is not None and count > 0:
+#             ratio = ratio.tail(count)
+# 
+#         return ratio
 
 @FactorRegistry.register(
     "total_asset_turnover_rate",

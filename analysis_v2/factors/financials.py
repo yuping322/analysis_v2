@@ -1238,13 +1238,13 @@ class InventoryTurnoverFactor(FactorBase):
         return result
 
 @FactorRegistry.register(
-    "inventory_turnover_days",
-    aliases=["inventory_turnover_days", "存货周转天数"],
+    "inventory_turnover_days_q",
+    aliases=["inventory_turnover_days_q", "存货周转天数"],
 )
 class InventoryTurnoverDaysFactor(FactorBase):
-    name = "inventory_turnover_days"
+    name = "inventory_turnover_days_q"
     category = "financial"
-    description = "存货周转天数 = 365 / 存货周转率"
+    description = "存货周转天数(单季) = 365 / 存货周转率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1658,13 +1658,13 @@ class NetProfitMarginPctFactor(FactorBase):
         return series
 
 @FactorRegistry.register(
-    "net_profit_ratio",
-    aliases=["net_profit_ratio", "net_profit_margin", "净利率"],
+    "net_profit_margin_q",
+    aliases=["net_profit_margin_q", "净利率(单季)"],
 )
 class NetProfitRatioFactor(FactorBase):
-    name = "net_profit_ratio"
+    name = "net_profit_margin_q"
     category = "financial"
-    description = "净利润率 = 净利润 / 营业收入"
+    description = "净利润率(单季) = 净利润 / 营业收入"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")

@@ -19,93 +19,8 @@ import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 from typing import List, Optional, Dict
-from unittest.mock import MagicMock
 import sys
 
-# ── Mock all heavy dependencies before any imports ──────────────────
-
-heavy_modules = [
-    'akshare', 'talib', 'talib.abstract', 'talib.stream',
-    'numba', 'duckdb', 'requests',
-]
-
-for mod in heavy_modules:
-    if mod not in sys.modules:
-        sys.modules[mod] = MagicMock()
-
-# Also mock the talib_wrapper module
-talib_wrapper_mock = MagicMock()
-talib_wrapper_mock.__all__ = []
-sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mock
-
-# Mock the entire indicators module to avoid import issues
-# But create proper mock functions that return pandas Series/DataFrames
-
-def _make_indicator_func():
-    """Create a mock indicator function that returns proper pandas Series"""
-    def indicator_func(series, *args, **kwargs):
-        if isinstance(series, pd.Series):
-            # Return a Series of same length with some NaN at start (realistic)
-            result = series.copy()
-            # Simulate warmup period NaN
-            warmup = kwargs.get('window', kwargs.get('timeperiod', 0))
-            if warmup > 0 and len(result) > warmup:
-                result.iloc[:warmup] = np.nan
-            return result
-        return series
-    
-    return indicator_func
-
-def _make_multi_output_func(n_outputs=3):
-    """Create a mock indicator function that returns tuple of Series"""
-    def indicator_func(*args, **kwargs):
-        series = args[0] if args else pd.Series([1.0] * 100)
-        if isinstance(series, pd.Series):
-            return tuple(series.copy() for _ in range(n_outputs))
-        return tuple([series] * n_outputs)
-    return indicator_func
-
-indicators_mock = MagicMock()
-indicators_mock.__all__ = []
-
-# Create proper mock functions for common indicators
-indicators_mock.ma = _make_indicator_func()
-indicators_mock.ema = _make_indicator_func()
-indicators_mock.sma = _make_indicator_func()
-indicators_mock.wma = _make_indicator_func()
-indicators_mock.rsi = _make_indicator_func()
-indicators_mock.atr = _make_indicator_func()
-indicators_mock.volatility = _make_indicator_func()
-indicators_mock.obv = _make_indicator_func()
-indicators_mock.vwma = _make_indicator_func()
-indicators_mock.mfi = _make_indicator_func()
-indicators_mock.cci = _make_indicator_func()
-indicators_mock.adx = _make_indicator_func()
-indicators_mock.dmi = _make_indicator_func()
-indicators_mock.roc = _make_indicator_func()
-indicators_mock.momentum = _make_indicator_func()
-indicators_mock.bias = _make_indicator_func()
-indicators_mock.cross_up = _make_indicator_func()
-indicators_mock.cross_down = _make_indicator_func()
-indicators_mock.highest = _make_indicator_func()
-indicators_mock.lowest = _make_indicator_func()
-indicators_mock.hhv = _make_indicator_func()
-indicators_mock.llv = _make_indicator_func()
-
-# Multi-output indicators (macd, kdj, boll, sar)
-indicators_mock.macd = _make_multi_output_func(3)
-indicators_mock.kdj = _make_multi_output_func(3)
-indicators_mock.boll = _make_multi_output_func(3)
-indicators_mock.sar = _make_indicator_func()
-
-sys.modules['analysis_v2.indicators'] = indicators_mock
-sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mock
-sys.modules['analysis_v2.indicators.core'] = MagicMock()
-sys.modules['analysis_v2.indicators.indicators'] = indicators_mock
-sys.modules['analysis_v2.indicators.gs_quant'] = MagicMock()
-sys.modules['analysis_v2.indicators.qlib'] = MagicMock()
-
-# Now import analysis_v2 modules
 from analysis_v2.data.mock_adapter import MockDataSource, STOCK_NAME_MAP
 from analysis_v2.data.abstract_data_source import (
     AbstractDataSource,
@@ -118,7 +33,6 @@ from analysis_v2.data.abstract_data_source import (
 )
 from analysis_v2.factors.base import FactorRegistry
 
-# Try to register factors (will skip TA-Lib due to mock)
 try:
     from analysis_v2.factors.factory import register_all_talib
     register_all_talib()
@@ -1111,7 +1025,7 @@ class TestStrictErrorPolicy:
             factor.error_policy = original_policy
 
 
-# ── Cleanup: restore real indicators module after tests ─────────────
+# ── Cleanup: restore real indicators module after session ───────────
 
 _mocked_modules = [
     'analysis_v2.indicators',
@@ -1122,15 +1036,14 @@ _mocked_modules = [
     'analysis_v2.indicators.qlib',
 ]
 
-@pytest.fixture(autouse=True)
-def _cleanup_indicators_mock():
-    """Restore real indicators module after each mock_scenarios test."""
-    yield
-    # Remove mocked modules so subsequent tests import real ones
+def pytest_sessionfinish(session, exitstatus):
+    """Remove mocked modules from sys.modules after entire session ends."""
     for mod_name in _mocked_modules:
         if mod_name in sys.modules:
             del sys.modules[mod_name]
-    # Also clear any cached analysis_v2 modules that imported indicators
     for mod_name in list(sys.modules.keys()):
         if mod_name.startswith('analysis_v2') and 'indicators' in mod_name:
+            del sys.modules[mod_name]
+    for mod_name in ['analysis_v2.factors.gs_quant_factors']:
+        if mod_name in sys.modules:
             del sys.modules[mod_name]

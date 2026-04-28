@@ -49,41 +49,42 @@ class VWAPDeviationFactor(FactorBase):
         return pd.Series([deviation], index=[pd.Timestamp(date_str)])
 
 
-@FactorRegistry.register("price_impact", aliases=["price_impact_coef", "价格冲击系数"])
-class PriceImpactFactor(FactorBase):
-    """价格冲击系数因子：衡量单位成交量对价格变动的冲击程度。"""
-
-    name = "price_impact"
-    category = "intraday"
-    description = "每根 K 线 |收益率| / 成交量的均值，反映成交量对价格的冲击"
-
-    def compute(
-        self,
-        symbol: str,
-        end_date: Optional[str] = None,
-        **kwargs,
-    ) -> pd.Series:
-        date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
-        df = self.data_source.get_stock_minute(symbol, date=date_str, freq="5min")
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        required_cols = {"close", "volume"}
-        if not required_cols.issubset(df.columns):
-            return pd.Series(dtype=float)
-
-        df = df.sort_index()
-        returns = df["close"].pct_change(fill_method=None).dropna()
-        volumes = df["volume"].loc[returns.index]
-
-        valid_mask = volumes > 0
-        if not valid_mask.any():
-            return pd.Series(dtype=float)
-
-        impact = (returns.abs() / volumes)[valid_mask]
-        avg_impact = impact.mean()
-
-        return pd.Series([avg_impact], index=[pd.Timestamp(date_str)])
+# (已删除) price_impact 与 amihud_illiquidity 完全重复，统一使用 amihud_illiquidity
+# @FactorRegistry.register("price_impact", aliases=["price_impact_coef", "价格冲击系数"])
+# class PriceImpactFactor(FactorBase):
+#     """价格冲击系数因子：衡量单位成交量对价格变动的冲击程度。"""
+# 
+#     name = "price_impact"
+#     category = "intraday"
+#     description = "每根 K 线 |收益率| / 成交量的均值，反映成交量对价格的冲击"
+# 
+#     def compute(
+#         self,
+#         symbol: str,
+#         end_date: Optional[str] = None,
+#         **kwargs,
+#     ) -> pd.Series:
+#         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+#         df = self.data_source.get_stock_minute(symbol, date=date_str, freq="5min")
+#         if df.empty:
+#             return pd.Series(dtype=float)
+# 
+#         required_cols = {"close", "volume"}
+#         if not required_cols.issubset(df.columns):
+#             return pd.Series(dtype=float)
+# 
+#         df = df.sort_index()
+#         returns = df["close"].pct_change(fill_method=None).dropna()
+#         volumes = df["volume"].loc[returns.index]
+# 
+#         valid_mask = volumes > 0
+#         if not valid_mask.any():
+#             return pd.Series(dtype=float)
+# 
+#         impact = (returns.abs() / volumes)[valid_mask]
+#         avg_impact = impact.mean()
+# 
+#         return pd.Series([avg_impact], index=[pd.Timestamp(date_str)])
 
 
 @FactorRegistry.register("amihud_illiquidity", aliases=["amihud_intraday", "日内非流动性"])

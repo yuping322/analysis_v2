@@ -205,7 +205,13 @@ def _extract_factors(
             multiprocessing._resource_tracker._stop()
     except Exception as e:
         logger.debug("Qlib resource tracker cleanup failed: %s", e)
-        pass
+
+    for child in multiprocessing.active_children():
+        try:
+            child.terminate()
+            child.join(timeout=3)
+        except Exception:
+            pass
 
     return factors_df
 

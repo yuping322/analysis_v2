@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Dict, List, Optional
 import pandas as pd
 import numpy as np
 
@@ -48,6 +48,121 @@ SHENWAN_L1_INDUSTRIES: Dict[str, str] = {
     "机械设备": "machinery",
     "环保": "environmental_protection",
 }
+
+
+# 证监会行业分类 → 申万一级行业分类映射
+# 数据源（eastmoney/akshare/lixinger）返回的是证监会行业，需转换后才能匹配申万分类
+CSRC_TO_SHENWAN: Dict[str, str] = {
+    # 金融业
+    "货币金融服务": "银行",
+    "资本市场服务": "非银金融",
+    "其他金融业": "非银金融",
+    "保险业": "非银金融",
+    # 房地产
+    "房地产业": "房地产",
+    # 制造业 - 材料类
+    "黑色金属冶炼和压延加工业": "钢铁",
+    "有色金属冶炼和压延加工业": "有色金属",
+    "化学原料和化学制品制造业": "化工",
+    "非金属矿物制品业": "建筑材料",
+    "石油、煤炭及其他燃料加工业": "化工",
+    "化学纤维制造业": "化工",
+    # 制造业 - 机械电子类
+    "计算机、通信和其他电子设备制造业": "电子",
+    "电气机械和器材制造业": "电力设备",
+    "通用设备制造业": "机械设备",
+    "专用设备制造业": "机械设备",
+    "仪器仪表制造业": "机械设备",
+    "金属制品业": "机械设备",
+    "铁路、船舶、航空航天和其他运输设备制造业": "国防军工",
+    "汽车制造业": "汽车",
+    "其他制造业": "机械设备",
+    # 制造业 - 消费类
+    "医药制造业": "医药生物",
+    "食品制造业": "食品饮料",
+    "酒、饮料和精制茶制造业": "食品饮料",
+    "农副食品加工业": "食品饮料",
+    "纺织业": "纺织服装",
+    "纺织服装、服饰业": "纺织服装",
+    "家具制造业": "轻工制造",
+    "造纸和纸制品业": "轻工制造",
+    "印刷和记录媒介复制业": "轻工制造",
+    "文教、工美、体育和娱乐用品制造业": "轻工制造",
+    "皮革、毛皮、羽毛及其制品和制鞋业": "纺织服装",
+    "橡胶和塑料制品业": "化工",
+    "木材加工和木、竹、藤、棕、草制品业": "轻工制造",
+    # 制造业 - 其他
+    "电力、热力生产和供应业": "公用事业",
+    "燃气生产和供应业": "公用事业",
+    "水的生产和供应业": "公用事业",
+    "废弃资源综合利用业": "环保",
+    "金属制品、机械和设备修理业": "机械设备",
+    "医药制造业": "医药生物",
+    # 信息技术
+    "软件和信息技术服务业": "计算机",
+    "互联网和相关服务": "计算机",
+    "电信、广播电视和卫星传输服务": "通信",
+    # 其他服务业
+    "铁路、船舶、航空航天和其他运输设备制造业": "国防军工",
+    "航空运输业": "交通运输",
+    "道路运输业": "交通运输",
+    "水上运输业": "交通运输",
+    "管道运输业": "交通运输",
+    "装卸搬运和运输代理业": "交通运输",
+    "仓储业": "交通运输",
+    "邮政业": "交通运输",
+    "批发业": "商贸零售",
+    "零售业": "商贸零售",
+    "住宿业": "社会服务",
+    "餐饮业": "社会服务",
+    "商务服务业": "社会服务",
+    "研究和试验发展": "社会服务",
+    "专业技术服务业": "社会服务",
+    "科技推广和应用服务业": "社会服务",
+    "水利管理业": "环保",
+    "生态保护和环境治理业": "环保",
+    "公共设施管理业": "环保",
+    "新闻和出版业": "传媒",
+    "广播、电视、电影和录音制作业": "传媒",
+    "文化艺术业": "传媒",
+    "体育": "社会服务",
+    "娱乐业": "社会服务",
+    "教育": "社会服务",
+    "卫生": "社会服务",
+    "社会工作": "社会服务",
+    "居民服务业": "社会服务",
+    "其他服务业": "社会服务",
+    # 农林牧渔
+    "农业": "农林牧渔",
+    "林业": "农林牧渔",
+    "畜牧业": "农林牧渔",
+    "渔业": "农林牧渔",
+    "农、林、牧、渔专业及辅助性活动": "农林牧渔",
+    # 采矿业
+    "煤炭开采和洗选业": "采掘",
+    "石油和天然气开采业": "采掘",
+    "黑色金属矿采选业": "采掘",
+    "有色金属矿采选业": "采掘",
+    "非金属矿采选业": "采掘",
+    "开采专业及辅助性活动": "采掘",
+    # 建筑业
+    "房屋建筑业": "建筑装饰",
+    "土木工程建筑业": "建筑装饰",
+    "建筑安装业": "建筑装饰",
+    "建筑装饰、装修和其他建筑业": "建筑装饰",
+    # 综合
+    "综合": "机械设备",
+}
+
+
+def normalize_industry_name(industry: str) -> str:
+    """将数据源返回的行业名称统一转换为申万一级行业名
+
+    如果已经是申万行业名则直接返回，否则尝试从证监会行业名映射。
+    """
+    if industry in SHENWAN_L1_INDUSTRIES:
+        return industry
+    return CSRC_TO_SHENWAN.get(industry, industry)
 
 
 def compute_industry_factors(
@@ -95,7 +210,8 @@ def compute_industry_factors(
 
     result_data = []
     for symbol in symbols:
-        stock_industry = industry_map.get(symbol, "Unknown")
+        raw_industry = industry_map.get(symbol, "Unknown")
+        stock_industry = normalize_industry_name(raw_industry)
         row = {"symbol": symbol}
         for ind_name, ind_key in SHENWAN_L1_INDUSTRIES.items():
             row[ind_key] = 1 if stock_industry == ind_name else 0
@@ -138,7 +254,8 @@ class IndustryDummyFactor(FactorBase):
         if df.empty:
             value = 0.0
         else:
-            stock_industry = df.iloc[0].get("industry", "Unknown")
+            raw_industry = df.iloc[0].get("industry", "Unknown")
+            stock_industry = normalize_industry_name(raw_industry)
             value = 1.0 if stock_industry == self.industry_name else 0.0
 
         date = pd.Timestamp(end_date) if end_date else pd.Timestamp.today()
@@ -175,7 +292,8 @@ class IndustryDummyFactor(FactorBase):
 
             result = {}
             for symbol in symbols:
-                stock_industry = industry_map.get(symbol, "Unknown")
+                raw_industry = industry_map.get(symbol, "Unknown")
+                stock_industry = normalize_industry_name(raw_industry)
                 value = 1.0 if stock_industry == self.industry_name else 0.0
                 result[symbol] = pd.Series([value], index=[date])
 
@@ -244,11 +362,11 @@ def detect_unknown_industries(
         industry_data: 行业分类数据，需包含 'industry' 列
 
     Returns:
-        未在 SHENWAN_L1_INDUSTRIES 中定义的行业名集合
+        未在 SHENWAN_L1_INDUSTRIES 或 CSRC_TO_SHENWAN 中定义的行业名集合
     """
     if industry_data.empty or "industry" not in industry_data.columns:
         return set()
 
-    known = set(SHENWAN_L1_INDUSTRIES.keys())
+    known = set(SHENWAN_L1_INDUSTRIES.keys()) | set(CSRC_TO_SHENWAN.keys())
     actual = set(industry_data["industry"].dropna().unique())
     return actual - known

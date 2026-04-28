@@ -403,34 +403,13 @@ class CirculatingCapFactor(FactorBase):
 class NaturalLogOfMarketCapFactor(FactorBase):
     name = "natural_log_of_market_cap"
     category = "valuation"
-    description = "市值对数 log(market_cap)"
+    description = "市值对数 (size 因子的别名引用)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_valuation(symbol, end_date=end_date)
-        if df.empty:
+        size_factor = FactorRegistry.get("size")
+        if size_factor is None:
             return pd.Series(dtype=float)
-
-        _validate_valuation_data(df, symbol)
-        df = _clean_valuation_data(df)
-
-        if "market_cap" not in df.columns:
-            return pd.Series(dtype=float)
-
-        series = df["market_cap"].astype(float)
-
-        valid = series > 0
-        result = pd.Series(dtype=float, index=series.index)
-        result[valid] = np.log(series[valid])
-        result[~valid] = np.nan
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
+        return size_factor.compute(symbol, end_date=end_date, **kwargs)
 
 
 @FactorRegistry.register("cube_of_size", aliases=["cube_of_size", "规模立方"])

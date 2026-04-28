@@ -76,10 +76,15 @@ class FactorComputer:
                     len(self.factor_names), len(symbols), date)
 
         old_ds = None
+        had_existing_ds = False
 
         if data_loader:
             from ..data.abstract_data_source import DataSourceContext
-            old_ds = DataSourceContext.get_data_source()
+            try:
+                old_ds = DataSourceContext.get_data_source()
+                had_existing_ds = True
+            except RuntimeError:
+                pass
             DataSourceContext.set_data_source(data_loader)
 
         errors = []
@@ -96,7 +101,7 @@ class FactorComputer:
             for name in self.factor_names:
                 errors.append({"factor": name, "error": str(e)})
         finally:
-            if data_loader and old_ds:
+            if data_loader and had_existing_ds:
                 from ..data.abstract_data_source import DataSourceContext
                 DataSourceContext.set_data_source(old_ds)
 

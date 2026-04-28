@@ -28,6 +28,11 @@ from ..core.config import FACTOR_FALLBACK_COUNT
 from ..indicators import qlib as qlib_ind
 from ..data.fetcher import get_ohlcv
 
+# Module-level cache to avoid repeated qlib.init() calls.
+# Key: (symbol, end_date, count, factor_set)
+# Value: DataFrame with all extracted factors for that OHLCV slice.
+_QLIB_FACTOR_CACHE: dict = {}
+
 
 class QlibAlphaFactor(FactorBase):
     """
@@ -63,14 +68,29 @@ class QlibAlphaFactor(FactorBase):
             return pd.Series(dtype=float)
 
         raw_name = self._extract_raw_name(self.name)
-        try:
-            return qlib_ind.QlibFactorExtractor.extract(
-                ohlcv=df,
-                factor_name=raw_name,
-                factor_set=self.factor_set,
-            )
-        except ImportError:
-            return pd.Series(dtype=float)
+        cache_key = (symbol, end_date, count, self.factor_set)
+
+        if cache_key not in _QLIB_FACTOR_CACHE:
+            try:
+                all_factors = qlib_ind.QlibFactorExtractor.extract_all(
+                    ohlcv=df,
+                    factor_set=self.factor_set,
+                )
+                if all_factors.empty:
+                    return pd.Series(dtype=float)
+                _QLIB_FACTOR_CACHE[cache_key] = all_factors
+            except ImportError:
+                return pd.Series(dtype=float)
+            except Exception as e:
+                return pd.Series(dtype=float)
+
+        all_factors = _QLIB_FACTOR_CACHE[cache_key]
+        prefix = qlib_ind.QlibFactorExtractor.SUPPORTED_SETS.get(self.factor_set, '')
+        col_name = f"{prefix}{raw_name}"
+
+        if col_name in all_factors.columns:
+            return all_factors[col_name]
+        return pd.Series(dtype=float)
 
     @staticmethod
     def _extract_raw_name(full_name: str) -> str:
@@ -130,6 +150,11 @@ def create_qlib_factor(
         factor_set=factor_set,
         description=description or f"Qlib {factor_set} 因子: {factor_name}",
     )
+
+
+def clear_qlib_cache():
+    """Clear the qlib factor cache. Call between dates to free memory."""
+    _QLIB_FACTOR_CACHE.clear()
 
 
 def register_qlib_factors(

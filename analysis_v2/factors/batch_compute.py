@@ -379,7 +379,6 @@ def compute_all_technical(df: pd.DataFrame, target_date: Optional[pd.Timestamp] 
     else:
         df["date"] = pd.to_datetime(df["date"])
         if target_date is None:
-            target_date = df["date"].max()
             target_idx = None
         else:
             target_idx = None

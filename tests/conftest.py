@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 from datetime import datetime, timedelta
 from typing import Optional, Union, Tuple
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
@@ -29,6 +30,83 @@ for _mod in [
         sys.modules[f"{_mod}.stats"] = _FakeModule()
         sys.modules[f"{_mod}.linear_model"] = _FakeModule()
         sys.modules[f"{_mod}.ta"] = _FakeModule()
+
+
+def _make_indicator_func():
+    """Create a mock indicator function that returns proper pandas Series"""
+    def indicator_func(series, *args, **kwargs):
+        if isinstance(series, pd.Series):
+            result = series.copy()
+            warmup = kwargs.get('window', kwargs.get('timeperiod', 0))
+            if warmup > 0 and len(result) > warmup:
+                result.iloc[:warmup] = pd.NA
+            return result
+        return series
+    return indicator_func
+
+
+def _make_multi_output_func(n_outputs=3):
+    """Create a mock indicator function that returns tuple of Series"""
+    def indicator_func(*args, **kwargs):
+        series = args[0] if args else pd.Series([1.0] * 100)
+        if isinstance(series, pd.Series):
+            return tuple(series.copy() for _ in range(n_outputs))
+        return tuple([series] * n_outputs)
+    return indicator_func
+
+
+def pytest_configure(config):
+    """Set up mocks before any test modules are imported (during collection)."""
+    heavy_modules = [
+        'akshare', 'talib', 'talib.abstract', 'talib.stream',
+        'numba', 'duckdb', 'requests',
+    ]
+
+    for mod in heavy_modules:
+        if mod not in sys.modules:
+            sys.modules[mod] = MagicMock()
+
+    talib_wrapper_mock = MagicMock()
+    talib_wrapper_mock.__all__ = []
+    sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mock
+
+    indicators_mock = MagicMock()
+    indicators_mock.__all__ = []
+    indicators_mock.ma = _make_indicator_func()
+    indicators_mock.ema = _make_indicator_func()
+    indicators_mock.sma = _make_indicator_func()
+    indicators_mock.wma = _make_indicator_func()
+    indicators_mock.rsi = _make_indicator_func()
+    indicators_mock.atr = _make_indicator_func()
+    indicators_mock.volatility = _make_indicator_func()
+    indicators_mock.obv = _make_indicator_func()
+    indicators_mock.vwma = _make_indicator_func()
+    indicators_mock.mfi = _make_indicator_func()
+    indicators_mock.cci = _make_indicator_func()
+    indicators_mock.adx = _make_indicator_func()
+    indicators_mock.dmi = _make_indicator_func()
+    indicators_mock.roc = _make_indicator_func()
+    indicators_mock.momentum = _make_indicator_func()
+    indicators_mock.bias = _make_indicator_func()
+    indicators_mock.cross_up = _make_indicator_func()
+    indicators_mock.cross_down = _make_indicator_func()
+    indicators_mock.highest = _make_indicator_func()
+    indicators_mock.lowest = _make_indicator_func()
+    indicators_mock.hhv = _make_indicator_func()
+    indicators_mock.llv = _make_indicator_func()
+    indicators_mock.macd = _make_multi_output_func(3)
+    indicators_mock.kdj = _make_multi_output_func(3)
+    indicators_mock.boll = _make_multi_output_func(3)
+    indicators_mock.sar = _make_indicator_func()
+
+    sys.modules['analysis_v2.indicators'] = indicators_mock
+    sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mock
+    sys.modules['analysis_v2.indicators.core'] = MagicMock()
+    sys.modules['analysis_v2.indicators.indicators'] = indicators_mock
+    sys.modules['analysis_v2.indicators.gs_quant'] = MagicMock()
+    sys.modules['analysis_v2.indicators.qlib'] = MagicMock()
+
+    config._indicators_mock = indicators_mock
 
 
 def _get_mock_data_source():

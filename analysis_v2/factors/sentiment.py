@@ -122,39 +122,41 @@ class BRFactor(FactorBase):
         result = hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
         return _trim_result(result, count)
 
-@FactorRegistry.register("share_turnover_20d", aliases=["SHARE_TURNOVER_20D"])
-class ShareTurnover20dFactor(FactorBase):
-    name = "share_turnover_20d"
-    category = "sentiment"
-    description = "20日股份换手率"
+# (已删除) share_turnover_20d 与 average_turnover_20d 完全重复，统一使用 average_turnover_20d
+# @FactorRegistry.register("share_turnover_20d", aliases=["SHARE_TURNOVER_20D"])
+# class ShareTurnover20dFactor(FactorBase):
+#     name = "share_turnover_20d"
+#     category = "sentiment"
+#     description = "20日股份换手率"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         count = kwargs.get("count")
+#         fetch_count = max(count + 50, 250) if count else 250
+#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+#         if df.empty:
+#             return pd.Series(dtype=float)
+#         if 'turnover_rate' not in df.columns:
+#             return pd.Series(dtype=float)
+#         result = df['turnover_rate'].rolling(window=20).mean()
+#         return _trim_result(result, count)
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
-            return pd.Series(dtype=float)
-        if 'turnover_rate' not in df.columns:
-            return pd.Series(dtype=float)
-        result = df['turnover_rate'].rolling(window=20).mean()
-        return _trim_result(result, count)
-
-@FactorRegistry.register("share_turnover_60d", aliases=["SHARE_TURNOVER_60D"])
-class ShareTurnover60dFactor(FactorBase):
-    name = "share_turnover_60d"
-    category = "sentiment"
-    description = "60日股份换手率"
-
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-        if df.empty:
-            return pd.Series(dtype=float)
-        if 'turnover_rate' not in df.columns:
-            return pd.Series(dtype=float)
-        result = df['turnover_rate'].rolling(window=60).mean()
-        return _trim_result(result, count)
+# (已删除) share_turnover_60d 与 average_turnover_60d 完全重复，统一使用 average_turnover_60d
+# @FactorRegistry.register("share_turnover_60d", aliases=["SHARE_TURNOVER_60D"])
+# class ShareTurnover60dFactor(FactorBase):
+#     name = "share_turnover_60d"
+#     category = "sentiment"
+#     description = "60日股份换手率"
+# 
+#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+#         count = kwargs.get("count")
+#         fetch_count = max(count + 50, 250) if count else 250
+#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+#         if df.empty:
+#             return pd.Series(dtype=float)
+#         if 'turnover_rate' not in df.columns:
+#             return pd.Series(dtype=float)
+#         result = df['turnover_rate'].rolling(window=60).mean()
+#         return _trim_result(result, count)
 
 @FactorRegistry.register("turnover_volatility", aliases=["TURNOVER_VOLATILITY"])
 class TurnoverVolatilityFactor(FactorBase):

@@ -7473,7 +7473,7 @@ class Alpha191_141(FactorBase):
         else:
             ret_abs_vol = ret_abs / (volume * close)
         cond = close < delay(close, 1)
-        sum_cond = ret_abs_vol.rolling(20).apply(lambda x: x[cond.iloc[-1]].sum() if cond.iloc[-1] else 0, raw=False)
+        sum_cond = ret_abs_vol.where(cond, 0).rolling(20).sum()
         count_cond = cond.rolling(20).sum()
         result = safe_divide(sum_cond, count_cond) * 100
 

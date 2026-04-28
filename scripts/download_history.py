@@ -7,7 +7,10 @@ Usage:
 """
 
 import argparse
+import atexit
 import logging
+import multiprocessing
+import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -24,6 +27,21 @@ from analysis_v2.daily_job.config import DEFAULT_SYMBOLS
 from analysis_v2.data import get_trading_calendar
 
 logger = logging.getLogger(__name__)
+
+
+def _cleanup_qlib_processes():
+    """Force terminate any remaining qlib child processes"""
+    for child in multiprocessing.active_children():
+        try:
+            child.terminate()
+            child.join(timeout=2)
+            if child.is_alive():
+                child.kill()
+        except Exception:
+            pass
+
+
+atexit.register(_cleanup_qlib_processes)
 
 
 def main():

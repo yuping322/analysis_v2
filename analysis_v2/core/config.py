@@ -208,13 +208,13 @@ TICKFLOW_API_KEY = get_env("TICKFLOW_API_KEY", "")
 # =====================================================================
 
 # 因子计算回溯天数（交易日）
-LOOKBACK_DAYS = 250
+LOOKBACK_DAYS = 300
 
 # 因子计算默认数据量（未指定 count 时的默认值）
-DEFAULT_COUNT = 250
+DEFAULT_COUNT = 300
 
 # 因子 count fallback（count 未指定或为 0 时使用的较大默认值）
-FACTOR_FALLBACK_COUNT = 250
+FACTOR_FALLBACK_COUNT = 300
 
 # 单次数据获取最大条数限制
 MAX_FETCH_COUNT = 10000
