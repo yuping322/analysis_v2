@@ -99,10 +99,8 @@ def pytest_configure(config):
     indicators_mock.boll = _make_multi_output_func(3)
     indicators_mock.sar = _make_indicator_func()
 
-    sys.modules['analysis_v2.indicators'] = indicators_mock
     sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mock
     sys.modules['analysis_v2.indicators.core'] = MagicMock()
-    sys.modules['analysis_v2.indicators.indicators'] = indicators_mock
     sys.modules['analysis_v2.indicators.gs_quant'] = MagicMock()
     sys.modules['analysis_v2.indicators.qlib'] = MagicMock()
 
