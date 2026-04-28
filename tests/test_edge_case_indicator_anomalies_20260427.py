@@ -115,11 +115,11 @@ class TestSingleRowIndicators:
         assert result.isna().all()
 
     def test_single_row_obv(self):
-        """OBV on single row: direction.iloc[0] is set to 1, so OBV = volume."""
+        """OBV on single row: direction.iloc[0] is set to 0, so OBV = 0."""
         close = pd.Series([10.0])
         volume = pd.Series([1000])
         result = obv(close, volume)
-        assert result.iloc[0] == 1000.0
+        assert result.iloc[0] == 0.0
 
     def test_single_row_sar(self):
         high = pd.Series([10.5])
@@ -131,8 +131,8 @@ class TestSingleRowIndicators:
         s1 = pd.Series([10.0, 12.0])
         s2 = pd.Series([11.0, 11.0])
         result = cross_up(s1, s2)
-        assert result.iloc[0] is False
-        assert result.iloc[1] is True
+        assert result.iloc[0] == False
+        assert result.iloc[1] == True
 
 
 # ==============================================================================

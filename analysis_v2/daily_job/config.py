@@ -14,9 +14,14 @@ from ..core.config import (
     INDICES,
     LOOKBACK_DAYS, MAX_WORKERS,
 )
+from datetime import datetime, timedelta
 
 LOOKBACK_DAYS = LOOKBACK_DAYS
 MAX_WORKERS = MAX_WORKERS
+
+def _get_trading_date():
+    """获取前一个交易日（默认前一天）"""
+    return (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
 
 def _load_all_indices_symbols():
     """懒加载获取全量指数成分股（沪深300+中证500+中证1000）"""
@@ -24,8 +29,9 @@ def _load_all_indices_symbols():
         from ..data import get_index_components
         indices = ["000300.SH", "000905.SH", "000852.SH"]
         all_stocks = set()
+        date_str = _get_trading_date()
         for idx in indices:
-            stocks = get_index_components(idx, "2026-04-25")
+            stocks = get_index_components(idx, date_str)
             all_stocks.update(stocks)
         return sorted(all_stocks)
     except Exception:
@@ -35,7 +41,7 @@ def _load_hs300_symbols():
     """获取沪深300成分股"""
     try:
         from ..data import get_index_components
-        return sorted(set(get_index_components("000300.SH", "2026-04-25")))
+        return sorted(set(get_index_components("000300.SH", _get_trading_date())))
     except Exception:
         return ["000001.SZ", "000002.SZ", "600000.SH"]
 

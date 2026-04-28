@@ -327,13 +327,13 @@ class FactorStore:
         cols = ", ".join(f'"{f}"' for f in factors) if factors else "*"
         sql = f'SELECT {cols} FROM read_parquet(\'{parquet_path}\')'
 
-        if symbols:
-            index_col = self._get_index_column(conn, parquet_path)
-            sym_str = ", ".join(f"'{s}'" for s in symbols)
-            sql += f' WHERE "{index_col}" IN ({sym_str})'
-            sql += f' ORDER BY "{index_col}"'
-
         try:
+            if symbols:
+                index_col = self._get_index_column(conn, parquet_path)
+                placeholders = ", ".join("?" * len(symbols))
+                sql += f' WHERE "{index_col}" IN ({placeholders})'
+                sql += f' ORDER BY "{index_col}"'
+                return conn.execute(sql, symbols).fetchdf()
             return conn.execute(sql).fetchdf()
         except Exception as e:
             logger.error("Query failed: %s", e)
@@ -373,12 +373,12 @@ class FactorStore:
         paths_str = ", ".join(f"'{p}'" for p in paths)
         sql = f"SELECT * FROM read_parquet([{paths_str}], union_by_name=true)"
 
-        if symbols:
-            index_col = self._get_index_column(conn, paths[0])
-            sym_str = ", ".join(f"'{s}'" for s in symbols)
-            sql += f' WHERE "{index_col}" IN ({sym_str})'
-
         try:
+            if symbols:
+                index_col = self._get_index_column(conn, paths[0])
+                placeholders = ", ".join("?" * len(symbols))
+                sql += f' WHERE "{index_col}" IN ({placeholders})'
+                return conn.execute(sql, symbols).fetchdf()
             return conn.execute(sql).fetchdf()
         except Exception as e:
             logger.error("Range query failed: %s", e)

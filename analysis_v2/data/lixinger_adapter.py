@@ -28,7 +28,7 @@ from .abstract_data_source import (
 )
 from ..core.utils import safe_divide
 from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
-from ..core.config import LIXINGER_TOKEN
+from ..core.config import LIXINGER_TOKEN, TRUST_ENV
 
 logger = logging.getLogger(__name__)
 
@@ -56,10 +56,9 @@ class LixingerClient:
 
     @classmethod
     def _create_session(cls) -> requests.Session:
-        """创建带重试策略的 HTTP Session，绕过系统代理直连"""
+        """创建带重试策略的 HTTP Session"""
         session = requests.Session()
-        # 绕过系统代理直连（理杏仁域名不在 Claude Code 代理白名单中）
-        session.trust_env = False
+        session.trust_env = TRUST_ENV
         retry_strategy = Retry(
             total=3,
             backoff_factor=1,

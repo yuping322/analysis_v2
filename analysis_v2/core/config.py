@@ -34,6 +34,10 @@ ENV = get_env("ENV", "prod")
 IS_DEV = ENV == "dev"
 IS_PROD = ENV == "prod"
 
+# requests 库信任环境变量（代理设置）
+# 设置为 false 可绕过系统代理
+TRUST_ENV = get_env("TRUST_ENV", "true").lower() == "true"
+
 # =====================================================================
 # 1. 路径与存储
 # =====================================================================
@@ -180,25 +184,24 @@ QLIB_ENABLED = sys.version_info < (3, 13) and get_env("QLIB_ENABLED", "true").lo
 
 JK2BT_API_KEY = get_env("JK2BT_API_KEY", "")
 JK2BT_DATA_LICENSE = get_env("JK2BT_DATA_LICENSE", "")
-# NOTE: JK2BT_USE_FALLBACK removed - was defined but never read anywhere in codebase
 
 # =====================================================================
 # 11b. 理杏仁数据源配置 (lixinger)
 # =====================================================================
 
-LIXINGER_TOKEN = get_env("LIXINGER_TOKEN", "ffad9101-8689-4b5d-bd79-763c58522a95")
+LIXINGER_TOKEN = get_env("LIXINGER_TOKEN", "")
 
 # =====================================================================
 # 11c. Tushare 数据源配置
 # =====================================================================
 
-TUSHARE_TOKEN = get_env("TUSHARE_TOKEN", "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537")
+TUSHARE_TOKEN = get_env("TUSHARE_TOKEN", "")
 
 # =====================================================================
 # 11d. TickFlow 数据源配置
 # =====================================================================
 
-TICKFLOW_API_KEY = get_env("TICKFLOW_API_KEY", "tk_657cd2fb49e34410828d9e1ffef70667")
+TICKFLOW_API_KEY = get_env("TICKFLOW_API_KEY", "")
 
 # =====================================================================
 # 12. Daily Job 配置

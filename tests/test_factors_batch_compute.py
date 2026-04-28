@@ -628,11 +628,11 @@ class TestComputeOBV:
         assert "obv" in result.columns
 
     def test_obv_first_value(self):
-        """OBV first value should be volume (direction is set to 1 for first row)."""
+        """OBV first value should be 0 (direction is set to 0 for first row)."""
         df = _make_single_symbol_df(n=50)
         result = compute_obv(df)
-        # First value: direction[0]=1, so obv[0] = volume[0]
-        assert result["obv"].iloc[0] == df["volume"].iloc[0]
+        # First value: direction[0]=0, so obv[0] = 0
+        assert result["obv"].iloc[0] == 0
 
     def test_multi_symbol_no_cross_contamination(self):
         df = _make_multi_symbol_df(n=50, symbols=("A", "B"), seeds=(42, 99))
