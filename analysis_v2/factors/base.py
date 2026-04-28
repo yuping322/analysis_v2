@@ -171,6 +171,13 @@ class FactorBase(ABC, FetchMixin):
                     # 统一存储为 Series，保留索引信息
                     if isinstance(result, pd.Series):
                         results[symbol] = result
+                    elif isinstance(result, pd.DataFrame):
+                        if result.empty:
+                            results[symbol] = pd.Series(dtype=float)
+                        elif len(result.columns) == 1:
+                            results[symbol] = result.iloc[:, 0]
+                        else:
+                            results[symbol] = pd.Series(result.iloc[:, 0].values, index=result.index)
                     elif hasattr(result, 'values'):
                         results[symbol] = pd.Series(result.values)
                     else:
@@ -223,7 +230,11 @@ class FactorBase(ABC, FetchMixin):
             if not series_list:
                 return pd.DataFrame()
             
-            return pd.concat(series_list, axis=1).sort_index()
+            concatenated = pd.concat(series_list, axis=1)
+            try:
+                return concatenated.sort_index()
+            except TypeError:
+                return concatenated
 
     @property
     def params(self) -> Dict[str, Any]:
@@ -402,6 +413,7 @@ class ExpressionFactor(FactorBase):
             "L": df["low"],
             "C": df["close"],
             "V": df["volume"],
+            "np": np,
             "np_log": np.log,
             "np_sqrt": np.sqrt,
             "np_abs": np.abs,

@@ -353,10 +353,14 @@ class MockDataSource(AbstractDataSource):
         - 包含趋势、波动和均值回归特征
         - 成交量与价格变动相关
         - 换手率与市值相关
+        - 未来日期返回空 DataFrame
         """
         dates = self._get_trading_dates(start_date, end_date)
         n = len(dates)
         if n == 0:
+            return pd.DataFrame()
+        
+        if dates[0] > pd.Timestamp.today():
             return pd.DataFrame()
 
         code = self._normalize_symbol(symbol)
@@ -1081,6 +1085,8 @@ class MockDataSource(AbstractDataSource):
             dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=55, freq="BQE-DEC")
 
         n = len(dates)
+        if n == 0:
+            return pd.DataFrame()
         code = self._normalize_symbol(symbol)
         rng = self._get_symbol_rng(code, "indicators")
 
@@ -1894,6 +1900,8 @@ class MockDataSource(AbstractDataSource):
             dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="BQE-DEC")
 
         n = len(dates)
+        if n == 0:
+            return pd.DataFrame()
         code = self._normalize_symbol(symbol)
         rng = self._get_symbol_rng(code, "analyst_forecast")
         chars = self._get_stock_characteristics(symbol)
@@ -1947,6 +1955,8 @@ class MockDataSource(AbstractDataSource):
             dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="BQE-DEC")
 
         n = len(dates)
+        if n == 0:
+            return pd.DataFrame()
         code = self._normalize_symbol(symbol)
         rng = self._get_symbol_rng(code, "shareholder")
         chars = self._get_stock_characteristics(symbol)

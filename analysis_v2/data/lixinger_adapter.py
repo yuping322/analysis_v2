@@ -49,10 +49,26 @@ class LixingerClient:
     def __new__(cls) -> "LixingerClient":
         if cls._instance is None:
             instance = super().__new__(cls)
-            instance._token = LIXINGER_TOKEN
+            instance._token = None  # 延迟加载，在 query_api 时读取
             instance._session = cls._create_session()
             cls._instance = instance
         return cls._instance
+
+    @property
+    def _current_token(self) -> str:
+        """动态获取 Token，支持运行时设置环境变量"""
+        if self._token:
+            return self._token
+        # 尝试从环境变量重新读取
+        import os
+        token = os.getenv("ANALYSIS_LIXINGER_TOKEN", "")
+        if not token:
+            token = os.getenv("LIXINGER_TOKEN", "")
+        if not token:
+            from ..core.config import LIXINGER_TOKEN
+            token = LIXINGER_TOKEN
+        self._token = token
+        return self._token
 
     @classmethod
     def _create_session(cls) -> requests.Session:
@@ -81,10 +97,11 @@ class LixingerClient:
         Returns:
             API 响应字典 {"code": 1, "data": [...]}
         """
-        if not self._token:
+        token = self._current_token
+        if not token:
             raise RuntimeError("LIXINGER_TOKEN 未配置，请设置环境变量或修改 config.py")
 
-        params["token"] = self._token
+        params["token"] = token
         headers = {"Content-Type": "application/json"}
 
         suffix = api_suffix.replace(".", "/").lstrip("/")
@@ -100,7 +117,7 @@ class LixingerClient:
 
     @property
     def is_available(self) -> bool:
-        return bool(self._token)
+        return bool(self._current_token)
 
     def batch_query(
         self,

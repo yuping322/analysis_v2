@@ -39,10 +39,7 @@ def safe_divide(
             result = result.where(np.isfinite(result), fill_value)
         else:
             if b == 0:
-                if a == 0:
-                    result = fill_value
-                else:
-                    result = np.inf if a > 0 else -np.inf
+                result = fill_value
             else:
                 result = a / b
                 if not np.isfinite(result):
@@ -229,11 +226,13 @@ def compute_returns(
         收益率序列
     """
     if method == "log":
-        ratio = safe_divide(prices, prices.shift(1))
+        filled = prices.ffill()
+        ratio = safe_divide(filled, filled.shift(1))
         ratio = ratio.replace(0, np.nan)  # Handle log(0) = -inf
         return np.log(ratio)
     else:
-        return prices.pct_change(fill_method=None)
+        filled = prices.ffill()
+        return filled.pct_change(fill_method=None)
 
 
 def calc_ttm(series: pd.Series) -> pd.Series:

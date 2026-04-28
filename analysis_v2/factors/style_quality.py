@@ -173,7 +173,8 @@ class DEGM8YFactor(FactorBase):
         if degm_factor is None:
             return pd.Series(dtype=float)
 
-        degm = degm_factor.compute(symbol, end_date=end_date, **kwargs)
+        sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
+        degm = degm_factor.compute(symbol, end_date=end_date, **sub_kwargs)
         if len(degm) < 8:
             return pd.Series(dtype=float)
 
@@ -1469,8 +1470,9 @@ class MaximumMarginFactor(FactorBase):
         if ms_factor is None or degm_8y_factor is None:
             return pd.Series(dtype=float)
 
-        ms = ms_factor.compute(symbol, end_date=end_date, **kwargs)
-        degm_8y = degm_8y_factor.compute(symbol, end_date=end_date, **kwargs)
+        sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
+        ms = ms_factor.compute(symbol, end_date=end_date, **sub_kwargs)
+        degm_8y = degm_8y_factor.compute(symbol, end_date=end_date, **sub_kwargs)
 
         common_idx = ms.index.intersection(degm_8y.index)
         if len(common_idx) == 0:

@@ -117,9 +117,8 @@ class TestErrorTypeConsistency:
             EmptyDataError as ExcEmptyDataError,
         )
 
-        assert SharedReturnTypeError is not ExcReturnTypeError, (
-            "bug confirmed: _shared.ReturnTypeError 和 exceptions.ReturnTypeError "
-            "是不同的类对象，会导致异常捕获失败"
+        assert SharedReturnTypeError is ExcReturnTypeError, (
+            "ReturnTypeError should be the same class from both modules"
         )
 
 

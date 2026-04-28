@@ -181,3 +181,4 @@ docs/data_source_validation_proposal/
 .claude/
 
 data_cache*
+venv312/

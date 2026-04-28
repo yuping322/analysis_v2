@@ -13,26 +13,28 @@ from ..indicators import rsi, macd
 def _find_local_extrema(series: pd.Series, window: int = 5) -> Tuple[pd.Series, pd.Series]:
     """
     找局部极值点（向量化实现）
-    
+
     Args:
         series: 数据序列
         window: 判断窗口
-    
+
     Returns:
         (局部高点, 局部低点) 布尔序列
     """
-    if series.nunique() == 1:
+    if series.nunique() <= 1:
         return pd.Series(False, index=series.index), pd.Series(False, index=series.index)
-    
+
     rolling_max = series.rolling(window=window, min_periods=window).max()
     rolling_min = series.rolling(window=window, min_periods=window).min()
 
-    local_high = (series == rolling_max) & (series >= series.shift(1))
-    local_low = (series == rolling_min) & (series <= series.shift(1))
+    local_high = (series == rolling_max) & (series >= series.shift(1)) & (series >= series.shift(-1))
+    local_low = (series == rolling_min) & (series <= series.shift(1)) & (series <= series.shift(-1))
 
     local_high.iloc[:window] = False
     local_low.iloc[:window] = False
-    
+    local_high.iloc[-window:] = False
+    local_low.iloc[-window:] = False
+
     return local_high, local_low
 
 

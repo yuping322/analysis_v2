@@ -844,7 +844,8 @@ class FinancingCashGrowthRateFactor(FactorBase):
         if fcf_ttm_factor is None:
             return pd.Series(dtype=float)
 
-        fcf_ttm = fcf_ttm_factor.compute(symbol, end_date=None, **kwargs)
+        sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
+        fcf_ttm = fcf_ttm_factor.compute(symbol, end_date=None, **sub_kwargs)
         if fcf_ttm.empty:
             return pd.Series(dtype=float)
 
@@ -1602,7 +1603,8 @@ class NetOperateCashflowGrowthRateFactor(FactorBase):
         if ocf_ttm_factor is None:
             return pd.Series(dtype=float)
 
-        ocf_ttm = ocf_ttm_factor.compute(symbol, end_date=None, **kwargs)
+        sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
+        ocf_ttm = ocf_ttm_factor.compute(symbol, end_date=None, **sub_kwargs)
         if ocf_ttm.empty:
             return pd.Series(dtype=float)
 
@@ -3101,7 +3103,8 @@ class TotalProfitGrowthRateFactor(FactorBase):
         if tp_ttm_factor is None:
             return pd.Series(dtype=float)
 
-        tp_ttm = tp_ttm_factor.compute(symbol, end_date=None, **kwargs)
+        sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
+        tp_ttm = tp_ttm_factor.compute(symbol, end_date=None, **sub_kwargs)
         if tp_ttm.empty:
             return pd.Series(dtype=float)
 

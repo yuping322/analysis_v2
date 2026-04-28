@@ -11,6 +11,13 @@
 """
 from typing import List, Optional, Dict, Literal
 from datetime import datetime
+
+def _str_to_datetime(s: Optional[str]) -> Optional[str]:
+    if s is None:
+        return None
+    if isinstance(s, datetime):
+        return s
+    return datetime.strptime(s, "%Y-%m-%d")
 import logging
 import warnings
 import pandas as pd
@@ -53,8 +60,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_stock_daily(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: Literal["qfq", "hfq", "none"] = "qfq",
     ) -> pd.DataFrame:
@@ -63,14 +70,14 @@ class Jk2btDataAdapter(AbstractDataSource):
         
         from jk2bt.data.market.stock import get_stock_daily
         
-        df = get_stock_daily(symbol, start=start_date, end=end_date, count=count, adjust=adjust)
+        df = get_stock_daily(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date), count=count, adjust=adjust)
         return self._normalize_ohlcv(df)
 
     def get_stock_daily_batch(
         self,
         symbols: List[str],
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: Literal["qfq", "hfq", "none"] = "qfq",
     ) -> Dict[str, pd.DataFrame]:
@@ -122,8 +129,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_valuation(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取股票估值数据"""
         self._require_available()
@@ -164,8 +171,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_valuation_batch(
         self,
         symbols: List[str],
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> Dict[str, pd.DataFrame]:
         """批量获取多只股票的估值数据"""
         result = {}
@@ -180,8 +187,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取指数估值数据"""
         self._require_available()
@@ -226,8 +233,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取预计算的财务指标数据"""
         self._require_available()
@@ -267,8 +274,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
         count: Optional[int] = None,
     ) -> pd.DataFrame:
         """获取指数日线数据"""
@@ -276,7 +283,7 @@ class Jk2btDataAdapter(AbstractDataSource):
         
         try:
             from jk2bt.data.market.index import get_index_daily
-            df = get_index_daily(symbol, start=start_date, end=end_date)
+            df = get_index_daily(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
             return self._normalize_ohlcv(df)
         except ImportError:
             warnings.warn("get_index_daily not available in jk2bt.data")
@@ -295,8 +302,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取行业指数日线数据"""
         self._require_available()
@@ -343,8 +350,8 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取国债收益率数据"""
         self._require_available()
@@ -380,15 +387,15 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取个股资金流向数据"""
         self._require_available()
         
         try:
             from jk2bt.data.market.money_flow import get_money_flow
-            df = get_money_flow(symbol, start=start_date, end=end_date)
+            df = get_money_flow(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
             return self._normalize_money_flow(df)
         except ImportError:
             warnings.warn("get_money_flow not available in jk2bt.data")
@@ -396,15 +403,15 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_north_money(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取北向资金数据"""
         self._require_available()
         
         try:
             from jk2bt.data.market.north_money import get_north_money
-            df = get_north_money(start=start_date, end=end_date)
+            df = get_north_money(start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
             return self._normalize_north_money(df)
         except ImportError:
             warnings.warn("get_north_money not available in jk2bt.data")
@@ -413,15 +420,15 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取北向资金持股数据"""
         self._require_available()
         
         try:
             from jk2bt.data.market.north_money import get_north_money_holdings
-            df = get_north_money_holdings(symbol, start=start_date, end=end_date)
+            df = get_north_money_holdings(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
             return self._normalize_north_money_holdings(df)
         except ImportError:
             warnings.warn("get_north_money_holdings not available in jk2bt.data")
@@ -431,15 +438,15 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DatetimeIndex:
         """获取交易日历"""
         self._require_available()
         
         try:
             from jk2bt.data.market.stock import get_trading_calendar
-            return get_trading_calendar(start=start_date, end=end_date)
+            return get_trading_calendar(start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
         except ImportError:
             warnings.warn("get_trading_calendar not available in jk2bt.data")
             return pd.DatetimeIndex([])
@@ -461,8 +468,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取AH股溢价数据"""
         self._require_available()
@@ -479,15 +486,15 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取融资融券数据"""
         self._require_available()
         
         try:
             from jk2bt.data.finance.margin import get_margin_trading
-            df = get_margin_trading(symbol, start=start_date, end=end_date)
+            df = get_margin_trading(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
             return self._normalize_margin_trading(df)
         except ImportError:
             warnings.warn("get_margin_trading not available in jk2bt.data")
@@ -496,15 +503,15 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取分析师盈利预测数据"""
         self._require_available()
         
         try:
             from jk2bt.data.finance.analyst_forecast import get_analyst_forecast
-            df = get_analyst_forecast(symbol, start=start_date, end=end_date)
+            df = get_analyst_forecast(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
             if df is None or df.empty:
                 return pd.DataFrame()
             return self._normalize_analyst_forecast(df)
@@ -515,15 +522,15 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取股东人数及户均持股数据"""
         self._require_available()
         
         try:
             from jk2bt.data.finance.shareholder import get_shareholder_data
-            df = get_shareholder_data(symbol, start=start_date, end=end_date)
+            df = get_shareholder_data(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
             if df is None or df.empty:
                 return pd.DataFrame()
             return self._normalize_shareholder_data(df)
@@ -534,15 +541,15 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取宏观经济指标数据"""
         self._require_available()
         
         try:
             from jk2bt.data.macro import get_macro_indicator
-            df = get_macro_indicator(indicator_type, start=start_date, end=end_date)
+            df = get_macro_indicator(indicator_type, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
             if df is None or df.empty:
                 return pd.DataFrame()
             return self._normalize_macro_indicator(df)
@@ -553,15 +560,15 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_limit_list(
         self,
         symbol: str,
-        start_date: Optional[datetime] = None,
-        end_date: Optional[datetime] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取涨跌停数据"""
         self._require_available()
         
         try:
             from jk2bt.data.market.stock import get_limit_list
-            df = get_limit_list(symbol, start=start_date, end=end_date)
+            df = get_limit_list(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date))
             return self._normalize_limit_list(df)
         except ImportError:
             warnings.warn("get_limit_list not available in jk2bt.data")

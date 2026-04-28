@@ -133,7 +133,7 @@ _METHOD_PRIORITY = {
     "get_valuation_batch": ["akshare", "eastmoney", "tushare", "jk2bt", "lixinger"],
     "get_index_valuation": ["akshare", "eastmoney", "jk2bt", "lixinger"],
 
-    "get_financial": ["eastmoney", "akshare", "lixinger", "tushare", "jk2bt"],
+    "get_financial": ["akshare", "eastmoney", "lixinger", "tushare", "jk2bt"],
     "get_finance_indicators": ["akshare", "eastmoney", "tushare", "jk2bt", "lixinger"],
     "get_dividend": ["eastmoney", "lixinger", "tushare", "akshare"],
 

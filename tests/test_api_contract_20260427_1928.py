@@ -115,8 +115,14 @@ class TestAbstractDataSourceContract(unittest.TestCase):
                     result = method("000001.SZ", "2024-01-02")
                 elif method_name == 'get_call_auction':
                     result = method("000001.SZ", "2024-01-02")
+                elif method_name == 'get_dividend':
+                    result = method("000001.SZ")
                 elif method_name == 'get_market_spot':
                     result = method("2024-01-02")
+                elif method_name == 'get_bond_yield':
+                    result = method(start_date="2024-01-01", end_date="2024-01-05")
+                elif method_name == 'get_north_money':
+                    result = method(start_date="2024-01-01", end_date="2024-01-05")
                 else:
                     result = method("000001.SZ", start_date="2024-01-01", end_date="2024-01-05")
 

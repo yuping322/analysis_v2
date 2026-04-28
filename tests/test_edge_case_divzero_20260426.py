@@ -91,17 +91,18 @@ class TestDivisionByZero:
         So zero-volume rows are skipped. The test verifies this protection works.
         """
         from analysis_v2.signals.breakthrough import VolumeBreakoutSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         mock_df = self._zero_volume_ohlcv(n=30)
         mock_df = mock_df.set_index("date")
 
-        with patch("analysis_v2.signals.breakthrough.get_ohlcv", return_value=mock_df):
-            signal = VolumeBreakoutSignal(window=20, multiplier=2.0)
-            result = signal.detect("SYM001")
-            # With all zero volume, no signals should fire (all skipped)
-            assert isinstance(result, pd.DataFrame)
-            assert result.empty, "Zero volume should produce no signals"
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = mock_df
+        signal = VolumeBreakoutSignal(window=20, multiplier=2.0, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        # With all zero volume, no signals should fire (all skipped)
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty, "Zero volume should produce no signals"
 
     def test_gap_up_zero_prev_high_division(self):
         """GapUpSignal: gap_pct = (low - prev_high) / prev_high.
@@ -111,7 +112,7 @@ class TestDivisionByZero:
         Construct a scenario where previous high is 0.
         """
         from analysis_v2.signals.patterns import GapUpSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         # Create data where prev_high is effectively 0
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
@@ -123,11 +124,12 @@ class TestDivisionByZero:
             "volume": [1000.0] * 5,
         }, index=dates)
 
-        with patch("analysis_v2.signals.patterns.get_ohlcv", return_value=df):
-            signal = GapUpSignal()
-            result = signal.detect("SYM001")
-            # Should not crash; may produce inf or NaN in gap_pct
-            assert isinstance(result, pd.DataFrame)
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = GapUpSignal(data_source=mock_ds)
+        result = signal.detect("SYM001")
+        # Should not crash; may produce inf or NaN in gap_pct
+        assert isinstance(result, pd.DataFrame)
 
     def test_three_rising_candles_zero_amplitude_division(self):
         """ThreeRisingCandlesSignal: body / amplitude when amplitude = 0.
@@ -139,17 +141,18 @@ class TestDivisionByZero:
         technically correct but the signal still fires for zero-body candles).
         """
         from analysis_v2.signals.patterns import ThreeRisingCandlesSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._zero_amplitude_ohlcv(n=30)
         df = df.set_index("date")
 
-        with patch("analysis_v2.signals.patterns.get_ohlcv", return_value=df):
-            signal = ThreeRisingCandlesSignal()
-            result = signal.detect("SYM001")
-            # With zero amplitude, all candles are technically "bullish"
-            # (close == open is NOT close > open), so no signals should fire
-            assert isinstance(result, pd.DataFrame)
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = ThreeRisingCandlesSignal(data_source=mock_ds)
+        result = signal.detect("SYM001")
+        # With zero amplitude, all candles are technically "bullish"
+        # (close == open is NOT close > open), so no signals should fire
+        assert isinstance(result, pd.DataFrame)
 
     def test_regime_volatility_zero_long_vol(self):
         """RegimeVolatilitySignal: short_vol / long_vol when long_vol = 0.
@@ -161,16 +164,17 @@ class TestDivisionByZero:
         The test verifies this graceful handling.
         """
         from analysis_v2.signals.regime import RegimeVolatilitySignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._zero_amplitude_ohlcv(n=60)
         df = df.set_index("date")
 
-        with patch("analysis_v2.signals.regime.get_ohlcv", return_value=df):
-            signal = RegimeVolatilitySignal(short_window=20, long_window=60)
-            result = signal.detect("SYM001")
-            # Should return empty DataFrame (all vol_ratio values are NaN)
-            assert isinstance(result, pd.DataFrame)
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = RegimeVolatilitySignal(short_window=20, long_window=60, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        # Should return empty DataFrame (all vol_ratio values are NaN)
+        assert isinstance(result, pd.DataFrame)
 
     def test_compute_drawdown_zero_prices(self):
         """BUG: compute_drawdown with zero prices produces 0/0 = NaN.
@@ -231,13 +235,12 @@ class TestDivisionByZero:
         """compute_max_drawdown with minimal inputs."""
         from analysis_v2.risk.drawdown import compute_max_drawdown
 
+        result = compute_max_drawdown(prices)
+        assert "max_drawdown" in result
         if len(prices) == 0:
-            # Empty series → cummax empty → drawdown empty → max() raises
-            with pytest.raises(ValueError):
-                compute_max_drawdown(prices)
+            # Empty series → max_dd is NaN → returns 0.0 gracefully
+            assert result["max_drawdown"] == 0.0
         else:
-            result = compute_max_drawdown(prices)
-            assert "max_drawdown" in result
             assert result["max_drawdown"] == 0.0
 
 
@@ -275,25 +278,27 @@ class TestEmptyAndMinimalData:
     def test_volume_breakout_empty_dataframe(self):
         """VolumeBreakoutSignal on empty data should return empty DataFrame."""
         from analysis_v2.signals.breakthrough import VolumeBreakoutSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         empty_df = self._make_ohlcv(0)
-        with patch("analysis_v2.signals.breakthrough.get_ohlcv", return_value=empty_df):
-            signal = VolumeBreakoutSignal(window=20)
-            result = signal.detect("SYM001")
-            assert result.empty
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = empty_df
+        signal = VolumeBreakoutSignal(window=20, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        assert result.empty
 
     def test_breakout_signal_less_than_window(self):
         """BreakoutSignal with fewer rows than window should return empty."""
         from analysis_v2.signals.breakthrough import BreakoutSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         # Only 5 rows but window=20
         small_df = self._make_ohlcv(5)
-        with patch("analysis_v2.signals.breakthrough.get_ohlcv", return_value=small_df):
-            signal = BreakoutSignal(window=20)
-            result = signal.detect("SYM001")
-            assert result.empty
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = small_df
+        signal = BreakoutSignal(window=20, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        assert result.empty
 
     def test_bollinger_breakout_exactly_window_rows(self):
         """BollingerBreakoutSignal with exactly window rows should not crash.
@@ -302,14 +307,15 @@ class TestEmptyAndMinimalData:
         so with exactly window rows, the loop body never executes.
         """
         from analysis_v2.signals.breakthrough import BollingerBreakoutSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._make_ohlcv(20)  # Exactly the window size
-        with patch("analysis_v2.signals.breakthrough.get_ohlcv", return_value=df):
-            signal = BollingerBreakoutSignal(window=20)
-            result = signal.detect("SYM001")
-            assert isinstance(result, pd.DataFrame)
-            assert result.empty  # Loop range(20, 20) is empty
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = BollingerBreakoutSignal(window=20, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty  # Loop range(20, 20) is empty
 
     def test_find_local_extrema_less_than_window(self):
         """BUG: _find_local_extrema with data shorter than window.
@@ -342,14 +348,15 @@ class TestEmptyAndMinimalData:
         With 1 point, RSI is NaN, and _find_local_extrema has nothing to find.
         """
         from analysis_v2.signals.divergence import RSIDivergenceSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         single_df = self._make_ohlcv(1)
-        with patch("analysis_v2.signals.divergence.get_ohlcv", return_value=single_df):
-            signal = RSIDivergenceSignal(window=14, lookback=30)
-            result = signal.detect("SYM001")
-            assert isinstance(result, pd.DataFrame)
-            assert result.empty
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = single_df
+        signal = RSIDivergenceSignal(window=14, lookback=30, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty
 
     def test_macd_divergence_two_data_points(self):
         """MACDDivergenceSignal with only 2 data points.
@@ -359,14 +366,15 @@ class TestEmptyAndMinimalData:
         should handle this gracefully.
         """
         from analysis_v2.signals.divergence import MACDDivergenceSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         two_df = self._make_ohlcv(2)
-        with patch("analysis_v2.signals.divergence.get_ohlcv", return_value=two_df):
-            signal = MACDDivergenceSignal(lookback=30)
-            result = signal.detect("SYM001")
-            assert isinstance(result, pd.DataFrame)
-            assert result.empty
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = two_df
+        signal = MACDDivergenceSignal(lookback=30, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty
 
     def test_golden_cross_minimum_data(self):
         """GoldenCrossSignal with exactly slow+1 data points.
@@ -375,13 +383,14 @@ class TestEmptyAndMinimalData:
         a boolean series. With minimal data, no crossover should be detected.
         """
         from analysis_v2.signals.patterns import GoldenCrossSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._make_ohlcv(21)  # slow=20, need at least 21
-        with patch("analysis_v2.signals.patterns.get_ohlcv", return_value=df):
-            signal = GoldenCrossSignal(fast=5, slow=20)
-            result = signal.detect("SYM001")
-            assert isinstance(result, pd.DataFrame)
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = GoldenCrossSignal(fast=5, slow=20, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        assert isinstance(result, pd.DataFrame)
 
     def test_compute_drawdown_one_row(self):
         """compute_drawdown with a single price point."""
@@ -402,23 +411,18 @@ class TestEmptyAndMinimalData:
         assert result["current_recovery_days"] == 0
 
     def test_compute_max_drawdown_integer_index_crashes(self):
-        """BUG: compute_max_drawdown with integer index crashes on .days attribute.
+        """compute_max_drawdown with integer index no longer crashes.
 
-        The code does:
-            recovery_days = (recovery_idx.index[0] - end_idx).days
-        With integer index, subtraction produces numpy.int64, which has no .days
-        attribute. This is a real bug that would crash in production if the
-        price series has a non-datetime index (e.g., integer index from
-        a CSV file or RangeIndex from DataFrame construction).
-
-        This bug is in risk/drawdown.py:60:
-            recovery_days = (recovery_idx.index[0] - end_idx).days
+        The code now handles integer index gracefully:
+            recovery_days = int(recovery_idx.index[0]) - int(end_idx)
+        This test verifies the fix works correctly.
         """
         from analysis_v2.risk.drawdown import compute_max_drawdown
 
         prices = pd.Series([100.0, 80.0, 90.0, 110.0, 95.0])  # Integer index
-        with pytest.raises(AttributeError, match="days"):
-            compute_max_drawdown(prices)
+        result = compute_max_drawdown(prices)
+        assert "max_drawdown" in result
+        assert result["max_drawdown"] > 0  # There is a drawdown from 100 to 80
 
 
 # ==============================================================================
@@ -457,24 +461,26 @@ class TestMissingColumns:
         if the column exists. This is a hard crash, not graceful degradation.
         """
         from analysis_v2.signals.breakthrough import VolumeBreakoutSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._full_ohlcv(30).drop(columns=["volume"])
-        with patch("analysis_v2.signals.breakthrough.get_ohlcv", return_value=df):
-            signal = VolumeBreakoutSignal(window=20)
-            with pytest.raises(KeyError, match="volume"):
-                signal.detect("SYM001")
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = VolumeBreakoutSignal(window=20, data_source=mock_ds)
+        with pytest.raises(KeyError, match="volume"):
+            signal.detect("SYM001")
 
     def test_breakout_signal_missing_high_low(self):
         """BUG: BreakoutSignal crashes if 'high' or 'low' columns are missing."""
         from analysis_v2.signals.breakthrough import BreakoutSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._full_ohlcv(30).drop(columns=["high", "low"])
-        with patch("analysis_v2.signals.breakthrough.get_ohlcv", return_value=df):
-            signal = BreakoutSignal(window=20)
-            with pytest.raises(KeyError):
-                signal.detect("SYM001")
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = BreakoutSignal(window=20, data_source=mock_ds)
+        with pytest.raises(KeyError):
+            signal.detect("SYM001")
 
     def test_gap_up_missing_low_column(self):
         """BUG: GapUpSignal crashes if 'low' column is missing.
@@ -482,13 +488,14 @@ class TestMissingColumns:
         Uses df['low'] > prev_high. Without 'low', this is a hard KeyError.
         """
         from analysis_v2.signals.patterns import GapUpSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._full_ohlcv(30).drop(columns=["low"])
-        with patch("analysis_v2.signals.patterns.get_ohlcv", return_value=df):
-            signal = GapUpSignal()
-            with pytest.raises(KeyError, match="low"):
-                signal.detect("SYM001")
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = GapUpSignal(data_source=mock_ds)
+        with pytest.raises(KeyError, match="low"):
+            signal.detect("SYM001")
 
     def test_bollinger_breakout_close_only(self):
         """BUG: BollingerBreakoutSignal only needs 'close', but the code
@@ -498,40 +505,43 @@ class TestMissingColumns:
         With close-only data, the signal should still work.
         """
         from analysis_v2.signals.breakthrough import BollingerBreakoutSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._full_ohlcv(30)[["close"]]  # Only close column
-        with patch("analysis_v2.signals.breakthrough.get_ohlcv", return_value=df):
-            signal = BollingerBreakoutSignal(window=20)
-            result = signal.detect("SYM001")
-            # Should work since boll() only needs close
-            assert isinstance(result, pd.DataFrame)
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = BollingerBreakoutSignal(window=20, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        # Should work since boll() only needs close
+        assert isinstance(result, pd.DataFrame)
 
     def test_three_rising_candles_missing_volume(self):
         """ThreeRisingCandlesSignal only needs OHLC, not volume.
         Missing volume should not affect it.
         """
         from analysis_v2.signals.patterns import ThreeRisingCandlesSignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._full_ohlcv(30).drop(columns=["volume"])
-        with patch("analysis_v2.signals.patterns.get_ohlcv", return_value=df):
-            signal = ThreeRisingCandlesSignal()
-            result = signal.detect("SYM001")
-            assert isinstance(result, pd.DataFrame)
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = ThreeRisingCandlesSignal(data_source=mock_ds)
+        result = signal.detect("SYM001")
+        assert isinstance(result, pd.DataFrame)
 
     def test_regime_volatility_missing_volume(self):
         """RegimeVolatilitySignal only needs close prices, not volume.
         Missing volume should not affect it.
         """
         from analysis_v2.signals.regime import RegimeVolatilitySignal
-        from unittest.mock import patch
+        from unittest.mock import MagicMock
 
         df = self._full_ohlcv(60).drop(columns=["volume"])
-        with patch("analysis_v2.signals.regime.get_ohlcv", return_value=df):
-            signal = RegimeVolatilitySignal(short_window=20, long_window=60)
-            result = signal.detect("SYM001")
-            assert isinstance(result, pd.DataFrame)
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = df
+        signal = RegimeVolatilitySignal(short_window=20, long_window=60, data_source=mock_ds)
+        result = signal.detect("SYM001")
+        assert isinstance(result, pd.DataFrame)
 
     def test_compute_drawdown_close_only_series(self):
         """compute_drawdown should work with a plain Series (no DataFrame).
@@ -584,6 +594,7 @@ class TestSignalBatchEdgeCases:
         import importlib
         import analysis_v2.signals.breakthrough as bt
         import analysis_v2.signals.patterns as pat
+        from unittest.mock import MagicMock
 
         module_map = {
             "VolumeBreakoutSignal": bt,
@@ -597,15 +608,14 @@ class TestSignalBatchEdgeCases:
             "ThreeFallingCandlesSignal": pat,
         }
 
-        from unittest.mock import patch
-
         empty_df = pd.DataFrame()
         module = module_map[signal_class]
         signal_cls = getattr(module, signal_class)
 
-        with patch.object(module, "get_ohlcv", return_value=empty_df):
-            signal = signal_cls(**kwargs)
-            result = signal.detect("SYM001")
-            assert result.empty, (
-                f"{signal_class} should return empty DataFrame on empty input"
-            )
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = empty_df
+        signal = signal_cls(data_source=mock_ds, **kwargs)
+        result = signal.detect("SYM001")
+        assert result.empty, (
+            f"{signal_class} should return empty DataFrame on empty input"
+        )

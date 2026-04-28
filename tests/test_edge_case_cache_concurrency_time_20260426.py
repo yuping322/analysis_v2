@@ -253,7 +253,7 @@ class TestConcurrentCompetition:
         assert not errors, f"Concurrent writes raised exceptions: {errors}"
 
         # Verify each category has its own data
-        for cat, expected in [("cat_a", {1.0}), ("cat_b", {10.0}), ("cat_c", {100.0})]:
+        for cat, expected in [("cat_a", {1.0, 2.0, 3.0}), ("cat_b", {10.0, 20.0, 30.0}), ("cat_c", {100.0, 200.0, 300.0})]:
             r = temp_store.read(date, cat)
             assert not r.empty, f"Category {cat} is empty after concurrent write"
             assert set(r["val"]) == expected, (

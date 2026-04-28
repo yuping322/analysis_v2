@@ -51,7 +51,7 @@ class FactorComputer:
         """
         from .config import ALL_FACTORS, POSTPROCESS
 
-        self.factor_names = factor_names or ALL_FACTORS
+        self.factor_names = ALL_FACTORS if factor_names is None else factor_names
         self.postprocess = postprocess or POSTPROCESS
         self.lookback_days = lookback_days
         self.preprocessor = Preprocessor()

@@ -163,3 +163,42 @@ class FactorCacheManager:
             "Invalidated %d files for date=%s category=%s", deleted, date, category
         )
         return deleted
+
+    # ── Delegated store methods ──────────────────────────────────────
+
+    def read(
+        self,
+        date: str,
+        category: str,
+        symbols: list[str] | None = None,
+        factors: list[str] | None = None,
+    ) -> pd.DataFrame:
+        return self.store.read(date, category, symbols, factors)
+
+    def read_range(
+        self,
+        start: str,
+        end: str,
+        category: str,
+        symbols: list[str] | None = None,
+    ) -> pd.DataFrame:
+        return self.store.read_range(start, end, category, symbols)
+
+    def write_temp(
+        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None
+    ) -> Path:
+        return self.store.write_temp(date, category, data, pid)
+
+    def write(
+        self, date: str, data: pd.DataFrame, meta: dict | None = None
+    ) -> Path:
+        return self.store.write(date, data, meta)
+
+    def get_date_dir(self, date: str) -> Path:
+        return self.store.get_date_dir(date)
+
+    def delete(self, date: str) -> bool:
+        return self.store.delete(date)
+
+    def close(self):
+        self.store.close()

@@ -10,31 +10,20 @@ import argparse
 import logging
 import sys
 from datetime import datetime, timedelta
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# 加载项目根目录的 .env 文件
+project_root = Path(__file__).parent.parent
+load_dotenv(project_root / ".env")
 
 from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.daily_job.runner import run_range
 from analysis_v2.daily_job.config import DEFAULT_SYMBOLS
+from analysis_v2.data import get_trading_calendar
 
 logger = logging.getLogger(__name__)
-
-
-def get_trading_dates(start_date: str, end_date: str) -> list:
-    """获取指定日期范围内的交易日列表"""
-    from analysis_v2.core.config import DEFAULT_DATA_SOURCE
-    
-    if DEFAULT_DATA_SOURCE == "auto":
-        from analysis_v2.data.router import AutoDataSource
-        DataSourceContext.set_data_source(AutoDataSource())
-    elif DEFAULT_DATA_SOURCE == "akshare":
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-        DataSourceContext.set_data_source(AKShareDataSource())
-    else:
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-        DataSourceContext.set_data_source(AKShareDataSource())
-    
-    from analysis_v2.data import get_trading_calendar
-    calendar = get_trading_calendar(start_date=start_date, end_date=end_date)
-    return sorted([d.strftime("%Y-%m-%d") for d in calendar])
 
 
 def main():
@@ -60,7 +49,8 @@ def main():
     logger.info("日期范围: %s ~ %s", start_str, end_str)
     logger.info("=" * 60)
 
-    trading_dates = get_trading_dates(start_str, end_str)
+    calendar = get_trading_calendar(start_date=start_str, end_date=end_str)
+    trading_dates = sorted([d.strftime("%Y-%m-%d") for d in calendar])
     logger.info("共找到 %d 个交易日", len(trading_dates))
 
     if not trading_dates:

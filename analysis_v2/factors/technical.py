@@ -77,6 +77,22 @@ class MA20Factor(FactorBase):
         return _trim_result(result, count)
 
 
+@FactorRegistry.register("ema_5", aliases=["EMA5", "ema5"])
+class EMA5Factor(FactorBase):
+    name = "ema_5"
+    category = "technical"
+    description = "5日指数移动平均线"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ema(df['close'], 5)
+        return _trim_result(result, count)
+
+
 @FactorRegistry.register("ema_12", aliases=["EMA12", "ema12"])
 class EMA12Factor(FactorBase):
     name = "ema_12"
@@ -246,6 +262,54 @@ def _cci(high, low, close, window):
     tp_mean = tp.rolling(window=window).mean()
     tp_mad = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
     return (tp - tp_mean) / (0.015 * tp_mad.replace(0, np.nan))
+
+
+@FactorRegistry.register("mac_5", aliases=["MAC5", "mac5"])
+class MAC5Factor(FactorBase):
+    name = "mac_5"
+    category = "technical"
+    description = "5日移动平均线"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['close'], 5)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("mac_10", aliases=["MAC10", "mac10"])
+class MAC10Factor(FactorBase):
+    name = "mac_10"
+    category = "technical"
+    description = "10日移动平均线"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['close'], 10)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("mac_20", aliases=["MAC20", "mac20"])
+class MAC20Factor(FactorBase):
+    name = "mac_20"
+    category = "technical"
+    description = "20日移动平均线"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ma(df['close'], 20)
+        return _trim_result(result, count)
 
 
 @FactorRegistry.register("mac_60", aliases=["MAC60", "mac60"])

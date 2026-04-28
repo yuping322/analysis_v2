@@ -71,6 +71,60 @@ POSTPROCESS = {
     "rank": {"enabled": False},
 }
 
+FLATTEN_CONFIG = {
+    "daily": {
+        "enabled": True,
+        "max_lag": 60,
+        "fields": ["close", "open", "high", "low", "volume", "amount"],
+    },
+    "valuation": {
+        "enabled": True,
+        "max_lag": 30,
+        "fields": ["pe_ratio", "pb_ratio", "market_cap"],
+    },
+    "finance_indicators": {
+        "enabled": True,
+        "max_lag": 0,  # 0 means latest only
+        "fields": ["roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset",
+                   "current_ratio", "quick_ratio", "asset_turnover", "inventory_turnover", "receivables_turnover"],
+    },
+    "money_flow": {
+        "enabled": True,
+        "max_lag": 20,
+        "fields": ["net_inflow", "net_inflow_large", "net_inflow_super"],
+    },
+    "north_holdings": {
+        "enabled": True,
+        "max_lag": 0,
+        "fields": ["hold_shares", "hold_ratio", "hold_amount"],
+    },
+    "industry": {
+        "enabled": True,
+        "max_lag": 0,
+        "fields": ["industry", "industry_code"],
+    },
+    "shareholder": {
+        "enabled": True,
+        "max_lag": 0,
+        "fields": ["num_shareholders", "num_shareholders_change"],
+    },
+    "analyst_forecast": {
+        "enabled": True,
+        "max_lag": 0,
+        "fields": ["eps_mean", "num_analysts"],
+    },
+    "financial_income": {
+        "enabled": True,
+        "max_lag": 0,
+        "fields": ["net_profit", "operating_revenue"],
+    },
+    "financial_balance": {
+        "enabled": True,
+        "max_lag": 0,
+        "fields": ["total_assets", "total_liabilities"],
+    },
+}
+
 FACTOR_CONFIG = {
     "factors": ALL_FACTORS,
     "postprocess": POSTPROCESS,

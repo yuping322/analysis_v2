@@ -51,8 +51,6 @@ def _print_table(df: pd.DataFrame) -> None:
             if w > col_widths[i]:
                 col_widths[i] = w
 
-    header = "  ".join(c.ljust(col_widths[i] + _display_width(c) - len(c) if _display_width(c) != len(c) else col_widths[i]) for i, c in enumerate(cols))
-    # Simpler approach: pad with spaces accounting for CJK
     def _pad(s: str, width: int) -> str:
         dw = _display_width(s)
         return s + " " * max(0, width - dw)
@@ -241,33 +239,33 @@ def _to_json(result: Any) -> str:
 def _to_human(result: Any, title: str = "Result") -> None:
     """格式化打印人可读结果"""
     from analysis_v2.factors.api.result import FactorResult
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f" {title}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     if isinstance(result, pd.DataFrame):
         if result.empty:
             print("No data")
             return
         print(f"Shape: {result.shape}  |  Columns: {len(result.columns)}")
-        print(result.head(20).to_string(index=False))
+        _print_table(result.head(20))
     elif isinstance(result, FactorResult):
         df_wide = result.to_wide()
         if not df_wide.empty:
             print(f"\n[Wide] Shape: {df_wide.shape}")
-            print(df_wide.tail(10).to_string())
+            _print_table(df_wide.tail(10))
         df_long = result.to_long()
         if not df_long.empty:
             print(f"\n[Long] Shape: {df_long.shape}")
-            print(df_long.head(20).to_string())
+            _print_table(df_long.head(20))
         summary = result.summary()
         if summary is not None and not summary.empty:
             print(f"\n[Summary]")
-            print(summary.to_string())
+            _print_table(summary)
     elif isinstance(result, pd.Series):
-        print(result.tail(20).to_string())
+        _print_table(result.tail(20).to_frame())
     else:
         print(result)
-    print(f"{'='*60}\n")
+    print(f"{'=' * 60}\n")
 
 
 def cmd_list(args: argparse.Namespace) -> int:

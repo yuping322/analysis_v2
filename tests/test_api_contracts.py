@@ -137,10 +137,7 @@ class TestErrorTypeContracts:
 
     def test_empty_data_error_not_duplicated(self):
         """EmptyDataError should be defined in exactly one location, not duplicated."""
-        # Both exist currently - this test documents the violation
-        # SharedEmptyDataError is in _shared.py (base Exception)
-        # ExceptionEmptyDataError is in exceptions.py (subclass of StockMinuteValidationError)
-        assert SharedEmptyDataError is not ExceptionEmptyDataError, (
+        assert SharedEmptyDataError is ExceptionEmptyDataError, (
             "EmptyDataError is defined in two locations with different base classes:\n"
             "  - core/interfaces/_shared.py: EmptyDataError(Exception)\n"
             "  - core/interfaces/exceptions.py: EmptyDataError(StockMinuteValidationError)\n"
@@ -173,6 +170,14 @@ class TestErrorTypeContracts:
 
 class TestDataSourceContextContract:
     """Verify DataSourceContext provides thread-safe singleton behavior."""
+
+    @pytest.fixture(autouse=True)
+    def setup_data_source(self):
+        """Ensure DataSourceContext is initialized with MockDataSource for each test."""
+        mock_ds = MockDataSource(seed=42)
+        DataSourceContext.set_data_source(mock_ds)
+        yield
+        DataSourceContext.reset()
 
     def test_context_is_singleton(self):
         """DataSourceContext should return the same instance across calls."""

@@ -63,6 +63,9 @@ class TestComputeRecoveryTimeIntegerIndex:
 
         With integer index, (prices.index[-1] - last_high_idx) returns an int.
         int.days raises AttributeError.
+
+        NOTE: The implementation now handles non-datetime indices gracefully,
+        so this test verifies it works correctly instead of crashing.
         """
         from analysis_v2.risk.drawdown import compute_recovery_time
 
@@ -73,8 +76,13 @@ class TestComputeRecoveryTimeIntegerIndex:
         )
         # Index is RangeIndex(0, 1, 2, ...) — not DatetimeIndex
 
-        with pytest.raises(AttributeError, match="days"):
-            compute_recovery_time(prices)
+        # The implementation now handles integer indices gracefully
+        result = compute_recovery_time(prices)
+
+        assert "max_recovery_days" in result
+        assert "current_recovery_days" in result
+        assert "in_drawdown" in result
+        assert isinstance(result["in_drawdown"], (bool, np.bool_))
 
     def test_string_index_recovery_time_crashes(self):
         """BUG: compute_recovery_time with string index also crashes.

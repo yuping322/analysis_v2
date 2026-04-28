@@ -38,15 +38,7 @@ EXTRA_MAPPING = {
     "book_to_price_ratio": "book_to_price",
     "debt_to_assets": "debt_to_asset_ratio",
     "raw_beta": "beta",
-    "EMA5": "ema_5",
-    "MAC5": "mac_5",
-    "MAC10": "mac_10",
-    "MAC20": "mac_20",
-    "MAC60": "mac_60",
-    "MAC120": "mac_120",
-    "MFI14": "talib_MFI_14",
-    "cash_earnings_to_price_ratio": "cfo_to_ev",
-    "predicted_earnings_to_price_ratio": "predicted_earnings_to_price_ratio",
+    "predicted_earnings_to_price_ratio": "earnings_yield",
     "earnings_to_price_ratio": "earnings_yield",
     "book_leverage": "leverage",
     "market_leverage": "leverage",
@@ -56,16 +48,25 @@ EXTRA_MAPPING = {
     "long_term_predicted_earnings_growth": "earnings_growth",
     "short_term_predicted_earnings_growth": "earnings_growth",
     "net_profit_to_total_operate_revenue_ttm": "net_profit_ratio",
-    "net_profit_growth_rate": "np_parent_company_owners_growth_rate",
+    "net_profit_growth_rate": "np_parent_growth",
     "operating_revenue_growth_rate": "total_operating_revenue_ttm",
     "asset_turnover_ttm": "total_asset_turnover_rate",
+    "relative_strength": "log_return_1",
+    "cumulative_range": "cumulative_range",
+    "historical_sigma": "historical_sigma",
+    "MFI14": "talib_MFI_14",
+    "cash_earnings_to_price_ratio": "cfo_to_ev",
 }
 
 
-def auto_map(csv_name: str, registered: set) -> str | None:
+def auto_map(csv_name: str, registered: set, aliases: dict) -> str | None:
     """Map CSV factor name to registered factor name."""
     if csv_name in registered:
         return csv_name
+    if csv_name in aliases:
+        mapped = aliases[csv_name]
+        if mapped in registered:
+            return mapped
     if csv_name in EXTRA_MAPPING:
         mapped = EXTRA_MAPPING[csv_name]
         if mapped in registered:
@@ -73,12 +74,29 @@ def auto_map(csv_name: str, registered: set) -> str | None:
     snake = re.sub(r"([A-Z]+)(\d+)", lambda m: m.group(1).lower() + "_" + m.group(2), csv_name)
     if snake in registered:
         return snake
+    if snake in aliases:
+        mapped = aliases[snake]
+        if mapped in registered:
+            return mapped
     low = csv_name.lower()
     if low in registered:
         return low
+    if low in aliases:
+        mapped = aliases[low]
+        if mapped in registered:
+            return mapped
     snake2 = re.sub(r"([a-zA-Z])(\d)", r"\1_\2", csv_name).lower()
     if snake2 in registered:
         return snake2
+    if snake2 in aliases:
+        mapped = aliases[snake2]
+        if mapped in registered:
+            return mapped
+    no_underscore = re.sub(r"([a-zA-Z])_(\d)", r"\1\2", snake)
+    if no_underscore != snake and no_underscore in aliases:
+        mapped = aliases[no_underscore]
+        if mapped in registered:
+            return mapped
     return None
 
 
@@ -102,10 +120,11 @@ def main():
 
     from analysis_v2.factors.base import FactorRegistry
     registered = set(FactorRegistry.list_factors())
+    aliases = FactorRegistry._aliases
 
     factor_mapping = {}
     for fc in factor_cols:
-        factor_mapping[fc] = auto_map(fc, registered)
+        factor_mapping[fc] = auto_map(fc, registered, aliases)
 
     matched = sum(1 for v in factor_mapping.values() if v is not None)
     logger.info("Symbols: %d, Factor columns: %d, Mapped: %d/%d",

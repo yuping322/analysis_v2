@@ -242,6 +242,103 @@ class ResidualVolatilityFactor(FactorBase):
 
 
 # =====================================================================
+# 累积区间因子（残差波动率组件）
+# =====================================================================
+
+
+@FactorRegistry.register(
+    "cumulative_range", aliases=["cumulative_range"]
+)
+class CumulativeRangeFactor(FactorBase):
+    """累积区间：(high - low) / close.shift(1) 的滚动均值。"""
+
+    name = "cumulative_range"
+    category = "barra"
+    description = "累积区间因子（(最高价-最低价)/前日收盘价 的滚动均值）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        window: int = 252,
+        **kwargs,
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        need_count = (count + window if count else window + 10) + 20
+
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+
+        required_cols = {"close", "high", "low"}
+        if not required_cols.issubset(set(df.columns)):
+            return pd.Series(dtype=float)
+
+        close = df["close"].astype(float)
+        high = df["high"].astype(float)
+        low = df["low"].astype(float)
+
+        cr = (high - low) / close.shift(1)
+        cr = cr.replace([np.inf, -np.inf], np.nan)
+        result = cr.rolling(window).mean()
+
+        result = result.iloc[window - 1 :]
+
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
+# =====================================================================
+# 历史波动率因子（残差波动率组件）
+# =====================================================================
+
+
+@FactorRegistry.register(
+    "historical_sigma", aliases=["historical_sigma"]
+)
+class HistoricalSigmaFactor(FactorBase):
+    """历史波动率：收益率的滚动标准差。"""
+
+    name = "historical_sigma"
+    category = "barra"
+    description = "历史波动率因子（日收益率的滚动标准差）"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        window: int = 252,
+        **kwargs,
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        need_count = (count + window if count else window + 10) + 20
+
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+
+        if "close" not in df.columns:
+            return pd.Series(dtype=float)
+
+        close = df["close"].astype(float)
+        returns = close.pct_change(fill_method=None)
+        result = returns.rolling(window).std()
+
+        result = result.iloc[window - 1 :]
+
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+
+# =====================================================================
 # 流动性因子（Barra风格）
 # =====================================================================
 

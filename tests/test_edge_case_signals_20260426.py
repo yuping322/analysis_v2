@@ -239,12 +239,12 @@ class TestSignalsPathologicalPrices:
     - 极小振幅 (high - low ≈ 0)
     """
 
-    def _create_mock_ohlcv(self, df):
-        """创建绕过 get_ohlcv 调用的 mock"""
-        return patch(
-            'analysis_v2.signals.divergence.get_ohlcv',
-            return_value=df
-        )
+    def _make_mock_data_source(self, df):
+        """创建预设的 mock 数据源"""
+        class MockDataSource:
+            def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust=None):
+                return df
+        return MockDataSource()
 
     def test_rsi_divergence_constant_prices(self):
         """
@@ -256,12 +256,10 @@ class TestSignalsPathologicalPrices:
 
         df = _make_ohlcv(n=60, base_price=100.0, force_constant=True)
 
-        signal = RSIDivergenceSignal(window=14, lookback=30)
+        mock_ds = self._make_mock_data_source(df)
+        signal = RSIDivergenceSignal(window=14, lookback=30, data_source=mock_ds)
+        result = signal.detect("TEST")
 
-        with self._create_mock_ohlcv(df):
-            result = signal.detect("TEST")
-
-        # 恒定价格下不应产生任何信号
         assert isinstance(result, pd.DataFrame)
         assert len(result) == 0
 
@@ -275,16 +273,11 @@ class TestSignalsPathologicalPrices:
 
         df = _make_ohlcv(n=80, base_price=100.0, force_nan_ratio=0.3)
 
-        signal = MACDDivergenceSignal(lookback=30)
-
-        with patch(
-            'analysis_v2.signals.divergence.get_ohlcv',
-            return_value=df
-        ):
-            result = signal.detect("TEST")
+        mock_ds = self._make_mock_data_source(df)
+        signal = MACDDivergenceSignal(lookback=30, data_source=mock_ds)
+        result = signal.detect("TEST")
 
         assert isinstance(result, pd.DataFrame)
-        # 不应崩溃；返回空或有信号均可，但不能抛异常
 
     def test_three_rising_candles_zero_amplitude(self):
         """
@@ -295,23 +288,16 @@ class TestSignalsPathologicalPrices:
         from analysis_v2.signals.patterns import ThreeRisingCandlesSignal
 
         df = _make_ohlcv(n=60, base_price=100.0, force_constant=True)
-        # 设置 close > open 让所有 K 线都"阳线"
         df['close'] = 100.1
         df['open'] = 100.0
         df['high'] = 100.1
         df['low'] = 100.0
-        # 此时 high - low = 0.1，body / amplitude 接近 1.0
 
-        signal = ThreeRisingCandlesSignal(min_body_ratio=0.8)
-
-        with patch(
-            'analysis_v2.signals.patterns.get_ohlcv',
-            return_value=df
-        ):
-            result = signal.detect("TEST")
+        mock_ds = self._make_mock_data_source(df)
+        signal = ThreeRisingCandlesSignal(min_body_ratio=0.8, data_source=mock_ds)
+        result = signal.detect("TEST")
 
         assert isinstance(result, pd.DataFrame)
-        # 理论上每天都是"阳线"，应该能检测到三连阳
         if not result.empty:
             assert 'type' in result.columns
             assert 'direction' in result.columns
@@ -330,18 +316,12 @@ class TestSignalsPathologicalPrices:
         """
         from analysis_v2.signals.breakthrough import BollingerBreakoutSignal
 
-        # 前20个完全相同（标准差=0），后面正常波动
         df_normal = _make_ohlcv(n=50, base_price=100.0, seed=42)
-        # 将前25个 price 设为完全相同，导致 boll 的 upper band 初始为 NaN
         df_normal.loc[df_normal.index[:25], 'close'] = 100.0
 
-        signal = BollingerBreakoutSignal(window=20, num_std=2.0)
-
-        with patch(
-            'analysis_v2.signals.breakthrough.get_ohlcv',
-            return_value=df_normal
-        ):
-            result = signal.detect("TEST")
+        mock_ds = self._make_mock_data_source(df_normal)
+        signal = BollingerBreakoutSignal(window=20, num_std=2.0, data_source=mock_ds)
+        result = signal.detect("TEST")
 
         assert isinstance(result, pd.DataFrame)
 
@@ -355,18 +335,14 @@ class TestSignalsPathologicalPrices:
         from analysis_v2.signals.breakthrough import VolumeBreakoutSignal
 
         df = _make_ohlcv(n=50, base_price=100.0)
-        df['volume'] = 0.0  # 所有成交量为 0
+        df['volume'] = 0.0
 
-        signal = VolumeBreakoutSignal(window=20, multiplier=2.0)
-
-        with patch(
-            'analysis_v2.signals.breakthrough.get_ohlcv',
-            return_value=df
-        ):
-            result = signal.detect("TEST")
+        mock_ds = self._make_mock_data_source(df)
+        signal = VolumeBreakoutSignal(window=20, multiplier=2.0, data_source=mock_ds)
+        result = signal.detect("TEST")
 
         assert isinstance(result, pd.DataFrame)
-        assert len(result) == 0  # 成交量全为 0 时不应产生任何信号
+        assert len(result) == 0
 
 
 # ====================================================================
@@ -379,6 +355,13 @@ class TestSignalStrengthBounds:
 
     目标：发现 strength 超出 [0, 1] 范围、inf、NaN 等问题。
     """
+
+    def _make_mock_data_source(self, df):
+        """创建预设的 mock 数据源"""
+        class MockDataSource:
+            def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust=None):
+                return df
+        return MockDataSource()
 
     def test_gap_up_extremely_large_gap(self):
         """
@@ -393,21 +376,16 @@ class TestSignalStrengthBounds:
         df = pd.DataFrame({
             'open': [100.0] * 30,
             'high': [100.0] * 30,
-            'low': [100.0] * 29 + [1e15],  # 第30天 low 极大
+            'low': [100.0] * 29 + [1e15],
             'close': [100.0] * 30,
             'volume': [1_000_000.0] * 30,
         }, index=dates)
-        # 制造一个极大的 gap: 前一天 high=100, 当天 low=1e15
         df['high'] = [100.0] * 29 + [1e15]
         df['low'] = [100.0] * 29 + [1e15]
 
-        signal = GapUpSignal()
-
-        with patch(
-            'analysis_v2.signals.patterns.get_ohlcv',
-            return_value=df
-        ):
-            result = signal.detect("TEST")
+        mock_ds = self._make_mock_data_source(df)
+        signal = GapUpSignal(data_source=mock_ds)
+        result = signal.detect("TEST")
 
         if not result.empty:
             assert 'strength' in result.columns
@@ -417,7 +395,6 @@ class TestSignalStrengthBounds:
             assert np.isfinite(result['strength']).all(), (
                 f"BUG: gap_up signal has non-finite strength: {result['strength'].values}"
             )
-            # strength 应该在 [0, 1] 范围内
             assert (result['strength'] >= 0).all()
             assert (result['strength'] <= 1.0).all(), (
                 f"BUG: gap_up signal strength > 1.0: max={result['strength'].max()}"
@@ -439,16 +416,12 @@ class TestSignalStrengthBounds:
             'high': [100.0] * 30,
             'low': [100.0] * 30,
             'close': [100.0] * 30,
-            'volume': [1.0] * 20 + [1e300] * 10,  # 前20天量=1，后10天量=极大
+            'volume': [1.0] * 20 + [1e300] * 10,
         }, index=dates)
 
-        signal = VolumeBreakoutSignal(window=20, multiplier=2.0)
-
-        with patch(
-            'analysis_v2.signals.breakthrough.get_ohlcv',
-            return_value=df
-        ):
-            result = signal.detect("TEST")
+        mock_ds = self._make_mock_data_source(df)
+        signal = VolumeBreakoutSignal(window=20, multiplier=2.0, data_source=mock_ds)
+        result = signal.detect("TEST")
 
         if not result.empty:
             assert 'strength' in result.columns

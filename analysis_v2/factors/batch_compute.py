@@ -444,10 +444,13 @@ def compute_all_technical(df: pd.DataFrame, target_date: Optional[pd.Timestamp] 
         for col in cols_to_add:
             merged[col] = result_df[col].values
 
-    # 过滤到目标日期
+    # 过滤到目标日期：使用每个 symbol 自己的最新日期，避免不同 row counts 时丢失数据
     if date_is_int:
-        merged = merged[merged["date"] == target_idx]
+        merged = merged.sort_values(["symbol", "date"]).groupby("symbol").tail(1)
     else:
-        merged = merged[merged["date"] == target_date]
+        if target_date is not None:
+            merged = merged[merged["date"] == pd.Timestamp(target_date)]
+        else:
+            merged = merged.sort_values(["symbol", "date"]).groupby("symbol").tail(1)
 
     return merged

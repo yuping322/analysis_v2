@@ -122,7 +122,7 @@ class TestExpressionASTComplexity:
         assert len(result) == 50
 
     def test_expression_lambda_can_access_globals(self):
-        """BUG: Lambda in expression can access Python globals."""
+        """Verify that lambda in expression cannot access Python globals (sandboxed)."""
         from analysis_v2.factors.base import ExpressionFactor
 
         df = self._make_ohlcv_df(10)
@@ -132,9 +132,8 @@ class TestExpressionASTComplexity:
             expression="close.apply(lambda x: globals())"
         )
 
-        result = factor._evaluate_expression(df)
-        assert isinstance(result, pd.Series)
-        assert isinstance(result.iloc[0], dict)
+        with pytest.raises(NameError, match="globals"):
+            factor._evaluate_expression(df)
 
     def test_expression_multiple_apply_calls(self):
         """Multiple .apply() calls compound the sandbox bypass risk."""

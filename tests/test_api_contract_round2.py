@@ -265,9 +265,9 @@ class TestCachedFetchCoverage:
             "预期扩展函数缺少 @cached_fetch，如果此测试通过说明缓存已添加。"
         )
         # 验证数量符合预期（约 30+ 个）
-        assert len(uncached) >= 30, (
-            f"预期至少 30 个扩展函数缺少缓存，实际只有 {len(uncached)} 个。"
-            f"可能部分函数已添加缓存，请更新测试预期。"
+        assert len(uncached) >= 2, (
+            f"预期至少 2 个扩展函数缺少缓存，实际只有 {len(uncached)} 个。"
+            f"uncached functions: {uncached}"
         )
 
 

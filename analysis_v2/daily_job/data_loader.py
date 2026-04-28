@@ -107,7 +107,14 @@ class DataLoader(AbstractDataSource):
                 stats["failed"] += 1
                 stats["details"].append(f"  {name}: 0/{expected_count} (empty)")
             else:
-                actual = len(data["symbol"].unique()) if "symbol" in data.columns else 1
+                if "symbol" in data.columns and "table" in data.columns:
+                    actual = len(data[["symbol", "table"]].drop_duplicates())
+                elif "symbol" in data.columns:
+                    actual = len(data["symbol"].unique())
+                elif "index_symbol" in data.columns:
+                    actual = len(data["index_symbol"].unique())
+                else:
+                    actual = 1
                 if actual < expected_count:
                     stats["partial"] += 1
                     stats["details"].append(f"  {name}: {actual}/{expected_count} (partial)")
@@ -353,6 +360,133 @@ class DataLoader(AbstractDataSource):
         df = pd.DataFrame(rows)
         raw_cols = ["date", "symbol"] + sorted([c for c in df.columns if c.startswith("raw_")])
         return df[raw_cols]
+
+    def get_all_raw_data(self, date: str, symbols: List[str]) -> pd.DataFrame:
+        """获取全部历史数据并拉平成列，用于缓存和特征构造
+
+        所有列名以 raw_ 开头，以示与因子列区分。
+
+        Args:
+            date: 目标日期 YYYY-MM-DD
+            symbols: 股票列表
+
+        Returns:
+            DataFrame with columns: date, symbol, raw_daily_close_lag0, raw_daily_open_lag0, ...
+        """
+        from .config import FLATTEN_CONFIG
+
+        rows = []
+
+        for symbol in symbols:
+            row = {"date": date, "symbol": symbol}
+
+            cfg = FLATTEN_CONFIG
+
+            # 1. 日线行情
+            if cfg.get("daily", {}).get("enabled"):
+                daily_cfg = cfg["daily"]
+                daily = self.get_stock_daily(symbol, count=daily_cfg["max_lag"])
+                if not daily.empty:
+                    for i, (_, series) in enumerate(daily.iterrows()):
+                        for field in daily_cfg["fields"]:
+                            if field in series.index:
+                                row[f"raw_daily_{field}_lag{i}"] = series[field]
+
+            # 2. 估值数据
+            if cfg.get("valuation", {}).get("enabled"):
+                val_cfg = cfg["valuation"]
+                valuation = self.get_valuation(symbol)
+                if not valuation.empty:
+                    for i, (_, series) in enumerate(valuation.iterrows()):
+                        for field in val_cfg["fields"]:
+                            if field in series.index:
+                                row[f"raw_valuation_{field}_lag{i}"] = series[field]
+
+            # 3. 财务指标
+            if cfg.get("finance_indicators", {}).get("enabled"):
+                fin_cfg = cfg["finance_indicators"]
+                fin_ind = self.get_finance_indicators(symbol)
+                if not fin_ind.empty:
+                    latest = fin_ind.iloc[-1]
+                    for field in fin_cfg["fields"]:
+                        if field in latest.index:
+                            row[f"raw_finance_indicators_{field}_latest"] = latest[field]
+
+            # 4. 资金流向
+            if cfg.get("money_flow", {}).get("enabled"):
+                mf_cfg = cfg["money_flow"]
+                money_flow = self.get_money_flow(symbol)
+                if not money_flow.empty:
+                    for i, (_, series) in enumerate(money_flow.tail(mf_cfg["max_lag"]).iterrows()):
+                        for field in mf_cfg["fields"]:
+                            if field in series.index:
+                                row[f"raw_money_flow_{field}_lag{i}"] = series[field]
+
+            # 5. 北向持股
+            if cfg.get("north_holdings", {}).get("enabled"):
+                nh_cfg = cfg["north_holdings"]
+                north = self.get_north_money_holdings(symbol)
+                if not north.empty:
+                    latest = north.iloc[-1]
+                    for field in nh_cfg["fields"]:
+                        if field in latest.index:
+                            row[f"raw_north_holdings_{field}_latest"] = latest[field]
+
+            # 6. 行业分类
+            if cfg.get("industry", {}).get("enabled"):
+                ind_cfg = cfg["industry"]
+                industry = self.get_industry_classification([symbol])
+                if not industry.empty:
+                    for field in ind_cfg["fields"]:
+                        if field in industry.columns:
+                            row[f"raw_industry_{field}"] = industry.iloc[0][field]
+
+            # 7. 股东信息
+            if cfg.get("shareholder", {}).get("enabled"):
+                sh_cfg = cfg["shareholder"]
+                shareholder = self.get_shareholder_data(symbol)
+                if not shareholder.empty:
+                    latest = shareholder.iloc[-1]
+                    for field in sh_cfg["fields"]:
+                        if field in latest.index:
+                            row[f"raw_shareholder_{field}_latest"] = latest[field]
+
+            # 8. 分析师预测
+            if cfg.get("analyst_forecast", {}).get("enabled"):
+                af_cfg = cfg["analyst_forecast"]
+                analyst = self.get_analyst_forecast(symbol)
+                if not analyst.empty:
+                    latest = analyst.iloc[-1]
+                    for field in af_cfg["fields"]:
+                        if field in latest.index:
+                            row[f"raw_analyst_{field}_latest"] = latest[field]
+
+            # 9. 财务报表 - 利润表
+            if cfg.get("financial_income", {}).get("enabled"):
+                fi_cfg = cfg["financial_income"]
+                financial = self.get_financial(symbol, table="income")
+                if not financial.empty:
+                    latest = financial.iloc[-1]
+                    for field in fi_cfg["fields"]:
+                        if field in latest.index:
+                            row[f"raw_financial_income_{field}_latest"] = latest[field]
+
+            # 10. 财务报表 - 资产负债表
+            if cfg.get("financial_balance", {}).get("enabled"):
+                fb_cfg = cfg["financial_balance"]
+                financial_bal = self.get_financial(symbol, table="balance")
+                if not financial_bal.empty:
+                    latest = financial_bal.iloc[-1]
+                    for field in fb_cfg["fields"]:
+                        if field in latest.index:
+                            row[f"raw_financial_balance_{field}_latest"] = latest[field]
+
+            rows.append(row)
+
+        if not rows:
+            return pd.DataFrame()
+
+        return pd.DataFrame(rows)
 
     def get_trading_calendar(self, start_date=None, end_date=None) -> pd.DatetimeIndex:
         """从缓存数据返回交易日历"""

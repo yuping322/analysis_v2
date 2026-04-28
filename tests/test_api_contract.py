@@ -178,26 +178,21 @@ class TestFetcherAbstractDataSourceAlignment:
         with open(fetcher_path) as f:
             tree = ast.parse(f.read())
 
-        # 提取所有 ds.<method> 调用
         ds_calls = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
                 if node.value.id == "ds":
                     ds_calls.add(node.attr)
 
-        # 获取 AbstractDataSource 的所有方法
         abstract_methods = set()
         for name, method in inspect.getmembers(AbstractDataSource, predicate=inspect.isfunction):
             if getattr(method, "__isabstractmethod__", False):
                 abstract_methods.add(name)
-        # 加上非抽象的公开方法
         for name in dir(AbstractDataSource):
             if not name.startswith("_"):
                 abstract_methods.add(name)
 
-        # fetcher 调用的方法必须在 AbstractDataSource 中存在
         missing = ds_calls - abstract_methods
-        # 已知的缺失方法（已记录在历史审计中）
         known_missing = {"get_ah_premium", "get_limit_list"}
         truly_missing = missing - known_missing
         assert not truly_missing, (
@@ -268,20 +263,19 @@ class TestFetcherAbstractDataSourceAlignment:
             factor.error_policy = original_policy
 
     def test_factor_compute_return_type_mismatch_documented(self):
-        """验证 compute() 的返回类型声明 (pd.Series) 与实际行为 (Series|DataFrame) 的差异"""
+        """验证 compute() 的返回类型声明"""
         from analysis_v2.data.mock_adapter import init_mock_data_source
         init_mock_data_source(seed=42)
 
-        # 获取类型注解
         from analysis_v2.factors.base import FactorBase
         hints = getattr(FactorBase.compute, "__annotations__", {})
         return_annotation = hints.get("return", None)
 
-        # 声明返回 pd.Series
-        assert return_annotation is pd.Series, (
+        from typing import Union
+        expected = Union[pd.Series, pd.DataFrame]
+        assert return_annotation == expected, (
             f"FactorBase.compute 声明返回 {return_annotation}，"
-            f"但 compute_batch 实际处理 DataFrame 返回值。"
-            f"类型注解应更新为 Union[pd.Series, pd.DataFrame]"
+            f"应声明返回 {expected}"
         )
 
 

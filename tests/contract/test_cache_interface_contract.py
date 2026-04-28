@@ -31,7 +31,7 @@ class TestFactorStoreInputValidation:
 
         store = FactorStore(temp_cache_dir)
         result = store.write_temp("2024-01-01", "test", pd.DataFrame())
-        assert str(result) == "", (
+        assert str(result) in ("", "."), (
             "写入空数据应返回空路径"
         )
 
@@ -249,21 +249,19 @@ class TestCacheManagerStoreAlignment:
         store = FactorStore(temp_cache_dir)
         manager = FactorCacheManager(temp_cache_dir)
 
-        # 测试几个关键方法
-        for method_name in ["exists", "list_dates", "list_categories"]:
+        # 测试几个关键方法，每个方法用正确的参数调用
+        method_calls = {
+            "exists": ("2099-01-01", "test"),
+            "list_dates": (),
+            "list_categories": ("2099-01-01",),
+        }
+
+        for method_name, args in method_calls.items():
             store_method = getattr(store, method_name)
             manager_method = getattr(manager, method_name)
 
-            # 调用方法并比较返回类型
-            try:
-                store_result = store_method("2099-01-01", "test")
-            except TypeError:
-                store_result = store_method("2099-01-01")
-
-            try:
-                manager_result = manager_method("2099-01-01", "test")
-            except TypeError:
-                manager_result = manager_method("2099-01-01")
+            store_result = store_method(*args)
+            manager_result = manager_method(*args)
 
             assert type(store_result) == type(manager_result), (
                 f"方法 '{method_name}' 返回类型不一致: "

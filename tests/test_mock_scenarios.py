@@ -1109,3 +1109,28 @@ class TestStrictErrorPolicy:
                     raise
         finally:
             factor.error_policy = original_policy
+
+
+# ── Cleanup: restore real indicators module after tests ─────────────
+
+_mocked_modules = [
+    'analysis_v2.indicators',
+    'analysis_v2.indicators.talib_wrapper',
+    'analysis_v2.indicators.core',
+    'analysis_v2.indicators.indicators',
+    'analysis_v2.indicators.gs_quant',
+    'analysis_v2.indicators.qlib',
+]
+
+@pytest.fixture(autouse=True)
+def _cleanup_indicators_mock():
+    """Restore real indicators module after each mock_scenarios test."""
+    yield
+    # Remove mocked modules so subsequent tests import real ones
+    for mod_name in _mocked_modules:
+        if mod_name in sys.modules:
+            del sys.modules[mod_name]
+    # Also clear any cached analysis_v2 modules that imported indicators
+    for mod_name in list(sys.modules.keys()):
+        if mod_name.startswith('analysis_v2') and 'indicators' in mod_name:
+            del sys.modules[mod_name]

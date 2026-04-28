@@ -30,14 +30,14 @@ def kelly_criterion(
         return 0.0
     if win_loss_ratio <= 0:
         return 0.0
-    
+
     q = 1 - win_rate
     kelly = (win_rate * win_loss_ratio - q) / win_loss_ratio
-    
+
     kelly = kelly * fraction
-    kelly = max(0, min(kelly, 1))
-    
-    return kelly
+    kelly = max(0.0, min(kelly, 1.0))
+
+    return float(kelly)
 
 
 def risk_parity_position(

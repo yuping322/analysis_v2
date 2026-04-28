@@ -724,17 +724,16 @@ class TestPreprocessCachePipeline:
             yield FactorStore(tmpdir)
 
     def test_pipeline_with_string_factor_values(self, temp_store):
-        """When factor computation produces string values mixed with numeric,
-        the pipeline should handle it gracefully (not crash silently).
+        """When factor values contain strings (object dtype), winsorize_series
+        should raise a clear TypeError.
         """
         from analysis_v2.factors.preprocess import winsorize_series
 
         np.random.seed(42)
-        factors = pd.Series(np.random.randn(10))
-        factors.iloc[5] = "N/A"
+        factors = pd.Series([1.0, 2.0, np.nan, 4.0, 5.0, "N/A", 7.0, 8.0, 9.0, 10.0], dtype=object)
 
-        result = winsorize_series(factors)
-        assert isinstance(result, pd.Series)
+        with pytest.raises((TypeError, ValueError)):
+            winsorize_series(factors)
 
     def test_pipeline_empty_factor_data(self, temp_store):
         """Empty factor data should be handled gracefully."""
