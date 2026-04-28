@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Optional, Dict, List
 
 from analysis_v2.data.akshare_adapter import AKShareDataSource
+from tests.conftest import get_valid_trading_date, get_trading_date_range
 
 
 # ============================================================================
@@ -80,10 +81,16 @@ class APIPerfResult:
     duration: float
     error_msg: Optional[str] = None
     data_shape: Optional[tuple] = None
+    is_empty_result: bool = False
+    is_error_result: bool = False
 
     @property
     def status(self) -> str:
         if self.success:
+            if self.is_empty_result:
+                return "EMPTY_DATA"
+            if self.is_error_result:
+                return f"ERROR: {self.error_msg[:50] if self.error_msg else 'Unknown'}"
             return "OK"
         return f"FAIL: {self.error_msg[:50] if self.error_msg else 'Unknown'}"
 
@@ -99,9 +106,10 @@ class TestTimeoutConfig:
 class AKSharePerfTester:
     """AKShare接口性能测试器"""
 
-    def __init__(self, ds: AKShareDataSource = None):
+    def __init__(self, ds: AKShareDataSource = None, test_date: str = None):
         self.ds = ds or AKShareDataSource()
         self.results: List[APIPerfResult] = []
+        self.test_date = test_date or get_valid_trading_date(days_back=10)
 
     def _timed_call(self, name: str, func, timeout: int, *args, **kwargs) -> APIPerfResult:
         """带超时的计时调用"""
@@ -110,10 +118,13 @@ class AKSharePerfTester:
             result = func(*args, **kwargs)
             duration = time.time() - start
 
+            is_empty_result = False
             if isinstance(result, pd.DataFrame):
                 shape = result.shape
+                is_empty_result = result.empty
             elif isinstance(result, (list, dict)):
                 shape = len(result) if not isinstance(result, dict) else len(result)
+                is_empty_result = shape == 0
             else:
                 shape = None
 
@@ -121,7 +132,9 @@ class AKSharePerfTester:
                 name=name,
                 success=True,
                 duration=duration,
-                data_shape=shape
+                data_shape=shape,
+                is_empty_result=is_empty_result,
+                is_error_result=False
             )
         except Exception as e:
             duration = time.time() - start
@@ -129,7 +142,9 @@ class AKSharePerfTester:
                 name=name,
                 success=False,
                 duration=duration,
-                error_msg=str(e)
+                error_msg=str(e),
+                is_empty_result=True,
+                is_error_result=True
             )
 
     def test_all_apis(self, timeout_config=TestTimeoutConfig) -> List[APIPerfResult]:
@@ -155,21 +170,21 @@ class AKSharePerfTester:
             "get_stock_minute_5min",
             self.ds.get_stock_minute,
             timeout_config.NORMAL,
-            "000001", date="2025-04-01", freq="5min"
+            "000001", date=self.test_date, freq="5min"
         ))
 
         results.append(self._timed_call(
             "get_stock_minute_1min",
             self.ds.get_stock_minute,
             timeout_config.NORMAL,
-            "000001", date="2025-04-01", freq="1min"
+            "000001", date=self.test_date, freq="1min"
         ))
 
         results.append(self._timed_call(
             "get_call_auction",
             self.ds.get_call_auction,
             timeout_config.FAST,
-            "000001", date="2025-04-01"
+            "000001", date=self.test_date
         ))
 
         # 2. 估值数据
@@ -256,7 +271,7 @@ class AKSharePerfTester:
             "get_index_components",
             self.ds.get_index_components,
             timeout_config.SLOW,
-            "000300", date="2025-04-01"
+            "000300", date=self.test_date
         ))
 
         results.append(self._timed_call(
@@ -265,11 +280,12 @@ class AKSharePerfTester:
             timeout_config.NORMAL,
         ))
 
+        start_dt, end_dt = get_trading_date_range(start_days_back=30, end_days_back=5)
         results.append(self._timed_call(
             "get_industry_daily",
             self.ds.get_industry_daily,
             timeout_config.NORMAL,
-            "医疗器械", start_date="2025-03-01", end_date="2025-04-01"
+            "医疗器械", start_date=start_dt, end_date=end_dt
         ))
 
         results.append(self._timed_call(
@@ -291,7 +307,7 @@ class AKSharePerfTester:
             "get_market_spot",
             self.ds.get_market_spot,
             timeout_config.SLOW,
-            date="2025-04-01"
+            date=self.test_date
         ))
 
         results.append(self._timed_call(
@@ -389,6 +405,8 @@ class AKSharePerfTester:
             ("get_index_daily", lambda: self.ds.get_index_daily("000300", start_date="2025-03-01", end_date="2025-04-01")),
             ("get_trading_calendar", lambda: self.ds.get_trading_calendar(start_date="2025-03-01", end_date="2025-04-01")),
             ("get_stock_info", lambda: self.ds.get_stock_info("000001")),
+            ("get_stock_minute", lambda: self.ds.get_stock_minute("000001", date=self.test_date, freq="5min")),
+            ("get_call_auction", lambda: self.ds.get_call_auction("000001", date=self.test_date)),
         ]
 
         with ThreadPoolExecutor(max_workers=num_workers) as executor:
@@ -446,12 +464,20 @@ class AKSharePerfTester:
         print("\n" + "=" * 80)
         print("APIS RETURNING EMPTY DATA:")
         print("=" * 80)
-        empty_apis = [r for r in results if r.success and r.data_shape == (0,)]
-        if empty_apis:
-            for r in empty_apis:
-                print(f"  {r.name}")
+        truly_empty = [r for r in results if r.success and r.is_empty_result and not r.is_error_result]
+        error_empty = [r for r in results if r.is_error_result]
+        if truly_empty:
+            print("  Truly Empty (no data available):")
+            for r in truly_empty:
+                print(f"    {r.name}")
         else:
-            print("  None")
+            print("  No truly empty data results")
+        if error_empty:
+            print("  Empty Due to Error:")
+            for r in error_empty:
+                print(f"    {r.name}: {r.error_msg}")
+        else:
+            print("  No errors causing empty results")
 
         print("\n" + "=" * 80)
 

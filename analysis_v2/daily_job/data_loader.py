@@ -741,7 +741,7 @@ class DataLoader(AbstractDataSource):
 
         if not rows:
             return pd.DataFrame()
-        return pd.concat(rows, ignore_index=True)
+        return pd.concat(rows, ignore_index=False)
 
     def _load_finance_indicators(self, symbols: List[str]) -> pd.DataFrame:
         """加载财务指标"""

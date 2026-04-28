@@ -87,10 +87,10 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
 def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> Optional[pd.Series]:
     """Get total shares from income or balance sheet."""
     col = _get_col(income, ["total_shares", "总股本", "期末总股本"])
-    if col is not None:
+    if col is not None and col.notna().any():
         return col
     col = _get_col(balance, ["total_shares", "总股本", "期末总股本"])
-    if col is not None:
+    if col is not None and col.notna().any():
         return col
     return None
 
@@ -721,12 +721,12 @@ class FinancialAssetsFactor(FactorBase):
         components = []
         for candidates in [
             ["cash_equivalents", "MONETARYFUNDS", "monetary_fund", "货币资金"],
-            ["trading_financial_assets", "交易性金融资产"],
+            ["trading_financial_assets", "TRADE_FINASSET", "交易性金融资产"],
             ["notes_receivable", "NOTE_RECE", "应收票据"],
-            ["interest_receivable", "应收利息"],
-            ["dividends_receivable", "应收股利"],
-            ["available_for_sale_financial_assets", "可供出售金融资产"],
-            ["held_to_maturity_investments", "持有至到期投资"],
+            ["interest_receivable", "INTEREST_RECE", "应收利息"],
+            ["dividends_receivable", "DIVIDEND_RECE", "应收股利"],
+            ["available_for_sale_financial_assets", "AVAILABLE_SALE_FINASSET", "可供出售金融资产"],
+            ["held_to_maturity_investments", "HOLD_MATURITY_INVEST", "持有至到期投资"],
         ]:
             col = _get_col(balance, candidates)
             if col is not None:
@@ -1303,7 +1303,7 @@ class NetAssetPerShareFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        parent_equity = _get_col(balance, ["equity_parent", "total_parent_equity", "parent_company_owners_equity", "归属母公司所有者权益合计"])
+        parent_equity = _get_col(balance, ["TOTAL_PARENT_EQUITY", "equity_parent", "total_parent_equity", "parent_company_owners_equity", "归属母公司所有者权益合计"])
         other_equity_instruments = _get_col(balance, ["other_equity_instruments", "其他权益工具"])
 
         if parent_equity is None:

@@ -85,10 +85,10 @@ def normalize_date(
 ) -> Optional[pd.Timestamp]:
     """
     统一日期格式
-    
+
     Args:
         date: 日期字符串、Timestamp或datetime对象
-    
+
     Returns:
         统一的pd.Timestamp对象
     """
@@ -97,6 +97,70 @@ def normalize_date(
     if isinstance(date, str):
         return pd.Timestamp(date)
     return pd.Timestamp(date)
+
+
+def normalize_chinese_date(date_str: Union[str, pd.DataFrame, pd.Series]) -> Union[str, pd.DataFrame, pd.Series]:
+    """
+    将中文日期格式转换为标准 YYYY-MM-DD 格式
+
+    支持格式:
+        - "2026年03月份"  → "2026-03"
+        - "2026年03月"    → "2026-03"
+        - "2026年1月"     → "2026-01"
+        - "2026年第1季度" → "2026-03"
+        - "2026年第2季度" → "2026-06"
+        - "2026年第3季度" → "2026-09"
+        - "2026年第4季度" → "2026-12"
+        - "2026-01-15"    → "2026-01-15" (保持不变)
+        - "20260115"      → "2026-01-15" (保持不变)
+
+    Args:
+        date_str: 日期字符串、包含 date 列的 DataFrame 或 Series
+
+    Returns:
+        转换后的同类型对象
+    """
+    import re
+
+    def _convert_single(date_val: str) -> str:
+        if not isinstance(date_val, str):
+            return str(date_val)
+
+        original = date_val
+        date_val = date_val.strip()
+
+        try:
+            pd.Timestamp(date_val)
+            return date_val
+        except Exception:
+            pass
+
+        patterns = [
+            (r"^(\d{4})年第(\d)季度$", lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}"),
+            (r"^(\d{4})年第(\d+)季度$", lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}"),
+            (r"^(\d{4})年(\d{1,2})月份?$", lambda m: f"{m.group(1)}-{int(m.group(2)):02d}"),
+            (r"^(\d{4})年(\d{1,2})月$", lambda m: f"{m.group(1)}-{int(m.group(2)):02d}"),
+        ]
+
+        for pattern, converter in patterns:
+            m = re.match(pattern, date_val)
+            if m:
+                return converter(m)
+
+        if re.match(r"^\d{8}$", date_val):
+            return f"{date_val[:4]}-{date_val[4:6]}-{date_val[6:8]}"
+
+        return original
+
+    if isinstance(date_str, pd.DataFrame):
+        df = date_str.copy()
+        if "date" in df.columns:
+            df["date"] = df["date"].apply(_convert_single)
+        return df
+    elif isinstance(date_str, pd.Series):
+        return date_str.apply(_convert_single)
+    else:
+        return _convert_single(date_str)
 
 
 def ensure_dataframe(

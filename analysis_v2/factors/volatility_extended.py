@@ -19,7 +19,7 @@ class ATRNormFactor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -38,7 +38,7 @@ class ParkinsonVol20Factor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -58,7 +58,7 @@ class GarmanKlassVol20Factor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -84,7 +84,7 @@ class DownsideRiskFactor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -108,7 +108,7 @@ class VaR95_20Factor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -126,7 +126,7 @@ class Volatility20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -143,7 +143,7 @@ class Volatility60Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -160,7 +160,7 @@ class Volatility120Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -177,7 +177,7 @@ class Volatility250Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)

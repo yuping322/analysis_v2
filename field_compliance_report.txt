@@ -1,0 +1,462 @@
+==========================================================================================
+  接口字段合规性测试报告
+  时间: 2026-04-28 01:13:25
+  数据源: mock, baostock, efinance, tushare
+==========================================================================================
+
+
+==========================================================================================
+  数据源: mock
+==========================================================================================
+
+  总计: 29 个已实现接口 | 23 个字段完全一致 | 6 个有差异
+
+接口                             状态            期望列    实际列     缺失     多余     行数
+--------------------------------------------------------------------------------
+✅ get_stock_daily              完全一致          7      7      0      0     10
+✅ get_stock_daily_batch        完全一致          0      7      0      0     30
+✅ get_stock_minute             完全一致          6      6      0      0     48
+✅ get_call_auction             完全一致          5      5      0      0     21
+✅ get_valuation                完全一致          6      6      0      0    118
+✅ get_valuation_batch          完全一致          0      6      0      0    354
+✅ get_index_valuation          完全一致          2      2      0      0    118
+⚠️  get_financial_income         部分不一致         6     18      6     18     55
+⚠️  get_financial_balance        部分不一致         7     17      7     17     55
+⚠️  get_financial_cashflow       部分不一致         4      4      4      4     55
+✅ get_finance_indicators       完全一致         10     10      0      0      2
+✅ get_dividend                 完全一致          3      3      0      0      8
+✅ get_index_daily              完全一致          6      6      0      0     10
+✅ get_index_components         完全一致          0      1      0      0    294
+✅ get_industry_daily           完全一致          7      7      0      0    118
+✅ get_industry_list            完全一致          0      1      0      0     32
+✅ get_industry_classification  完全一致          3      3      0      0      3
+✅ get_bond_yield               完全一致          4      4      0      0    118
+✅ get_market_spot              完全一致          9      9      0      0    200
+✅ get_money_flow               完全一致          5      5      0      0    118
+✅ get_north_money              完全一致          3      3      0      0    118
+✅ get_north_money_holdings     完全一致          3      3      0      0    118
+✅ get_analyst_forecast         完全一致          5      5      0      0      2
+✅ get_shareholder_data         完全一致          3      3      0      0      2
+✅ get_trading_calendar         完全一致          0      1      0      0    118
+? get_stock_info               mismatch      5      1      5      1      5
+❓ get_ah_premium               空数据           4      0      4      0      0
+✅ get_margin_trading           完全一致          5      5      0      0    118
+❓ get_limit_list               空数据           0      0      0      0      0
+
+  --- get_financial_income (部分不一致) ---
+    缺失字段 (6): cost_of_goods, eps, net_profit, net_profit_attributable, operating_profit, revenue
+    多余字段 (18): 净利润, 净利润(归属母公司股东的净利润), 利息支出, 利润总额, 归属于母公司股东的净利润, 所得税费用, 扣除非经常性损益后的净利润, 投资收益, 每股收益, 管理费用, 营业净收益, 营业利润, 营业总收入, 营业成本, 营业收入, 财务费用, 资产减值损失, 销售费用
+
+  --- get_financial_balance (部分不一致) ---
+    缺失字段 (7): accounts_receivable, cash_and_equivalents, fixed_assets, inventory, total_assets, total_equity, total_liabilities
+    多余字段 (17): 固定资产, 存货, 应付债券, 应付账款, 应收票据, 应收账款, 总股本, 流动负债合计, 流动资产合计, 股东权益合计, 负债合计, 货币资金, 资产总计, 长期借款, 非流动负债合计, 非流动资产合计, 预付账款
+
+  --- get_financial_cashflow (部分不一致) ---
+    缺失字段 (4): financing_cash_flow, free_cash_flow, investing_cash_flow, operating_cash_flow
+    多余字段 (4): 投资活动产生的现金流量净额, 现金及现金等价物净增加额, 筹资活动产生的现金流量净额, 经营活动产生的现金流量净额
+
+  --- get_stock_info (mismatch) ---
+    缺失字段 (5): delist_date, industry, list_date, name, special_name
+    多余字段 (1): <class 'str'>
+
+  --- get_ah_premium (空数据) ---
+    缺失字段 (4): a_price, exchange_rate, h_price, premium_rate
+    (返回空 DataFrame，共 4 个期望字段)
+
+  --- get_limit_list (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+
+==========================================================================================
+  数据源: baostock
+==========================================================================================
+
+  总计: 17 个已实现接口 | 2 个字段完全一致 | 15 个有差异
+
+接口                             状态            期望列    实际列     缺失     多余     行数
+--------------------------------------------------------------------------------
+❓ get_stock_daily              空数据           7      0      7      0      0
+❓ get_stock_daily_batch        空数据           0      0      0      0      0
+❓ get_stock_minute             空数据           6      0      6      0      0
+❓ get_call_auction             空数据           5      0      5      0      0
+❓ get_valuation                空数据           6      0      6      0      0
+❓ get_valuation_batch          空数据           0      0      0      0      0
+— get_index_valuation          未实现           2      0      0      0      0
+❓ get_financial_income         空数据           6      0      6      0      0
+❓ get_financial_balance        空数据           7      0      7      0      0
+❓ get_financial_cashflow       空数据           4      0      4      0      0
+❓ get_finance_indicators       空数据          10      0     10      0      0
+❓ get_dividend                 空数据           3      0      3      0      0
+❓ get_index_daily              空数据           6      0      6      0      0
+✅ get_index_components         完全一致          0      1      0      0      0
+— get_industry_daily           未实现           7      0      0      0      0
+— get_industry_list            未实现           0      0      0      0      0
+❓ get_industry_classification  空数据           3      0      3      0      0
+— get_bond_yield               未实现           4      0      0      0      0
+— get_market_spot              未实现           9      0      0      0      0
+— get_money_flow               未实现           5      0      0      0      0
+— get_north_money              未实现           3      0      0      0      0
+— get_north_money_holdings     未实现           3      0      0      0      0
+— get_analyst_forecast         未实现           5      0      0      0      0
+— get_shareholder_data         未实现           3      0      0      0      0
+✅ get_trading_calendar         完全一致          0      1      0      0      0
+❌ get_stock_info               缺少字段          5      0      5      0      0
+— get_ah_premium               未实现           4      0      0      0      0
+— get_margin_trading           未实现           5      0      0      0      0
+❓ get_limit_list               空数据           0      0      0      0      0
+
+  --- get_stock_daily (空数据) ---
+    缺失字段 (7): amount, close, high, low, open, turnover_rate, volume
+    (返回空 DataFrame，共 7 个期望字段)
+
+  --- get_stock_daily_batch (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+  --- get_stock_minute (空数据) ---
+    缺失字段 (6): amount, close, high, low, open, volume
+    (返回空 DataFrame，共 6 个期望字段)
+
+  --- get_call_auction (空数据) ---
+    缺失字段 (5): amount, ask_volume, bid_volume, price, volume
+    (返回空 DataFrame，共 5 个期望字段)
+
+  --- get_valuation (空数据) ---
+    缺失字段 (6): circulating_market_cap, market_cap, pb_ratio, pcf_ratio, pe_ratio, ps_ratio
+    (返回空 DataFrame，共 6 个期望字段)
+
+  --- get_valuation_batch (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+  [get_index_valuation] 未实现: BaoStock does not support get_index_valuation
+
+  --- get_financial_income (空数据) ---
+    缺失字段 (6): cost_of_goods, eps, net_profit, net_profit_attributable, operating_profit, revenue
+    (返回空 DataFrame，共 6 个期望字段)
+
+  --- get_financial_balance (空数据) ---
+    缺失字段 (7): accounts_receivable, cash_and_equivalents, fixed_assets, inventory, total_assets, total_equity, total_liabilities
+    (返回空 DataFrame，共 7 个期望字段)
+
+  --- get_financial_cashflow (空数据) ---
+    缺失字段 (4): financing_cash_flow, free_cash_flow, investing_cash_flow, operating_cash_flow
+    (返回空 DataFrame，共 4 个期望字段)
+
+  --- get_finance_indicators (空数据) ---
+    缺失字段 (10): asset_turnover, current_ratio, debt_to_asset, gross_profit_margin, inventory_turnover, net_profit_margin, quick_ratio, receivables_turnover, roa, roe
+    (返回空 DataFrame，共 10 个期望字段)
+
+  --- get_dividend (空数据) ---
+    缺失字段 (3): cash_dividend, stock_dividend, stock_split
+    (返回空 DataFrame，共 3 个期望字段)
+
+  --- get_index_daily (空数据) ---
+    缺失字段 (6): amount, close, high, low, open, volume
+    (返回空 DataFrame，共 6 个期望字段)
+
+  [get_industry_daily] 未实现: BaoStock does not support get_industry_daily
+
+  [get_industry_list] 未实现: BaoStock does not support get_industry_list
+
+  --- get_industry_classification (空数据) ---
+    缺失字段 (3): industry, industry_code, symbol
+    (返回空 DataFrame，共 3 个期望字段)
+
+  [get_bond_yield] 未实现: BaoStock does not support get_bond_yield
+
+  [get_market_spot] 未实现: BaoStock does not support get_market_spot
+
+  [get_money_flow] 未实现: BaoStock does not support get_money_flow
+
+  [get_north_money] 未实现: BaoStock does not support get_north_money
+
+  [get_north_money_holdings] 未实现: BaoStock does not support get_north_money_holdings
+
+  [get_analyst_forecast] 未实现: BaoStock does not support get_analyst_forecast
+
+  [get_shareholder_data] 未实现: BaoStock does not support get_shareholder_data
+
+  --- get_stock_info (缺少字段) ---
+    缺失字段 (5): delist_date, industry, list_date, name, special_name
+
+  [get_ah_premium] 未实现: BaoStock does not support get_ah_premium
+
+  [get_margin_trading] 未实现: BaoStock does not support get_margin_trading
+
+  --- get_limit_list (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+
+==========================================================================================
+  数据源: efinance
+==========================================================================================
+
+  总计: 8 个已实现接口 | 0 个字段完全一致 | 8 个有差异
+
+接口                             状态            期望列    实际列     缺失     多余     行数
+--------------------------------------------------------------------------------
+❓ get_stock_daily              空数据           7      0      7      0      0
+❓ get_stock_daily_batch        空数据           0      0      0      0      0
+— get_stock_minute             未实现           6      0      0      0      0
+❓ get_call_auction             空数据           5      0      5      0      0
+— get_valuation                未实现           6      0      0      0      0
+❓ get_valuation_batch          空数据           0      0      0      0      0
+— get_index_valuation          未实现           2      0      0      0      0
+— get_financial_income         未实现           6      0      0      0      0
+— get_financial_balance        未实现           7      0      0      0      0
+— get_financial_cashflow       未实现           4      0      0      0      0
+— get_finance_indicators       未实现          10      0      0      0      0
+— get_dividend                 未实现           3      0      0      0      0
+❓ get_index_daily              空数据           6      0      6      0      0
+— get_index_components         未实现           0      0      0      0      0
+— get_industry_daily           未实现           7      0      0      0      0
+— get_industry_list            未实现           0      0      0      0      0
+— get_industry_classification  未实现           3      0      0      0      0
+— get_bond_yield               未实现           4      0      0      0      0
+❓ get_market_spot              空数据           9      0      9      0      0
+— get_money_flow               未实现           5      0      0      0      0
+— get_north_money              未实现           3      0      0      0      0
+— get_north_money_holdings     未实现           3      0      0      0      0
+— get_analyst_forecast         未实现           5      0      0      0      0
+— get_shareholder_data         未实现           3      0      0      0      0
+— get_trading_calendar         未实现           0      0      0      0      0
+❌ get_stock_info               缺少字段          5      0      5      0      0
+— get_ah_premium               未实现           4      0      0      0      0
+— get_margin_trading           未实现           5      0      0      0      0
+❓ get_limit_list               空数据           0      0      0      0      0
+
+  --- get_stock_daily (空数据) ---
+    缺失字段 (7): amount, close, high, low, open, turnover_rate, volume
+    (返回空 DataFrame，共 7 个期望字段)
+
+  --- get_stock_daily_batch (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+  [get_stock_minute] 未实现: eFinance does not support get_stock_minute
+
+  --- get_call_auction (空数据) ---
+    缺失字段 (5): amount, ask_volume, bid_volume, price, volume
+    (返回空 DataFrame，共 5 个期望字段)
+
+  [get_valuation] 未实现: eFinance does not support get_valuation
+
+  --- get_valuation_batch (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+  [get_index_valuation] 未实现: eFinance does not support get_index_valuation
+
+  [get_financial_income] 未实现: eFinance does not support get_financial
+
+  [get_financial_balance] 未实现: eFinance does not support get_financial
+
+  [get_financial_cashflow] 未实现: eFinance does not support get_financial
+
+  [get_finance_indicators] 未实现: eFinance does not support get_finance_indicators
+
+  [get_dividend] 未实现: eFinance does not support get_dividend
+
+  --- get_index_daily (空数据) ---
+    缺失字段 (6): amount, close, high, low, open, volume
+    (返回空 DataFrame，共 6 个期望字段)
+
+  [get_index_components] 未实现: eFinance does not support get_index_components
+
+  [get_industry_daily] 未实现: eFinance does not support get_industry_daily
+
+  [get_industry_list] 未实现: eFinance does not support get_industry_list
+
+  [get_industry_classification] 未实现: eFinance does not support get_industry_classification
+
+  [get_bond_yield] 未实现: eFinance does not support get_bond_yield
+
+  --- get_market_spot (空数据) ---
+    缺失字段 (9): amount, change_pct, close, market_cap, name, pb_ratio, pe_ratio, turnover_rate, volume
+    (返回空 DataFrame，共 9 个期望字段)
+
+  [get_money_flow] 未实现: eFinance does not support get_money_flow
+
+  [get_north_money] 未实现: eFinance does not support get_north_money
+
+  [get_north_money_holdings] 未实现: eFinance does not support get_north_money_holdings
+
+  [get_analyst_forecast] 未实现: eFinance does not support get_analyst_forecast
+
+  [get_shareholder_data] 未实现: eFinance does not support get_shareholder_data
+
+  [get_trading_calendar] 未实现: eFinance does not support get_trading_calendar
+
+  --- get_stock_info (缺少字段) ---
+    缺失字段 (5): delist_date, industry, list_date, name, special_name
+
+  [get_ah_premium] 未实现: eFinance does not support get_ah_premium
+
+  [get_margin_trading] 未实现: eFinance does not support get_margin_trading
+
+  --- get_limit_list (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+
+==========================================================================================
+  数据源: tushare
+==========================================================================================
+
+  总计: 16 个已实现接口 | 2 个字段完全一致 | 14 个有差异
+
+接口                             状态            期望列    实际列     缺失     多余     行数
+--------------------------------------------------------------------------------
+❓ get_stock_daily              空数据           7      0      7      0      0
+❓ get_stock_daily_batch        空数据           0      0      0      0      0
+— get_stock_minute             未实现           6      0      0      0      0
+— get_call_auction             未实现           5      0      0      0      0
+❓ get_valuation                空数据           6      0      6      0      0
+❓ get_valuation_batch          空数据           0      0      0      0      0
+— get_index_valuation          未实现           2      0      0      0      0
+❓ get_financial_income         空数据           6      0      6      0      0
+❓ get_financial_balance        空数据           7      0      7      0      0
+❓ get_financial_cashflow       空数据           4      0      4      0      0
+❓ get_finance_indicators       空数据          10      0     10      0      0
+❓ get_dividend                 空数据           3      0      3      0      0
+❓ get_index_daily              空数据           6      0      6      0      0
+✅ get_index_components         完全一致          0      1      0      0      0
+— get_industry_daily           未实现           7      0      0      0      0
+— get_industry_list            未实现           0      0      0      0      0
+— get_industry_classification  未实现           3      0      0      0      0
+— get_bond_yield               未实现           4      0      0      0      0
+— get_market_spot              未实现           9      0      0      0      0
+— get_money_flow               未实现           5      0      0      0      0
+❓ get_north_money              空数据           3      0      3      0      0
+— get_north_money_holdings     未实现           3      0      0      0      0
+— get_analyst_forecast         未实现           5      0      0      0      0
+— get_shareholder_data         未实现           3      0      0      0      0
+✅ get_trading_calendar         完全一致          0      1      0      0      0
+❌ get_stock_info               缺少字段          5      0      5      0      0
+— get_ah_premium               未实现           4      0      0      0      0
+❓ get_margin_trading           空数据           5      0      5      0      0
+❓ get_limit_list               空数据           0      0      0      0      0
+
+  --- get_stock_daily (空数据) ---
+    缺失字段 (7): amount, close, high, low, open, turnover_rate, volume
+    (返回空 DataFrame，共 7 个期望字段)
+
+  --- get_stock_daily_batch (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+  [get_stock_minute] 未实现: Tushare does not support get_stock_minute
+
+  [get_call_auction] 未实现: Tushare does not support get_call_auction
+
+  --- get_valuation (空数据) ---
+    缺失字段 (6): circulating_market_cap, market_cap, pb_ratio, pcf_ratio, pe_ratio, ps_ratio
+    (返回空 DataFrame，共 6 个期望字段)
+
+  --- get_valuation_batch (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+  [get_index_valuation] 未实现: Tushare does not support get_index_valuation
+
+  --- get_financial_income (空数据) ---
+    缺失字段 (6): cost_of_goods, eps, net_profit, net_profit_attributable, operating_profit, revenue
+    (返回空 DataFrame，共 6 个期望字段)
+
+  --- get_financial_balance (空数据) ---
+    缺失字段 (7): accounts_receivable, cash_and_equivalents, fixed_assets, inventory, total_assets, total_equity, total_liabilities
+    (返回空 DataFrame，共 7 个期望字段)
+
+  --- get_financial_cashflow (空数据) ---
+    缺失字段 (4): financing_cash_flow, free_cash_flow, investing_cash_flow, operating_cash_flow
+    (返回空 DataFrame，共 4 个期望字段)
+
+  --- get_finance_indicators (空数据) ---
+    缺失字段 (10): asset_turnover, current_ratio, debt_to_asset, gross_profit_margin, inventory_turnover, net_profit_margin, quick_ratio, receivables_turnover, roa, roe
+    (返回空 DataFrame，共 10 个期望字段)
+
+  --- get_dividend (空数据) ---
+    缺失字段 (3): cash_dividend, stock_dividend, stock_split
+    (返回空 DataFrame，共 3 个期望字段)
+
+  --- get_index_daily (空数据) ---
+    缺失字段 (6): amount, close, high, low, open, volume
+    (返回空 DataFrame，共 6 个期望字段)
+
+  [get_industry_daily] 未实现: Tushare does not support get_industry_daily
+
+  [get_industry_list] 未实现: Tushare does not support get_industry_list
+
+  [get_industry_classification] 未实现: Tushare does not support get_industry_classification
+
+  [get_bond_yield] 未实现: Tushare does not support get_bond_yield
+
+  [get_market_spot] 未实现: Tushare does not support get_market_spot
+
+  [get_money_flow] 未实现: Tushare does not support get_money_flow
+
+  --- get_north_money (空数据) ---
+    缺失字段 (3): buy_amount, net_inflow, sell_amount
+    (返回空 DataFrame，共 3 个期望字段)
+
+  [get_north_money_holdings] 未实现: Tushare does not support get_north_money_holdings
+
+  [get_analyst_forecast] 未实现: Tushare does not support get_analyst_forecast
+
+  [get_shareholder_data] 未实现: Tushare does not support get_shareholder_data
+
+  --- get_stock_info (缺少字段) ---
+    缺失字段 (5): delist_date, industry, list_date, name, special_name
+
+  [get_ah_premium] 未实现: Tushare does not support get_ah_premium
+
+  --- get_margin_trading (空数据) ---
+    缺失字段 (5): margin_balance, margin_buy, margin_repay, short_balance, short_sell
+    (返回空 DataFrame，共 5 个期望字段)
+
+  --- get_limit_list (空数据) ---
+    (返回空 DataFrame，共 0 个期望字段)
+
+
+==========================================================================================
+  跨数据源字段一致性汇总
+==========================================================================================
+
+接口                                     mock     baostock     efinance      tushare
+----------------------------------------------------------------------------------
+get_ah_premium                          空数据          未实现          未实现          未实现
+get_analyst_forecast                   完全一致          未实现          未实现          未实现
+get_bond_yield                         完全一致          未实现          未实现          未实现
+get_call_auction                       完全一致          空数据          空数据          未实现
+get_dividend                           完全一致          空数据          未实现          空数据
+get_finance_indicators                 完全一致          空数据          未实现          空数据
+get_financial_balance                 部分不一致          空数据          未实现          空数据
+get_financial_cashflow                部分不一致          空数据          未实现          空数据
+get_financial_income                  部分不一致          空数据          未实现          空数据
+get_index_components                   完全一致         完全一致          未实现         完全一致
+get_index_daily                        完全一致          空数据          空数据          空数据
+get_index_valuation                    完全一致          未实现          未实现          未实现
+get_industry_classification            完全一致          空数据          未实现          未实现
+get_industry_daily                     完全一致          未实现          未实现          未实现
+get_industry_list                      完全一致          未实现          未实现          未实现
+get_limit_list                          空数据          空数据          空数据          空数据
+get_margin_trading                     完全一致          未实现          未实现          空数据
+get_market_spot                        完全一致          未实现          空数据          未实现
+get_money_flow                         完全一致          未实现          未实现          未实现
+get_north_money                        完全一致          未实现          未实现          空数据
+get_north_money_holdings               完全一致          未实现          未实现          未实现
+get_shareholder_data                   完全一致          未实现          未实现          未实现
+get_stock_daily                        完全一致          空数据          空数据          空数据
+get_stock_daily_batch                  完全一致          空数据          空数据          空数据
+get_stock_info                     mismatch         缺少字段         缺少字段         缺少字段
+get_stock_minute                       完全一致          空数据          未实现          未实现
+get_trading_calendar                   完全一致         完全一致          未实现         完全一致
+get_valuation                          完全一致          空数据          未实现          空数据
+get_valuation_batch                    完全一致          空数据          空数据          空数据
+
+
+==========================================================================================
+  数据源合规性评分
+==========================================================================================
+
+  mock: 23/29 = 79%
+
+  baostock: 2/17 = 12%
+
+  efinance: 0/8 = 0%
+
+  tushare: 2/16 = 12%

@@ -65,12 +65,13 @@ class EFinanceDataSource(AbstractDataSource):
         try:
             self._ensure_efinance()
             ak_symbol = self._normalize_symbol(symbol)
-            # eFinance supports qfq/hfq/none adjustment
             qfq_map = {"qfq": "1", "hfq": "2", "none": "0"}
             klt = 101  # daily
             df = self._efinance.stock.get_quote_history(ak_symbol, klt=klt, klt_type=int(qfq_map.get(adjust, "1")))
             if df is None or df.empty:
                 return pd.DataFrame()
+            drop_cols = [col for col in ["股票名称", "股票代码"] if col in df.columns]
+            df = df.drop(columns=drop_cols)
             col_map = {
                 "日期": "date", "开盘": "open", "最高": "high", "最低": "low", "收盘": "close",
                 "成交量": "volume", "成交额": "amount", "振幅": "amplitude",
@@ -134,6 +135,8 @@ class EFinanceDataSource(AbstractDataSource):
             df = self._efinance.stock.get_quote_history(ak_symbol, klt=101, is_index=True)
             if df is None or df.empty:
                 return pd.DataFrame()
+            drop_cols = [col for col in ["股票名称", "股票代码"] if col in df.columns]
+            df = df.drop(columns=drop_cols)
             col_map = {
                 "日期": "date", "开盘": "open", "最高": "high", "最低": "low", "收盘": "close",
                 "成交量": "volume", "成交额": "amount", "振幅": "amplitude",
@@ -173,22 +176,20 @@ class EFinanceDataSource(AbstractDataSource):
     def get_market_spot(self, date: str) -> pd.DataFrame:
         try:
             self._ensure_efinance()
-            df = self._efinance.stock.get_latest_quote()
+            df = self._efinance.stock.get_realtime_quotes()
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
-                "代码": "symbol", "名称": "name", "最新价": "close", "涨跌幅": "change_pct",
+                "股票代码": "symbol", "股票名称": "name", "最新价": "close", "涨跌幅": "change_pct",
                 "成交量": "volume", "成交额": "amount", "总市值": "market_cap",
-                "市盈率-动态": "pe_ratio", "市净率": "pb_ratio", "换手率": "turnover_rate",
+                "动态市盈率": "pe_ratio", "换手率": "turnover_rate",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-            df = self._to_numeric_cols(df, ["close", "change_pct", "volume", "amount", "market_cap", "pe_ratio", "pb_ratio", "turnover_rate"])
+            keep_cols = ["symbol", "name", "close", "change_pct", "volume", "amount", "market_cap", "pe_ratio", "turnover_rate"]
+            df = df[[c for c in keep_cols if c in df.columns]]
+            df = self._to_numeric_cols(df, ["close", "change_pct", "volume", "amount", "market_cap", "pe_ratio", "turnover_rate"])
             if "symbol" in df.columns:
                 df = df.set_index("symbol")
-            return df
-        except Exception as e:
-            logger.error(f"get_market_spot: {e}")
-            return pd.DataFrame()
             return df
         except Exception as e:
             logger.error(f"get_market_spot: {e}")

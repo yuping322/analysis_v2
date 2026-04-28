@@ -20,6 +20,7 @@ from analysis_v2.core.utils import (
     validate_ohlcv,
     extract_ohlcv,
     normalize_date,
+    normalize_chinese_date,
     ensure_dataframe,
     rolling_window,
     compute_returns,
@@ -351,6 +352,64 @@ class TestNormalizeDate:
     def test_year_only_string(self):
         result = normalize_date("2024")
         assert result == pd.Timestamp("2024-01-01")
+
+
+class TestNormalizeChineseDate:
+    """Tests for normalize_chinese_date function."""
+
+    def test_string_year_month_format(self):
+        result = normalize_chinese_date("2026年03月份")
+        assert result == "2026-03"
+
+    def test_string_year_month_no_ge(self):
+        result = normalize_chinese_date("2026年03月")
+        assert result == "2026-03"
+
+    def test_string_year_month_single_digit(self):
+        result = normalize_chinese_date("2026年1月")
+        assert result == "2026-01"
+
+    def test_string_quarter_q1(self):
+        result = normalize_chinese_date("2026年第1季度")
+        assert result == "2026-03"
+
+    def test_string_quarter_q2(self):
+        result = normalize_chinese_date("2026年第2季度")
+        assert result == "2026-06"
+
+    def test_string_quarter_q3(self):
+        result = normalize_chinese_date("2026年第3季度")
+        assert result == "2026-09"
+
+    def test_string_quarter_q4(self):
+        result = normalize_chinese_date("2026年第4季度")
+        assert result == "2026-12"
+
+    def test_string_quarter_double_digit(self):
+        result = normalize_chinese_date("2026年第10季度")
+        assert result == "2026-30"
+
+    def test_string_iso_format_unchanged(self):
+        result = normalize_chinese_date("2026-01-15")
+        assert result == "2026-01-15"
+
+    def test_string_compact_format(self):
+        result = normalize_chinese_date("20260115")
+        assert result == "20260115"
+
+    def test_dataframe_input(self):
+        df = pd.DataFrame({"date": ["2026年03月份", "2026年第1季度", "2026-01-15"]})
+        result = normalize_chinese_date(df)
+        assert result["date"].tolist() == ["2026-03", "2026-03", "2026-01-15"]
+
+    def test_series_input(self):
+        s = pd.Series(["2026年03月份", "2026年第1季度", "2026-01-15"])
+        result = normalize_chinese_date(s)
+        assert result.tolist() == ["2026-03", "2026-03", "2026-01-15"]
+
+    def test_non_string_passthrough(self):
+        result = normalize_chinese_date(123)
+        assert result == "123"
 
 
 # ─── ensure_dataframe ─────────────────────────────────────────────────────────

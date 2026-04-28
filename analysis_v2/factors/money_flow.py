@@ -19,7 +19,7 @@ class CMF20Factor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -43,7 +43,7 @@ class ForceIndexFactor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -60,7 +60,7 @@ class ForceIndexMAFactor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -78,7 +78,7 @@ class VWMA20Factor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -96,7 +96,7 @@ class PriceVWMARatioFactor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
@@ -115,7 +115,7 @@ class OBVSlopeFactor(FactorBase):
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 100) if count else 100
+        fetch_count = max(count + 50, 500) if count else 500
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)

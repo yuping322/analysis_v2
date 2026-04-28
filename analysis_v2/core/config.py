@@ -195,6 +195,12 @@ LIXINGER_TOKEN = get_env("LIXINGER_TOKEN", "ffad9101-8689-4b5d-bd79-763c58522a95
 TUSHARE_TOKEN = get_env("TUSHARE_TOKEN", "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537")
 
 # =====================================================================
+# 11d. TickFlow 数据源配置
+# =====================================================================
+
+TICKFLOW_API_KEY = get_env("TICKFLOW_API_KEY", "tk_657cd2fb49e34410828d9e1ffef70667")
+
+# =====================================================================
 # 12. Daily Job 配置
 # =====================================================================
 
@@ -202,7 +208,7 @@ TUSHARE_TOKEN = get_env("TUSHARE_TOKEN", "4b33969578cd316eb788f60605711745360834
 LOOKBACK_DAYS = 250
 
 # 因子计算默认数据量（未指定 count 时的默认值）
-DEFAULT_COUNT = 100
+DEFAULT_COUNT = 500
 
 # 因子 count fallback（count 未指定或为 0 时使用的较大默认值）
 FACTOR_FALLBACK_COUNT = 250
@@ -249,6 +255,7 @@ __all__ = [
     "JK2BT_API_KEY", "JK2BT_DATA_LICENSE",
     "LIXINGER_TOKEN",
     "TUSHARE_TOKEN",
+    "TICKFLOW_API_KEY",
     # Daily Job
     "LOOKBACK_DAYS", "DEFAULT_COUNT", "FACTOR_FALLBACK_COUNT", "MAX_FETCH_COUNT", "MAX_WORKERS",
 ]

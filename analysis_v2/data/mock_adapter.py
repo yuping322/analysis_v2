@@ -13,8 +13,11 @@ Mock 数据源适配器
 from typing import List, Optional, Dict
 from datetime import datetime
 import hashlib
+import logging
 import numpy as np
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 from .abstract_data_source import (
     AbstractDataSource,
@@ -713,15 +716,19 @@ class MockDataSource(AbstractDataSource):
         chars = self._get_stock_characteristics(symbol)
 
         # 确定报告期
+        # 注意：pd.date_range(periods=n, freq="QE") 可能返回 < n 个日期，
+        # 因为 QE 会在边界对齐，导致实际生成日期数 < n
         if period == "quarterly":
-            n = 20
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="QE")
+            n = 55
+            dates = pd.bdate_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE")
         elif period == "annual":
-            n = 10
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="YE")
+            n = 25
+            dates = pd.bdate_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BAYE")
         else:  # ttm
-            n = 20
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="QE")
+            n = 55
+            dates = pd.bdate_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE")
+
+        n = len(dates)
 
         # 基础营收（根据市值反推，市值 = PE * 净利润，净利润 = 营收 * 净利率）
         info = self.get_stock_info(symbol)
@@ -763,6 +770,12 @@ class MockDataSource(AbstractDataSource):
             shares = chars["market_cap"] / (base_price if (base_price := chars["base_price"]) > 0 else 10)
             eps = net_profit_attributable / shares
 
+            # 投资收益（对联营和合营公司的投资收益，通常为利润总额的 0%-10%）
+            invest_income_associates = total_profit * rng.uniform(0.01, 0.10) * rng.uniform(0.9, 1.1, n)
+
+            # 营业净收益（营业收入 - 营业成本 - 期间费用）
+            net_operate_income = revenues - costs - (revenues * rng.uniform(0.02, 0.10) * rng.uniform(0.95, 1.05, n))
+
             return pd.DataFrame({
                 "营业收入": np.round(revenues, 2),
                 "营业成本": np.round(costs, 2),
@@ -780,6 +793,8 @@ class MockDataSource(AbstractDataSource):
                 "所得税费用": np.round(total_profit * tax_rate, 2),
                 "资产减值损失": np.round(revenues * rng.uniform(0.001, 0.01) * rng.uniform(0.8, 1.2, n), 2),
                 "扣除非经常性损益后的净利润": np.round(net_profit_attributable * rng.uniform(0.90, 0.99), 2),
+                "投资收益": np.round(invest_income_associates, 2),
+                "营业净收益": np.round(net_operate_income, 2),
             }, index=pd.DatetimeIndex(dates))
 
         elif table == "balance":
@@ -868,11 +883,11 @@ class MockDataSource(AbstractDataSource):
         if start_date and end_date:
             dates = pd.date_range(start=start_date, end=end_date, freq="QE")
         elif start_date:
-            dates = pd.date_range(start=start_date, periods=20, freq="QE")
+            dates = pd.date_range(start=start_date, periods=55, freq="QE")
         elif end_date:
-            dates = pd.date_range(end=end_date, periods=20, freq="QE")
+            dates = pd.date_range(end=end_date, periods=55, freq="QE")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="QE")
+            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=55, freq="QE")
 
         n = len(dates)
         code = self._normalize_symbol(symbol)
@@ -1896,91 +1911,433 @@ class MockDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def get_institutional_research(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        return pd.DataFrame()
+        """机构调研（Mock）
+
+        生成模拟的机构调研数据。
+        """
+        dates = self._get_trading_dates(start_date, end_date)
+        n = min(len(dates), 20)
+        if n == 0:
+            return pd.DataFrame()
+        dates = dates[-n:]
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "institutional_research")
+        institutions = [f"{name}证券" for name in ["中信", "华泰", "国泰", "招商", "广发", "海通", "申万", "兴业", "东方", "方正"]]
+        reasons = ["现场调研", "电话会议", "视频会议", "业绩说明会"]
+        data = []
+        for d in dates:
+            inst = rng.choice(institutions)
+            data.append({
+                "调研日期": d,
+                "调研机构": inst,
+                "调研对象": code,
+                "股票代码": code,
+                "调研方式": rng.choice(reasons),
+            })
+        df = pd.DataFrame(data)
+        df = df.set_index("调研日期")
+        return df
 
     def get_concept_list(self) -> pd.DataFrame:
-        return pd.DataFrame()
+        """概念板块列表（Mock）
+
+        使用申万行业分类作为概念板块的模拟数据。
+        """
+        rng = self._get_symbol_rng("global", "concept_list")
+        n = rng.randint(200, 500)
+        codes = [f"bk{r:04d}" for r in range(n)]
+        names = [f"概念板块{r}" for r in range(n)]
+        return pd.DataFrame({
+            "板块名称": names,
+            "板块代码": codes,
+        })
 
     def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
-        return pd.DataFrame()
+        """概念成分股（Mock）
+
+        根据 concept_code 生成固定的成分股列表。
+        """
+        code = self._normalize_symbol(concept_code)
+        seed = self._hash_to_int(f"{code}_constituents")
+        rng = np.random.RandomState(seed)
+        n = rng.randint(10, 100)
+        prefixes = ["000", "002", "300", "600", "601", "603"]
+        stocks = []
+        for _ in range(n):
+            prefix = prefixes[rng.randint(0, len(prefixes))]
+            num = rng.randint(0, 1000)
+            symbol = f"{prefix}{num:03d}"
+            name = f"股票{symbol}"
+            stocks.append({"股票代码": symbol, "股票简称": name})
+        return pd.DataFrame(stocks)
 
     def get_stock_industry(self, symbol: str) -> Dict:
-        return {}
+        """个股行业信息（Mock）
+
+        返回模拟的行业信息。
+        """
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "stock_industry")
+        info = self.get_stock_info(symbol)
+        industries = ["银行", "证券", "保险", "房地产", "医药生物", "电子", "计算机", "机械设备", "化工", "汽车"]
+        return {
+            "symbol": code,
+            "name": info.get("name"),
+            "industry": rng.choice(industries),
+            "concept": [],
+        }
 
     def get_name_history(self, symbol: str) -> pd.DataFrame:
-        return pd.DataFrame()
+        """股票更名历史（Mock）
+
+        生成模拟的股票更名记录。
+        """
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "name_history")
+        n = rng.randint(0, 3)
+        if n == 0:
+            return pd.DataFrame()
+        info = self.get_stock_info(symbol)
+        current_name = info.get("name", f"股票{code}")
+        dates = pd.bdate_range(end=datetime.now(), periods=n, freq="YE")
+        data = []
+        for i, d in enumerate(dates):
+            old_name = f"原名{i+1}"
+            new_name = current_name if i == n - 1 else f"中间名{i+1}"
+            data.append({
+                "变更日期": d,
+                "变更前": old_name,
+                "变更后": new_name,
+                "股票代码": code,
+            })
+        df = pd.DataFrame(data).set_index("变更日期")
+        return df
 
     def get_st_stocks(self) -> List[str]:
-        return []
+        """ST股票列表（Mock）
+
+        生成模拟的ST股票代码列表。
+        """
+        rng = self._get_symbol_rng("global", "st_stocks")
+        n = rng.randint(50, 150)
+        prefixes = ["000", "002", "300", "600", "601", "603", "688"]
+        st_codes = []
+        for _ in range(n):
+            prefix = prefixes[rng.randint(0, len(prefixes))]
+            num = rng.randint(0, 1000)
+            st_codes.append(f"{prefix}{num:03d}")
+        return st_codes
 
     def get_etf_list(self) -> pd.DataFrame:
-        return pd.DataFrame()
+        """ETF列表（Mock）
+
+        生成模拟的ETF列表数据。
+        """
+        rng = self._get_symbol_rng("global", "etf_list")
+        n = rng.randint(200, 400)
+        data = []
+        for i in range(n):
+            symbol = f"15{i:03d}"
+            name = f"ETF{i}"
+            data.append({
+                "基金代码": symbol,
+                "基金简称": name,
+                "类型": rng.choice(["ETF", "LOF", "分级"]),
+            })
+        return pd.DataFrame(data)
 
     def get_etf_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        return pd.DataFrame()
+        """ETF历史行情（Mock）
+
+        生成模拟的ETF日线行情数据。
+        """
+        dates = self._get_trading_dates(start_date, end_date)
+        n = len(dates)
+        if n == 0:
+            return pd.DataFrame()
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "etf_hist")
+        base_price = rng.uniform(0.5, 5.0)
+        volatility = rng.uniform(0.01, 0.02)
+        prices = base_price * np.exp(np.cumsum(rng.normal(0, volatility, n)))
+        opens = prices * (1 + rng.uniform(-0.005, 0.005, n))
+        highs = np.maximum(opens, prices) * (1 + rng.uniform(0, 0.01, n))
+        lows = np.minimum(opens, prices) * (1 - rng.uniform(0, 0.01, n))
+        volumes = rng.uniform(1e6, 1e8, n).astype(int)
+        return pd.DataFrame({
+            "date": dates,
+            "open": np.round(opens, 3),
+            "high": np.round(highs, 3),
+            "low": np.round(lows, 3),
+            "close": np.round(prices, 3),
+            "volume": volumes,
+            "amount": np.round(volumes * prices, 2),
+        }, index=pd.DatetimeIndex(dates))
 
     def get_fund_nav(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        return pd.DataFrame()
+        """基金净值历史（Mock）
+
+        生成模拟的基金净值数据。
+        """
+        dates = self._get_trading_dates(start_date, end_date)
+        n = len(dates)
+        if n == 0:
+            return pd.DataFrame()
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "fund_nav")
+        base_nav = rng.uniform(0.5, 3.0)
+        volatility = rng.uniform(0.005, 0.015)
+        navs = base_nav * np.exp(np.cumsum(rng.normal(0, volatility, n)))
+        changes = rng.uniform(-0.03, 0.03, n)
+        return pd.DataFrame({
+            "净值日期": dates,
+            "单位净值": np.round(navs, 4),
+            "累计净值": np.round(navs * (1 + rng.uniform(0, 0.5, n)), 4),
+            "日增长率": np.round(changes * 100, 2),
+        }).set_index("净值日期")
 
     def get_convert_bond_list(self) -> pd.DataFrame:
-        return pd.DataFrame()
+        """可转债列表（Mock）
+
+        生成模拟的可转债列表数据。
+        """
+        rng = self._get_symbol_rng("global", "convert_bond_list")
+        n = rng.randint(200, 400)
+        data = []
+        for i in range(n):
+            code = f"11{rng.randint(1000, 9999)}"
+            name = f"转债{i+1:03d}"
+            data.append({
+                "债券代码": code,
+                "债券名称": name,
+                "正股代码": f"{rng.choice(['000', '002', '300', '600', '601'])}{rng.randint(0, 1000):03d}",
+                "正股名称": f"正股{i}",
+                "转债价格": np.round(rng.uniform(100, 150), 2),
+                "转股溢价率": np.round(rng.uniform(-10, 30), 2),
+            })
+        return pd.DataFrame(data)
 
     def get_convert_bond_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        return pd.DataFrame()
+        """可转债历史行情（Mock）
+
+        生成模拟的可转债价格历史。
+        """
+        dates = self._get_trading_dates(start_date, end_date)
+        n = len(dates)
+        if n == 0:
+            return pd.DataFrame()
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "convert_bond_hist")
+        base_price = rng.uniform(100, 130)
+        volatility = rng.uniform(0.005, 0.02)
+        prices = base_price * np.exp(np.cumsum(rng.normal(0, volatility, n)))
+        return pd.DataFrame({
+            "date": dates,
+            "open": np.round(prices * (1 + rng.uniform(-0.005, 0.005, n)), 2),
+            "high": np.round(prices * (1 + rng.uniform(0, 0.01, n)), 2),
+            "low": np.round(prices * (1 - rng.uniform(0, 0.01, n)), 2),
+            "close": np.round(prices, 2),
+            "volume": rng.randint(1000, 100000, n),
+            "amount": np.round(prices * rng.randint(1000, 100000, n), 2),
+        }).set_index("date")
 
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
-        return pd.DataFrame()
+        """基金持仓（Mock）
+
+        生成模拟的基金持仓数据。
+        """
+        code = self._normalize_symbol(fund_code)
+        rng = self._get_symbol_rng(code, "fund_portfolio")
+        n = rng.randint(5, 20)
+        stock_prefixes = ["000", "002", "300", "600", "601", "603"]
+        data = []
+        for _ in range(n):
+            prefix = stock_prefixes[rng.randint(0, len(stock_prefixes))]
+            stock_code = f"{prefix}{rng.randint(0, 1000):03d}"
+            data.append({
+                "股票代码": stock_code,
+                "股票名称": f"持仓股{rng.randint(1, 100)}",
+                "持仓市值": np.round(rng.uniform(1e6, 1e8), 2),
+                "持仓比例": np.round(rng.uniform(1, 10), 2),
+                "季度": "2024Q4",
+            })
+        return pd.DataFrame(data)
 
     def get_lof_list(self) -> pd.DataFrame:
-        return pd.DataFrame()
+        """LOF基金列表（Mock）
+
+        生成模拟的LOF基金列表数据。
+        """
+        rng = self._get_symbol_rng("global", "lof_list")
+        n = rng.randint(100, 300)
+        data = []
+        for i in range(n):
+            code = f"16{rng.randint(1000, 9999)}"
+            name = f"LOF{i+1:03d}"
+            data.append({
+                "基金代码": code,
+                "基金简称": name,
+                "基金类型": rng.choice(["股票型", "混合型", "债券型"]),
+                "成立日期": f"20{rng.randint(10, 24)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
+            })
+        return pd.DataFrame(data)
 
     def get_cpi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_cpi_data, use get_macro_indicator instead")
         return pd.DataFrame()
 
     def get_ppi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_ppi_data, use get_macro_indicator instead")
         return pd.DataFrame()
 
     def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_pmi_index, use get_macro_indicator instead")
         return pd.DataFrame()
 
     def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_m2_supply, use get_macro_indicator instead")
         return pd.DataFrame()
 
     def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_gdp, use get_macro_indicator instead")
         return pd.DataFrame()
 
     def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_gold_price")
         return pd.DataFrame()
 
     def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_crude_oil")
         return pd.DataFrame()
 
     def get_shibor_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_shibor_rate, use get_macro_indicator instead")
         return pd.DataFrame()
 
     def get_social_financing(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_social_financing")
         return pd.DataFrame()
 
     def get_foreign_trade(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_foreign_trade")
         return pd.DataFrame()
 
     def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_currency_exchange_rate")
         return pd.DataFrame()
 
     def get_macro_series(self, indicators: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        logger.warning("Mock adapter does not support get_macro_series")
         return pd.DataFrame()
 
     def get_top_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        return pd.DataFrame()
+        """前十大股东（Mock）
+
+        生成模拟的前十大股东数据。
+        """
+        dates = self._get_trading_dates(start_date, end_date)
+        n = min(len(dates), 8)
+        if n == 0:
+            return pd.DataFrame()
+        dates = dates[-n:]
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "top_shareholders")
+        shareholder_names = [f"{name}资产" for name in ["公募", "私募", "社保", "保险", "券商", "QFII", "RQFII", "信托", "财务公司", "自然人"]]
+        data = []
+        for d in dates:
+            total_ratio = 0
+            for i in range(10):
+                ratio = rng.uniform(0.1, 15)
+                total_ratio += ratio
+                data.append({
+                    "更新日期": d,
+                    "股东名称": shareholder_names[i],
+                    "持股数量": np.round(rng.uniform(1e6, 1e9), 0),
+                    "持股比例": np.round(ratio, 2),
+                    "持股变化": np.round(rng.uniform(-5, 5), 2),
+                    "股票代码": code,
+                })
+        df = pd.DataFrame(data).set_index("更新日期")
+        return df.sort_index()
 
     def get_top10_float_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        return pd.DataFrame()
+        """前十大流通股东（Mock）
+
+        生成模拟的前十大流通股东数据。
+        """
+        dates = self._get_trading_dates(start_date, end_date)
+        n = min(len(dates), 8)
+        if n == 0:
+            return pd.DataFrame()
+        dates = dates[-n:]
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "top10_float_shareholders")
+        shareholder_names = [f"{name}资本" for name in ["公募", "私募", "社保", "保险", "券商", "QFII", "RQFII", "信托", "财务公司", "自然人"]]
+        data = []
+        for d in dates:
+            for i in range(10):
+                ratio = rng.uniform(0.1, 20)
+                data.append({
+                    "更新日期": d,
+                    "股东名称": shareholder_names[i],
+                    "持股数量": np.round(rng.uniform(5e5, 5e8), 0),
+                    "持股比例": np.round(ratio, 2),
+                    "持股变化": np.round(rng.uniform(-8, 8), 2),
+                    "股票代码": code,
+                })
+        df = pd.DataFrame(data).set_index("更新日期")
+        return df.sort_index()
 
     def get_institution_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        return pd.DataFrame()
+        """机构持仓（Mock）
+
+        生成模拟的机构持仓数据。
+        """
+        dates = self._get_trading_dates(start_date, end_date)
+        n = min(len(dates), 12)
+        if n == 0:
+            return pd.DataFrame()
+        dates = dates[-n:]
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "institution_holdings")
+        data = []
+        for d in dates:
+            data.append({
+                "报告期": d,
+                "机构数": rng.randint(10, 500),
+                "机构持股比例": np.round(rng.uniform(1, 80), 2),
+                "机构持股数量": np.round(rng.uniform(1e7, 1e9), 0),
+                "机构持股变化": np.round(rng.uniform(-10, 20), 2),
+                "股票代码": code,
+            })
+        df = pd.DataFrame(data).set_index("报告期")
+        return df.sort_index()
 
     def get_shareholder_changes(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        return pd.DataFrame()
+        """股东增减持（Mock）
+
+        生成模拟的股东增减持数据。
+        """
+        dates = self._get_trading_dates(start_date, end_date)
+        n = min(len(dates), 20)
+        if n == 0:
+            return pd.DataFrame()
+        dates = dates[-n:]
+        code = self._normalize_symbol(symbol)
+        rng = self._get_symbol_rng(code, "shareholder_changes")
+        change_types = ["增持", "减持", "不变"]
+        data = []
+        for d in dates:
+            data.append({
+                "公告日期": d,
+                "股票代码": code,
+                "股东名称": f"股东{rng.randint(1, 100)}",
+                "变动类型": rng.choice(change_types),
+                "变动数量": np.round(rng.uniform(1e4, 1e8), 0),
+                "变动比例": np.round(rng.uniform(0.01, 5), 3),
+            })
+        df = pd.DataFrame(data).set_index("公告日期")
+        return df.sort_index()
 
 
 def init_mock_data_source(seed: int = 42) -> None:

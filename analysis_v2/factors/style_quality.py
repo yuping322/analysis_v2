@@ -49,6 +49,8 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
         "利息支出": "interest_expense", "资产减值损失": "asset_impairment_loss",
         "所得税费用": "income_tax_expense", "每股收益": "eps",
         "扣除非经常性损益后的净利润": "adjusted_net_profit",
+        "投资收益": "invest_income_associates",
+        "营业净收益": "net_operate_income",
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")

@@ -1153,6 +1153,9 @@ class DataSourceContext:
             elif DEFAULT_DATA_SOURCE == "jk2bt":
                 from .jk2bt_data_adapter import Jk2btDataAdapter
                 cls._data_source = Jk2btDataAdapter()
+            elif DEFAULT_DATA_SOURCE == "tickflow":
+                from .tickflow_adapter import TickFlowDataSource
+                cls._data_source = TickFlowDataSource()
             elif DEFAULT_DATA_SOURCE == "auto":
                 from .router import AutoDataSource
                 cls._data_source = AutoDataSource()

@@ -19,7 +19,7 @@ from .abstract_data_source import (
     MinuteFreq,
     IndustryLevel,
 )
-from ..core.utils import safe_divide
+from ..core.utils import safe_divide, normalize_chinese_date
 from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
 
 logger = logging.getLogger(__name__)
@@ -83,6 +83,7 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
         df = df.copy()
         if date_col in df.columns:
+            df[date_col] = normalize_chinese_date(df[date_col])
             df[date_col] = pd.to_datetime(df[date_col])
             df = df.set_index(date_col)
         df.index = pd.DatetimeIndex(df.index)
@@ -721,26 +722,6 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = df.rename(columns={date_col: "date", val_col: indicator_type})
 
-            # Fix Chinese date format: "2026年03月份" -> "2026-03"
-            if "date" in df.columns and df["date"].dtype == object:
-                df["date"] = df["date"].astype(str).str.replace("年", "-").str.replace("月份", "").str.strip()
-
-            df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, [indicator_type])
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
-            if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            return df.sort_index()
-        except Exception as e:
-            _log_api_error(f"get_macro_indicator for {indicator_type}", e)
-            return pd.DataFrame()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            df = df.rename(columns={date_col: "date", val_col: indicator_type})
-            # Preprocess date format: "2026年03月份" -> "2026-03"
-            if "date" in df.columns:
-                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, [indicator_type])
             if start_date:
@@ -1330,16 +1311,6 @@ class EastMoneyDataSource(AbstractDataSource):
         except Exception as e:
             _log_api_error("get_ppi_data", e)
             return pd.DataFrame()
-            col_map = {"月份": "date", "今月": "ppi_yoy", "去年同月": "ppi_base"}
-            df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                # Preprocess date format: "2026年03月份" -> "2026-03"
-                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
-                df = self._set_datetime_index(df, "date")
-            return df
-        except Exception as e:
-            _log_api_error("get_ppi_data", e)
-            return pd.DataFrame()
 
     def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         self._require_available()
@@ -1374,14 +1345,6 @@ class EastMoneyDataSource(AbstractDataSource):
         except Exception as e:
             _log_api_error("get_gdp", e)
             return pd.DataFrame()
-            col_map = {"月份": "date", "统计数据": "pmi"}
-            df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                df = self._set_datetime_index(df, "date")
-            return df
-        except Exception as e:
-            _log_api_error("get_pmi_index", e)
-            return pd.DataFrame()
 
     def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         self._require_available()
@@ -1398,31 +1361,6 @@ class EastMoneyDataSource(AbstractDataSource):
             return df
         except Exception as e:
             _log_api_error("get_m2_supply", e)
-            return pd.DataFrame()
-            col_map = {"月份": "date", "M2(亿元)": "m2", "M1(亿元)": "m1", "M0(亿元)": "m0"}
-            df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                # Preprocess date format: "2026年03月份" -> "2026-03"
-                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
-                df = self._set_datetime_index(df, "date")
-            return df
-        except Exception as e:
-            _log_api_error("get_m2_supply", e)
-            return pd.DataFrame()
-
-    def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        self._require_available()
-        try:
-            df = ak.macro_china_gdp()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            col_map = {"季度": "date", "绝对值(亿元)": "gdp", "同比增长": "gdp_yoy"}
-            df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                df = self._set_datetime_index(df, "date")
-            return df
-        except Exception as e:
-            _log_api_error("get_gdp", e)
             return pd.DataFrame()
 
     def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:

@@ -30,9 +30,9 @@ logger = logging.getLogger(__name__)
 # - baostock: 连接不稳定，暂不使用
 # - efinance: 仅OHLCV和index_daily
 _DEFAULT_PRIORITY = {
-    "daily_ohlcv": ["eastmoney", "akshare", "lixinger", "efinance"],
+    "daily_ohlcv": ["tickflow", "eastmoney", "akshare", "lixinger", "efinance"],
     "valuation": ["lixinger", "akshare", "tushare"],
-    "financials": ["akshare", "lixinger", "tushare"],
+    "financials": ["tickflow", "akshare", "lixinger", "tushare"],
     "macro": ["lixinger", "akshare"],
     "trading_events": ["eastmoney", "akshare"],
     "funds": ["eastmoney"],
@@ -45,19 +45,19 @@ _DEFAULT_PRIORITY = {
 # 基于各 adapter 的实际实现（REAL/STUB）动态配置
 _METHOD_PRIORITY = {
     # === OHLCV ===
-    "get_stock_daily": ["eastmoney", "akshare", "lixinger", "efinance", "tushare"],
-    "get_stock_daily_batch": ["eastmoney", "akshare", "lixinger", "efinance", "tushare"],
-    "get_stock_minute": ["akshare"],  # 仅 akshare 有实现
-    "get_index_daily": ["eastmoney", "akshare", "lixinger", "efinance", "tushare"],
+    "get_stock_daily": ["tickflow", "eastmoney", "akshare", "lixinger", "efinance", "tushare"],
+    "get_stock_daily_batch": ["tickflow", "eastmoney", "akshare", "lixinger", "efinance", "tushare"],
+    "get_stock_minute": ["tickflow", "akshare"],
+    "get_index_daily": ["tickflow", "eastmoney", "akshare", "lixinger", "efinance", "tushare"],
 
     # === 估值 ===
-    "get_valuation": ["lixinger", "akshare", "tushare"],  # eastmoney 是 STUB
+    "get_valuation": ["lixinger", "akshare", "tushare"],
     "get_valuation_batch": ["lixinger", "akshare", "tushare"],
     "get_index_valuation": ["lixinger", "eastmoney", "akshare"],
 
     # === 财务 ===
-    "get_financial": ["lixinger", "akshare", "tushare"],  # eastmoney 是 STUB
-    "get_finance_indicators": ["lixinger", "akshare", "tushare"],
+    "get_financial": ["tickflow", "akshare", "tushare", "lixinger"],
+    "get_finance_indicators": ["tickflow", "lixinger", "akshare", "tushare"],
     "get_dividend": ["lixinger", "akshare", "tushare"],
 
     # === 北向资金 ===
@@ -172,6 +172,9 @@ class AutoDataSource(AbstractDataSource):
                 elif source_name == "lixinger":
                     from .lixinger_adapter import LixingerDataSource
                     self._sources[source_name] = LixingerDataSource()
+                elif source_name == "tickflow":
+                    from .tickflow_adapter import TickFlowDataSource
+                    self._sources[source_name] = TickFlowDataSource()
             except Exception as e:
                 logger.debug(f"Failed to initialize {source_name}: {e}")
 
@@ -199,8 +202,11 @@ class AutoDataSource(AbstractDataSource):
                         continue
                     if isinstance(result, list) and len(result) == 0:
                         continue
-                    if isinstance(result, dict) and len(result) == 0:
-                        continue
+                    if isinstance(result, dict):
+                        if len(result) == 0:
+                            continue
+                        if all(isinstance(v, pd.DataFrame) and v.empty for v in result.values()):
+                            continue
                 return result
             except NotImplementedError:
                 continue

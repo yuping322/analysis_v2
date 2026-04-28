@@ -19,7 +19,7 @@ from .abstract_data_source import (
     MinuteFreq,
     IndustryLevel,
 )
-from ..core.utils import safe_divide
+from ..core.utils import safe_divide, normalize_chinese_date
 from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
 
 logger = logging.getLogger(__name__)
@@ -168,6 +168,7 @@ class AKShareDataSource(AbstractDataSource):
             return pd.DataFrame()
         df = df.copy()
         if date_col in df.columns:
+            df[date_col] = normalize_chinese_date(df[date_col])
             df[date_col] = pd.to_datetime(df[date_col])
             df = df.set_index(date_col)
         df.index = pd.DatetimeIndex(df.index)
@@ -513,12 +514,18 @@ class AKShareDataSource(AbstractDataSource):
 
             col_map = {
                 "数据日期": "date",
+                "当日收盘价": "close",
+                "当日涨跌幅": "change_pct",
                 "总市值": "market_cap",
                 "流通市值": "circulating_market_cap",
+                "总股本": "total_shares",
+                "流通股本": "circulating_shares",
                 "PE(TTM)": "pe_ratio",
+                "PE(静)": "pe_ratio_static",
                 "市净率": "pb_ratio",
-                "市销率": "ps_ratio",
+                "PEG值": "peg_ratio",
                 "市现率": "pcf_ratio",
+                "市销率": "ps_ratio",
             }
 
             df = self._normalize_df_columns(df, col_map)
@@ -527,7 +534,8 @@ class AKShareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = df[keep_cols]
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "market_cap", "circulating_market_cap"])
+            numeric_cols = ["pe_ratio", "pe_ratio_static", "pb_ratio", "ps_ratio", "pcf_ratio", "peg_ratio", "market_cap", "circulating_market_cap", "close", "change_pct", "total_shares", "circulating_shares"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -621,20 +629,39 @@ class AKShareDataSource(AbstractDataSource):
             result = pd.DataFrame()
 
             if not df_pe.empty:
-                col_map_pe = {"日期": "date", "滚动市盈率": "pe"}
+                col_map_pe = {
+                    "日期": "date",
+                    "指数": "index_value",
+                    "等权静态市盈率": "pe_static_equal_weight",
+                    "静态市盈率": "pe_static",
+                    "静态市盈率中位数": "pe_static_median",
+                    "等权滚动市盈率": "pe_ttm_equal_weight",
+                    "滚动市盈率": "pe",
+                    "滚动市盈率中位数": "pe_ttm_median",
+                }
                 df_pe = self._normalize_df_columns(df_pe, col_map_pe)
-                if "date" in df_pe.columns and "pe" in df_pe.columns:
-                    result = df_pe[["date", "pe"]].copy()
+                keep_cols_pe = [c for c in col_map_pe.values() if c in df_pe.columns]
+                if "date" not in keep_cols_pe:
+                    return pd.DataFrame()
+                result = df_pe[keep_cols_pe].copy()
 
             if not df_pb.empty:
-                col_map_pb = {"日期": "date", "市净率": "pb"}
+                col_map_pb = {
+                    "日期": "date",
+                    "指数": "index_value",
+                    "市净率": "pb",
+                    "等权市净率": "pb_equal_weight",
+                    "市净率中位数": "pb_median",
+                }
                 df_pb = self._normalize_df_columns(df_pb, col_map_pb)
-                if "date" in df_pb.columns and "pb" in df_pb.columns:
-                    df_pb = df_pb[["date", "pb"]].copy()
-                    if result.empty:
-                        result = df_pb
-                    else:
-                        result = result.merge(df_pb, on="date", how="outer")
+                keep_cols_pb = [c for c in col_map_pb.values() if c in df_pb.columns]
+                if "date" not in keep_cols_pb:
+                    return pd.DataFrame()
+                df_pb = df_pb[keep_cols_pb].copy()
+                if result.empty:
+                    result = df_pb
+                else:
+                    result = result.merge(df_pb, on="date", how="outer")
 
             if result.empty:
                 return pd.DataFrame()
@@ -967,8 +994,21 @@ class AKShareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
 
+            col_map = {
+                "date": "date",
+                "日期": "date",
+                "开盘": "open",
+                "最高": "high",
+                "最低": "low",
+                "收盘": "close",
+                "成交量": "volume",
+                "成交额": "amount",
+                "涨跌幅": "change_pct",
+            }
+            df = self._normalize_df_columns(df, col_map)
+
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume"])
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "change_pct"])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -1176,20 +1216,24 @@ class AKShareDataSource(AbstractDataSource):
             # 兼容不同版本的列名
             col_map = {
                 "日期": "date",
-                "1年": "yield_1y",
-                "5年": "yield_5y",
-                "10年": "yield_10y",
-                "30年": "yield_30y",
-                "中国国债收益率1年": "yield_1y",
-                "中国国债收益率2年": "yield_2y",
-                "中国国债收益率5年": "yield_5y",
-                "中国国债收益率10年": "yield_10y",
-                "中国国债收益率30年": "yield_30y",
+                "中国国债收益率1年": "yield_cn_1y",
+                "中国国债收益率2年": "yield_cn_2y",
+                "中国国债收益率5年": "yield_cn_5y",
+                "中国国债收益率10年": "yield_cn_10y",
+                "中国国债收益率30年": "yield_cn_30y",
+                "中国国债收益率10年-2年": "yield_cn_spread_10_2",
+                "中国GDP年增率": "cn_gdp_yoy",
+                "美国国债收益率2年": "yield_us_2y",
+                "美国国债收益率5年": "yield_us_5y",
+                "美国国债收益率10年": "yield_us_10y",
+                "美国国债收益率30年": "yield_us_30y",
+                "美国国债收益率10年-2年": "yield_us_spread_10_2",
+                "美国GDP年增率": "us_gdp_yoy",
             }
 
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
-            yield_cols = [c for c in ["yield_1y", "yield_2y", "yield_5y", "yield_10y", "yield_30y"] if c in df.columns]
+            yield_cols = [c for c in df.columns if c.startswith("yield_") or c.endswith("_gdp_yoy")]
             df = self._to_numeric_cols(df, yield_cols)
 
             if start_date:
@@ -1218,32 +1262,33 @@ class AKShareDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             col_map = {
-                "code": "symbol",
                 "代码": "symbol",
-                "name": "name",
                 "名称": "name",
-                "trade": "close",
                 "最新价": "close",
-                "pricechange": "change_pct",
                 "涨跌幅": "change_pct",
-                "volume": "volume",
+                "涨跌额": "change",
                 "成交量": "volume",
-                "amount": "amount",
                 "成交额": "amount",
-                "mktcap": "market_cap",
-                "总市值": "market_cap",
-                "nmc": "circulating_market_cap",
-                "流通市值": "circulating_market_cap",
-                "pe": "pe_ratio",
-                "市盈率-动态": "pe_ratio",
-                "pb": "pb_ratio",
-                "市净率": "pb_ratio",
-                "turnoverratio": "turnover_rate",
+                "振幅": "amplitude",
+                "最高": "high",
+                "最低": "low",
+                "今开": "open",
+                "昨收": "prev_close",
+                "量比": "volume_ratio",
                 "换手率": "turnover_rate",
+                "市盈率-动态": "pe_ratio",
+                "市净率": "pb_ratio",
+                "总市值": "market_cap",
+                "流通市值": "circulating_market_cap",
+                "涨速": "speed",
+                "5分钟涨跌": "change_5min",
+                "60日涨跌幅": "change_60d",
+                "年初至今涨跌幅": "change_ytd",
             }
 
             df = self._normalize_df_columns(df, col_map)
-            df = self._to_numeric_cols(df, ["close", "change_pct", "volume", "amount", "market_cap", "pe_ratio", "pb_ratio", "turnover_rate"])
+            numeric_cols = ["close", "change_pct", "change", "volume", "amount", "amplitude", "high", "low", "open", "prev_close", "volume_ratio", "turnover_rate", "market_cap", "pe_ratio", "pb_ratio", "circulating_market_cap", "speed", "change_5min", "change_60d", "change_ytd"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
             if "symbol" in df.columns:
                 df = df.set_index("symbol")
@@ -1272,6 +1317,8 @@ class AKShareDataSource(AbstractDataSource):
 
             col_map = {
                 "日期": "date",
+                "收盘价": "close",
+                "涨跌幅": "change_pct",
                 "主力净流入-净额": "net_inflow",
                 "主力净流入-净占比": "net_inflow_pct",
                 "小单净流入-净额": "net_inflow_small",
@@ -1286,7 +1333,8 @@ class AKShareDataSource(AbstractDataSource):
 
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["net_inflow", "net_inflow_pct", "net_inflow_small", "net_inflow_small_pct", "net_inflow_medium", "net_inflow_medium_pct", "net_inflow_large", "net_inflow_large_pct", "net_inflow_super", "net_inflow_super_pct"])
+            numeric_cols = ["close", "change_pct", "net_inflow", "net_inflow_pct", "net_inflow_small", "net_inflow_small_pct", "net_inflow_medium", "net_inflow_medium_pct", "net_inflow_large", "net_inflow_large_pct", "net_inflow_super", "net_inflow_super_pct"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -1356,15 +1404,21 @@ class AKShareDataSource(AbstractDataSource):
             col_map = {
                 "持股日期": "date",
                 "日期": "date",
+                "当日收盘价": "close",
+                "当日涨跌幅": "change_pct",
                 "持股数量": "hold_shares",
                 "持股市值": "hold_amount",
                 "持股数量占A股百分比": "hold_ratio",
                 "持股比例": "hold_ratio",
+                "今日增持股数": "increase_shares",
+                "今日增持资金": "increase_amount",
+                "今日持股市值变化": "increase_value",
             }
 
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["hold_shares", "hold_ratio", "hold_amount"])
+            numeric_cols = ["close", "change_pct", "hold_shares", "hold_ratio", "hold_amount", "increase_shares", "increase_amount", "increase_value"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -1604,16 +1658,16 @@ class AKShareDataSource(AbstractDataSource):
             col_map = {
                 "年度": "year",
                 "预测机构数": "num_analysts",
-                "均值": "eps_mean",
                 "最小值": "eps_min",
+                "均值": "eps_mean",
                 "最大值": "eps_max",
+                "行业平均数": "industry_avg_eps",
             }
             df = self._normalize_df_columns(df, col_map)
-            # THS 返回的是年度预测列表。为了符合时间序列要求，
-            # 我们将预测发布时间设为今天（通常用于最新的横截面分析）
             df["date"] = pd.Timestamp.today().normalize()
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["year", "num_analysts", "eps_mean", "eps_min", "eps_max"])
+            numeric_cols = ["year", "num_analysts", "eps_min", "eps_mean", "eps_max", "industry_avg_eps"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
             return df
         except Exception as e:
             _log_api_error(f"get_analyst_forecast for {symbol}", e)
@@ -1635,25 +1689,39 @@ class AKShareDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             col_map = {
-                "数据日期": "date",
-                "股东人数": "num_shareholders",
-                "股东人数-较上期变化": "num_shareholders_change",
-                "户均持股数": "avg_hold_shares",
+                "代码": "symbol",
+                "名称": "name",
+                "最新价": "close",
+                "涨跌幅": "change_pct",
+                "股东户数-本次": "num_shareholders",
+                "股东户数-上次": "num_shareholders_prev",
+                "股东户数-增减": "num_shareholders_change",
+                "股东户数-增减比例": "num_shareholders_change_pct",
+                "区间涨跌幅": "period_change_pct",
+                "股东户数统计截止日-本次": "date",
+                "股东户数统计截止日-上次": "date_prev",
+                "户均持股市值": "avg_hold_value",
+                "户均持股数量": "avg_hold_shares",
+                "总市值": "market_cap",
+                "总股本": "total_shares",
+                "公告日期": "announce_date",
             }
             df = self._normalize_df_columns(df, col_map)
-            df = self._set_datetime_index(df, "date")
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
 
-            if "num_shareholders_change" in df.columns:
-                df["num_shareholders_change"] = (
-                    df["num_shareholders_change"]
+            if "num_shareholders_change_pct" in df.columns:
+                df["num_shareholders_change_pct"] = (
+                    df["num_shareholders_change_pct"]
                     .astype(str)
                     .str.replace("%", "")
                     .replace("nan", "0")
                 )
 
-            df = self._to_numeric_cols(
-                df, ["num_shareholders", "num_shareholders_change", "avg_hold_shares"]
-            )
+            numeric_cols = ["close", "change_pct", "num_shareholders", "num_shareholders_prev", "num_shareholders_change", "num_shareholders_change_pct", "period_change_pct", "avg_hold_value", "avg_hold_shares", "market_cap", "total_shares"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -1705,10 +1773,6 @@ class AKShareDataSource(AbstractDataSource):
 
             if df is None or df.empty:
                 return pd.DataFrame()
-
-            # Preprocess date format: "2026年03月份" -> "2026-03"
-            if "date" in df.columns:
-                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
 
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, [indicator_type])
@@ -2046,49 +2110,90 @@ class AKShareDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_stock_industry(self, symbol: str) -> Dict:
-        """个股行业信息"""
-        info = self.get_stock_info(symbol)
-        # 补充概念信息
-        info["concept"] = []
-        return info
+        """个股行业信息
 
-    def get_name_history(self, symbol: str) -> pd.DataFrame:
-        """股票更名历史"""
+        使用同花顺行业板块成分股获取个股所属行业。
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_info_change_name(symbol=ak_symbol)
+            df = ak.stock_board_industry_cons_ths(symbol=ak_symbol)
+            if df is None or df.empty:
+                info = self.get_stock_info(symbol)
+                info["concept"] = []
+                return info
+            col_map = {
+                "板块名称": "industry",
+                "股票代码": "symbol",
+                "股票简称": "name",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            result = {"symbol": symbol}
+            if "industry" in df.columns:
+                result["industry"] = df["industry"].iloc[0] if len(df) > 0 else None
+            if "name" in df.columns:
+                result["name"] = df["name"].iloc[0] if len(df) > 0 else None
+            info = self.get_stock_info(symbol)
+            result.setdefault("industry", info.get("industry"))
+            result.setdefault("name", info.get("name"))
+            result["concept"] = []
+            return result
+        except Exception as e:
+            _log_api_error(f"get_stock_industry for {symbol}", e)
+            info = self.get_stock_info(symbol)
+            info["concept"] = []
+            return info
+
+    def get_name_history(self, symbol: str) -> pd.DataFrame:
+        """股票更名历史
+
+        使用东方财富 stock_change_name_em 获取股票更名记录。
+        """
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            df = ak.stock_change_name_em(symbol=ak_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df
+            col_map = {
+                "变更日期": "date",
+                "变更前": "old_name",
+                "变更后": "new_name",
+                "股票代码": "symbol",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            keep_cols = [c for c in ["date", "old_name", "new_name", "symbol"] if c in df.columns]
+            if "date" not in keep_cols:
+                return pd.DataFrame()
+            df = df[keep_cols]
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_name_history for {symbol}", e)
             return pd.DataFrame()
 
     def get_st_stocks(self) -> List[str]:
-        """ST股票列表"""
+        """ST股票列表
+
+        使用东方财富 stock_zh_a_st_em 获取ST股票列表。
+        """
         self._require_available()
         try:
-            df = ak.stock_zh_a_spot()
+            df = ak.stock_zh_a_st_em()
             if df is None or df.empty:
                 return []
-            # 筛选名称中包含ST的股票
-            name_col = None
-            for col in df.columns:
-                if "名称" in col:
-                    name_col = col
-                    break
-            if name_col is None:
-                return []
-            st_df = df[df[name_col].str.contains("ST", na=False)]
             code_col = None
-            for col in st_df.columns:
-                if "代码" in col:
+            for col in df.columns:
+                if "代码" in col or "code" in col.lower():
                     code_col = col
                     break
             if code_col is None:
                 return []
-            return st_df[code_col].tolist()
+            codes = df[code_col].tolist()
+            return [self._normalize_symbol(c) for c in codes if c]
         except Exception as e:
             _log_api_error("get_st_stocks", e)
             return []
@@ -2233,10 +2338,7 @@ class AKShareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             col_map = {"月份": "date", "今月": "ppi_yoy", "去年同月": "ppi_base"}
             df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                # Preprocess date format: "2026年03月份" -> "2026-03"
-                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
-                df = self._set_datetime_index(df, "date")
+            df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
             _log_api_error("get_ppi_data", e)
@@ -2267,10 +2369,7 @@ class AKShareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             col_map = {"月份": "date", "M2(亿元)": "m2", "M1(亿元)": "m1", "M0(亿元)": "m0"}
             df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                # Preprocess date format: "2026年03月份" -> "2026-03"
-                df["date"] = df["date"].astype(str).str.replace(r'年', '-', regex=True).str.replace(r'月份?', '', regex=True).str.strip()
-                df = self._set_datetime_index(df, "date")
+            df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
             _log_api_error("get_m2_supply", e)
