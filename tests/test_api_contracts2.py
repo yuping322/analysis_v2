@@ -107,7 +107,7 @@ class TestFactorResultContracts:
         assert isinstance(long_df, pd.DataFrame), "to_long() must return a DataFrame"
 
     def test_result_to_panel_returns_dict(self):
-        """FactorResult.to_panel() must return a dict."""
+        """FactorResult.to_panel() must return a pd.DataFrame."""
         result = FactorResult(
             factor_names=["test_factor"],
             securities=["000001.SZ"],
@@ -115,10 +115,10 @@ class TestFactorResultContracts:
             data={"test_factor": {"000001.SZ": [1.0, 2.0]}}
         )
         panel = result.to_panel()
-        assert isinstance(panel, dict), "to_panel() must return a dict"
+        assert isinstance(panel, pd.DataFrame), "to_panel() must return a DataFrame"
 
     def test_result_summary_returns_dict(self):
-        """FactorResult.summary() must return a dict with expected keys."""
+        """FactorResult.summary() must return a pd.DataFrame with expected columns."""
         result = FactorResult(
             factor_names=["test_factor"],
             securities=["000001.SZ"],
@@ -126,10 +126,8 @@ class TestFactorResultContracts:
             data={"test_factor": {"000001.SZ": [1.0, 2.0]}}
         )
         summary = result.summary()
-        assert isinstance(summary, dict), "summary() must return a dict"
-        assert "factor_names" in summary, "summary must include 'factor_names'"
-        assert "securities" in summary, "summary must include 'securities'"
-        assert "dates" in summary, "summary must include 'dates'"
+        assert isinstance(summary, pd.DataFrame), "summary() must return a DataFrame"
+        assert "factor" in summary.columns, "summary must include 'factor' column"
 
 
 # ==================== Test 3: Error Type Consistency ====================

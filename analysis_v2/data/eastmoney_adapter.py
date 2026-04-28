@@ -1232,17 +1232,29 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_fund_nav(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """基金净值历史"""
+        """基金净值历史 - 使用 fund_etf_fund_info_em"""
         self._require_available()
         try:
-            df = ak.fund_open_fund_info_em(symbol=symbol, indicator="单位净值走势")
+            fund_code = self._normalize_symbol(symbol)
+            df = ak.fund_etf_fund_info_em(fund=fund_code)
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {"净值日期": "date", "单位净值": "nav", "累计净值": "acc_nav", "日增长率": "change_pct"}
             df = self._normalize_df_columns(df, col_map)
+            keep_cols = [c for c in col_map.values() if c in df.columns]
+            if "date" not in keep_cols:
+                return pd.DataFrame()
+            df = df[keep_cols]
             if "date" in df.columns:
-                df = self._set_datetime_index(df, "date")
-            return df
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, ["nav", "acc_nav", "change_pct"])
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_fund_nav for {symbol}", e)
             return pd.DataFrame()
@@ -1364,13 +1376,27 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """黄金价格 - 使用上海黄金交易所基准价"""
         self._require_available()
         try:
-            df = ak.macro_china_gold_price()
+            df = ak.spot_golden_benchmark_sge()
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df
+            col_map = {"交易时间": "date", "晚盘价": "evening_price", "早盘价": "morning_price"}
+            df = self._normalize_df_columns(df, col_map)
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, ["evening_price", "morning_price"])
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
         except Exception as e:
+            _log_api_error("get_gold_price", e)
+            return pd.DataFrame()
             _log_api_error("get_gold_price", e)
             return pd.DataFrame()
 

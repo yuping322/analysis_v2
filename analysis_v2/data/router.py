@@ -176,9 +176,9 @@ _METHOD_PRIORITY = {
     "get_block_deal": ["lixinger", "eastmoney", "akshare"],
     "get_block_deal_summary": ["akshare", "eastmoney", "lixinger"],
 
-    "get_equity_pledge": ["eastmoney", "lixinger"],
+    "get_equity_pledge": ["lixinger", "eastmoney"],
     "get_restricted_release": ["eastmoney", "lixinger"],
-    "get_goodwill_data": ["akshare", "lixinger", "eastmoney"],
+    "get_goodwill_data": ["lixinger", "eastmoney", "akshare"],
     "get_repurchase_data": ["eastmoney", "lixinger"],
     "get_performance_forecast": ["lixinger", "akshare", "eastmoney"],
     "get_performance_express": ["akshare", "lixinger", "eastmoney"],
@@ -205,7 +205,7 @@ _METHOD_PRIORITY = {
 
     "get_analyst_forecast": ["akshare", "eastmoney", "jk2bt"],
 
-    "get_call_auction": ["eastmoney", "akshare", "tickflow"],
+    "get_call_auction": ["tickflow", "eastmoney", "akshare"],
 }
 
 

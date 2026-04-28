@@ -53,16 +53,16 @@ def check_numeric_columns(df: pd.DataFrame, columns: List[str]) -> None:
         columns: 需要检查的列名列表
 
     Raises:
-        StockMinuteValidationError: 当列包含非数值数据时抛出
+        InterfaceError: 当列包含非数值数据时抛出
     """
-    from .market_data.get_stock_minute.validator import StockMinuteValidationError
+    from .exceptions import InterfaceError
 
     for col in columns:
         if col in df.columns:
             if not pd.api.types.is_numeric_dtype(df[col]):
                 non_numeric = df[~df[col].apply(lambda x: isinstance(x, (int, float)) or pd.isna(x))]
                 if not non_numeric.empty:
-                    raise StockMinuteValidationError(
+                    raise InterfaceError(
                         f"列 '{col}' 包含非数值数据: {non_numeric[col].head().tolist()}"
                     )
 
