@@ -103,6 +103,8 @@ if _TALIB_AVAILABLE:
         _wrapped_func = create_wrapper(_func_name)
         globals()[_wrapped_name] = _wrapped_func
         __all__.append(_wrapped_name)
+        del _wrapped_name, _wrapped_func
 
-    # 清理临时变量
-    del _func_name, _wrapped_name, _wrapped_func, _talib_functions
+    if _talib_functions:
+        del _func_name
+    del _talib_functions

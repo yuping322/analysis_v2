@@ -480,29 +480,21 @@ class TestRSRSDegenerateRegression:
     """RSRS signal with data that causes degenerate linear regression."""
 
     def test_constant_high_equals_low(self):
-        """RSRS with constant high == low → perfect collinearity.
-
-        When high == low for all days, linregress(low, high) produces:
-        slope = 1.0, intercept = 0, r_value = 1.0 (perfect correlation)
-
-        z_score = (beta - mean) / std
-        If all betas are 1.0, std = 0, z_score = NaN.
+        """RSRS with constant high == low → scipy raises ValueError.
+        
+        When high == low for all days, linregress(low, high) raises:
+        ValueError: Cannot calculate a linear regression if all x values are identical
+        
+        The RSRS signal code must handle this edge case.
         """
-        from analysis_v2.signals.base import SignalBase
-
-        # We can't test RSSRSSignal directly without a data source,
-        # but we can test the regression behavior itself.
         from scipy import stats
 
         n = 30
         low = np.array([10.0] * n)
         high = np.array([10.0] * n)
 
-        slope, intercept, r_value, p_value, std_err = stats.linregress(low, high)
-
-        assert slope == pytest.approx(1.0) or np.isnan(slope)
-        # With constant x and y, the behavior depends on scipy version
-        # but it should not crash
+        with pytest.raises(ValueError, match="all x values are identical"):
+            stats.linregress(low, high)
 
     def test_constant_high_low_with_trend(self):
         """RSRS with high == low but price trending up.
@@ -606,16 +598,14 @@ class TestRSRSDegenerateRegression:
         assert slope == pytest.approx(1.0)
 
     def test_identical_x_values_regression(self):
-        """linregress with all x values identical → undefined slope."""
+        """linregress with all x values identical → scipy raises ValueError."""
         from scipy import stats
 
         low = np.array([10.0] * 20)
         high = np.array([10.0 + np.random.randn() for _ in range(20)])
 
-        slope, intercept, r_value, p_value, std_err = stats.linregress(low, high)
-
-        # All same x → slope is undefined (division by zero in variance)
-        assert np.isnan(slope) or np.isinf(slope) or std_err == 0
+        with pytest.raises(ValueError, match="all x values are identical"):
+            stats.linregress(low, high)
 
 
 class TestSentimentSignalClassEdgeCases:

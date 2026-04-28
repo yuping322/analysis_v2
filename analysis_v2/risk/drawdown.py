@@ -96,7 +96,10 @@ def compute_recovery_time(prices: pd.Series) -> dict:
     # 计算当前回撤天数
     if in_drawdown:
         last_high_idx = prices[prices == cummax.iloc[-1]].index[0]
-        current_recovery = (prices.index[-1] - last_high_idx).days
+        if isinstance(prices.index, pd.DatetimeIndex):
+            current_recovery = (prices.index[-1] - last_high_idx).days
+        else:
+            current_recovery = int(prices.index[-1] - last_high_idx)
     else:
         current_recovery = 0
     
@@ -112,13 +115,19 @@ def compute_recovery_time(prices: pd.Series) -> dict:
         elif drawdown.iloc[i] < 0.001 and in_dd:
             in_dd = False
             if dd_start is not None:
-                recovery_days = (prices.index[i] - dd_start).days
+                if isinstance(prices.index, pd.DatetimeIndex):
+                    recovery_days = (prices.index[i] - dd_start).days
+                else:
+                    recovery_days = int(prices.index[i] - dd_start)
                 max_recovery = max(max_recovery, recovery_days)
                 dd_start = None
     
     # 如果还在回撤中
     if in_dd and dd_start is not None:
-        recovery_days = (prices.index[-1] - dd_start).days
+        if isinstance(prices.index, pd.DatetimeIndex):
+            recovery_days = (prices.index[-1] - dd_start).days
+        else:
+            recovery_days = int(prices.index[-1] - dd_start)
         max_recovery = max(max_recovery, recovery_days)
     
     return {

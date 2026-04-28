@@ -22,6 +22,9 @@ def _find_local_extrema(series: pd.Series, window: int = 5) -> Tuple[pd.Series, 
     Returns:
         (局部高点, 局部低点) 布尔序列
     """
+    if series.nunique() == 1:
+        return pd.Series(False, index=series.index), pd.Series(False, index=series.index)
+    
     rolling_max = series.rolling(window=window, min_periods=window, center=True).max()
     rolling_min = series.rolling(window=window, min_periods=window, center=True).min()
     

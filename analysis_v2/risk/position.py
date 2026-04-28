@@ -34,10 +34,10 @@ def kelly_criterion(
     q = 1 - win_rate
     kelly = (win_rate * win_loss_ratio - q) / win_loss_ratio
     
-    # 限制在合理范围
+    kelly = kelly * fraction
     kelly = max(0, min(kelly, 1))
     
-    return kelly * fraction
+    return kelly
 
 
 def risk_parity_position(

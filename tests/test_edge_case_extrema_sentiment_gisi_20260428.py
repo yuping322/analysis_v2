@@ -36,14 +36,14 @@ import pytest
 
 # ── Mock heavy dependencies before any imports ───────────────────────────────
 
-for _mod in ('akshare', 'talib', 'talib.abstract', 'talib.stream',
+for _mod in ('akshare', 'talib.stream',
              'numba', 'duckdb', 'requests', 'sklearn'):
     if _mod not in sys.modules:
         sys.modules[_mod] = MagicMock()
 
 # ── Real indicators (signals depend on them) ─────────────────────────────────
 
-sys.path.insert(0, '/sessions/epic-compassionate-mendel/mnt/analysis_v2')
+sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
 
 from analysis_v2.indicators import rsi, macd  # noqa: E402
 

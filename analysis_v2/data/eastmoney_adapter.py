@@ -130,7 +130,11 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 1. 行情数据 ====================
 
     def get_stock_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None, adjust: AdjustType = "qfq") -> pd.DataFrame:
-        """日线行情，使用东方财富 API"""
+        """日线行情，使用东方财富 API
+
+        东方财富页面: https://quote.eastmoney.com/concept/sh603777
+        API: https://push2his.eastmoney.com/api/qt/stock/kline/get
+        """
         self._require_available()
         try:
             if count is not None and start_date is None and end_date is None:
@@ -196,6 +200,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
+        """集合竞价
+
+        东方财富页面: https://gu.qq.com
+        API: https://web.sqt.gtimg.cn/q=sh600519
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -218,6 +227,11 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 2. 估值数据 ====================
 
     def get_valuation(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """估值数据
+
+        东方财富页面: https://data.eastmoney.com/gzfx/detail/300766.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -267,6 +281,11 @@ class EastMoneyDataSource(AbstractDataSource):
         return result
 
     def get_index_valuation(self, index_symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """指数估值
+
+        东方财富页面: https://data.eastmoney.com/xxpl/index.html
+        API: https://datacenter.eastmoney.com/securities/api/data/v1/get
+        """
         self._require_available()
         try:
             norm_symbol = self._normalize_symbol(index_symbol)
@@ -364,6 +383,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_finance_indicators(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """财务指标
+
+        东方财富页面: https://emweb.securities.eastmoney.com/PC_HSF10/BusinessAnalysis/Index
+        API: https://emweb.securities.eastmoney.com/PC_HSF10/BusinessAnalysis/PageAjax
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -403,6 +427,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_dividend(self, symbol: str) -> pd.DataFrame:
+        """分红数据
+
+        东方财富页面: https://data.eastmoney.com/gpzy/nameChange.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -436,6 +465,11 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 4. 指数与行业 ====================
 
     def get_index_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None) -> pd.DataFrame:
+        """指数日线
+
+        东方财富页面: https://quote.eastmoney.com/zz/2.000859.html
+        API: https://push2his.eastmoney.com/api/qt/stock/kline/get
+        """
         self._require_available()
         try:
             if count is not None and start_date is None and end_date is None:
@@ -462,6 +496,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_index_components(self, index_symbol: str, date: str) -> List[str]:
+        """指数成分
+
+        东方财富页面: https://quote.eastmoney.com/center/gridlist.html#hs_a_board
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(index_symbol)
@@ -558,6 +597,11 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 5. 宏观与情绪 ====================
 
     def get_bond_yield(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """国债收益率
+
+        东方财富页面: https://data.eastmoney.com/cjsj/zmgzsyl.html
+        API: https://datacenter.eastmoney.com/api/data/get
+        """
         self._require_available()
         try:
             df = ak.bond_zh_us_rate()
@@ -578,6 +622,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_market_spot(self, date: str) -> pd.DataFrame:
+        """行情快照
+
+        东方财富页面: https://quote.eastmoney.com/center/gridlist.html#hs_a_board
+        API: https://82.push2.eastmoney.com/api/qt/clist/get
+        """
         self._require_available()
         try:
             df = ak.stock_zh_a_spot()
@@ -594,6 +643,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_money_flow(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """资金流向
+
+        东方财富页面: https://data.eastmoney.com/gpzy/pledgeRatio.aspx
+        API: https://push2.eastmoney.com/api/qt/stock/fflow/kline/get
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -615,6 +669,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_north_money(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """北向资金
+
+        东方财富页面: https://data.eastmoney.com/hsgt/index.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             df = ak.stock_hsgt_hist_em(symbol="北向资金")
@@ -634,6 +693,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_north_money_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """北向持股
+
+        东方财富页面: https://data.eastmoney.com/hsgtcg/list.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -654,6 +718,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_analyst_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """分析师预测
+
+        东方财富页面: https://data.eastmoney.com/bbsj/202003/yjyg.html
+        API: https://data.eastmoney.com/bbsj/202003/yjyg.html
+        """
         self._require_available()
         try:
             norm_symbol = self._normalize_symbol(symbol)
@@ -671,6 +740,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_shareholder_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """股东数据
+
+        东方财富页面: https://data.eastmoney.com/gpzy/detail.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             norm_symbol = self._normalize_symbol(symbol)
@@ -791,6 +865,11 @@ class EastMoneyDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def get_margin_trading(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """融资融券
+
+        东方财富页面: https://data.eastmoney.com/rzrq/zhtjday.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -844,7 +923,12 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 7. 交易事件 ====================
 
     def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
-        """龙虎榜明细"""
+        """龙虎榜明细
+
+        东方财富页面: https://data.eastmoney.com/stock/tradedetail.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             fmt_date = self._normalize_date(date)
@@ -861,7 +945,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """龙虎榜统计"""
+        """龙虎榜统计
+
+        东方财富页面: https://data.eastmoney.com/stock/tradedetail.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -874,7 +963,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_limit_up_pool(self, date: str) -> pd.DataFrame:
-        """涨停股池"""
+        """涨停股池
+
+        东方财富页面: https://quote.eastmoney.com/ztb/detail#type=ztgc
+        API: https://push2ex.eastmoney.com/getTopicZTPool
+        """
+
         self._require_available()
         try:
             fmt_date = date.replace("-", "")
@@ -889,7 +983,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
-        """跌停股池"""
+        """跌停股池
+
+        东方财富页面: https://quote.eastmoney.com/ztb/detail#type=dtgc
+        API: https://push2ex.eastmoney.com/getTopicDTPool
+        """
+
         self._require_available()
         try:
             fmt_date = date.replace("-", "")
@@ -902,7 +1001,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """涨跌停统计"""
+        """涨跌停统计
+
+        东方财富页面: https://quote.eastmoney.com/ztb/detail#type=zrzt
+        API: https://push2ex.eastmoney.com/getYesterdayZTPool
+        """
+
         self._require_available()
         try:
             dt = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -916,7 +1020,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_limit_list(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """个股涨跌停历史列表"""
+        """涨跌停历史
+
+        东方财富页面: https://quote.eastmoney.com/ztb/detail#type=ztgc
+        API: https://push2ex.eastmoney.com/getTopicZTPool
+        """
+
         self._require_available()
         try:
             symbol_code = self._normalize_symbol(symbol)
@@ -966,7 +1075,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """大宗交易"""
+        """大宗交易
+
+        东方财富页面: https://data.eastmoney.com/dzjy/mrtj.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             sd = self._normalize_date(start_date) if start_date else None
@@ -985,7 +1099,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
-        """大宗交易汇总"""
+        """大宗交易汇总
+
+        东方财富页面: https://data.eastmoney.com/dzjy/sctj.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             df = ak.stock_dzjy_sctj()
@@ -999,7 +1118,12 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 8. 公司事件 ====================
 
     def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """股权质押"""
+        """股权质押
+
+        东方财富页面: https://data.eastmoney.com/gpzy/pledgeDetail.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -1012,7 +1136,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_restricted_release(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """限售解禁"""
+        """限售解禁
+
+        东方财富页面: https://data.eastmoney.com/dxf/q/600000.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             df = ak.stock_restricted_release_queue_em(
@@ -1027,7 +1156,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_goodwill_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """商誉数据"""
+        """商誉数据
+
+        东方财富页面: https://data.eastmoney.com/gpzy/marketProfile.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             df = ak.stock_goodwill_em()
@@ -1055,7 +1189,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """股票回购"""
+        """股票回购
+
+        东方财富页面: https://data.eastmoney.com/gpzy/marketProfile.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             # API returns all stocks' repurchase data, no symbol parameter supported
@@ -1074,7 +1213,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_performance_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """业绩预告"""
+        """业绩预告
+
+        东方财富页面: https://data.eastmoney.com/bbsj/202003/yjyg.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -1087,7 +1231,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_performance_express(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """业绩快报"""
+        """业绩快报
+
+        东方财富页面: https://data.eastmoney.com/bbsj/202003/yjkb.html
+        API: https://datacenter.eastmoney.com/securities/api/data/v1/get
+        """
+
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -1101,7 +1250,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_institutional_research(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """机构调研"""
+        """机构调研
+
+        东方财富页面: https://data.eastmoney.com/hsgt/index.html#lssj
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             date_str = self._normalize_date(start_date) if start_date else "20240101"
@@ -1121,7 +1275,12 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 9. 板块与概念 ====================
 
     def get_concept_list(self) -> pd.DataFrame:
-        """概念板块列表"""
+        """概念板块列表
+
+        东方财富页面: https://quote.eastmoney.com/center/gridlist.html#concept_board
+        API: https://push2.eastmoney.com/api/qt/clist/get
+        """
+
         self._require_available()
         try:
             df = ak.stock_board_concept_name_em()
@@ -1133,7 +1292,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
-        """概念成分股"""
+        """概念成分股
+
+        东方财富页面: https://quote.eastmoney.com/center/gridlist.html#concept_board
+        API: https://push2.eastmoney.com/api/qt/clist/get
+        """
+
         self._require_available()
         try:
             df = ak.stock_board_concept_cons_em(symbol=concept_code)
@@ -1151,7 +1315,12 @@ class EastMoneyDataSource(AbstractDataSource):
         return info
 
     def get_name_history(self, symbol: str) -> pd.DataFrame:
-        """股票更名历史"""
+        """股票更名
+
+        东方财富页面: https://data.eastmoney.com/gpzy/nameChange.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -1168,7 +1337,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_st_stocks(self) -> List[str]:
-        """ST股票列表"""
+        """ST股票列表
+
+        东方财富页面: https://quote.eastmoney.com/center/gridlist.html#hs_a_board
+        API: https://82.push2.eastmoney.com/api/qt/clist/get
+        """
+
         self._require_available()
         try:
             df = ak.stock_zh_a_spot()
@@ -1209,7 +1383,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_etf_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """ETF历史行情"""
+        """ETF历史行情
+
+        东方财富页面: https://quote.eastmoney.com/sz159707.html
+        API: https://push2his.eastmoney.com/api/qt/stock/kline/get
+        """
+
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -1232,7 +1411,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_fund_nav(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """基金净值历史 - 使用 fund_etf_fund_info_em"""
+        """基金净值
+
+        东方财富页面: https://fundf10.eastmoney.com/jjjz_511280.html
+        API: https://api.fund.eastmoney.com/f10/lsjz
+        """
+
         self._require_available()
         try:
             fund_code = self._normalize_symbol(symbol)
@@ -1260,7 +1444,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_convert_bond_list(self) -> pd.DataFrame:
-        """可转债列表"""
+        """可转债列表
+
+        东方财富页面: https://data.eastmoney.com/kzz/default.html
+        API: https://data.eastmoney.com/kzz/default.html
+        """
+
         self._require_available()
         try:
             df = ak.bond_cb_jsl()
@@ -1276,7 +1465,12 @@ class EastMoneyDataSource(AbstractDataSource):
         raise NotImplementedError("EastMoney does not support get_convert_bond_hist")
 
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
-        """基金持仓"""
+        """基金持仓
+
+        东方财富页面: https://fundf10.eastmoney.com/ccmx_000001.html
+        API: https://fundf10.eastmoney.com/FundArchivesDatas.aspx
+        """
+
         self._require_available()
         try:
             df = ak.fund_portfolio_hold_em(symbol=fund_code, date="2024")
@@ -1291,7 +1485,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_lof_list(self) -> pd.DataFrame:
-        """LOF基金列表"""
+        """LOF基金列表
+
+        东方财富页面: https://quote.eastmoney.com/center/gridlist.html#fund_lof
+        API: https://88.push2.eastmoney.com/api/qt/clist/get
+        """
+
         self._require_available()
         try:
             df = ak.fund_lof_spot_em()
@@ -1506,6 +1705,11 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 12. 股东深度 ====================
 
     def get_top_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """前十大股东
+
+        东方财富页面: https://data.eastmoney.com/gpzy/shareholderData.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -1527,6 +1731,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_top10_float_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """前十大流通股东
+
+        东方财富页面: https://data.eastmoney.com/gpzy/shareholderData.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -1548,7 +1757,12 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_institution_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """机构持仓数据"""
+        """机构持仓
+
+        东方财富页面: https://data.eastmoney.com/gpzy/shareholderData.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
@@ -1570,6 +1784,11 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_shareholder_changes(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """股东变化
+
+        东方财富页面: https://data.eastmoney.com/gpzy/shareholderData.aspx
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)

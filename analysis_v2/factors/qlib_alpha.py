@@ -3821,10 +3821,10 @@ class Alpha191_029(FactorBase):
 
 @FactorRegistry.register("alpha191_030", aliases=["alpha191_030"])
 class Alpha191_030(FactorBase):
-    """Alpha191 #030: Not yet implemented."""
+    """Alpha191 #030: (-1*SUM(RANK(CORR(RANK(HIGH),RANK(VOLUME),3)),3))"""
     name = "alpha191_030"
     category = "alpha191"
-    description = "Alpha191 factor 030 (not implemented)"
+    description = "Alpha191 factor 030: Negative sum of rank correlation"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3832,16 +3832,23 @@ class Alpha191_030(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        return pd.Series(0.0, index=df.index)
+
+        high = df["high"].astype(float)
+        volume = df["volume"].astype(float)
+        result = -1 * ts_sum(rank(corr(rank(high), rank(volume), 3)), 3)
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        return result.tail(count)
 
 
 
 @FactorRegistry.register("alpha191_031", aliases=["alpha191_031"])
 class Alpha191_031(FactorBase):
-    """Alpha191 #031: Formula variant."""
+    """Alpha191 #031: (-1*SUM(RANK(CORR(RANK(HIGH),RANK(VOLUME),3)),3))"""
     name = "alpha191_031"
     category = "alpha191"
-    description = "Alpha191 factor 031"
+    description = "Alpha191 factor 031: Negative sum of rank correlation"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3850,15 +3857,9 @@ class Alpha191_031(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
-        close = df["close"].astype(float)
-        openn = df["open"].astype(float)
         high = df["high"].astype(float)
-        low = df["low"].astype(float)
         volume = df["volume"].astype(float)
-        vw = vwap(df)
-        
-        # Placeholder implementation - returns close
-        result = close
+        result = -1 * ts_sum(rank(corr(rank(high), rank(volume), 3)), 3)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -3868,10 +3869,10 @@ class Alpha191_031(FactorBase):
 
 @FactorRegistry.register("alpha191_032", aliases=["alpha191_032"])
 class Alpha191_032(FactorBase):
-    """Alpha191 #032: Formula variant."""
+    """Alpha191 #032: ((((-1*TSMIN(LOW,5))+DELAY(TSMIN(LOW,5),5))*RANK(((SUM(RET,240)-SUM(RET,20))/220)))*TSRANK(VOLUME,5))"""
     name = "alpha191_032"
     category = "alpha191"
-    description = "Alpha191 factor 032"
+    description = "Alpha191 factor 032: Low-based momentum"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3881,14 +3882,12 @@ class Alpha191_032(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        openn = df["open"].astype(float)
-        high = df["high"].astype(float)
         low = df["low"].astype(float)
         volume = df["volume"].astype(float)
-        vw = vwap(df)
-        
-        # Placeholder implementation - returns close
-        result = close
+        ret = safe_divide(close - delay(close, 1), delay(close, 1))
+        tsmin_low_5 = ts_min(low, 5)
+        ret_diff = safe_divide(ts_sum(ret, 240) - ts_sum(ret, 20), 220)
+        result = ((-1 * tsmin_low_5 + delay(tsmin_low_5, 5)) * rank(ret_diff)) * ts_rank(volume, 5)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]

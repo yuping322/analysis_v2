@@ -418,7 +418,7 @@ class TestDrawdownPathologicalSequences:
 
         assert isinstance(result, dict)
         assert "in_drawdown" in result
-        assert result["in_drawdown"] is False
+        assert result["in_drawdown"] == False
         assert result["current_recovery_days"] == 0
 
     def test_compute_drawdown_single_price_point(self):

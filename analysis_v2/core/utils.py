@@ -35,9 +35,15 @@ def safe_divide(
             result = a / b
             result = result.where(np.isfinite(result), fill_value)
         else:
-            result = a / b if b != 0 else fill_value
-            if not np.isfinite(result):
-                result = fill_value
+            if b == 0:
+                if a == 0:
+                    result = fill_value
+                else:
+                    result = np.inf if a > 0 else -np.inf
+            else:
+                result = a / b
+                if not np.isfinite(result):
+                    result = fill_value
     return result
 
 

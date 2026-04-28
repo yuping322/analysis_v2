@@ -167,10 +167,10 @@ _METHOD_PRIORITY = {
     "get_industry_list": ["eastmoney", "akshare", "jk2bt"],
     "get_industry_classification": ["eastmoney", "akshare", "lixinger", "jk2bt"],
 
-    "get_dragon_tiger_list": ["eastmoney", "lixinger", "akshare"],
-    "get_dragon_tiger_summary": ["eastmoney", "lixinger", "akshare"],
+    "get_dragon_tiger_list": ["lixinger", "eastmoney", "akshare"],
+    "get_dragon_tiger_summary": ["lixinger", "eastmoney", "akshare"],
     "get_limit_up_pool": ["eastmoney", "akshare", "lixinger"],
-    "get_limit_down_pool": ["eastmoney", "akshare", "lixinger"],
+    "get_limit_down_pool": ["eastmoney", "lixinger", "akshare"],
     "get_limit_stats": ["eastmoney", "akshare", "lixinger"],
     "get_limit_list": ["eastmoney", "akshare", "jk2bt"],
     "get_block_deal": ["lixinger", "eastmoney", "akshare"],

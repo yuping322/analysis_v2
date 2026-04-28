@@ -66,6 +66,9 @@ def compute_crowding_ratio(
 
             total_amount = df["amount"].sum()
 
+            if df["amount"].isna().all():
+                return {"crowding_ratio": 0.0, "description": "成交额全为NaN"}
+
             df_sorted = df.sort_values("amount", ascending=False)
             top_n = max(1, int(len(df) * threshold_pct))
             top_amount = df_sorted["amount"].head(top_n).sum()
@@ -308,6 +311,9 @@ def compute_graham_index(
 
     pe = fed_result.get("pe", 15)
     bond_rate = fed_result.get("bond_rate", 0.025)
+
+    if bond_rate == 0:
+        return {"graham_index": 0.0, "pe": pe, "bond_rate": 0.0, "description": "国债收益率为0，无法计算"}
 
     graham_index = safe_divide(safe_divide(1.0, pe), bond_rate)
 
