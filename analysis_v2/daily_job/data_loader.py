@@ -75,8 +75,9 @@ class DataLoader(AbstractDataSource):
             ("stock_info", lambda: self._load_stock_info(symbols), len(symbols)),
             ("bond_yield", lambda: self._load_bond_yield(), 1),
             ("trading_calendar", lambda: self._load_trading_calendar(), 1),
-            # ("shareholder", lambda: self._load_shareholder_data(symbols), len(symbols)),  # 跳过，太慢(每股票842条历史)
+            ("shareholder", lambda: self._load_shareholder_data(symbols), len(symbols)),
             ("analyst_forecast", lambda: self._load_analyst_forecast(symbols), len(symbols)),
+            ("macro", lambda: self._load_macro_indicator(), 1),
         ]
 
         total_sources = len(data_sources)
@@ -171,6 +172,8 @@ class DataLoader(AbstractDataSource):
         adjust="qfq",
     ) -> pd.DataFrame:
         """从缓存数据返回日线"""
+        if adjust != "qfq":
+            logger.warning("DataLoader ignores adjust=%s, always returns qfq data", adjust)
         df = self._daily_by_symbol.get(symbol)
         if df is None or df.empty:
             return pd.DataFrame()

@@ -11,10 +11,15 @@
 - 索引类型验证
 """
 
+import logging
 import re
 from typing import Any, List, Optional
 
 import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+from .exceptions import EmptyDataError, RequiredColumnsError
 
 
 class StockCodeFormatError(Exception):
@@ -39,16 +44,6 @@ class DateRangeError(Exception):
 
 class ReturnTypeError(Exception):
     """返回类型错误"""
-    pass
-
-
-class RequiredColumnsError(Exception):
-    """必需列缺失错误"""
-    pass
-
-
-class EmptyDataError(Exception):
-    """返回数据为空错误"""
     pass
 
 
@@ -178,7 +173,8 @@ def validate_date(date_str: Any, param_name: str) -> Optional[str]:
 
     try:
         pd.Timestamp(date_str)
-    except Exception:
+    except Exception as e:
+        logger.debug("validate_date: timestamp parse failed for %s: %s", date_str, e)
         raise DateFormatError(f"{param_name}日期值非法：{date_str}")
 
     return date_str

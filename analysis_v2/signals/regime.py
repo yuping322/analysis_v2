@@ -46,7 +46,7 @@ class RegimeVolatilitySignal(SignalBase):
         if df.empty or len(df) < self.long_window:
             return pd.DataFrame()
         
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         short_vol = returns.rolling(window=self.short_window).std() * np.sqrt(252)
         long_vol = returns.rolling(window=self.long_window).std() * np.sqrt(252)
         

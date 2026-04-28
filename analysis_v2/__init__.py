@@ -26,8 +26,8 @@ analysis_v2 - 独立的技术分析、因子计算、信号检测和风控模块
     signals = detector.detect("ma_cross", "000001.SZ")
 
     # 风控指标
-    from analysis_v2 import compute_volatility, compute_drawdown, kelly_criterion
-    vol = compute_volatility("000001.SZ")
+    from analysis_v2 import compute_volatility_summary, compute_drawdown, kelly_criterion
+    vol = compute_volatility_summary("000001.SZ")
 """
 
 # 便捷数据获取
@@ -82,7 +82,7 @@ from .signals import SignalDetector
 
 # 风控指标
 from .risk import (
-    compute_volatility,
+    compute_volatility_summary,
     compute_drawdown,
     kelly_criterion,
 )
@@ -131,7 +131,7 @@ __all__ = [
     # 信号检测
     "SignalDetector",
     # 风控指标
-    "compute_volatility",
+    "compute_volatility_summary",
     "compute_drawdown",
     "kelly_criterion",
 ]

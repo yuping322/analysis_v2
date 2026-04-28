@@ -31,7 +31,7 @@ class RealizedVarianceFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 2:
             return pd.Series(dtype=float)
 
@@ -62,7 +62,7 @@ class BiPowerVariationFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
             return pd.Series(dtype=float)
 
@@ -94,7 +94,7 @@ class JumpIndicatorFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
             return pd.Series(dtype=float)
 
@@ -130,7 +130,7 @@ class JumpRatioFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
             return pd.Series(dtype=float)
 
@@ -169,7 +169,7 @@ class QuantileVolatilityFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 10:
             return pd.Series(dtype=float)
 
@@ -203,7 +203,7 @@ class IntermittencyFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 2:
             return pd.Series(dtype=float)
 

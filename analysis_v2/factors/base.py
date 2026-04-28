@@ -2,7 +2,7 @@
 因子计算基类与注册表
 """
 from abc import ABC, abstractmethod
-from typing import Optional, List, Dict, Any, Callable, Union, Union, Union
+from typing import Optional, List, Dict, Any, Callable, Union
 import pandas as pd
 import numpy as np
 import ast
@@ -45,13 +45,15 @@ class FetchMixin:
     def fetch_valuation(
         self,
         symbol: str,
+        start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取估值数据"""
         ds = self.data_source
-        if ds:
-            return ds.get_valuation(symbol, end_date=end_date)
-        return pd.DataFrame()
+        if ds is None:
+            logger.warning("fetch_valuation called but data_source is not initialized")
+            return pd.DataFrame()
+        return ds.get_valuation(symbol, start_date=start_date, end_date=end_date)
 
     def fetch_industry(
         self,
@@ -59,9 +61,10 @@ class FetchMixin:
     ) -> pd.DataFrame:
         """获取行业分类数据"""
         ds = self.data_source
-        if ds:
-            return ds.get_industry_classification(symbols)
-        return pd.DataFrame()
+        if ds is None:
+            logger.warning("fetch_industry called but data_source is not initialized")
+            return pd.DataFrame()
+        return ds.get_industry_classification(symbols)
 
 
 class FactorBase(ABC, FetchMixin):
@@ -153,11 +156,17 @@ class FactorBase(ABC, FetchMixin):
                     if sub_columns is None:
                         sub_columns = result.columns.tolist()
                         is_multi_col = True
+                    if is_multi_col:
+                        if result.columns.tolist() != sub_columns:
+                            logger.warning(
+                                "Stock %s has different columns %s than expected %s, skipping",
+                                symbol, result.columns.tolist(), sub_columns
+                            )
+                            continue
                     for col in sub_columns:
-                        col_name = col
-                        if col_name not in results:
-                            results[col_name] = {}
-                        results[col_name][symbol] = result[col]
+                        if col not in results:
+                            results[col] = {}
+                        results[col][symbol] = result[col]
                 else:
                     # 统一存储为 Series，保留索引信息
                     if isinstance(result, pd.Series):
@@ -393,7 +402,20 @@ class ExpressionFactor(FactorBase):
             "L": df["low"],
             "C": df["close"],
             "V": df["volume"],
-            "np": np,
+            "np_log": np.log,
+            "np_sqrt": np.sqrt,
+            "np_abs": np.abs,
+            "np_power": np.power,
+            "np_maximum": np.maximum,
+            "np_minimum": np.minimum,
+            "np_mean": np.mean,
+            "np_std": np.std,
+            "np_sum": np.sum,
+            "np_prod": np.prod,
+            "np_where": np.where,
+            "np_nan": np.nan,
+            "np_inf": np.inf,
+            "np_pi": np.pi,
             "int": int,
             "float": float,
             "bool": bool,
@@ -412,7 +434,6 @@ class ExpressionFactor(FactorBase):
             "all": all,
             "round": round,
             "pow": pow,
-            "globals": globals,
         }
 
         context.update(ExpressionFactor._expression_funcs)
@@ -1013,7 +1034,8 @@ def compute_factors(
                         result[f"{name}_{col}"] = computed[col]
                 else:
                     result[name] = computed
-        except Exception:
+        except Exception as e:
+            logger.warning("compute_factors: factor '%s' compute failed for %s: %s", name, symbol, e)
             result[name] = pd.Series(dtype=float)
 
     return pd.DataFrame(result)

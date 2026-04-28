@@ -82,7 +82,7 @@ class BetaFactor(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        stock_returns = close.pct_change()
+        stock_returns = close.pct_change(fill_method=None)
 
         index_df = self.data_source.get_index_daily(
             index_code, end_date=end_date, count=need_count
@@ -90,7 +90,7 @@ class BetaFactor(FactorBase):
         if index_df.empty or "close" not in index_df.columns:
             return pd.Series(dtype=float)
 
-        market_returns = index_df["close"].astype(float).pct_change()
+        market_returns = index_df["close"].astype(float).pct_change(fill_method=None)
 
         common_idx = stock_returns.index.intersection(market_returns.index)
         if len(common_idx) < window:
@@ -200,7 +200,7 @@ class ResidualVolatilityFactor(FactorBase):
         high = df["high"].astype(float)
         low = df["low"].astype(float)
 
-        returns = close.pct_change()
+        returns = close.pct_change(fill_method=None)
 
         index_df = self.data_source.get_index_daily(
             index_code, end_date=end_date, count=need_count
@@ -208,7 +208,7 @@ class ResidualVolatilityFactor(FactorBase):
         if index_df.empty or "close" not in index_df.columns:
             return pd.Series(dtype=float)
 
-        market_returns = index_df["close"].astype(float).pct_change()
+        market_returns = index_df["close"].astype(float).pct_change(fill_method=None)
 
         common_idx = returns.index.intersection(market_returns.index)
         if len(common_idx) < window:

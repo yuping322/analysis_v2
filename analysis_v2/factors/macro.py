@@ -27,7 +27,7 @@ class ShiborBetaFactor(FactorBase):
         stock_df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=window+20)
         if stock_df.empty:
             return pd.Series(dtype=float)
-        stock_ret = stock_df["close"].pct_change()
+        stock_ret = stock_df["close"].pct_change(fill_method=None)
 
         macro_df = self.data_source.get_macro_indicator("shibor")
         if macro_df.empty:

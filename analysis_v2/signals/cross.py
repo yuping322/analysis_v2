@@ -8,7 +8,6 @@ import pandas as pd
 
 from .base import SignalBase
 from ..indicators import ma, ema, cross_up, cross_down, macd, rsi
-from ..data.fetcher import get_ohlcv
 
 
 class EMACrossSignal(SignalBase):
@@ -43,7 +42,7 @@ class EMACrossSignal(SignalBase):
     ) -> pd.DataFrame:
         """检测EMA交叉信号"""
         need_count = self.slow + 10
-        df = get_ohlcv(symbol, end_date=end_date, count=need_count)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=need_count)
         
         if df.empty or len(df) < self.slow:
             return pd.DataFrame()
@@ -122,7 +121,7 @@ class VMACDCrossSignal(SignalBase):
     ) -> pd.DataFrame:
         """检测VMACD交叉信号"""
         need_count = self.slow + 10
-        df = get_ohlcv(symbol, end_date=end_date, count=need_count)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=need_count)
         
         if df.empty or len(df) < self.slow:
             return pd.DataFrame()
@@ -213,7 +212,7 @@ class MACrossSignal(SignalBase):
     ) -> pd.DataFrame:
         """检测均线交叉信号"""
         need_count = self.slow + 10
-        df = get_ohlcv(symbol, end_date=end_date, count=need_count)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=need_count)
         
         if df.empty or len(df) < self.slow:
             return pd.DataFrame()
@@ -299,7 +298,7 @@ class MACDSignal(SignalBase):
     ) -> pd.DataFrame:
         """检测MACD交叉信号"""
         need_count = self.slow + self.signal_period + 10
-        df = get_ohlcv(symbol, end_date=end_date, count=need_count)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=need_count)
         
         if df.empty:
             return pd.DataFrame()
@@ -373,7 +372,7 @@ class RSISignal(SignalBase):
         end_date: Optional[str] = None
     ) -> pd.DataFrame:
         """检测RSI超买超卖信号"""
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 10)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 10)
         
         if df.empty:
             return pd.DataFrame()

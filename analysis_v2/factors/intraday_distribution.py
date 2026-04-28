@@ -32,7 +32,7 @@ class IntradayKurtosisFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 4:
             return pd.Series(dtype=float)
 
@@ -104,7 +104,7 @@ class UpDownRatioFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 2:
             return pd.Series(dtype=float)
 
@@ -144,7 +144,7 @@ class TailRatioFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 20:
             return pd.Series(dtype=float)
 

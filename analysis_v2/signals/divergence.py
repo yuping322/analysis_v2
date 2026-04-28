@@ -25,16 +25,14 @@ def _find_local_extrema(series: pd.Series, window: int = 5) -> Tuple[pd.Series, 
     if series.nunique() == 1:
         return pd.Series(False, index=series.index), pd.Series(False, index=series.index)
     
-    rolling_max = series.rolling(window=window, min_periods=window, center=True).max()
-    rolling_min = series.rolling(window=window, min_periods=window, center=True).min()
-    
-    local_high = (series == rolling_max) & (series >= series.shift(1)) & (series >= series.shift(-1))
-    local_low = (series == rolling_min) & (series <= series.shift(1)) & (series <= series.shift(-1))
-    
+    rolling_max = series.rolling(window=window, min_periods=window).max()
+    rolling_min = series.rolling(window=window, min_periods=window).min()
+
+    local_high = (series == rolling_max) & (series >= series.shift(1))
+    local_low = (series == rolling_min) & (series <= series.shift(1))
+
     local_high.iloc[:window] = False
-    local_high.iloc[-window:] = False
     local_low.iloc[:window] = False
-    local_low.iloc[-window:] = False
     
     return local_high, local_low
 

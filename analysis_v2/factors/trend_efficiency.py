@@ -4,12 +4,15 @@
 效率比率、KAMA偏离、均线排列等
 """
 from typing import Optional
+import logging
 import pandas as pd
 import numpy as np
 from numba import njit
 
 from .base import FactorBase, FactorRegistry
 from ..core.utils import trim_result as _trim_result
+
+logger = logging.getLogger(__name__)
 
 
 @FactorRegistry.register("efficiency_ratio_20", aliases=["ER_20"])
@@ -113,8 +116,8 @@ def _kama(close: pd.Series, period: int = 20) -> pd.Series:
         if not isinstance(result, np.ndarray) or result.size == 0:
             logger.debug("KAMA: numba returned invalid result, using pure Python fallback")
             result = _kama_python(close.values, period)
-    except Exception:
-        logger.debug("KAMA: numba unavailable, using pure Python fallback")
+    except Exception as e:
+        logger.debug("KAMA: numba unavailable: %s, using pure Python fallback", e)
         result = _kama_python(close.values, period)
     
     return pd.Series(result, index=close.index)

@@ -33,7 +33,7 @@ class RealizedVolatilityFactor(FactorBase):
 
         # 计算日内收益率
         df = df.sort_index()
-        intraday_returns = df["close"].pct_change().dropna()
+        intraday_returns = df["close"].pct_change(fill_method=None).dropna()
         
         # RV = sqrt(sum(r^2)), annualized for ~48 bars per day
         rv = np.sqrt(np.sum(intraday_returns**2)) * np.sqrt(252 * 48)
@@ -60,7 +60,7 @@ class IntradaySkewnessFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
-        intraday_returns = df["close"].pct_change().dropna()
+        intraday_returns = df["close"].pct_change(fill_method=None).dropna()
         if len(intraday_returns) < 10:
             return pd.Series(dtype=float)
             

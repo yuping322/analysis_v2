@@ -151,7 +151,7 @@ def sar(
         sar.iloc[i] = sar.iloc[i-1] + af * (ep - sar.iloc[i-1])
         
         if trend == 1:
-            sar.iloc[i] = min(sar.iloc[i], low.iloc[i-1], low.iloc[i] if i >= 1 else low.iloc[i-1])
+            sar.iloc[i] = min(sar.iloc[i], low.iloc[i-1], low.iloc[i])
             if low.iloc[i] < sar.iloc[i]:
                 trend = -1
                 sar.iloc[i] = ep
@@ -162,7 +162,7 @@ def sar(
                     ep = high.iloc[i]
                     af = min(af + af_increment, af_max)
         else:
-            sar.iloc[i] = max(sar.iloc[i], high.iloc[i-1], high.iloc[i] if i >= 1 else high.iloc[i-1])
+            sar.iloc[i] = max(sar.iloc[i], high.iloc[i-1], high.iloc[i])
             if high.iloc[i] > sar.iloc[i]:
                 trend = 1
                 sar.iloc[i] = ep
@@ -278,7 +278,7 @@ def cci(
     tp = (high + low + close) / 3
     ma_tp = tp.rolling(window=window).mean()
     md = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
-    cci_value = (tp - ma_tp) / (0.015 * md)
+    cci_value = (tp - ma_tp) / (0.015 * md.replace(0, np.nan))
     return cci_value
 
 
@@ -321,7 +321,7 @@ def volatility(close: pd.Series, window: int = 20, annualize: bool = True) -> pd
     Returns:
         波动率序列
     """
-    returns = close.pct_change()
+    returns = close.pct_change(fill_method=None)
     vol = returns.rolling(window=window).std()
     if annualize:
         vol = vol * np.sqrt(252)
@@ -478,7 +478,7 @@ def bias(close: pd.Series, window: int) -> pd.Series:
         BIAS序列
     """
     ma_window = ma(close, window)
-    return (close - ma_window) / ma_window * 100
+    return (close - ma_window) / ma_window.replace(0, np.nan) * 100
 
 
 def roc(close: pd.Series, window: int = 12) -> pd.Series:

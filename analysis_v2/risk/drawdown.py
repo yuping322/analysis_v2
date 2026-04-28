@@ -57,7 +57,10 @@ def compute_max_drawdown(prices: pd.Series) -> dict:
         # 检查是否恢复
         recovery_idx = prices.iloc[end_loc + 1:][prices.iloc[end_loc + 1:] >= cummax_until_end.iloc[end_loc]]
         if len(recovery_idx) > 0:
-            recovery_days = (recovery_idx.index[0] - end_idx).days
+            if isinstance(prices.index, pd.DatetimeIndex):
+                recovery_days = (recovery_idx.index[0] - end_idx).days
+            else:
+                recovery_days = int(recovery_idx.index[0]) - int(end_idx)
         else:
             recovery_days = -1  # 未恢复
     else:
@@ -137,24 +140,58 @@ def compute_recovery_time(prices: pd.Series) -> dict:
     }
 
 
+def monitor_drawdown_from_prices(
+    prices: pd.Series,
+    threshold: float = 0.1,
+) -> dict:
+    """
+    Pure computation: monitor drawdown from price series.
+
+    Args:
+        prices: Price series.
+        threshold: Drawdown alert threshold.
+
+    Returns:
+        Drawdown monitoring results.
+    """
+    if prices.empty:
+        return {
+            'current_drawdown': np.nan,
+            'max_drawdown': np.nan,
+            'exceeds_threshold': False,
+            'alert': False
+        }
+
+    drawdown = compute_drawdown(prices)
+    current_dd = drawdown.iloc[-1]
+    max_dd = drawdown.max()
+
+    return {
+        'current_drawdown': current_dd,
+        'max_drawdown': max_dd,
+        'exceeds_threshold': current_dd > threshold,
+        'alert': current_dd > threshold
+    }
+
+
 def monitor_drawdown(
     symbol: str,
     threshold: float = 0.1,
     end_date: Optional[str] = None
 ) -> dict:
     """
-    监控股票回撤
-    
+    Monitor stock drawdown by fetching data and delegating to pure function.
+
     Args:
-        symbol: 股票代码
-        threshold: 回撤警戒阈值
-        end_date: 结束日期
-    
+        symbol: Stock code.
+        threshold: Drawdown alert threshold.
+        end_date: End date.
+
     Returns:
-        回撤监控结果
+        Drawdown monitoring results.
     """
     df = get_ohlcv(symbol, end_date=end_date, count=250)
-    
+
     if df.empty:
         return {
             'symbol': symbol,
@@ -163,16 +200,7 @@ def monitor_drawdown(
             'exceeds_threshold': False,
             'alert': False
         }
-    
-    prices = df['close']
-    drawdown = compute_drawdown(prices)
-    current_dd = drawdown.iloc[-1]
-    max_dd = drawdown.max()
-    
-    return {
-        'symbol': symbol,
-        'current_drawdown': current_dd,
-        'max_drawdown': max_dd,
-        'exceeds_threshold': current_dd > threshold,
-        'alert': current_dd > threshold
-    }
+
+    result = monitor_drawdown_from_prices(df['close'], threshold=threshold)
+    result['symbol'] = symbol
+    return result

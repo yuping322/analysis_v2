@@ -32,7 +32,7 @@ class ReturnAutocorrFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
             return pd.Series(dtype=float)
 
@@ -63,7 +63,7 @@ class AbsReturnAutocorrFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         abs_returns = returns.abs()
         if len(abs_returns) < 3:
             return pd.Series(dtype=float)
@@ -95,7 +95,7 @@ class VolatilityClusteringFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         squared_returns = returns ** 2
         if len(squared_returns) < 3:
             return pd.Series(dtype=float)
@@ -127,7 +127,7 @@ class HalfLifeFactor(FactorBase):
             return pd.Series(dtype=float)
 
         df = df.sort_index()
-        returns = df["close"].pct_change().dropna()
+        returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
             return pd.Series(dtype=float)
 

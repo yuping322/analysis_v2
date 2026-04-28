@@ -564,7 +564,7 @@ class BIAS5Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 5)
-        result = (df['close'] - ma_val) / ma_val * 100
+        result = (df['close'] - ma_val) / ma_val.replace(0, np.nan) * 100
         return _trim_result(result, count)
 
 
@@ -581,7 +581,7 @@ class BIAS10Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 10)
-        result = (df['close'] - ma_val) / ma_val * 100
+        result = (df['close'] - ma_val) / ma_val.replace(0, np.nan) * 100
         return _trim_result(result, count)
 
 
@@ -598,7 +598,7 @@ class BIAS20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 20)
-        result = (df['close'] - ma_val) / ma_val * 100
+        result = (df['close'] - ma_val) / ma_val.replace(0, np.nan) * 100
         return _trim_result(result, count)
 
 
@@ -615,7 +615,7 @@ class BIAS60Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 60)
-        result = (df['close'] - ma_val) / ma_val * 100
+        result = (df['close'] - ma_val) / ma_val.replace(0, np.nan) * 100
         return _trim_result(result, count)
 
 
@@ -632,7 +632,7 @@ class BIAS6Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 6)
-        result = (df['close'] - ma_val) / ma_val * 100
+        result = (df['close'] - ma_val) / ma_val.replace(0, np.nan) * 100
         return _trim_result(result, count)
 
 
@@ -649,7 +649,7 @@ class BIAS12Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 12)
-        result = (df['close'] - ma_val) / ma_val * 100
+        result = (df['close'] - ma_val) / ma_val.replace(0, np.nan) * 100
         return _trim_result(result, count)
 
 
@@ -666,7 +666,7 @@ class BIAS24Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ma_val = ma(df['close'], 24)
-        result = (df['close'] - ma_val) / ma_val * 100
+        result = (df['close'] - ma_val) / ma_val.replace(0, np.nan) * 100
         return _trim_result(result, count)
 
 

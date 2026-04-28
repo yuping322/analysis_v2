@@ -11,8 +11,11 @@ GS-Quant 风格因子计算函数
 """
 
 from typing import Optional
+import logging
 import numpy as np
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 try:
     from scipy import stats as scipy_stats
@@ -28,7 +31,7 @@ except ImportError:
 
 def gs_returns(prices: pd.Series) -> pd.Series:
     """计算日收益率"""
-    return prices.pct_change()
+    return prices.pct_change(fill_method=None)
 
 
 def gs_log_returns(prices: pd.Series) -> pd.Series:
@@ -38,7 +41,7 @@ def gs_log_returns(prices: pd.Series) -> pd.Series:
 
 def gs_excess_returns(prices: pd.Series, benchmark: pd.Series) -> pd.Series:
     """计算超额收益"""
-    return prices.pct_change() - benchmark.pct_change()
+    return prices.pct_change(fill_method=None) - benchmark.pct_change(fill_method=None)
 
 
 def gs_cumulative_returns(prices: pd.Series) -> pd.Series:
@@ -53,7 +56,7 @@ def gs_trailing_return(prices: pd.Series, window: int = 60) -> pd.Series:
 
 def gs_rolling_returns(prices: pd.Series, window: int = 20) -> pd.Series:
     """计算滚动收益率"""
-    return prices.pct_change().rolling(window=window).mean()
+    return prices.pct_change(fill_method=None).rolling(window=window).mean()
 
 
 def gs_rolling_log_returns(prices: pd.Series, window: int = 20) -> pd.Series:
@@ -144,7 +147,7 @@ def gs_es_historical(returns: pd.Series, alpha: float = 0.95) -> float:
 def gs_volatility(prices: pd.Series, window: int = 20,
                   annualization_factor: int = 252) -> pd.Series:
     """波动率序列"""
-    return prices.pct_change().rolling(window=window).std() * np.sqrt(annualization_factor)
+    return prices.pct_change(fill_method=None).rolling(window=window).std() * np.sqrt(annualization_factor)
 
 
 def gs_rolling_volatility(prices: pd.Series, window: int = 20,
@@ -256,8 +259,8 @@ def gs_cagr(prices: pd.Series, annualization_factor: int = 252) -> float:
 
 def gs_beta(prices: pd.Series, benchmark: pd.Series, window: int = 20) -> pd.Series:
     """滚动 Beta"""
-    ret = prices.pct_change()
-    bench_ret = benchmark.pct_change()
+    ret = prices.pct_change(fill_method=None)
+    bench_ret = benchmark.pct_change(fill_method=None)
     cov = ret.rolling(window=window).cov(bench_ret)
     var = bench_ret.rolling(window=window).var()
     return cov / var
@@ -295,7 +298,8 @@ def gs_autocorrelation(series: pd.Series, lags: int = 5) -> np.ndarray:
         return np.array([np.nan] * (lags + 1))
     try:
         return acf(series.dropna(), nlags=lags)
-    except Exception:
+    except Exception as e:
+        logger.debug("gs_autocorrelation failed: %s", e)
         return np.array([np.nan] * (lags + 1))
 
 
@@ -305,7 +309,8 @@ def gs_partial_autocorrelation(series: pd.Series, lags: int = 5) -> np.ndarray:
         return np.array([np.nan] * (lags + 1))
     try:
         return pacf(series.dropna(), nlags=lags)
-    except Exception:
+    except Exception as e:
+        logger.debug("gs_partial_autocorrelation failed: %s", e)
         return np.array([np.nan] * (lags + 1))
 
 
@@ -316,5 +321,6 @@ def gs_is_stationary(series: pd.Series, significance_level: float = 0.05) -> boo
     try:
         result = adfuller(series.dropna())
         return result[1] < significance_level
-    except Exception:
+    except Exception as e:
+        logger.debug("gs_is_stationary failed: %s", e)
         return False

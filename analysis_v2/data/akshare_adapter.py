@@ -128,7 +128,8 @@ class AKShareDataSource(AbstractDataSource):
                     return cal[-target_count].strftime("%Y-%m-%d")
                 elif len(cal) > 0:
                     return cal[0].strftime("%Y-%m-%d")
-        except Exception:
+        except Exception as e:
+            logger.debug("_estimate_start_date: calendar check failed: %s", e)
             pass
         start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
         return start_dt.strftime("%Y-%m-%d")
@@ -565,37 +566,31 @@ class AKShareDataSource(AbstractDataSource):
             _log_api_error(f"get_valuation for {symbol}", e)
             return pd.DataFrame()
 
-    def get_valuation_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取多只股票的估值数据"""
-        import threading
+    def get_valuation_batch(self, symbols, start_date=None, end_date=None):
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        
         result = {}
-        lock = threading.Lock()
-
-        def fetch_one(symbol: str):
+        max_workers = min(5, len(symbols))
+        
+        def fetch_one(symbol):
             try:
-                df = self.get_valuation(symbol, start_date, end_date)
-                with lock:
-                    result[symbol] = df
+                df = self.get_valuation(symbol, start_date=start_date, end_date=end_date)
+                return symbol, df
             except Exception as e:
-                _log_api_error(f"get_valuation_batch for {symbol}", e)
-                with lock:
+                logger.debug("get_valuation_batch: fetch_one failed for %s: %s", symbol, e)
+                return symbol, pd.DataFrame()
+        
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {executor.submit(fetch_one, s): s for s in symbols}
+            for future in as_completed(futures, timeout=300):
+                try:
+                    symbol, df = future.result()
+                    result[symbol] = df
+                except Exception as e:
+                    symbol = futures[future]
+                    logger.debug("get_valuation_batch: future result failed for %s: %s", symbol, e)
                     result[symbol] = pd.DataFrame()
-
-        threads = []
-        for symbol in symbols:
-            t = threading.Thread(target=fetch_one, args=(symbol,))
-            t.start()
-            threads.append(t)
-            time.sleep(0.05)
-
-        for t in threads:
-            t.join()
-
+        
         return result
 
     def get_index_valuation(
@@ -1976,7 +1971,8 @@ class AKShareDataSource(AbstractDataSource):
                                 df["date"] = d.strftime("%Y-%m-%d")
                                 df["limit_type"] = "涨停"
                                 all_data.append(df)
-                except Exception:
+                except Exception as e:
+                    logger.debug("get_limit_list: limit up pool failed for %s: %s", d, e)
                     continue
                 try:
                     df = ak.stock_zt_pool_dtgc_em(date=date_str)
@@ -1987,7 +1983,8 @@ class AKShareDataSource(AbstractDataSource):
                                 df["date"] = d.strftime("%Y-%m-%d")
                                 df["limit_type"] = "跌停"
                                 all_data.append(df)
-                except Exception:
+                except Exception as e:
+                    logger.debug("get_limit_list: limit down pool failed for %s: %s", d, e)
                     continue
 
             if not all_data:
@@ -2671,7 +2668,8 @@ class AKShareDataSource(AbstractDataSource):
                         result = df
                     else:
                         result = result.join(df, how="outer")
-            except Exception:
+            except Exception as e:
+                logger.debug("get_financial_indicator_ttm: failed for %s: %s", indicator, e)
                 pass
         return result
 

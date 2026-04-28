@@ -770,6 +770,7 @@ def get_ohlcv_batch(
 
 # --- 交易事件 ---
 
+@cached_fetch
 def get_dragon_tiger_list(date: Optional[str] = None) -> pd.DataFrame:
     """龙虎榜明细"""
     ds = DataSourceContext.get_data_source()
@@ -778,12 +779,14 @@ def get_dragon_tiger_list(date: Optional[str] = None) -> pd.DataFrame:
     return ds.get_dragon_tiger_list(date)
 
 
+@cached_fetch
 def get_dragon_tiger_summary(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """龙虎榜统计"""
     ds = DataSourceContext.get_data_source()
     return ds.get_dragon_tiger_summary(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_limit_up_pool(date: Optional[str] = None) -> pd.DataFrame:
     """涨停股池"""
     ds = DataSourceContext.get_data_source()
@@ -792,6 +795,7 @@ def get_limit_up_pool(date: Optional[str] = None) -> pd.DataFrame:
     return ds.get_limit_up_pool(date)
 
 
+@cached_fetch
 def get_limit_down_pool(date: Optional[str] = None) -> pd.DataFrame:
     """跌停股池"""
     ds = DataSourceContext.get_data_source()
@@ -800,18 +804,21 @@ def get_limit_down_pool(date: Optional[str] = None) -> pd.DataFrame:
     return ds.get_limit_down_pool(date)
 
 
+@cached_fetch
 def get_limit_stats(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """涨跌停统计"""
     ds = DataSourceContext.get_data_source()
     return ds.get_limit_stats(start_date, end_date)
 
 
+@cached_fetch
 def get_block_deal(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """大宗交易"""
     ds = DataSourceContext.get_data_source()
     return ds.get_block_deal(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_block_deal_summary(date: Optional[str] = None) -> pd.DataFrame:
     """大宗交易汇总"""
     ds = DataSourceContext.get_data_source()
@@ -822,42 +829,49 @@ def get_block_deal_summary(date: Optional[str] = None) -> pd.DataFrame:
 
 # --- 公司事件 ---
 
+@cached_fetch
 def get_equity_pledge(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """股权质押"""
     ds = DataSourceContext.get_data_source()
     return ds.get_equity_pledge(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_restricted_release(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """限售解禁"""
     ds = DataSourceContext.get_data_source()
     return ds.get_restricted_release(start_date, end_date)
 
 
+@cached_fetch
 def get_goodwill_data(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """商誉数据"""
     ds = DataSourceContext.get_data_source()
     return ds.get_goodwill_data(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_repurchase_data(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """股票回购"""
     ds = DataSourceContext.get_data_source()
     return ds.get_repurchase_data(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_performance_forecast(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """业绩预告"""
     ds = DataSourceContext.get_data_source()
     return ds.get_performance_forecast(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_performance_express(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """业绩快报"""
     ds = DataSourceContext.get_data_source()
     return ds.get_performance_express(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_institutional_research(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """机构调研"""
     ds = DataSourceContext.get_data_source()
@@ -866,30 +880,35 @@ def get_institutional_research(symbol: str, start_date: Optional[str] = None, en
 
 # --- 板块与概念 ---
 
+@cached_fetch
 def get_concept_list() -> pd.DataFrame:
     """概念板块列表"""
     ds = DataSourceContext.get_data_source()
     return ds.get_concept_list()
 
 
+@cached_fetch
 def get_concept_constituents(concept_code: str) -> pd.DataFrame:
     """概念成分股"""
     ds = DataSourceContext.get_data_source()
     return ds.get_concept_constituents(concept_code)
 
 
+@cached_fetch
 def get_stock_industry(symbol: str) -> Dict:
     """个股行业信息"""
     ds = DataSourceContext.get_data_source()
     return ds.get_stock_industry(symbol)
 
 
+@cached_fetch
 def get_name_history(symbol: str) -> pd.DataFrame:
     """股票更名历史"""
     ds = DataSourceContext.get_data_source()
     return ds.get_name_history(symbol)
 
 
+@cached_fetch
 def get_st_stocks() -> List[str]:
     """ST股票列表"""
     ds = DataSourceContext.get_data_source()
@@ -898,42 +917,49 @@ def get_st_stocks() -> List[str]:
 
 # --- 基金与可转债 ---
 
+@cached_fetch
 def get_etf_list() -> pd.DataFrame:
     """ETF列表"""
     ds = DataSourceContext.get_data_source()
     return ds.get_etf_list()
 
 
+@cached_fetch
 def get_etf_hist(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """ETF历史行情"""
     ds = DataSourceContext.get_data_source()
     return ds.get_etf_hist(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_fund_nav(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """基金净值历史"""
     ds = DataSourceContext.get_data_source()
     return ds.get_fund_nav(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_convert_bond_list() -> pd.DataFrame:
     """可转债列表"""
     ds = DataSourceContext.get_data_source()
     return ds.get_convert_bond_list()
 
 
+@cached_fetch
 def get_convert_bond_hist(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """可转债历史行情"""
     ds = DataSourceContext.get_data_source()
     return ds.get_convert_bond_hist(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_fund_portfolio(fund_code: str) -> pd.DataFrame:
     """基金持仓"""
     ds = DataSourceContext.get_data_source()
     return ds.get_fund_portfolio(fund_code)
 
 
+@cached_fetch
 def get_lof_list() -> pd.DataFrame:
     """LOF基金列表"""
     ds = DataSourceContext.get_data_source()
@@ -942,72 +968,84 @@ def get_lof_list() -> pd.DataFrame:
 
 # --- 宏观扩展 ---
 
+@cached_fetch
 def get_cpi_data(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """CPI数据"""
     ds = DataSourceContext.get_data_source()
     return ds.get_cpi_data(start_date, end_date)
 
 
+@cached_fetch
 def get_ppi_data(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """PPI数据"""
     ds = DataSourceContext.get_data_source()
     return ds.get_ppi_data(start_date, end_date)
 
 
+@cached_fetch
 def get_pmi_index(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """PMI指数"""
     ds = DataSourceContext.get_data_source()
     return ds.get_pmi_index(start_date, end_date)
 
 
+@cached_fetch
 def get_m2_supply(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """M2货币供应量"""
     ds = DataSourceContext.get_data_source()
     return ds.get_m2_supply(start_date, end_date)
 
 
+@cached_fetch
 def get_gdp(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """GDP数据"""
     ds = DataSourceContext.get_data_source()
     return ds.get_gdp(start_date, end_date)
 
 
+@cached_fetch
 def get_gold_price(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """黄金价格"""
     ds = DataSourceContext.get_data_source()
     return ds.get_gold_price(start_date, end_date)
 
 
+@cached_fetch
 def get_crude_oil(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """原油价格"""
     ds = DataSourceContext.get_data_source()
     return ds.get_crude_oil(start_date, end_date)
 
 
+@cached_fetch
 def get_shibor_rate(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """Shibor利率"""
     ds = DataSourceContext.get_data_source()
     return ds.get_shibor_rate(start_date, end_date)
 
 
+@cached_fetch
 def get_social_financing(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """社会融资规模"""
     ds = DataSourceContext.get_data_source()
     return ds.get_social_financing(start_date, end_date)
 
 
+@cached_fetch
 def get_foreign_trade(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """外贸数据"""
     ds = DataSourceContext.get_data_source()
     return ds.get_foreign_trade(start_date, end_date)
 
 
+@cached_fetch
 def get_currency_exchange_rate(start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """汇率数据"""
     ds = DataSourceContext.get_data_source()
     return ds.get_currency_exchange_rate(start_date, end_date)
 
 
+@cached_fetch
 def get_macro_series(indicators: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """批量宏观数据"""
     ds = DataSourceContext.get_data_source()
@@ -1016,24 +1054,28 @@ def get_macro_series(indicators: List[str], start_date: Optional[str] = None, en
 
 # --- 股东深度 ---
 
+@cached_fetch
 def get_top_shareholders(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """前十大股东"""
     ds = DataSourceContext.get_data_source()
     return ds.get_top_shareholders(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_top10_float_shareholders(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """前十大流通股东"""
     ds = DataSourceContext.get_data_source()
     return ds.get_top10_float_shareholders(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_institution_holdings(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """机构持仓"""
     ds = DataSourceContext.get_data_source()
     return ds.get_institution_holdings(symbol, start_date, end_date)
 
 
+@cached_fetch
 def get_shareholder_changes(symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
     """股东增减持"""
     ds = DataSourceContext.get_data_source()

@@ -26,7 +26,7 @@ class ATRNormFactor(FactorBase):
         
         from ..indicators import atr
         atr_val = atr(df['high'], df['low'], df['close'], 14)
-        result = atr_val / df['close']
+        result = safe_divide(atr_val, df['close'])
         return _trim_result(result, count)
 
 
@@ -131,7 +131,7 @@ class Volatility20Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         returns = returns.clip(-10, 10)
         result = returns.rolling(window=20).std() * np.sqrt(252)
         return _trim_result(result, count)
@@ -149,7 +149,7 @@ class Volatility60Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=60).std() * np.sqrt(252)
         return _trim_result(result, count)
 
@@ -166,7 +166,7 @@ class Volatility120Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         returns = returns.clip(-10, 10)
         result = returns.rolling(window=120).std() * np.sqrt(252)
         return _trim_result(result, count)
@@ -185,7 +185,7 @@ class Volatility250Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         returns = returns.clip(-10, 10)
         result = returns.rolling(window=250).std() * np.sqrt(252)
         return _trim_result(result, count)

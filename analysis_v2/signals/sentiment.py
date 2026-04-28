@@ -87,7 +87,8 @@ def compute_crowding_ratio(
                 "total_amount": total_amount,
                 "description": desc,
             }
-    except Exception:
+    except Exception as e:
+        logger.debug("compute_crowding_ratio failed: %s", e)
         pass
 
     return {"crowding_ratio": 0.0, "description": "计算失败"}
@@ -141,7 +142,7 @@ def compute_gisi(
             return pd.DataFrame()
 
         index_df = index_df.sort_index()
-        index_df["return"] = index_df["close"].pct_change()
+        index_df["return"] = index_df["close"].pct_change(fill_method=None)
 
         industries = data_source.get_industry_list(level="sw_l1")
         if not industries:
@@ -159,7 +160,8 @@ def compute_gisi(
                     ind_df = ind_df.sort_index()
                     ind_df["return"] = ind_df["close"].pct_change(pct_window)
                     industry_returns[industry_name] = ind_df["return"]
-            except Exception:
+            except Exception as e:
+                logger.debug("compute_gisi: industry data fetch failed for %s: %s", industry_name, e)
                 continue
 
         if len(industry_returns) < 5:
@@ -264,7 +266,8 @@ def compute_fed_model(
                     bond_rate = float(bond_df["yield_10y"].iloc[-1]) / 100
                 else:
                     bond_rate = 0.025
-            except Exception:
+            except Exception as e:
+                logger.debug("compute_fed_model: bond rate fetch failed: %s", e)
                 bond_rate = 0.025
 
         fed_value = safe_divide(1.0, latest_pe) - bond_rate
@@ -282,7 +285,8 @@ def compute_fed_model(
             "bond_rate": bond_rate,
             "description": desc,
         }
-    except Exception:
+    except Exception as e:
+        logger.debug("compute_fed_model failed: %s", e)
         pass
 
     return {"fed_value": 0.0, "description": "计算失败"}
@@ -372,7 +376,8 @@ def compute_below_net_ratio(
                 "total_count": total_count,
                 "description": desc,
             }
-    except Exception:
+    except Exception as e:
+        logger.debug("compute_below_net_ratio failed: %s", e)
         pass
 
     return {"below_net_ratio": 0.0, "description": "计算失败"}

@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import trim_result as _trim_result
+from ..core.utils import trim_result as _trim_result, safe_divide
 
 
 def _safe_ema(series, span):
@@ -104,7 +104,7 @@ class Rank1mFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         window = 20
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
 
         def _rank_percentile(x):
             if len(x) < 2:
@@ -237,7 +237,7 @@ class BBICFactor(FactorBase):
         ma12 = df['close'].rolling(window=12).mean()
         ma24 = df['close'].rolling(window=24).mean()
         bbi = (ma3 + ma6 + ma12 + ma24) / 4
-        result = bbi / df['close']
+        result = safe_divide(bbi, df['close'])
         return _trim_result(result, count)
 
 
@@ -448,7 +448,7 @@ class SingleDayVPTFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = df['close'].pct_change() * df['volume']
+        result = df['close'].pct_change(fill_method=None) * df['volume']
         return _trim_result(result, count)
 
 
@@ -464,7 +464,7 @@ class SingleDayVPT6Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        vpt = df['close'].pct_change() * df['volume']
+        vpt = df['close'].pct_change(fill_method=None) * df['volume']
         result = vpt.rolling(window=6).mean()
         return _trim_result(result, count)
 
@@ -481,7 +481,7 @@ class SingleDayVPT12Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        vpt = df['close'].pct_change() * df['volume']
+        vpt = df['close'].pct_change(fill_method=None) * df['volume']
         result = vpt.rolling(window=12).mean()
         return _trim_result(result, count)
 
@@ -503,7 +503,7 @@ class Volume1MFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         vol_ma = df['volume'].rolling(window=20).mean()
-        ret_ma = df['close'].pct_change().rolling(window=20).mean()
+        ret_ma = df['close'].pct_change(fill_method=None).rolling(window=20).mean()
         result = (df['volume'] / vol_ma.replace(0, np.nan)) * ret_ma
         return _trim_result(result, count)
 

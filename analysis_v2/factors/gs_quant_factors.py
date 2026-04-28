@@ -4,69 +4,73 @@ GS-Quant 风格因子注册
 将 indicators/gs_quant.py 中的函数注册为因子，使用 gs_ 前缀。
 """
 
+import logging
 import pandas as pd
 from .factory import FactorRegistry
 from ..indicators import gs_quant as gs
 
+logger = logging.getLogger(__name__)
+
 
 def gs_sharpe_wrapper(close: pd.Series, risk_free_rate: float = 0.02,
                       annualization_factor: int = 252) -> float:
-    return gs.gs_sharpe_ratio(close.pct_change().dropna(), risk_free_rate, annualization_factor)
+    return gs.gs_sharpe_ratio(close.pct_change(fill_method=None).dropna(), risk_free_rate, annualization_factor)
 
 
 def gs_sortino_wrapper(close: pd.Series, risk_free_rate: float = 0.02,
                        annualization_factor: int = 252) -> float:
-    return gs.gs_sortino_ratio(close.pct_change().dropna(), risk_free_rate, annualization_factor)
+    return gs.gs_sortino_ratio(close.pct_change(fill_method=None).dropna(), risk_free_rate, annualization_factor)
 
 
 def gs_omega_wrapper(close: pd.Series, threshold: float = 0.0) -> float:
-    return gs.gs_omega_ratio(close.pct_change().dropna(), threshold)
+    return gs.gs_omega_ratio(close.pct_change(fill_method=None).dropna(), threshold)
 
 
 def gs_var_wrapper(close: pd.Series, alpha: float = 0.95) -> float:
-    return gs.gs_var_historical(close.pct_change().dropna(), alpha)
+    return gs.gs_var_historical(close.pct_change(fill_method=None).dropna(), alpha)
 
 
 def gs_es_wrapper(close: pd.Series, alpha: float = 0.95) -> float:
-    return gs.gs_es_historical(close.pct_change().dropna(), alpha)
+    return gs.gs_es_historical(close.pct_change(fill_method=None).dropna(), alpha)
 
 
 def gs_rolling_sharpe_wrapper(close: pd.Series, window: int = 60,
                               annualization_factor: int = 252, threshold: float = 0.0) -> pd.Series:
-    return gs.gs_rolling_sharpe(close.pct_change().dropna(), window, annualization_factor, threshold)
+    return gs.gs_rolling_sharpe(close.pct_change(fill_method=None).dropna(), window, annualization_factor, threshold)
 
 
 def gs_rolling_sortino_wrapper(close: pd.Series, window: int = 60,
                                annualization_factor: int = 252, threshold: float = 0.0) -> pd.Series:
-    return gs.gs_rolling_sortino(close.pct_change().dropna(), window, annualization_factor, threshold)
+    return gs.gs_rolling_sortino(close.pct_change(fill_method=None).dropna(), window, annualization_factor, threshold)
 
 
 def gs_skewness_wrapper(close: pd.Series) -> float:
-    return gs.gs_skewness(close.pct_change().dropna())
+    return gs.gs_skewness(close.pct_change(fill_method=None).dropna())
 
 
 def gs_kurtosis_wrapper(close: pd.Series) -> float:
-    return gs.gs_kurtosis(close.pct_change().dropna())
+    return gs.gs_kurtosis(close.pct_change(fill_method=None).dropna())
 
 
 def gs_excess_kurtosis_wrapper(close: pd.Series) -> float:
-    return gs.gs_excess_kurtosis(close.pct_change().dropna())
+    return gs.gs_excess_kurtosis(close.pct_change(fill_method=None).dropna())
 
 
 def gs_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
-    returns = close.pct_change().dropna()
+    returns = close.pct_change(fill_method=None).dropna()
     result = returns.rolling(window=lags * 2 + 1).apply(lambda x: pd.Series(x).autocorr(lag=lags), raw=False)
     result.name = 'autocorrelation'
     return result
 
 
 def gs_partial_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
-    returns = close.pct_change().dropna()
+    returns = close.pct_change(fill_method=None).dropna()
     try:
         from statsmodels.tsa.stattools import pacf as statsmodels_pacf
         pacf_values = statsmodels_pacf(returns, nlags=lags)
         result = pd.Series(pacf_values[lags], index=returns.index)
-    except Exception:
+    except Exception as e:
+        logger.debug("gs_partial_autocorrelation_wrapper: statsmodels failed, using fallback: %s", e)
         result = returns.rolling(window=lags * 2 + 1).apply(lambda x: pd.Series(x).autocorr(lag=lags), raw=False)
     result.name = 'partial_autocorrelation'
     return result
@@ -110,7 +114,7 @@ FactorRegistry.register("gs_volatility", gs.gs_volatility, inputs=["close"],
 
 def gs_downside_deviation_wrapper(close: pd.Series, threshold: float = 0.0,
                                    window: int = 20) -> pd.Series:
-    return gs.gs_downside_deviation(close.pct_change().dropna(), threshold, window)
+    return gs.gs_downside_deviation(close.pct_change(fill_method=None).dropna(), threshold, window)
 
 FactorRegistry.register("gs_downside_deviation", gs_downside_deviation_wrapper, inputs=["close"],
                 params={"window": 20}, category="gs_quant", description="下行偏差序列")

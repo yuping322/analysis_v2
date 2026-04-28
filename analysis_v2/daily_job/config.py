@@ -15,6 +15,9 @@ from ..core.config import (
     LOOKBACK_DAYS, MAX_WORKERS,
 )
 from datetime import datetime, timedelta
+import logging
+
+logger = logging.getLogger(__name__)
 
 LOOKBACK_DAYS = LOOKBACK_DAYS
 MAX_WORKERS = MAX_WORKERS
@@ -34,7 +37,8 @@ def _load_all_indices_symbols():
             stocks = get_index_components(idx, date_str)
             all_stocks.update(stocks)
         return sorted(all_stocks)
-    except Exception:
+    except Exception as e:
+        logger.debug("_load_all_indices_symbols: failed to load indices: %s", e)
         return ["000001.SZ", "000002.SZ", "600000.SH"]
 
 def _load_hs300_symbols():
@@ -42,7 +46,8 @@ def _load_hs300_symbols():
     try:
         from ..data import get_index_components
         return sorted(set(get_index_components("000300.SH", _get_trading_date())))
-    except Exception:
+    except Exception as e:
+        logger.debug("_load_hs300_symbols: failed to load HS300: %s", e)
         return ["000001.SZ", "000002.SZ", "600000.SH"]
 
 def _load_all_registered_factors():
@@ -50,7 +55,8 @@ def _load_all_registered_factors():
     try:
         from ..factors import FactorRegistry
         return FactorRegistry.list_factors()
-    except Exception:
+    except Exception as e:
+        logger.debug("_load_all_registered_factors: failed to load factors: %s", e)
         return []
 
 ALL_INDICES_SYMBOLS = _load_all_indices_symbols()

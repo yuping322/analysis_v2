@@ -4,8 +4,11 @@
 from __future__ import annotations
 from typing import Union, Optional
 from datetime import datetime
+import logging
 import numpy as np
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 def safe_divide(
@@ -138,7 +141,8 @@ def normalize_chinese_date(date_str: Union[str, pd.DataFrame, pd.Series]) -> Uni
         try:
             pd.Timestamp(date_val)
             return date_val
-        except Exception:
+        except Exception as e:
+            logger.debug("normalize_chinese_date: timestamp parse failed for %s: %s", date_val, e)
             pass
 
         patterns = [
@@ -229,7 +233,7 @@ def compute_returns(
         ratio = ratio.replace(0, np.nan)  # Handle log(0) = -inf
         return np.log(ratio)
     else:
-        return prices.pct_change()
+        return prices.pct_change(fill_method=None)
 
 
 def calc_ttm(series: pd.Series) -> pd.Series:

@@ -113,9 +113,9 @@ def volatility_target_position(
     Returns:
         建议仓位比例
     """
-    from .volatility import compute_volatility
+    from .volatility import compute_volatility_summary
     
-    vol_data = compute_volatility(symbol, window=window, end_date=end_date)
+    vol_data = compute_volatility_summary(symbol, window=window, end_date=end_date)
     current_vol = vol_data['volatility']
     
     if np.isnan(current_vol) or current_vol == 0:

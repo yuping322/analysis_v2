@@ -13,8 +13,11 @@ Main functions:
 """
 
 from typing import Optional, List, Dict, Tuple, Union, Literal
+import logging
 import pandas as pd
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 from ..core.utils import safe_divide, trim_result as _trim_result
@@ -314,7 +317,8 @@ def compute_style_factor_returns_real(
 
     try:
         stocks = data_source.get_index_components(index_code, end_date)
-    except Exception:
+    except Exception as e:
+        logger.debug("Failed to get index components: %s", e)
         return pd.DataFrame()
 
     if not stocks:
@@ -349,7 +353,8 @@ def compute_style_factor_returns_real(
         if "datetime" not in price_df.columns:
             first_col = price_df.columns[0]
             price_df = price_df.rename(columns={first_col: "datetime"})
-    except Exception:
+    except Exception as e:
+        logger.debug("Failed to process price data: %s", e)
         return pd.DataFrame()
 
     if price_df.empty:
@@ -358,7 +363,7 @@ def compute_style_factor_returns_real(
     returns_pivot = price_df.pivot_table(
         index="datetime", columns="code", values="close"
     )
-    daily_returns = returns_pivot.pct_change().dropna()
+    daily_returns = returns_pivot.pct_change(fill_method=None).dropna()
 
     if daily_returns.empty:
         return pd.DataFrame()
@@ -492,7 +497,7 @@ def _calculate_beta(
             return pd.Series(1.0, index=stocks)
 
         index_prices = index_df["close"]
-        market_returns = index_prices.pct_change().dropna()
+        market_returns = index_prices.pct_change(fill_method=None).dropna()
 
         betas = {}
         for stock in stocks:
@@ -509,7 +514,7 @@ def _calculate_beta(
                     continue
 
                 stock_prices = stock_df["close"]
-                stock_returns = stock_prices.pct_change().dropna()
+                stock_returns = stock_prices.pct_change(fill_method=None).dropna()
 
                 common_idx = market_returns.index.intersection(stock_returns.index)
                 if len(common_idx) < 60:
@@ -527,7 +532,8 @@ def _calculate_beta(
                 else:
                     betas[stock] = 1.0
 
-            except Exception:
+            except Exception as e:
+                logger.debug("Beta calculation failed for %s: %s", stock, e)
                 betas[stock] = 1.0
 
         mean_beta = np.mean(list(betas.values())) if betas else 1.0
@@ -537,7 +543,8 @@ def _calculate_beta(
 
         return pd.Series(betas)
 
-    except Exception:
+    except Exception as e:
+        logger.debug("Failed to calculate beta: %s", e)
         return pd.Series(1.0, index=stocks)
 
 
@@ -594,7 +601,8 @@ def _calculate_momentum(
 
                 momentums[stock] = (price_end / price_start) - 1.0
 
-            except Exception:
+            except Exception as e:
+                logger.debug("Momentum calculation failed for %s: %s", stock, e)
                 momentums[stock] = 0.0
 
         mean_momentum = np.mean(list(momentums.values())) if momentums else 0.0
@@ -604,7 +612,8 @@ def _calculate_momentum(
 
         return pd.Series(momentums)
 
-    except Exception:
+    except Exception as e:
+        logger.debug("Failed to calculate momentum: %s", e)
         return pd.Series(0.0, index=stocks)
 
 
@@ -643,10 +652,11 @@ def _calculate_volatility(
                     vols[stock] = 0.0
                     continue
 
-                returns = prices_df["close"].pct_change().dropna()
+                returns = prices_df["close"].pct_change(fill_method=None).dropna()
                 vols[stock] = returns.std() * np.sqrt(252)
 
-            except Exception:
+            except Exception as e:
+                logger.debug("Volatility calculation failed for %s: %s", stock, e)
                 vols[stock] = 0.0
 
         mean_vol = np.mean(list(vols.values())) if vols else 0.0
@@ -656,7 +666,8 @@ def _calculate_volatility(
 
         return pd.Series(vols)
 
-    except Exception:
+    except Exception as e:
+        logger.debug("Failed to calculate volatility: %s", e)
         return pd.Series(0.0, index=stocks)
 
 
@@ -698,7 +709,8 @@ def _calculate_liquidity(
                 avg_volume = prices_df["volume"].mean()
                 liqs[stock] = np.log1p(avg_volume)
 
-            except Exception:
+            except Exception as e:
+                logger.debug("Liquidity calculation failed for %s: %s", stock, e)
                 liqs[stock] = 0.0
 
         mean_liq = np.mean(list(liqs.values())) if liqs else 0.0
@@ -708,7 +720,8 @@ def _calculate_liquidity(
 
         return pd.Series(liqs)
 
-    except Exception:
+    except Exception as e:
+        logger.debug("Failed to calculate liquidity: %s", e)
         return pd.Series(0.0, index=stocks)
 
 
@@ -796,7 +809,11 @@ def eigenvalue_decomposition(
     eigenvalues = eigenvalues[idx]
     eigenvectors = eigenvectors[:, idx]
 
-    explained_variance_ratio = eigenvalues / eigenvalues.sum()
+    total = eigenvalues.sum()
+    if total == 0:
+        explained_variance_ratio = np.zeros_like(eigenvalues)
+    else:
+        explained_variance_ratio = eigenvalues / total
 
     if top_n is not None:
         eigenvalues = eigenvalues[:top_n]
@@ -829,7 +846,7 @@ class SharpeRatio20RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         rf = 0.03
         ann_mean = returns.rolling(window=20).mean() * 252
         ann_std = returns.rolling(window=20).std() * np.sqrt(252)
@@ -850,7 +867,7 @@ class SharpeRatio60RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         rf = 0.03
         ann_mean = returns.rolling(window=60).mean() * 252
         ann_std = returns.rolling(window=60).std() * np.sqrt(252)
@@ -871,7 +888,7 @@ class SharpeRatio120RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         rf = 0.03
         ann_mean = returns.rolling(window=120).mean() * 252
         ann_std = returns.rolling(window=120).std() * np.sqrt(252)
@@ -894,7 +911,7 @@ class Variance20RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=20).var() * 252
         return _trim_result(result, count)
 
@@ -911,7 +928,7 @@ class Variance60RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=60).var() * 252
         return _trim_result(result, count)
 
@@ -928,7 +945,7 @@ class Variance120RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=120).var() * 252
         return _trim_result(result, count)
 
@@ -947,7 +964,7 @@ class Skewness20RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=20).skew()
         return _trim_result(result, count)
 
@@ -964,7 +981,7 @@ class Skewness60RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=60).skew()
         return _trim_result(result, count)
 
@@ -981,7 +998,7 @@ class Skewness120RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=120).skew()
         return _trim_result(result, count)
 
@@ -1000,7 +1017,7 @@ class Kurtosis20RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=20).kurt()
         return _trim_result(result, count)
 
@@ -1017,7 +1034,7 @@ class Kurtosis60RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=60).kurt()
         return _trim_result(result, count)
 
@@ -1034,7 +1051,7 @@ class Kurtosis120RiskFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change()
+        returns = df['close'].pct_change(fill_method=None)
         result = returns.rolling(window=120).kurt()
         return _trim_result(result, count)
 

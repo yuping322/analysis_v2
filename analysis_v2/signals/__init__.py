@@ -5,7 +5,7 @@ Signals 模块 - 信号检测
 """
 
 from .base import SignalBase, SignalDetector
-from .cross import MACrossSignal, MACDSignal, RSISignal
+from .cross import MACrossSignal, MACDSignal, RSISignal, EMACrossSignal, VMACDCrossSignal
 from .breakthrough import (
     BreakoutSignal, BollingerBreakoutSignal, VolumeBreakoutSignal,
     HighLowSignal,
@@ -45,6 +45,8 @@ __all__ = [
     "MACrossSignal",
     "MACDSignal",
     "RSISignal",
+    "EMACrossSignal",
+    "VMACDCrossSignal",
     "BreakoutSignal",
     "BollingerBreakoutSignal",
     "VolumeBreakoutSignal",

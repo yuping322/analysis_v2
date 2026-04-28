@@ -214,6 +214,7 @@ class AutoDataSource(AbstractDataSource):
         self._priority = priority or _DEFAULT_PRIORITY
         self._sources: Dict[str, AbstractDataSource] = {}
         self._circuit_breaker = CircuitBreaker()
+        self._init_errors = {}
         self._init_sources()
 
     def _init_sources(self):
@@ -250,7 +251,12 @@ class AutoDataSource(AbstractDataSource):
                     from .jk2bt_data_adapter import Jk2btDataAdapter
                     self._sources[source_name] = Jk2btDataAdapter()
             except Exception as e:
-                logger.debug(f"Failed to initialize {source_name}: {e}")
+                logger.warning("Failed to initialize %s: %s", source_name, e)
+                self._init_errors[source_name] = str(e)
+
+    @property
+    def init_errors(self):
+        return self._init_errors
 
     def _get_sources_for_method(self, method_name: str, data_type: str):
         if method_name in _METHOD_PRIORITY:

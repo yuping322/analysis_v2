@@ -1862,7 +1862,8 @@ class OCFTOOpProfitFactor(FactorBase):
                     "经营活动现金流量净额",
                     "operating_cash_flow",
                 ])
-        except Exception:
+        except Exception as e:
+            logger.debug("QualityFactor: cashflow fetch failed: %s", e)
             pass
 
         if ocf is None:
@@ -1907,7 +1908,8 @@ class OCFTORevenueFactor(FactorBase):
                     "经营活动现金流量净额",
                     "operating_cash_flow",
                 ])
-        except Exception:
+        except Exception as e:
+            logger.debug("CashflowToRevenueFactor: cashflow fetch failed: %s", e)
             pass
 
         if ocf is None:

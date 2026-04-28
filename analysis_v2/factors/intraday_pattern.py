@@ -4,11 +4,13 @@
 """
 
 from typing import Optional
-
+import logging
 import numpy as np
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
+
+logger = logging.getLogger(__name__)
 
 
 @FactorRegistry.register("opening_return", aliases=["open_ret", "开盘收益率"])
@@ -57,7 +59,8 @@ class OpeningReturnFactor(FactorBase):
             )
             if not prev_df.empty:
                 return float(prev_df["close"].iloc[-1])
-        except Exception:
+        except Exception as e:
+            logger.debug("_get_prev_close failed for %s: %s", symbol, e)
             pass
         return np.nan
 

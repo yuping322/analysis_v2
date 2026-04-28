@@ -2,10 +2,13 @@
 信号检测基类
 """
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import Dict, List, Optional
+import logging
 import pandas as pd
 
 from ..data.abstract_data_source import AbstractDataSource
+
+logger = logging.getLogger(__name__)
 
 
 class SignalBase(ABC):
@@ -153,8 +156,8 @@ class SignalDetector:
                 if not df.empty:
                     df['signal_name'] = name
                     results.append(df)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning("Signal detection failed for %s on %s: %s", name, symbol, e)
         
         if results:
             return pd.concat(results, ignore_index=True)

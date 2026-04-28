@@ -105,7 +105,8 @@ class EastMoneyDataSource(AbstractDataSource):
                     return cal[-target_count].strftime("%Y-%m-%d")
                 elif len(cal) > 0:
                     return cal[0].strftime("%Y-%m-%d")
-        except Exception:
+        except Exception as e:
+            logger.debug("_estimate_start_date: calendar check failed: %s", e)
             pass
         start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
         return start_dt.strftime("%Y-%m-%d")
@@ -898,7 +899,8 @@ class EastMoneyDataSource(AbstractDataSource):
                         df = ak.stock_margin_szse(date=date_str)
                     if df is not None and not df.empty:
                         all_data.append(df)
-                except Exception:
+                except Exception as e:
+                    logger.debug("get_margin_trading: margin data fetch failed for %s: %s", date_str, e)
                     continue
                 time.sleep(0.1)
             if not all_data:
@@ -1055,7 +1057,8 @@ class EastMoneyDataSource(AbstractDataSource):
                             if not df_dt.empty:
                                 df_dt["limit_type"] = "跌停"
                                 all_data.append(df_dt)
-                except Exception:
+                except Exception as e:
+                    logger.debug("get_limit_list: limit pool fetch failed for %s: %s", date_str, e)
                     continue
                 time.sleep(0.05)
             if not all_data:
@@ -1698,7 +1701,8 @@ class EastMoneyDataSource(AbstractDataSource):
                         result = df
                     else:
                         result = result.join(df, how="outer")
-            except Exception:
+            except Exception as e:
+                logger.debug("get_financial_indicator_ttm: failed for %s: %s", indicator, e)
                 pass
         return result
 

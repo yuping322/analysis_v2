@@ -157,7 +157,7 @@ def scale(series: pd.Series, target_sum: float = 1.0) -> pd.Series:
 
 def returns(close: pd.Series) -> pd.Series:
     """Simple returns."""
-    return close.pct_change()
+    return close.pct_change(fill_method=None)
 
 
 def vwap(df: pd.DataFrame) -> pd.Series:

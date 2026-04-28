@@ -176,7 +176,8 @@ class CachedFactorAPI:
         try:
             ds = DataSourceContext.get_data_source()
             cal = ds.get_trading_calendar(start_date=start_date, end_date=end_date)
-        except Exception:
+        except Exception as e:
+            logger.debug("_forward_fill_result: calendar fetch failed: %s", e)
             return result
 
         if cal is None or len(cal) == 0:

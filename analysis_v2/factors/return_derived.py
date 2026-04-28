@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import trim_result as _trim_result
+from ..core.utils import trim_result as _trim_result, safe_divide
 
 
 @FactorRegistry.register("log_return_1", aliases=["LOG_RET_1"])
@@ -24,7 +24,8 @@ class LogReturn1Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        result = np.log(df['close'] / df['close'].shift(1))
+        ratio = safe_divide(df['close'], df['close'].shift(1))
+        result = np.log(ratio.replace(0, np.nan))
         return _trim_result(result, count)
 
 
@@ -41,7 +42,8 @@ class LogReturn5Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         
-        result = np.log(df['close'] / df['close'].shift(5))
+        ratio = safe_divide(df['close'], df['close'].shift(5))
+        result = np.log(ratio.replace(0, np.nan))
         return _trim_result(result, count)
 
 

@@ -14,8 +14,11 @@
 """
 
 from typing import Optional, List
+import logging
 import pandas as pd
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 from .base import FactorBase, FactorRegistry
 from ..core.config import FACTOR_FALLBACK_COUNT
@@ -199,7 +202,8 @@ class ScoreFactor(FactorBase):
 
             try:
                 factor_series = factor.compute(symbol, end_date=end_date, count=fetch_count)
-            except Exception:
+            except Exception as e:
+                logger.debug("ScoreFactor: factor '%s' compute failed: %s", factor_name, e)
                 continue
 
             if factor_series.empty:
@@ -283,7 +287,8 @@ def get_single_factor_list(
             series = factor.compute(symbol, end_date=end_date, count=count, **kwargs)
             if not series.empty:
                 result[symbol] = series
-        except Exception:
+        except Exception as e:
+            logger.debug("get_single_factor_list: factor '%s' compute failed for %s: %s", factor_name, symbol, e)
             continue
 
     if not result:
@@ -323,7 +328,8 @@ class CombinedFactor(FactorBase):
                     value = factor.compute(symbol, end_date, **kwargs)
                     if isinstance(value, pd.Series) and not value.empty:
                         factor_values[factor_name] = value
-                except Exception:
+                except Exception as e:
+                    logger.debug("CombinedFactor: factor '%s' compute failed: %s", factor_name, e)
                     pass
         
         if not factor_values:
@@ -390,7 +396,8 @@ class FactorMomentumFactor(FactorBase):
             result = result.replace([np.inf, -np.inf], np.nan)
             
             return trim_result(result, count)
-        except Exception:
+        except Exception as e:
+            logger.debug("FactorMomentumFactor: compute failed: %s", e)
             return pd.Series(dtype=float)
 
 __all__ = [

@@ -27,6 +27,11 @@ from analysis_v2.core.config import DUCKDB_THREADS, DUCKDB_MEMORY, FILE_LOCK_TIM
 logger = logging.getLogger(__name__)
 
 
+def _escape_sql_str(s: str) -> str:
+    """Escape single quotes in a string for safe SQL interpolation."""
+    return str(s).replace("'", "''")
+
+
 class FileLock:
     """跨进程文件锁，基于 .lock 文件
 
@@ -207,17 +212,19 @@ class FactorStore:
             logger.info("Merging %d temp files -> %s", len(done_files), target_path)
 
             conn = self._get_connection()
-            paths_str = ", ".join(f"'{f}'" for f in done_files)
+            paths_str = ", ".join(f"'{_escape_sql_str(f)}'" for f in done_files)
 
             first_df = pd.read_parquet(done_files[0])
             columns = list(first_df.columns)
             index_name = first_df.index.name or "index"
+            safe_index = _escape_sql_str(index_name)
+            safe_target = _escape_sql_str(str(target_path))
 
             sql = f"""
                 COPY (
                     SELECT * FROM read_parquet([{paths_str}], union_by_name=true)
-                    ORDER BY "{index_name}"
-                ) TO '{target_path}' (FORMAT PARQUET, COMPRESSION 'snappy')
+                    ORDER BY "{safe_index}"
+                ) TO '{safe_target}' (FORMAT PARQUET, COMPRESSION 'snappy')
             """
 
             try:
@@ -324,8 +331,9 @@ class FactorStore:
             return pd.DataFrame()
 
         conn = self._get_connection()
-        cols = ", ".join(f'"{f}"' for f in factors) if factors else "*"
-        sql = f'SELECT {cols} FROM read_parquet(\'{parquet_path}\')'
+        safe_path = _escape_sql_str(str(parquet_path))
+        safe_cols = ", ".join(f'"{str(f).replace(chr(34), chr(34)+chr(34))}"' for f in factors) if factors else "*"
+        sql = f'SELECT {safe_cols} FROM read_parquet(\'{safe_path}\')'
 
         try:
             if symbols:
@@ -370,7 +378,7 @@ class FactorStore:
             return pd.DataFrame()
 
         conn = self._get_connection()
-        paths_str = ", ".join(f"'{p}'" for p in paths)
+        paths_str = ", ".join(f"'{_escape_sql_str(p)}'" for p in paths)
         sql = f"SELECT * FROM read_parquet([{paths_str}], union_by_name=true)"
 
         try:
@@ -543,3 +551,27 @@ class FactorStore:
             if col in df.columns:
                 return col
         return df.columns[0] if len(df.columns) > 0 else "index"
+
+    def close(self):
+        """Close the DuckDB connection for the current thread."""
+        if hasattr(self._local, "conn") and self._local.conn is not None:
+            try:
+                self._local.conn.close()
+            except Exception as e:
+                logger.debug("close: DuckDB connection close failed: %s", e)
+                pass
+            self._local.conn = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception as e:
+            logger.debug("__del__: cleanup failed: %s", e)
+            pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+        return False

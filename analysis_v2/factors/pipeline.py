@@ -131,7 +131,8 @@ class FactorPipeline:
             cal = self.data_source.get_trading_calendar(
                 start_date=start_date, end_date=end_date
             )
-        except Exception:
+        except Exception as e:
+            logger.debug("_apply_forward_fill: calendar fetch failed: %s", e)
             cal = None
 
         if cal is None or len(cal) == 0:

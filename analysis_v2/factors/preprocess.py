@@ -288,7 +288,8 @@ def neutralize_cross_section(
             model.fit(X, y)
             resid = y - model.predict(X)
             result_df.loc[date, common_symbols] = resid
-        except Exception:
+        except Exception as e:
+            logger.debug("neutralize_cross_section: regression failed for %s: %s", date, e)
             result_df.loc[date, common_symbols] = y - y.mean()
 
     return result_df
