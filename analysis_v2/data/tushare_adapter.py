@@ -30,6 +30,7 @@ class TushareDataSource(AbstractDataSource):
     def __init__(self):
         self._token = os.environ.get("TUSHARE_TOKEN") or os.environ.get("TUSHARE_API_TOKEN") or TUSHARE_TOKEN
         self._pro = None
+        self._ts = None
         self._available = bool(self._token)
 
     def _ensure_pro(self):
@@ -39,6 +40,7 @@ class TushareDataSource(AbstractDataSource):
             raise RuntimeError("TUSHARE_TOKEN 环境变量未设置")
         try:
             import tushare as ts
+            self._ts = ts
             ts.set_token(self._token)
             self._pro = ts.pro_api()
         except ImportError:
@@ -83,12 +85,45 @@ class TushareDataSource(AbstractDataSource):
             ts_symbol = self._normalize_symbol(symbol)
             adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
             adj = adj_map.get(adjust, "qfq")
-            df = self._pro.pro_bar(
-                ts_code=ts_symbol,
-                start_date=self._normalize_date(start_date) if start_date else None,
-                end_date=self._normalize_date(end_date) if end_date else None,
-                adj=adj,
-            )
+
+            # 先尝试 pro_bar（兼容旧版 tushare）
+            try:
+                df = self._ts.pro_bar(
+                    ts_code=ts_symbol,
+                    start_date=self._normalize_date(start_date) if start_date else None,
+                    end_date=self._normalize_date(end_date) if end_date else None,
+                    adj=adj,
+                )
+            except Exception as e:
+                # pro_bar 失败，回退到 daily + adj_factor
+                logger.debug("pro_bar failed for %s, falling back to daily+adj_factor: %s", ts_symbol, e)
+                df = self._pro.daily(
+                    ts_code=ts_symbol,
+                    start_date=self._normalize_date(start_date) if start_date else None,
+                    end_date=self._normalize_date(end_date) if end_date else None,
+                )
+                if df is not None and not df.empty and adj in ("qfq", "hfq"):
+                    try:
+                        adj_df = self._pro.adj_factor(
+                            ts_code=ts_symbol,
+                            start_date=self._normalize_date(start_date) if start_date else None,
+                            end_date=self._normalize_date(end_date) if end_date else None,
+                        )
+                        if adj_df is not None and not adj_df.empty:
+                            df = df.merge(adj_df[["trade_date", "adj_factor"]], on="trade_date", how="left")
+                            df["adj_factor"] = df["adj_factor"].astype(float)
+                            if adj == "qfq":
+                                latest_factor = df["adj_factor"].iloc[-1]
+                                for col in ["open", "high", "low", "close"]:
+                                    if col in df.columns:
+                                        df[col] = df[col].astype(float) * df["adj_factor"] / latest_factor
+                            else:  # hfq
+                                for col in ["open", "high", "low", "close"]:
+                                    if col in df.columns:
+                                        df[col] = df[col].astype(float) * df["adj_factor"]
+                    except Exception as adj_e:
+                        logger.debug("adj_factor failed for %s: %s", ts_symbol, adj_e)
+
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date", "vol": "volume"})

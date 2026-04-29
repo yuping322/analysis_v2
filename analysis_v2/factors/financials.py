@@ -929,7 +929,7 @@ class GrossProfitMarginPctFactor(FactorBase):
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
         if not indicators.empty and "gross_profit_margin" in indicators.columns:
-            series = indicators["gross_profit_margin"].astype(float) * 100
+            series = pd.to_numeric(indicators["gross_profit_margin"], errors="coerce") * 100
             if end_date:
                 series = series[series.index <= pd.Timestamp(end_date)]
             count = kwargs.get("count")
@@ -1627,7 +1627,7 @@ class NetProfitMarginPctFactor(FactorBase):
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
         if not indicators.empty and "net_profit_margin" in indicators.columns:
-            series = indicators["net_profit_margin"].astype(float) * 100
+            series = pd.to_numeric(indicators["net_profit_margin"], errors="coerce") * 100
             if end_date:
                 series = series[series.index <= pd.Timestamp(end_date)]
             count = kwargs.get("count")
@@ -2523,7 +2523,7 @@ class ROAPctFactor(FactorBase):
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
         if not indicators.empty and "roa" in indicators.columns:
-            series = indicators["roa"].astype(float) * 100
+            series = pd.to_numeric(indicators["roa"], errors="coerce") * 100
             if end_date:
                 series = series[series.index <= pd.Timestamp(end_date)]
             count = kwargs.get("count")
@@ -2659,7 +2659,7 @@ class ROEPctFactor(FactorBase):
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
         if not indicators.empty and "roe" in indicators.columns:
-            series = indicators["roe"].astype(float) * 100
+            series = pd.to_numeric(indicators["roe"], errors="coerce") * 100
             if end_date:
                 series = series[series.index <= pd.Timestamp(end_date)]
             count = kwargs.get("count")

@@ -259,26 +259,24 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_valuation_batch(self, symbols: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> Dict[str, pd.DataFrame]:
-        import threading
+        from concurrent.futures import ThreadPoolExecutor, as_completed
         result = {}
-        lock = threading.Lock()
-        def fetch_one(sym: str):
+        max_workers = min(16, len(symbols))
+
+        def fetch_one(sym: str) -> tuple:
             try:
                 df = self.get_valuation(sym, start_date, end_date)
-                with lock:
-                    result[sym] = df
+                return sym, df
             except Exception as e:
                 _log_api_error(f"get_valuation_batch for {sym}", e)
-                with lock:
-                    result[sym] = pd.DataFrame()
-        threads = []
-        for sym in symbols:
-            t = threading.Thread(target=fetch_one, args=(sym,))
-            t.start()
-            threads.append(t)
-            time.sleep(0.05)
-        for t in threads:
-            t.join()
+                return sym, pd.DataFrame()
+
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = {executor.submit(fetch_one, s): s for s in symbols}
+            for future in as_completed(futures):
+                sym, df = future.result()
+                result[sym] = df
+
         return result
 
     def get_index_valuation(self, index_symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:

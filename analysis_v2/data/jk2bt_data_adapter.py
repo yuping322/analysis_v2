@@ -70,7 +70,13 @@ class Jk2btDataAdapter(AbstractDataSource):
         
         from jk2bt.data.market.stock import get_stock_daily
         
-        df = get_stock_daily(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date), count=count, adjust=adjust)
+        # jk2bt 底层总是返回 qfq 数据，adjust="none" 会触发重复警告
+        # 统一转换为 qfq 以避免冗余日志
+        effective_adjust = adjust
+        if adjust == "none":
+            effective_adjust = "qfq"
+        
+        df = get_stock_daily(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date), count=count, adjust=effective_adjust)
         return self._normalize_ohlcv(df)
 
     def get_stock_daily_batch(

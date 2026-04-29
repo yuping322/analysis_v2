@@ -68,9 +68,20 @@ class DataLoader:
         ]
 
         total_sources = len(data_sources)
-        for idx, (name, loader_fn) in enumerate(data_sources, 1):
-            logger.info(f"[{idx}/{total_sources}] Loading {name}...")
-            loader_fn()
+        max_workers = min(len(data_sources), 8)
+        completed = 0
+        with ThreadPoolExecutor(max_workers=max_workers) as ex:
+            name_map = {}
+            for name, loader_fn in data_sources:
+                name_map[ex.submit(loader_fn)] = name
+            for future in as_completed(name_map):
+                name = name_map[future]
+                completed += 1
+                try:
+                    future.result()
+                    logger.info("[%d/%d] %s loaded", completed, total_sources, name)
+                except Exception as e:
+                    logger.warning("[%d/%d] %s failed: %s", completed, total_sources, name, e)
 
         self._loaded = True
         logger.info("Data loading complete: %d sources preloaded", total_sources)
@@ -86,9 +97,10 @@ class DataLoader:
             logger.error("Failed to load daily data: %s", e)
 
     def _load_valuation(self, date: str, symbols: List[str]) -> None:
-        def _load_one(symbol):
-            self._ds().get_valuation(symbol, end_date=date)
-        self._parallel_map(_load_one, symbols, "valuation")
+        try:
+            self._ds().get_valuation_batch(symbols, end_date=date)
+        except Exception as e:
+            logger.error("Failed to load valuation data: %s", e)
 
     def _load_index_daily(self) -> None:
         for idx in INDICES:
@@ -126,9 +138,14 @@ class DataLoader:
             logger.warning("Failed to load north money: %s", e)
 
     def _load_north_holdings(self, symbols: List[str]) -> None:
-        def _load_one(symbol):
-            self._ds().get_north_money_holdings(symbol)
-        self._parallel_map(_load_one, symbols, "north_holdings")
+        # tushare hk_hold 接口频率限制 2次/分钟，必须串行+延时
+        for i, symbol in enumerate(symbols):
+            try:
+                self._ds().get_north_money_holdings(symbol)
+            except Exception as e:
+                logger.debug("Failed to load north holdings for %s: %s", symbol, e)
+            if i < len(symbols) - 1:
+                time.sleep(31)
 
     def _load_industry(self, symbols: List[str]) -> None:
         try:

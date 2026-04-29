@@ -12,6 +12,7 @@
 """
 
 import logging
+import threading
 import time
 from collections import defaultdict
 from enum import Enum
@@ -218,6 +219,9 @@ class AutoDataSource(AbstractDataSource):
         self._circuit_breaker = CircuitBreaker()
         self._init_errors = {}
         self._cache = DataCache(max_items=5000, ttl_seconds=cache_ttl)
+        self._first_working_source: Dict[tuple, str] = {}
+        self._in_flight_lock = threading.Lock()
+        self._in_flight: Dict[str, threading.Event] = {}
         self._init_sources()
 
     def warm(self, entries: Dict[str, Any]) -> None:
@@ -237,6 +241,7 @@ class AutoDataSource(AbstractDataSource):
 
     def invalidate_cache(self, key: Optional[str] = None) -> int:
         """清除缓存"""
+        self._first_working_source.clear()
         return self._cache.invalidate(key)
 
     def _init_sources(self):
@@ -310,92 +315,152 @@ class AutoDataSource(AbstractDataSource):
         return None
 
     def _try_sources(self, data_type: str, func_name: str, *args, **kwargs):
-        # 生成缓存 key 并先查缓存
         cache_key = make_cache_key(func_name, *args, **kwargs)
         cached = self._cache.get(cache_key)
         if cached is not None:
             return cached
 
-        sources = self._get_sources_for_method(func_name, data_type)
-        retry_config = get_retry_config(func_name)
-        max_retries = retry_config["max_retries"]
-        backoff = retry_config["backoff"]
-        backoff_factor = retry_config["backoff_factor"]
-        result_type = kwargs.pop("_result_type", pd.DataFrame)
+        event = self._register_inflight(cache_key)
+        if event is None:
+            self._wait_inflight(cache_key)
+            cached = self._cache.get(cache_key)
+            if cached is not None:
+                return cached
+            result_type = kwargs.get("_result_type", pd.DataFrame)
+            return self._empty_result(result_type)
 
-        for source_name in sources:
-            if self._circuit_breaker.is_open(source_name):
-                logger.debug(f"{source_name} circuit breaker open, skipping")
-                continue
+        try:
+            sources = self._get_sources_for_method(func_name, data_type)
+            retry_config = get_retry_config(func_name)
+            max_retries = retry_config["max_retries"]
+            backoff = retry_config["backoff"]
+            backoff_factor = retry_config["backoff_factor"]
+            result_type = kwargs.pop("_result_type", pd.DataFrame)
 
-            source = self._sources.get(source_name)
-            if source is None:
-                continue
+            fast_source = self._first_working_source.get((data_type, func_name))
+            if fast_source is not None and fast_source in sources:
+                if not self._circuit_breaker.is_open(fast_source):
+                    result = self._try_single_source(fast_source, func_name, max_retries, backoff, backoff_factor, *args, **kwargs)
+                    if result is not None and self._is_valid_result(result):
+                        self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
+                        self._populate_individual_caches(func_name, result, args, kwargs)
+                        return result
+                    del self._first_working_source[(data_type, func_name)]
 
-            backup_methods = getattr(source, "_BACKUP_METHODS", {}).get(func_name, [])
-            all_methods = [func_name] + backup_methods
-
-            source_success = False
-            for method_name in all_methods:
-                method = getattr(source, method_name, None)
-                if method is None:
+            for source_name in sources:
+                if source_name == fast_source:
+                    continue
+                if self._circuit_breaker.is_open(source_name):
+                    logger.debug(f"{source_name} circuit breaker open, skipping")
                     continue
 
-                for attempt in range(max_retries + 1):
-                    try:
-                        result = method(*args, **kwargs)
+                result = self._try_single_source(source_name, func_name, max_retries, backoff, backoff_factor, *args, **kwargs)
+                if result is not None and self._is_valid_result(result):
+                    self._first_working_source[(data_type, func_name)] = source_name
+                    self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
+                    self._populate_individual_caches(func_name, result, args, kwargs)
+                    return result
 
-                        if self._is_valid_result(result):
-                            self._circuit_breaker.record_success(source_name)
-                            self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
-                            return result
+                self._circuit_breaker.record_failure(source_name)
 
-                        if attempt == 0 and method_name == func_name:
-                            logger.warning(f"{source_name}.{method_name} returned empty result")
+            return self._empty_result(result_type)
+        finally:
+            self._unregister_inflight(cache_key)
 
-                        if method_name == func_name:
-                            break
+    def _register_inflight(self, cache_key: str):
+        """Register key as in-flight. Returns Event if this thread should fetch, None if another is already fetching."""
+        with self._in_flight_lock:
+            if cache_key in self._in_flight:
+                return None
+            event = threading.Event()
+            self._in_flight[cache_key] = event
+            return event
 
-                    except NotImplementedError:
-                        if method_name == func_name:
-                            break
+    def _wait_inflight(self, cache_key: str):
+        with self._in_flight_lock:
+            event = self._in_flight.get(cache_key)
+        if event:
+            event.wait()
 
-                    except Exception as e:
-                        error_type = classify_error(e)
+    def _unregister_inflight(self, cache_key: str):
+        with self._in_flight_lock:
+            event = self._in_flight.pop(cache_key, None)
+        if event:
+            event.set()
 
-                        if error_type == ErrorType.RETRYABLE:
-                            if attempt < max_retries:
-                                delay = backoff * (backoff_factor ** attempt)
-                                logger.warning(
-                                    f"{source_name}.{method_name} failed (retryable), "
-                                    f"attempt {attempt + 1}/{max_retries}, "
-                                    f"retrying in {delay:.1f}s: {e}"
-                                )
-                                time.sleep(delay)
-                                continue
-                            else:
-                                logger.error(
-                                    f"{source_name}.{method_name} failed after {max_retries} retries: {e}"
-                                )
-                                if method_name == func_name:
-                                    break
+    def _try_single_source(self, source_name: str, func_name: str, max_retries: int, backoff: float, backoff_factor: float, *args, **kwargs):
+        """Try a single source with retries and backup methods. Returns result or None."""
+        source = self._sources.get(source_name)
+        if source is None:
+            return None
 
-                        elif error_type == ErrorType.API_ERROR:
-                            logger.error(f"{source_name}.{method_name} failed (api_error): {e}")
-                            if method_name == func_name:
-                                break
+        backup_methods = getattr(source, "_BACKUP_METHODS", {}).get(func_name, [])
+        all_methods = [func_name] + backup_methods
 
+        for method_name in all_methods:
+            method = getattr(source, method_name, None)
+            if method is None:
+                continue
+
+            for attempt in range(max_retries + 1):
+                try:
+                    result = method(*args, **kwargs)
+
+                    if self._is_valid_result(result):
+                        self._circuit_breaker.record_success(source_name)
+                        return result
+
+                    if attempt == 0 and method_name == func_name:
+                        logger.warning(f"{source_name}.{method_name} returned empty result")
+
+                    if method_name == func_name:
+                        break
+
+                except NotImplementedError:
+                    if method_name == func_name:
+                        break
+
+                except Exception as e:
+                    error_type = classify_error(e)
+
+                    if error_type == ErrorType.RETRYABLE:
+                        if attempt < max_retries:
+                            delay = backoff * (backoff_factor ** attempt)
+                            logger.warning(
+                                f"{source_name}.{method_name} failed (retryable), "
+                                f"attempt {attempt + 1}/{max_retries}, "
+                                f"retrying in {delay:.1f}s: {e}"
+                            )
+                            time.sleep(delay)
+                            continue
                         else:
-                            logger.error(f"{source_name}.{method_name} failed (fatal): {e}")
+                            logger.error(
+                                f"{source_name}.{method_name} failed after {max_retries} retries: {e}"
+                            )
                             if method_name == func_name:
                                 break
 
-                if source_success:
-                    break
+                    elif error_type == ErrorType.API_ERROR:
+                        logger.error(f"{source_name}.{method_name} failed (api_error): {e}")
+                        if method_name == func_name:
+                            break
 
-            self._circuit_breaker.record_failure(source_name)
+                    else:
+                        logger.error(f"{source_name}.{method_name} failed (fatal): {e}")
+                        if method_name == func_name:
+                            break
 
-        return self._empty_result(result_type)
+        return None
+
+    def _populate_individual_caches(self, func_name: str, result: Any, args: tuple, kwargs: dict):
+        """When a batch call returns dict result, also cache individual symbol entries."""
+        if not isinstance(result, dict) or not func_name.endswith("_batch"):
+            return
+        individual_func = func_name.replace("_batch", "")
+        for sym, df in result.items():
+            if df is not None and not (isinstance(df, pd.DataFrame) and df.empty):
+                ind_key = make_cache_key(individual_func, sym, *args[1:], **kwargs)
+                self._cache.put(ind_key, df.copy() if isinstance(df, pd.DataFrame) else df)
 
     def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
         return self._try_sources("daily_ohlcv", "get_stock_daily", symbol, start_date, end_date, count, adjust)

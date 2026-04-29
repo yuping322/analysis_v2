@@ -177,7 +177,7 @@ class FactorBase(ABC):
             if not series_list:
                 return pd.DataFrame()
             
-            concatenated = pd.concat(series_list, axis=1)
+            concatenated = pd.concat(series_list, axis=1, sort=False)
             try:
                 return concatenated.sort_index()
             except TypeError:
