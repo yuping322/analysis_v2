@@ -15,10 +15,10 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 # Import key components
-from connectors.mock_comprehensive import generate_test_dataset
-from pit.corrector import PITCorrector, DEFAULT_PIT_CONFIGS
-from features.extractor import FeatureEngineeringPipeline
-from quality.gate import QualityGate
+from alt_data_pipeline.data.alt_connectors.mock_comprehensive import generate_test_dataset
+from alt_data_pipeline.pit.dataset_builder import PITDatasetBuilder, DEFAULT_PIT_CONFIGS
+from alt_data_pipeline.features.alt_data_extractors import FeatureEngineeringPipeline
+from alt_data_pipeline.risk_control.quality_gate import QualityGate
 
 
 def test_pipeline_components():
@@ -33,7 +33,7 @@ def test_pipeline_components():
 
     # Test PIT Correction
     logger.info("⏰ Testing PIT Correction...")
-    pit_corrector = PITCorrector(DEFAULT_PIT_CONFIGS)
+    pit_corrector = PITDatasetBuilder(DEFAULT_PIT_CONFIGS)
 
     # Test satellite imagery PIT
     satellite_data = test_data[test_data['source'] == 'satellite_imagery']

@@ -186,3 +186,4 @@ tmp/
 
 other/demo_output
 test_results/
+tests/fixtures/

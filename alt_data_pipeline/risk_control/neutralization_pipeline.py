@@ -323,5 +323,58 @@ class NeutralizationPipeline:
         with open(report_path, 'w', encoding='utf-8') as f:
             f.write('\n'.join(report_lines))
 
-        logger.info(f"中性化报告已保存到: {report_path}")</content>
+        logger.info(f"中性化报告已保存到: {report_path}")
+
+
+class StyleFactorLibrary:
+    """
+    常用风格因子计算方法库（仅因子构造，不包含中性化逻辑）。
+    作为 Risk Model 的输入，用于 NeutralizationPipeline 的级联中性化。
+    """
+
+    @staticmethod
+    def momentum(prices: pd.DataFrame, window: int = 252) -> pd.Series:
+        """价格动量因子"""
+        returns = prices.pct_change()
+        momentum_series = returns.rolling(window).mean()
+        return momentum_series.stack() if isinstance(momentum_series, pd.DataFrame) else momentum_series
+
+    @staticmethod
+    def value(
+        market_caps: pd.Series,
+        fundamentals: pd.DataFrame,
+        value_measure: str = "book_to_market"
+    ) -> pd.Series:
+        """估值因子 (B/M ratio 等)"""
+        if value_measure in fundamentals.columns:
+            value_factor = fundamentals[value_measure]
+        else:
+            value_factor = 1.0 / market_caps
+        return value_factor
+
+    @staticmethod
+    def quality(
+        fundamentals: pd.DataFrame,
+        quality_measures: Optional[List[str]] = None
+    ) -> pd.Series:
+        """质量因子 (ROE/ROA/Profit Margin 等维度的复合)"""
+        if quality_measures is None:
+            quality_measures = ["roe", "roa", "profit_margin"]
+
+        scores = []
+        for measure in quality_measures:
+            if measure in fundamentals.columns:
+                z = (fundamentals[measure] - fundamentals[measure].mean()) / fundamentals[measure].std()
+                scores.append(z)
+
+        if not scores:
+            return pd.Series(dtype=float)
+
+        return pd.concat(scores, axis=1).mean(axis=1)
+
+    @staticmethod
+    def volatility(returns: pd.DataFrame, window: int = 252) -> pd.Series:
+        """波动率因子"""
+        vol = returns.rolling(window).std()
+        return vol.stack() if isinstance(vol, pd.DataFrame) else vol</content>
 <parameter name="filePath">analysis_v2/risk_control/neutralization_pipeline.py

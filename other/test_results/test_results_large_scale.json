@@ -1,7 +1,0 @@
-{
-  "scenario": "large_scale",
-  "status": "FAILED",
-  "error": "cannot access local variable 'pipeline_results' where it is not associated with a value",
-  "data_records": 99300,
-  "timestamp": "2026-04-29T15:03:10.672425"
-}

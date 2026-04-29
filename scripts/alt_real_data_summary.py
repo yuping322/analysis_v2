@@ -13,7 +13,7 @@ import logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-from connectors.real_akshare import RealDataPipelineTest
+from alt_data_pipeline.data.alt_connectors.real_akshare import RealDataPipelineTest
 
 
 def test_working_real_data():

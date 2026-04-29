@@ -1,7 +1,0 @@
-{
-  "scenario": "long_lags",
-  "status": "FAILED",
-  "error": "cannot access local variable 'pipeline_results' where it is not associated with a value",
-  "data_records": 12049,
-  "timestamp": "2026-04-29T15:02:54.636138"
-}

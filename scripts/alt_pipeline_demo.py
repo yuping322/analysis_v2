@@ -15,13 +15,13 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 # Import all pipeline components
-from connectors.mock_comprehensive import generate_test_dataset
-from connectors.real_akshare import ShippingIndexConnector
-from lake.storage import RawLakeStorage
-from pit.corrector import PITCorrector, DEFAULT_PIT_CONFIGS
-from features.extractor import FeatureEngineeringPipeline
-from neutralization.neutralizer import FactorNeutralizer
-from quality.gate import QualityGate
+from alt_data_pipeline.data.alt_connectors.mock_comprehensive import generate_test_dataset
+from alt_data_pipeline.data.alt_connectors.real_akshare import ShippingIndexConnector
+from alt_data_pipeline.lake.duckdb_storage import DuckDBLakeStorage
+from alt_data_pipeline.pit.dataset_builder import PITDatasetBuilder, DEFAULT_PIT_CONFIGS
+from alt_data_pipeline.features.alt_data_extractors import FeatureEngineeringPipeline
+from alt_data_pipeline.risk_control.neutralization_pipeline import NeutralizationPipeline
+from alt_data_pipeline.risk_control.quality_gate import QualityGate
 
 
 def demo_complete_pipeline():
@@ -49,7 +49,7 @@ def demo_complete_pipeline():
     print(f"   Sources: {mock_data['source'].value_counts().to_dict()}")
 
     # Raw Lake Storage
-    lake = RawLakeStorage(f"{test_dir}/mock_lake")
+    lake = DuckDBLakeStorage(f"{test_dir}/mock_lake")
 
     # Simulate connector
     class MockConnector:
@@ -60,7 +60,7 @@ def demo_complete_pipeline():
                 (mock_data['event_time'].dt.date <= end)
             ]
         def validate_schema(self, df):
-            from connectors.base import ValidationResult
+            from alt_data_pipeline.data.alt_connectors.base import ValidationResult
             return ValidationResult(is_valid=True)
         def get_publication_lag_days(self):
             return 7
@@ -69,7 +69,7 @@ def demo_complete_pipeline():
     print(f"✓ Ingested {result.records_ingested} mock records")
 
     # PIT Correction
-    pit_corrector = PITCorrector(DEFAULT_PIT_CONFIGS)
+    pit_corrector = PITDatasetBuilder(DEFAULT_PIT_CONFIGS)
     satellite_data = mock_data[mock_data['source'] == 'satellite_imagery']
     pit_snapshot = pit_corrector.build_pit_snapshot(
         satellite_data, date(2023, 2, 1), "satellite_imagery"
@@ -105,7 +105,7 @@ def demo_complete_pipeline():
         print(f"✓ Schema validation: {'PASSED' if validation.is_valid else 'ISSUES'}")
 
         # Raw Lake Storage for real data
-        real_lake = RawLakeStorage(f"{test_dir}/real_lake")
+        real_lake = DuckDBLakeStorage(f"{test_dir}/real_lake")
         real_result = real_lake.ingest_data(
             real_connector, date(2024, 1, 1), date(2024, 3, 31)
         )
@@ -199,16 +199,16 @@ def demo_complete_pipeline():
     print("\n🚀 Quick Start Code:")
     print("""
 # Generate mock data for testing
-from connectors.mock_comprehensive import generate_test_dataset
+from alt_data_pipeline.data.alt_connectors.mock_comprehensive import generate_test_dataset
 data = generate_test_dataset("normal", date(2023, 1, 1), date(2023, 6, 30))
 
 # Use real BDI shipping data
-from connectors.real_akshare import ShippingIndexConnector
+from alt_data_pipeline.data.alt_connectors.real_akshare import ShippingIndexConnector
 connector = ShippingIndexConnector()
 real_data = connector.fetch(date(2024, 1, 1), date(2024, 3, 31))
 
 # Run complete pipeline
-from example_pipeline import run_complete_pipeline
+from scripts.alt_example_pipeline import run_complete_pipeline
 results = run_complete_pipeline()
 """)
 

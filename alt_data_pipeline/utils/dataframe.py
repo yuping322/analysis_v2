@@ -51,9 +51,9 @@ def fill_missing_values(df: DataFrame,
                        limit: Optional[int] = None) -> DataFrame:
     """Fill missing values in DataFrame."""
     if method == "ffill":
-        return df.fillna(method='ffill', limit=limit)
+        return df.ffill(limit=limit)
     elif method == "bfill":
-        return df.fillna(method='bfill', limit=limit)
+        return df.bfill(limit=limit)
     elif method == "interpolate":
         return df.interpolate(limit=limit)
     else:

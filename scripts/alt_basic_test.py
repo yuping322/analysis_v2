@@ -14,9 +14,9 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 # Import components
-from connectors.mock_comprehensive import generate_test_dataset
-from pit.corrector import PITCorrector, DEFAULT_PIT_CONFIGS
-from lake.storage import RawLakeStorage
+from alt_data_pipeline.data.alt_connectors.mock_comprehensive import generate_test_dataset
+from alt_data_pipeline.pit.dataset_builder import PITDatasetBuilder, DEFAULT_PIT_CONFIGS
+from alt_data_pipeline.lake.duckdb_storage import DuckDBLakeStorage
 
 
 def test_basic_components():
@@ -33,7 +33,7 @@ def test_basic_components():
 
     # Test 2: Schema Validation
     logger.info("🔍 Testing schema validation...")
-    from connectors.base import ValidationResult
+    from alt_data_pipeline.data.alt_connectors.base import ValidationResult
 
     # Check basic structure
     required_cols = ['symbol', 'event_time', 'received_at', 'as_of', 'raw_value', 'source', 'schema_version']
@@ -58,7 +58,7 @@ def test_basic_components():
     import os
 
     with tempfile.TemporaryDirectory() as temp_dir:
-        lake = RawLakeStorage(temp_dir)
+        lake = DuckDBLakeStorage(temp_dir)
 
         # Mock connector
         class MockConnector:
@@ -89,7 +89,7 @@ def test_basic_components():
 
     # Test 4: PIT Correction
     logger.info("⏰ Testing PIT correction...")
-    pit_corrector = PITCorrector(DEFAULT_PIT_CONFIGS)
+    pit_corrector = PITDatasetBuilder(DEFAULT_PIT_CONFIGS)
 
     satellite_data = test_data[test_data['source'] == 'satellite_imagery']
     if not satellite_data.empty:

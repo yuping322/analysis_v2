@@ -91,7 +91,7 @@ class TushareDataSource(AbstractDataSource):
             result = {}
             for s in symbol:
                 result[s] = self.get_stock_daily(s, start_date, end_date, count, adjust)
-                time.sleep(0.2)
+                time.sleep(2.0)
             return result
         try:
             self._ensure_pro()

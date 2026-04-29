@@ -15,6 +15,7 @@ import numpy as np
 import scipy.stats as stats
 from statsmodels.regression.linear_model import OLS
 from statsmodels.tools.tools import add_constant
+from statsmodels.stats.multitest import fdrcorrection
 import logging
 from dataclasses import dataclass
 from enum import Enum
@@ -442,5 +443,70 @@ class QualityGate:
             warnings.append(f"容量过小: {capacity_result.adv_based_capacity:,.0f}")
             recommendations.append("评估容量限制")
 
-        return status</content>
+        return status
+
+    def apply_fdr_correction(
+        self,
+        gate_results: List[QualityGateResult],
+        alpha: Optional[float] = None
+    ) -> List[QualityGateResult]:
+        """
+        对多个因子的检验结果做 FDR (Benjamini-Hochberg) 校正，控制假阳性。
+
+        Args:
+            gate_results: 质量检验结果列表
+            alpha: 显著性水平 (默认取 config 中的 fdr_alpha)
+
+        Returns:
+            更新后的检验结果 (含 FDR 校正后 p 值)
+        """
+        if alpha is None:
+            alpha = self.config.get("fdr_alpha", 0.05)
+
+        p_values = []
+        valid_indices = []
+
+        for i, r in enumerate(gate_results):
+            p = r.ic_analysis.ic_significance
+            if 0 < p < 1:
+                p_values.append(p)
+                valid_indices.append(i)
+
+        if not p_values:
+            return gate_results
+
+        rejected, fdr_pvals = fdrcorrection(p_values, alpha=alpha)
+
+        updated = list(gate_results)
+        for idx, rej, fdr_p in zip(valid_indices, rejected, fdr_pvals):
+            result = updated[idx]
+            ic = result.ic_analysis
+            # 更新 ICResult 中的 ic_significance 为 FDR 调整后的 p 值
+            updated_ic = ICResult(
+                ic_mean=ic.ic_mean,
+                ic_std=ic.ic_std,
+                ic_ir=ic.ic_ir,
+                ic_positive_ratio=ic.ic_positive_ratio,
+                ic_significance=fdr_p,
+                rolling_ic=ic.rolling_ic,
+                ic_decay=ic.ic_decay,
+            )
+            new_status = result.status
+            if not rej and result.status == "PASSED":
+                new_status = "WARNING"
+                result.warnings.append(f"FDR 校正未通过 (adjusted p={fdr_p:.4f})")
+                result.recommendations.append("多重比较后不再显著，考虑降低因子数量或提高阈值")
+
+            updated[idx] = QualityGateResult(
+                status=new_status,
+                score=result.score,
+                ic_analysis=updated_ic,
+                group_analysis=result.group_analysis,
+                stability_analysis=result.stability_analysis,
+                capacity_analysis=result.capacity_analysis,
+                warnings=result.warnings,
+                recommendations=result.recommendations,
+            )
+
+        return updated</content>
 <parameter name="filePath">analysis_v2/risk_control/quality_gate.py

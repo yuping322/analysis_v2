@@ -45,10 +45,13 @@ API_ERROR_EXCEPTIONS = (KeyError, ValueError, TypeError, IndexError)
 
 
 def classify_error(e: Exception) -> ErrorType:
+    msg = str(e)
     if isinstance(e, RETRYABLE_EXCEPTIONS):
         return ErrorType.RETRYABLE
     elif isinstance(e, API_ERROR_EXCEPTIONS):
         return ErrorType.API_ERROR
+    elif "频率超限" in msg or "rate limit" in msg.lower():
+        return ErrorType.RETRYABLE
     else:
         return ErrorType.FATAL
 

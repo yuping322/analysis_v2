@@ -197,14 +197,14 @@ class FrequencyAligner:
             for col in df.columns:
                 if df[col].dtype in ['float64', 'int64']:
                     # Forward fill within limits
-                    df_filled[col] = df[col].fillna(method='ffill', limit=fill_limit)
+                    df_filled[col] = df[col].ffill(limit=fill_limit)
 
                     # Track fills
                     fills_made = df[col].isna() & df_filled[col].notna()
                     fill_stats['gaps_filled'] += fills_made.sum()
         else:
             # Simple forward fill
-            df_filled = df.fillna(method='ffill', limit=fill_limit)
+            df_filled = df.ffill(limit=fill_limit)
 
         fill_stats['total_na_after'] = df_filled.isna().sum().sum()
 
@@ -373,6 +373,69 @@ class FrequencyAligner:
             panel_df = pd.DataFrame()
 
         return panel_df, results
+
+class VWAPAligner:
+    """
+    VWAP (Volume Weighted Average Price) 对齐器
+
+    将日内高频数据按成交量加权聚合为日频 VWAP，
+    作为 FrequencyAligner 的上游预处理步骤。
+    """
+
+    @staticmethod
+    def align_to_daily(
+        data: pd.DataFrame,
+        value_column: str = "price",
+        timestamp_column: str = "timestamp",
+        volume_column: str = "volume"
+    ) -> pd.DataFrame:
+        if data.empty:
+            return pd.DataFrame()
+
+        df = data.copy()
+        df[timestamp_column] = pd.to_datetime(df[timestamp_column])
+        df["date"] = df[timestamp_column].dt.date
+
+        def _vwap(group):
+            pv = (group[value_column] * group[volume_column]).sum()
+            tv = group[volume_column].sum()
+            return pv / tv if tv > 0 else float("nan")
+
+        daily = df.groupby("date").apply(_vwap).reset_index()
+        daily.columns = ["date", value_column]
+        daily["date"] = pd.to_datetime(daily["date"])
+        return daily
+
+
+class LastValueAligner:
+    """
+    最后值对齐器
+
+    取每个交易日最后一条观测值作为日频代表值，
+    适用于 news_sentiment 等高频信号数据。
+    """
+
+    @staticmethod
+    def align_to_daily(
+        data: pd.DataFrame,
+        value_column: str = "value",
+        timestamp_column: str = "timestamp"
+    ) -> pd.DataFrame:
+        if data.empty:
+            return pd.DataFrame()
+
+        df = data.copy()
+        df[timestamp_column] = pd.to_datetime(df[timestamp_column])
+        df["date"] = df[timestamp_column].dt.date
+
+        daily = (
+            df.groupby("date")
+            .last()
+            .reset_index()[["date", value_column]]
+        )
+        daily["date"] = pd.to_datetime(daily["date"])
+        return daily
+
 
 # Default frequency configurations
 DEFAULT_FREQUENCY_CONFIGS = {
