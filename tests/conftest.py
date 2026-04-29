@@ -101,8 +101,6 @@ def pytest_configure(config):
 
     sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mock
     sys.modules['analysis_v2.indicators.core'] = MagicMock()
-    sys.modules['analysis_v2.indicators.gs_quant'] = MagicMock()
-    sys.modules['analysis_v2.indicators.qlib'] = MagicMock()
 
     config._indicators_mock = indicators_mock
 
