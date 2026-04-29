@@ -70,7 +70,7 @@ config_mod.LOOKBACK_DAYS = 50
 sys.modules['analysis_v2.core.config'] = config_mod
 
 data_pkg = sys.modules['analysis_v2.data']
-data_pkg.get_stock_daily_batch = lambda *a, **k: {}
+data_pkg.get_stock_daily = lambda *a, **k: {}
 data_pkg.get_valuation = lambda *a, **k: pd.DataFrame()
 data_pkg.get_index_daily = lambda *a, **k: pd.DataFrame()
 data_pkg.get_market_spot = lambda *a, **k: pd.DataFrame()

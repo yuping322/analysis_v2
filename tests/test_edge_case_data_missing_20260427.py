@@ -44,7 +44,7 @@ class TestEmptySymbolList:
         """
         from analysis_v2.daily_job.data_loader import DataLoader
 
-        with patch("analysis_v2.daily_job.data_loader.get_stock_daily_batch", return_value={}):
+        with patch("analysis_v2.daily_job.data_loader.get_stock_daily", return_value={}):
             with patch("analysis_v2.daily_job.data_loader.get_valuation", side_effect=Exception("no api")):
                 with patch("analysis_v2.daily_job.data_loader.get_index_daily", side_effect=Exception("no api")):
                     with patch("analysis_v2.daily_job.data_loader.get_index_components", return_value=[]):
@@ -99,10 +99,10 @@ class TestEmptySymbolList:
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            with patch("analysis_v2.daily_job.runner.FACTOR_CACHE_DIR", tmpdir):
-                with patch("analysis_v2.daily_job.runner.DEFAULT_SYMBOLS", []):
-                    with patch("analysis_v2.daily_job.data_loader.get_stock_daily_batch", return_value={}):
-                        with patch("analysis_v2.daily_job.data_loader.get_valuation", side_effect=Exception("no api")):
+with patch("analysis_v2.daily_job.runner.FACTOR_CACHE_DIR", tmpdir):
+                        with patch("analysis_v2.daily_job.runner.DEFAULT_SYMBOLS", []):
+                            with patch("analysis_v2.daily_job.data_loader.get_stock_daily", return_value={}):
+                                with patch("analysis_v2.daily_job.data_loader.get_valuation", side_effect=Exception("no api")):
                             with patch("analysis_v2.daily_job.data_loader.get_index_daily", side_effect=Exception("no api")):
                                 with patch("analysis_v2.daily_job.data_loader.get_index_components", return_value=[]):
                                     with patch("analysis_v2.daily_job.data_loader.get_money_flow", side_effect=Exception("no api")):
@@ -162,7 +162,7 @@ class TestPartialColumnMissing:
     def test_loader_daily_missing_volume_does_not_crash(self):
         """DataLoader._load_daily should not crash when volume column is missing.
 
-        _load_daily concatenates DataFrames from get_stock_daily_batch.
+        _load_daily concatenates DataFrames from get_stock_daily.
         If the returned DataFrames lack a 'volume' column, downstream
         consumers (like volatility or money_flow factors) will get KeyError.
         This test verifies the load step itself survives.
@@ -186,7 +186,7 @@ class TestPartialColumnMissing:
             mock_data[sym] = df
 
         loader = DataLoader()
-        with patch("analysis_v2.daily_job.data_loader.get_stock_daily_batch", return_value=mock_data):
+        with patch("analysis_v2.daily_job.data_loader.get_stock_daily", return_value=mock_data):
             with patch.object(loader, '_load_valuation', return_value=pd.DataFrame()):
                 with patch.object(loader, '_load_index_daily', return_value=pd.DataFrame()):
                     with patch.object(loader, '_load_index_components', return_value=pd.DataFrame()):
@@ -313,7 +313,7 @@ class TestPartialDataLoadFailure:
         })
 
         loader = DataLoader()
-        with patch("analysis_v2.daily_job.data_loader.get_stock_daily_batch",
+        with patch("analysis_v2.daily_job.data_loader.get_stock_daily",
                    return_value={"TEST001": daily_df.set_index("date")}):
             with patch("analysis_v2.daily_job.data_loader.get_valuation",
                        side_effect=TimeoutError("valuation API timeout")):
@@ -349,7 +349,7 @@ class TestPartialDataLoadFailure:
         from analysis_v2.daily_job.data_loader import DataLoader
 
         loader = DataLoader()
-        with patch("analysis_v2.daily_job.data_loader.get_stock_daily_batch",
+        with patch("analysis_v2.daily_job.data_loader.get_stock_daily",
                    side_effect=ConnectionError("daily API unreachable")):
             with patch("analysis_v2.daily_job.data_loader.get_valuation", return_value=pd.DataFrame()):
                 with patch("analysis_v2.daily_job.data_loader.get_index_daily", return_value=pd.DataFrame()):
@@ -391,7 +391,7 @@ class TestPartialDataLoadFailure:
         })
 
         loader = DataLoader()
-        with patch("analysis_v2.daily_job.data_loader.get_stock_daily_batch",
+        with patch("analysis_v2.daily_job.data_loader.get_stock_daily",
                    return_value={"TEST001": daily_df.set_index("date")}):
             with patch("analysis_v2.daily_job.data_loader.get_valuation", return_value=pd.DataFrame()):
                 with patch("analysis_v2.daily_job.data_loader.get_index_daily", return_value=pd.DataFrame()):

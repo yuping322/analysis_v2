@@ -92,13 +92,13 @@ class DataLoader:
 
     def _load_daily(self, symbols: List[str]) -> None:
         try:
-            self._ds().get_stock_daily_batch(symbols, count=LOOKBACK_DAYS)
+            self._ds().get_stock_daily(symbols, count=LOOKBACK_DAYS)
         except Exception as e:
             logger.error("Failed to load daily data: %s", e)
 
     def _load_valuation(self, date: str, symbols: List[str]) -> None:
         try:
-            self._ds().get_valuation_batch(symbols, end_date=date)
+            self._ds().get_valuation(symbols, end_date=date)
         except Exception as e:
             logger.error("Failed to load valuation data: %s", e)
 

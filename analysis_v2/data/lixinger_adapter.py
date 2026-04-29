@@ -287,13 +287,27 @@ class LixingerDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame:
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
         self._require_available()
+        if isinstance(symbol, list):
+            result = {}
+            def _fetch(s):
+                try:
+                    return s, self.get_stock_daily(s, start_date, end_date, count, adjust)
+                except Exception as e:
+                    logger.error("get_stock_daily_batch failed for %s: %s", s, e)
+                    return s, pd.DataFrame()
+            with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
+                futures = {executor.submit(_fetch, s): s for s in symbol}
+                for future in as_completed(futures):
+                    s, df = future.result()
+                    result[s] = df
+            return result
         try:
             code = self._normalize_symbol(symbol)
 
@@ -352,32 +366,6 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_stock_daily failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_stock_daily_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
-        adjust: AdjustType = "qfq",
-    ) -> Dict[str, pd.DataFrame]:
-        """理杏仁 candlestick API 只支持单 stockCode，使用并发并行请求"""
-        result = {}
-
-        def _fetch(symbol: str) -> tuple:
-            try:
-                return symbol, self.get_stock_daily(symbol, start_date, end_date, count, adjust)
-            except Exception as e:
-                logger.error("get_stock_daily_batch failed for %s: %s", symbol, e)
-                return symbol, pd.DataFrame()
-
-        with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
-            futures = {executor.submit(_fetch, s): s for s in symbols}
-            for future in as_completed(futures):
-                symbol, df = future.result()
-                result[symbol] = df
-
-        return result
-
     def get_stock_minute(
         self,
         symbol: str,
@@ -401,11 +389,59 @@ class LixingerDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
         self._require_available()
+        if isinstance(symbol, list):
+            if start_date is not None:
+                return self._get_valuation_batch_concurrent(symbol, start_date, end_date)
+            result = {}
+            batch_size = 100
+            codes = [self._normalize_symbol(s) for s in symbol]
+            for i in range(0, len(codes), batch_size):
+                batch = codes[i:i+batch_size]
+                batch_symbols = symbol[i:i+batch_size]
+                params = {"stockCodes": batch, "metricsList": self._VALUATION_METRICS}
+                if start_date:
+                    params["startDate"] = start_date
+                if end_date:
+                    params["date"] = end_date
+                resp = self._query("cn/company/fundamental/non_financial", params)
+                if resp.get("code") != 1:
+                    for s in batch_symbols:
+                        result[s] = pd.DataFrame()
+                    continue
+                data = resp.get("data", [])
+                if not data:
+                    for s in batch_symbols:
+                        result[s] = pd.DataFrame()
+                    continue
+                df = pd.json_normalize(data)
+                for s in batch_symbols:
+                    try:
+                        result[s] = df[df["stockCode"] == self._normalize_symbol(s)]
+                        if not result[s].empty:
+                            result[s] = result[s].drop(columns=["stockCode"], errors="ignore")
+                            col_map = {"date":"date","pe_ttm":"pe_ratio","pb":"pb_ratio","ps_ttm":"ps_ratio","pcf_ttm":"pcf_ratio","mc":"market_cap","cmc":"circulating_market_cap"}
+                            result[s] = result[s].rename(columns={k:v for k,v in col_map.items() if k in result[s].columns})
+                            if "date" not in result[s].columns:
+                                result[s] = pd.DataFrame()
+                            else:
+                                result[s] = self._set_datetime_index(result[s], "date")
+                                result[s] = self._to_numeric_cols(result[s], ["pe_ratio","pb_ratio","ps_ratio","pcf_ratio","market_cap","circulating_market_cap"])
+                                if start_date:
+                                    result[s] = result[s][result[s].index >= pd.Timestamp(start_date)]
+                                if end_date:
+                                    result[s] = result[s][result[s].index <= pd.Timestamp(end_date)]
+                                result[s] = result[s].sort_index()
+                        else:
+                            result[s] = pd.DataFrame()
+                    except Exception as e:
+                        logger.error("get_valuation_batch parse failed for %s: %s", s, e)
+                        result[s] = pd.DataFrame()
+            return result
         try:
             code = self._normalize_symbol(symbol)
             params = {"stockCodes": [code], "metricsList": self._VALUATION_METRICS}
@@ -456,75 +492,6 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_valuation failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_valuation_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> Dict[str, pd.DataFrame]:
-        """理杏仁支持批量查询估值（stockCodes 数组，最多 100 个）
-        注意：使用 startDate 时 API 限制只能传一个 stockCode，此时降级为并发逐条请求
-        """
-        self._require_available()
-
-        # 当使用 startDate 时，API 限制只能传一个 stockCode，改用并发
-        if start_date is not None:
-            return self._get_valuation_batch_concurrent(symbols, start_date, end_date)
-
-        result = {}
-        batch_size = 100
-        codes = [self._normalize_symbol(s) for s in symbols]
-
-        for i in range(0, len(codes), batch_size):
-            batch = codes[i : i + batch_size]
-            batch_symbols = symbols[i : i + batch_size]
-            params = {"stockCodes": batch, "metricsList": self._VALUATION_METRICS}
-
-            if end_date:
-                params["date"] = end_date
-            else:
-                params["date"] = "latest"
-
-            resp = self._query("cn/company/fundamental/non_financial", params)
-            if resp.get("code") != 1:
-                for sym in batch_symbols:
-                    result[sym] = pd.DataFrame()
-                continue
-
-            data = resp.get("data", [])
-            if not data:
-                for sym in batch_symbols:
-                    result[sym] = pd.DataFrame()
-                continue
-
-            df = pd.json_normalize(data)
-
-            # 按 stockCode 分组
-            for _, row in df.iterrows():
-                sym = row.get("stockCode", "")
-                row_df = pd.DataFrame([row])
-                row_df = row_df.rename(columns={
-                    "date": "date",
-                    "pe_ttm": "pe_ratio",
-                    "pb": "pb_ratio",
-                    "ps_ttm": "ps_ratio",
-                    "pcf_ttm": "pcf_ratio",
-                    "mc": "market_cap",
-                    "cmc": "circulating_market_cap",
-                })
-                if "date" not in row_df.columns:
-                    continue
-                row_df = self._set_datetime_index(row_df, "date")
-                row_df = self._to_numeric_cols(row_df, ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "market_cap", "circulating_market_cap"])
-                result[sym] = row_df
-
-            # 填充缺失的股票
-            for sym in batch_symbols:
-                if sym not in result:
-                    result[sym] = pd.DataFrame()
-
-        return result
-
     def _get_valuation_batch_concurrent(
         self,
         symbols: List[str],
@@ -547,7 +514,6 @@ class LixingerDataSource(AbstractDataSource):
                 symbol, df = future.result()
                 result[symbol] = df
 
-        return result
         return result
 
     def get_index_valuation(

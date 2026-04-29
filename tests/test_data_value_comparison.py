@@ -418,7 +418,7 @@ SOURCE_PROFILES = {
         "volume_unit": "股",
         "amount_unit": "元",
         "known_issues": [
-            "get_valuation_batch 为抽象方法，测试中自动填充空实现",
+            "get_valuation 为抽象方法，测试中自动填充空实现",
         ],
     },
     "tickflow": {

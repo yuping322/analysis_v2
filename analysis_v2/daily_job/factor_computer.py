@@ -292,7 +292,7 @@ class FactorComputer:
         try:
             from ..data.abstract_data_source import DataSourceContext
             ds = DataSourceContext.get_data_source()
-            size_data = ds.get_valuation_batch(symbols)
+            size_data = ds.get_valuation(symbols)
             if isinstance(size_data, dict):
                 size_matrix = {}
                 for s, df in size_data.items():

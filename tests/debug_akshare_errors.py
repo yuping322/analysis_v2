@@ -159,7 +159,7 @@ def get_test_args(method_name):
 # 根据测试报告，这些接口在 AKShare 中返回 ERR
 ERR_METHODS = [
     # 估值数据
-    'get_valuation', 'get_valuation_batch', 'get_index_valuation',
+    'get_valuation', 'get_index_valuation',
     # 财务数据
     'get_finance_indicators',
     # 宏观与资金流

@@ -102,7 +102,7 @@ INDEX_NAME_MAP = {
 # 4. 数据源
 # =====================================================================
 
-# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "auto"
+# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "auto"
 DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "auto")  # 使用auto路由自动选择最优源
 
 # 默认复权类型
@@ -186,7 +186,14 @@ JK2BT_API_KEY = get_env("JK2BT_API_KEY", "")
 JK2BT_DATA_LICENSE = get_env("JK2BT_DATA_LICENSE", "")
 
 # =====================================================================
-# 11b. 理杏仁数据源配置 (lixinger)
+# 11b. JoinQuant (聚宽) 数据源配置
+# =====================================================================
+
+JOINQUANT_USERNAME = get_env("JOINQUANT_USERNAME", "")
+JOINQUANT_PASSWORD = get_env("JOINQUANT_PASSWORD", "")
+
+# =====================================================================
+# 11c. 理杏仁数据源配置 (lixinger)
 # =====================================================================
 
 LIXINGER_TOKEN = get_env("LIXINGER_TOKEN", "")

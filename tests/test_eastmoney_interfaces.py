@@ -67,10 +67,10 @@ def run_tests():
     print(f"get_stock_daily: {status} {detail}")
     results.append(("get_stock_daily", status, detail))
 
-    status, detail = test_interface("get_stock_daily_batch",
-        lambda: ds.get_stock_daily_batch(["000001.XSHE", "000002.XSHE"], count=5))
-    print(f"get_stock_daily_batch: {status} {detail}")
-    results.append(("get_stock_daily_batch", status, detail))
+    status, detail = test_interface("get_stock_daily",
+        lambda: ds.get_stock_daily(["000001.XSHE", "000002.XSHE"], count=5))
+    print(f"get_stock_daily: {status} {detail}")
+    results.append(("get_stock_daily", status, detail))
 
     status, detail = test_interface("get_stock_minute",
         lambda: ds.get_stock_minute("000001.XSHE", recent_date, "5min"))
@@ -94,10 +94,10 @@ def run_tests():
     print(f"get_valuation: {status} {detail}")
     results.append(("get_valuation", status, detail))
 
-    status, detail = test_interface("get_valuation_batch",
-        lambda: ds.get_valuation_batch(["000001.XSHE", "000002.XSHE"]))
-    print(f"get_valuation_batch: {status} {detail}")
-    results.append(("get_valuation_batch", status, detail))
+    status, detail = test_interface("get_valuation",
+        lambda: ds.get_valuation(["000001.XSHE", "000002.XSHE"]))
+    print(f"get_valuation: {status} {detail}")
+    results.append(("get_valuation", status, detail))
 
     status, detail = test_interface("get_index_valuation",
         lambda: ds.get_index_valuation("000300.XSHG"))

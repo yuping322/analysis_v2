@@ -55,10 +55,10 @@ except Exception as e:
     results["get_stock_daily"] = f"❌ {e}"
 
 try:
-    r = ds.get_stock_daily_batch(["000001.XSHE", "000002.XSHE"], start_date="2024-01-01", end_date="2024-01-10")
-    test_method("get_stock_daily_batch", r)
+    r = ds.get_stock_daily(["000001.XSHE", "000002.XSHE"], start_date="2024-01-01", end_date="2024-01-10")
+    test_method("get_stock_daily", r)
 except Exception as e:
-    results["get_stock_daily_batch"] = f"❌ {e}"
+    results["get_stock_daily"] = f"❌ {e}"
 
 try:
     r = ds.get_stock_minute("000001.XSHE", "2024-01-15", "5min")
@@ -81,10 +81,10 @@ except Exception as e:
     results["get_valuation"] = f"❌ {e}"
 
 try:
-    r = ds.get_valuation_batch(["000001.XSHE", "000002.XSHE"], start_date="2024-01-01", end_date="2024-01-31")
-    test_method("get_valuation_batch", r)
+    r = ds.get_valuation(["000001.XSHE", "000002.XSHE"], start_date="2024-01-01", end_date="2024-01-31")
+    test_method("get_valuation", r)
 except Exception as e:
-    results["get_valuation_batch"] = f"❌ {e}"
+    results["get_valuation"] = f"❌ {e}"
 
 try:
     r = ds.get_index_valuation("000300.XSHG")

@@ -33,7 +33,6 @@ analysis_v2 - 独立的技术分析、因子计算、信号检测和风控模块
 # 便捷数据获取
 from .data import (
     get_stock_daily,
-    get_stock_daily_batch,
     get_valuation,
     get_index_valuation,
     get_financial,
@@ -89,7 +88,6 @@ __version__ = "2.0.0"
 __all__ = [
     # 数据获取
     "get_stock_daily",
-    "get_stock_daily_batch",
     "get_valuation",
     "get_index_valuation",
     "get_financial",

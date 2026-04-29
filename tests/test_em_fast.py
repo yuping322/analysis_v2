@@ -52,13 +52,13 @@ def run():
     tests = [
         # Section 1: 行情数据
         ("get_stock_daily", lambda: ds.get_stock_daily("000001.XSHE", count=5)),
-        ("get_stock_daily_batch", lambda: ds.get_stock_daily_batch(["000001.XSHE", "000002.XSHE"], count=5)),
+        ("get_stock_daily", lambda: ds.get_stock_daily(["000001.XSHE", "000002.XSHE"], count=5)),
         ("get_stock_minute", lambda: ds.get_stock_minute("000001.XSHE", recent, "5min")),
         ("get_call_auction", lambda: ds.get_call_auction("000001.XSHE", recent)),
 
         # Section 2: 估值数据
         ("get_valuation", lambda: ds.get_valuation("000001.XSHE")),
-        ("get_valuation_batch", lambda: ds.get_valuation_batch(["000001.XSHE", "000002.XSHE"])),
+        ("get_valuation", lambda: ds.get_valuation(["000001.XSHE", "000002.XSHE"])),
         ("get_index_valuation", lambda: ds.get_index_valuation("000300.XSHG")),
 
         # Section 3: 财务数据

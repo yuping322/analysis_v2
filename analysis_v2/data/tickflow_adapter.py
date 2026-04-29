@@ -254,17 +254,45 @@ class TickFlowDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame:
-        """获取单只股票的日线行情数据
-
-        使用 TickFlow klines.get() 接口。
-        """
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
         self._require_available()
+        if isinstance(symbol, list):
+            tf_symbols = [self._to_tickflow_symbol(s) for s in symbol]
+            tf_adjust = self._adjust_to_tickflow(adjust)
+            kwargs = {"period": "1d", "adjust": tf_adjust, "as_dataframe": True}
+            if count is not None and start_date is None and end_date is None:
+                kwargs["count"] = count
+            else:
+                if start_date:
+                    kwargs["start_time"] = int(pd.Timestamp(start_date).timestamp() * 1000)
+                if end_date:
+                    kwargs["end_time"] = int(pd.Timestamp(end_date).timestamp() * 1000)
+                if count is not None:
+                    kwargs["count"] = count
+            result_dict = self._client.tf.klines.batch(tf_symbols, **kwargs)
+            symbol_map = {self._to_tickflow_symbol(s): s for s in symbol}
+            result = {}
+            for tf_sym, df in result_dict.items():
+                orig_sym = symbol_map.get(tf_sym, tf_sym)
+                if df is not None and not df.empty:
+                    col_map = {"open":"open","high":"high","low":"low","close":"close","volume":"volume","amount":"amount","trade_date":"date"}
+                    df = df.rename(columns={k:v for k,v in col_map.items() if k in df.columns})
+                    if "date" not in df.columns and "trade_date" in df.columns:
+                        df["date"] = df["trade_date"]
+                    if "date" in df.columns:
+                        df = self._set_datetime_index(df, "date")
+                    result[orig_sym] = df
+                else:
+                    result[orig_sym] = pd.DataFrame()
+            for s in symbol:
+                if s not in result:
+                    result[s] = pd.DataFrame()
+            return result
         try:
             tf_symbol = self._to_tickflow_symbol(symbol)
             tf_adjust = self._adjust_to_tickflow(adjust)
@@ -333,70 +361,6 @@ class TickFlowDataSource(AbstractDataSource):
         except Exception as e:
             logger.error("get_stock_daily failed for %s: %s", symbol, e)
             return pd.DataFrame()
-
-    def get_stock_daily_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
-        adjust: AdjustType = "qfq",
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取多只股票的日线行情数据
-
-        使用 TickFlow klines.batch() 接口。
-        """
-        self._require_available()
-        try:
-            tf_symbols = [self._to_tickflow_symbol(s) for s in symbols]
-            tf_adjust = self._adjust_to_tickflow(adjust)
-
-            kwargs = {
-                "period": "1d",
-                "adjust": tf_adjust,
-                "as_dataframe": True,
-            }
-            if count is not None and start_date is None and end_date is None:
-                kwargs["count"] = count
-            else:
-                if start_date:
-                    kwargs["start_time"] = int(pd.Timestamp(start_date).timestamp() * 1000)
-                if end_date:
-                    kwargs["end_time"] = int(pd.Timestamp(end_date).timestamp() * 1000)
-                if count is not None:
-                    kwargs["count"] = count
-
-            result_dict = self._client.tf.klines.batch(tf_symbols, **kwargs)
-
-            # 将 TickFlow symbol 映射回内部 symbol
-            symbol_map = {self._to_tickflow_symbol(s): s for s in symbols}
-            result = {}
-            for tf_sym, df in result_dict.items():
-                orig_sym = symbol_map.get(tf_sym, tf_sym)
-                if df is not None and not df.empty:
-                    col_map = {
-                        "open": "open", "high": "high", "low": "low", "close": "close",
-                        "volume": "volume", "amount": "amount", "trade_date": "date",
-                    }
-                    df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-                    if "date" not in df.columns and "trade_date" in df.columns:
-                        df["date"] = df["trade_date"]
-                    if "date" in df.columns:
-                        df = self._set_datetime_index(df, "date")
-                        df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
-                    result[orig_sym] = df
-                else:
-                    result[orig_sym] = pd.DataFrame()
-
-            # 填充缺失的股票
-            for s in symbols:
-                if s not in result:
-                    result[s] = pd.DataFrame()
-
-            return result
-        except Exception as e:
-            logger.error("get_stock_daily_batch failed: %s", e)
-            return {s: pd.DataFrame() for s in symbols}
 
     def get_stock_minute(
         self,
@@ -475,15 +439,25 @@ class TickFlowDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
         """获取单只股票的估值数据
 
         使用 TickFlow financials.metrics() 接口。
         """
         self._require_available()
+        if isinstance(symbol, list):
+            result = {}
+            for s in symbol:
+                try:
+                    result[s] = self.get_valuation(s, start_date, end_date)
+                    self._client.rate_limiter.wait()
+                except Exception as e:
+                    logger.error("get_valuation_batch failed for %s: %s", s, e)
+                    result[s] = pd.DataFrame()
+            return result
         try:
             tf_symbol = self._to_tickflow_symbol(symbol)
 
@@ -527,23 +501,6 @@ class TickFlowDataSource(AbstractDataSource):
         except Exception as e:
             logger.error("get_valuation failed for %s: %s", symbol, e)
             return pd.DataFrame()
-
-    def get_valuation_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取多只股票的估值数据"""
-        result = {}
-        for symbol in symbols:
-            try:
-                result[symbol] = self.get_valuation(symbol, start_date, end_date)
-                self._client.rate_limiter.wait()
-            except Exception as e:
-                logger.error("get_valuation_batch failed for %s: %s", symbol, e)
-                result[symbol] = pd.DataFrame()
-        return result
 
     def get_index_valuation(
         self,

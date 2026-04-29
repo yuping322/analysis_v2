@@ -331,7 +331,7 @@ def compute_style_factor_returns_real(
         stocks = rng.sample(stocks, max_stocks)
 
     try:
-        price_data = data_source.get_stock_daily_batch(
+        price_data = data_source.get_stock_daily(
             stocks,
             start_date=start_date,
             end_date=end_date,

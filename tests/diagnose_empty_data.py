@@ -167,14 +167,14 @@ def diagnose_baostock():
     except Exception as e:
         print(f"  get_stock_daily: ❌ 异常 - {e}")
 
-    # 测试4: batch
+    # 测试4
     try:
-        df_dict = ds.get_stock_daily_batch(TEST_SYMBOLS, start_date='2024-01-02', end_date='2024-01-10')
+        df_dict = ds.get_stock_daily(TEST_SYMBOLS, start_date='2024-01-02', end_date='2024-01-10')
         for sym, df in df_dict.items():
-            d = diagnose_dataframe(f"  get_stock_daily_batch({sym})", df)
+            d = diagnose_dataframe(f"  get_stock_daily({sym})", df)
             print_diagnosis(d)
     except Exception as e:
-        print(f"  get_stock_daily_batch: ❌ 异常 - {e}")
+        print(f"  get_stock_daily: ❌ 异常 - {e}")
 
     # 1.6 测试其他接口
     print(f"\n  [1.6] Baostock 其他接口测试")
@@ -250,15 +250,15 @@ def diagnose_efinance():
         except Exception as e:
             print(f"  {name}: ❌ 异常 - {e}")
 
-    # 2.4 测试 batch
-    print(f"\n  [2.4] EFinance batch 测试")
+    # 2.4 测试
+    print(f"\n  [2.4] EFinance 测试")
     try:
-        df_dict = ds.get_stock_daily_batch(TEST_SYMBOLS, start_date='2024-01-02', end_date='2024-01-10')
+        df_dict = ds.get_stock_daily(TEST_SYMBOLS, start_date='2024-01-02', end_date='2024-01-10')
         for sym, df in df_dict.items():
-            d = diagnose_dataframe(f"  get_stock_daily_batch({sym})", df)
+            d = diagnose_dataframe(f"  get_stock_daily({sym})", df)
             print_diagnosis(d)
     except Exception as e:
-        print(f"  get_stock_daily_batch: ❌ 异常 - {e}")
+        print(f"  get_stock_daily: ❌ 异常 - {e}")
 
     # 2.5 测试其他接口
     print(f"\n  [2.5] EFinance 其他接口测试")

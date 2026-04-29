@@ -151,7 +151,7 @@ class TestMockDataSourceCompleteness:
         """验证 MockDataSource 的关键方法签名与 AbstractDataSource 匹配"""
         key_methods = [
             "get_stock_daily",
-            "get_stock_daily_batch",
+            "get_stock_daily",
             "get_valuation",
             "get_index_components",
             "get_financial",

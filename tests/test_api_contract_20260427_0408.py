@@ -1,7 +1,7 @@
 """API 契约测试 — 2026-04-27-0408
 
 覆盖本次审计新发现的契约问题:
-1. Jk2btDataAdapter 缺失 get_valuation_batch 实现
+1. Jk2btDataAdapter 缺失 get_valuation 实现
 2. 参数校验缺失：公开 API 不对无效参数进行校验
 3. 错误类型不一致：不同数据源对同类错误抛出不同类型的异常
 4. 因子返回类型与声明不一致

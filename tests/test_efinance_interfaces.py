@@ -38,13 +38,13 @@ def test(name, func, *args, **kwargs):
 
 # 1. 行情数据
 results.append(("get_stock_daily", test("get_stock_daily", ds.get_stock_daily, "000001.XSHE", count=5)))
-results.append(("get_stock_daily_batch", test("get_stock_daily_batch", ds.get_stock_daily_batch, ["000001.XSHE", "000002.XSHE"], count=5)))
+results.append(("get_stock_daily", test("get_stock_daily", ds.get_stock_daily, ["000001.XSHE", "000002.XSHE"], count=5)))
 results.append(("get_stock_minute", test("get_stock_minute", ds.get_stock_minute, "000001.XSHE", "2024-01-15", "5min")))
 results.append(("get_call_auction", test("get_call_auction", ds.get_call_auction, "000001.XSHE", "2024-01-15")))
 
 # 2. 估值数据
 results.append(("get_valuation", test("get_valuation", ds.get_valuation, "000001.XSHE")))
-results.append(("get_valuation_batch", test("get_valuation_batch", ds.get_valuation_batch, ["000001.XSHE"])))
+results.append(("get_valuation", test("get_valuation", ds.get_valuation, ["000001.XSHE"])))
 results.append(("get_index_valuation", test("get_index_valuation", ds.get_index_valuation, "000300.XSHG")))
 
 # 3. 财务数据

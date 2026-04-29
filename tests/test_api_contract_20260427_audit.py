@@ -49,9 +49,9 @@ class TestAbstractDataSourceContract:
         assert expected_cols.issubset(set(df.columns)), f"Missing columns: {expected_cols - set(df.columns)}"
         assert not df.empty, "Should return non-empty DataFrame"
 
-    def test_get_stock_daily_batch_returns_dict(self):
-        """Verify get_stock_daily_batch returns Dict[str, DataFrame]."""
-        result = self.ds.get_stock_daily_batch(["000001", "000002"], start_date="2025-01-01", end_date="2025-01-31")
+    def test_get_stock_daily_returns_dict(self):
+        """Verify get_stock_daily returns Dict[str, DataFrame]."""
+        result = self.ds.get_stock_daily(["000001", "000002"], start_date="2025-01-01", end_date="2025-01-31")
         assert isinstance(result, dict), "Should return dict"
         assert set(result.keys()) == {"000001", "000002"}, "Keys should match input symbols"
         for key, df in result.items():

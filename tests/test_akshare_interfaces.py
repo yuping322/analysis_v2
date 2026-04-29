@@ -79,13 +79,13 @@ def main():
     interfaces = [
         # Section 1: 行情数据
         ("get_stock_daily", lambda: ds.get_stock_daily(stock, count=5)),
-        ("get_stock_daily_batch", lambda: ds.get_stock_daily_batch([stock], count=5)),
+        ("get_stock_daily", lambda: ds.get_stock_daily([stock], count=5)),
         ("get_stock_minute", lambda: ds.get_stock_minute(stock, date_str)),
         ("get_call_auction", lambda: ds.get_call_auction(stock, date_str)),
         
         # Section 2: 估值数据
         ("get_valuation", lambda: ds.get_valuation(stock)),
-        ("get_valuation_batch", lambda: ds.get_valuation_batch([stock])),
+        ("get_valuation", lambda: ds.get_valuation([stock])),
         ("get_index_valuation", lambda: ds.get_index_valuation(index)),
         
         # Section 3: 财务数据

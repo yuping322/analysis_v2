@@ -31,23 +31,23 @@ class AbstractDataSource(ABC):
     @abstractmethod
     def get_stock_daily(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame:
-        """获取单只股票的日线行情数据
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        """获取股票的日线行情数据
 
         Args:
-            symbol: 股票代码，如 "000001.XSHE" 或 "000001"
+            symbol: 股票代码，如 "000001.XSHE" 或 "000001"，也支持 List[str] 批量查询
             start_date: 开始日期，格式 "YYYY-MM-DD"
             end_date: 结束日期，格式 "YYYY-MM-DD"
             count: 获取最近 count 个交易日的数据，与 start_date/end_date 互斥
             adjust: 复权类型，"qfq"=前复权，"hfq"=后复权，"none"=不复权
 
         Returns:
-            DataFrame，index 为 DatetimeIndex，列包括:
+            当 symbol 为 str 时，返回 DataFrame，index 为 DatetimeIndex，列包括:
                 - open: 开盘价 (float64)
                 - high: 最高价 (float64)
                 - low: 最低价 (float64)
@@ -55,32 +55,11 @@ class AbstractDataSource(ABC):
                 - volume: 成交量，单位为股 (float64)
                 - amount: 成交额，单位为元 (float64)
                 - turnover_rate: 换手率，小数格式如0.05表示5% (float64, 如数据源提供)
+            当 symbol 为 List[str] 时，返回 Dict[str, DataFrame]，key 为股票代码
         """
         ...
 
-    @abstractmethod
-    def get_stock_daily_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
-        adjust: AdjustType = "qfq",
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取多只股票的日线行情数据
 
-        Args:
-            symbols: 股票代码列表
-            start_date: 开始日期，格式 "YYYY-MM-DD"
-            end_date: 结束日期，格式 "YYYY-MM-DD"
-            count: 获取最近 count 个交易日的数据，与 start_date/end_date 互斥
-            adjust: 复权类型，"qfq"=前复权，"hfq"=后复权，"none"=不复权
-
-        Returns:
-            Dict[str, DataFrame]，key 为股票代码，value 为日线行情 DataFrame，
-            列结构与 get_stock_daily 相同。
-        """
-        ...
 
     @abstractmethod
     def get_stock_minute(
@@ -136,47 +115,30 @@ class AbstractDataSource(ABC):
     @abstractmethod
     def get_valuation(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        """获取单只股票的估值数据
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        """获取股票的估值数据
 
         Args:
-            symbol: 股票代码
+            symbol: 股票代码，也支持 List[str] 批量查询
             start_date: 开始日期，格式 "YYYY-MM-DD"
             end_date: 结束日期，格式 "YYYY-MM-DD"
 
         Returns:
-            DataFrame，index 为 DatetimeIndex，列包括:
+            当 symbol 为 str 时，返回 DataFrame，index 为 DatetimeIndex，列包括:
                 - pe_ratio: 市盈率
                 - pb_ratio: 市净率
                 - ps_ratio: 市销率
                 - pcf_ratio: 市现率
                 - market_cap: 总市值
                 - circulating_market_cap: 流通市值
+            当 symbol 为 List[str] 时，返回 Dict[str, DataFrame]，key 为股票代码
         """
         ...
 
-    @abstractmethod
-    def get_valuation_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取多只股票的估值数据
 
-        Args:
-            symbols: 股票代码列表
-            start_date: 开始日期，格式 "YYYY-MM-DD"
-            end_date: 结束日期，格式 "YYYY-MM-DD"
-
-        Returns:
-            Dict[str, DataFrame]，key 为股票代码，value 为估值 DataFrame，
-            列结构与 get_valuation 相同。
-        """
-        ...
 
     @abstractmethod
     def get_index_valuation(

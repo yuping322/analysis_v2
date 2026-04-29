@@ -59,12 +59,14 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: Literal["qfq", "hfq", "none"] = "qfq",
-    ) -> pd.DataFrame:
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        if isinstance(symbol, list):
+            return {s: self.get_stock_daily(s, start_date, end_date, count, adjust) for s in symbol}
         """获取股票日线行情数据"""
         self._require_available()
         
@@ -78,24 +80,6 @@ class Jk2btDataAdapter(AbstractDataSource):
         
         df = get_stock_daily(symbol, start=_str_to_datetime(start_date), end=_str_to_datetime(end_date), count=count, adjust=effective_adjust)
         return self._normalize_ohlcv(df)
-
-    def get_stock_daily_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
-        adjust: Literal["qfq", "hfq", "none"] = "qfq",
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取股票日线数据"""
-        result = {}
-        for symbol in symbols:
-            try:
-                result[symbol] = self.get_stock_daily(symbol, start_date, end_date, count, adjust)
-            except Exception as e:
-                logger.debug("get_stock_daily_batch failed for %s: %s", symbol, e)
-                result[symbol] = pd.DataFrame()
-        return result
 
     def get_stock_minute(
         self,
@@ -134,10 +118,12 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        if isinstance(symbol, list):
+            return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         """获取股票估值数据"""
         self._require_available()
         
@@ -173,22 +159,6 @@ class Jk2btDataAdapter(AbstractDataSource):
                 df = pd.merge(df, other_df[["date"] + merge_cols], on="date", how="outer")
         
         return self._normalize_valuation(df)
-
-    def get_valuation_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取多只股票的估值数据"""
-        result = {}
-        for symbol in symbols:
-            try:
-                result[symbol] = self.get_valuation(symbol, start_date, end_date)
-            except Exception as e:
-                logger.debug("get_valuation_batch failed for %s: %s", symbol, e)
-                result[symbol] = pd.DataFrame()
-        return result
 
     def get_index_valuation(
         self,

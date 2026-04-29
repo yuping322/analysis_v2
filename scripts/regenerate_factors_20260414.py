@@ -196,13 +196,13 @@ def compute_factors_for_symbols(
 
 def add_basic_data(output: pd.DataFrame, symbols: list[str], date: str) -> pd.DataFrame:
     """Add basic market data columns (OHLCV, name, market cap, etc.)."""
-    from analysis_v2.data import get_stock_daily_batch, get_stock_info, get_valuation
+    from analysis_v2.data import get_stock_daily, get_stock_info, get_valuation
     from analysis_v2.core.config import DEFAULT_COUNT
 
     logger.info("Fetching basic market data for %d symbols", len(symbols))
 
     # Get daily data
-    daily_data = get_stock_daily_batch(symbols, end_date=date, count=2)
+    daily_data = get_stock_daily(symbols, end_date=date, count=2)
 
     # Get stock info
     stock_info = {}

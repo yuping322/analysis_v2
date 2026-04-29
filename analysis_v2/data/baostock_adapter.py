@@ -89,7 +89,9 @@ class BaoStockDataSource(AbstractDataSource):
 
     # ==================== 1. 行情数据 ====================
 
-    def get_stock_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None, adjust: AdjustType = "qfq") -> pd.DataFrame:
+    def get_stock_daily(self, symbol: str | List[str], start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None, adjust: AdjustType = "qfq") -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        if isinstance(symbol, list):
+            return {s: self.get_stock_daily(s, start_date, end_date, count, adjust) for s in symbol}
         try:
             self._ensure_connected()
             bs_symbol = self._normalize_symbol(symbol)
@@ -127,12 +129,6 @@ class BaoStockDataSource(AbstractDataSource):
             logger.error(f"get_stock_daily for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_stock_daily_batch(self, symbols: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None, adjust: AdjustType = "qfq") -> Dict[str, pd.DataFrame]:
-        result = {}
-        for symbol in symbols:
-            result[symbol] = self.get_stock_daily(symbol, start_date, end_date, count, adjust)
-        return result
-
     def get_stock_minute(self, symbol: str, date: str, freq: MinuteFreq = "5min") -> pd.DataFrame:
         try:
             self._ensure_connected()
@@ -160,7 +156,9 @@ class BaoStockDataSource(AbstractDataSource):
 
     # ==================== 2. 估值数据 ====================
 
-    def get_valuation(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_valuation(self, symbol: str | List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        if isinstance(symbol, list):
+            return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         try:
             self._ensure_connected()
             bs_symbol = self._normalize_symbol(symbol)
@@ -201,9 +199,6 @@ class BaoStockDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_valuation for {symbol}: {e}")
             return pd.DataFrame()
-
-    def get_valuation_batch(self, symbols: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> Dict[str, pd.DataFrame]:
-        return {s: self.get_valuation(s, start_date, end_date) for s in symbols}
 
     def get_index_valuation(self, index_symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_index_valuation")

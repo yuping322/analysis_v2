@@ -606,9 +606,9 @@ class TestEdgeCases:
         """返回空数据的数据源"""
         class EmptyDataSource(MockDataSource):
             def get_stock_daily(self, *args, **kwargs): return pd.DataFrame()
-            def get_stock_daily_batch(self, *args, **kwargs): return {}
+            def get_stock_daily(self, *args, **kwargs): return {}
             def get_valuation(self, *args, **kwargs): return pd.DataFrame()
-            def get_valuation_batch(self, *args, **kwargs): return {}
+            def get_valuation(self, *args, **kwargs): return {}
             def get_index_valuation(self, *args, **kwargs): return pd.DataFrame()
             def get_financial(self, *args, **kwargs): return pd.DataFrame()
             def get_finance_indicators(self, *args, **kwargs): return pd.DataFrame()

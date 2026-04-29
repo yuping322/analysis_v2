@@ -74,8 +74,8 @@ class TestDataSourceContract(unittest.TestCase):
         from analysis_v2.data.akshare_adapter import AKShareDataSource
 
         methods_to_check = [
-            'get_stock_daily', 'get_stock_daily_batch', 'get_stock_minute',
-            'get_valuation', 'get_valuation_batch', 'get_index_valuation',
+            'get_stock_daily', 'get_stock_minute',
+            'get_valuation', 'get_index_valuation',
             'get_financial', 'get_finance_indicators', 'get_dividend',
             'get_index_daily', 'get_index_components', 'get_industry_daily',
             'get_industry_list', 'get_industry_classification',

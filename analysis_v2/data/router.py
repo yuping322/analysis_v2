@@ -80,10 +80,8 @@ class CircuitBreaker:
 
 _RETRY_CONFIG = {
     "get_stock_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_stock_daily_batch": {"max_retries": 1, "backoff": 1.0, "backoff_factor": 2.0},
     "get_index_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_valuation": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
-    "get_valuation_batch": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_financial": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_finance_indicators": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_dividend": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
@@ -128,12 +126,10 @@ _DEFAULT_PRIORITY = {
 
 _METHOD_PRIORITY = {
     "get_stock_daily": ["tushare", "lixinger", "eastmoney", "akshare", "efinance", "jk2bt", "tickflow"],
-    "get_stock_daily_batch": ["tushare", "lixinger", "eastmoney", "akshare", "efinance", "jk2bt", "tickflow"],
     "get_stock_minute": ["eastmoney", "akshare", "tickflow"],
     "get_index_daily": ["lixinger", "eastmoney", "akshare", "efinance", "tickflow"],
 
     "get_valuation": ["akshare", "eastmoney", "tushare", "jk2bt", "lixinger"],
-    "get_valuation_batch": ["akshare", "eastmoney", "tushare", "jk2bt", "lixinger"],
     "get_index_valuation": ["akshare", "eastmoney", "jk2bt", "lixinger"],
 
     "get_financial": ["akshare", "eastmoney", "lixinger", "tushare", "jk2bt"],
@@ -454,19 +450,15 @@ class AutoDataSource(AbstractDataSource):
 
     def _populate_individual_caches(self, func_name: str, result: Any, args: tuple, kwargs: dict):
         """When a batch call returns dict result, also cache individual symbol entries."""
-        if not isinstance(result, dict) or not func_name.endswith("_batch"):
+        if not isinstance(result, dict):
             return
-        individual_func = func_name.replace("_batch", "")
         for sym, df in result.items():
             if df is not None and not (isinstance(df, pd.DataFrame) and df.empty):
-                ind_key = make_cache_key(individual_func, sym, *args[1:], **kwargs)
+                ind_key = make_cache_key(func_name, sym, *args[1:], **kwargs)
                 self._cache.put(ind_key, df.copy() if isinstance(df, pd.DataFrame) else df)
 
     def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
         return self._try_sources("daily_ohlcv", "get_stock_daily", symbol, start_date, end_date, count, adjust)
-
-    def get_stock_daily_batch(self, symbols, start_date=None, end_date=None, count=None, adjust="qfq"):
-        return self._try_sources("daily_ohlcv", "get_stock_daily_batch", symbols, start_date, end_date, count, adjust)
 
     def get_stock_minute(self, symbol, date, freq="5min"):
         return self._try_sources("daily_ohlcv", "get_stock_minute", symbol, date, freq)
@@ -476,9 +468,6 @@ class AutoDataSource(AbstractDataSource):
 
     def get_valuation(self, symbol, start_date=None, end_date=None):
         return self._try_sources("valuation", "get_valuation", symbol, start_date, end_date)
-
-    def get_valuation_batch(self, symbols, start_date=None, end_date=None):
-        return self._try_sources("valuation", "get_valuation_batch", symbols, start_date, end_date)
 
     def get_index_valuation(self, index_symbol, start_date=None, end_date=None):
         return self._try_sources("valuation", "get_index_valuation", index_symbol, start_date, end_date)

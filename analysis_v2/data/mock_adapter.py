@@ -340,12 +340,14 @@ class MockDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame:
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        if isinstance(symbol, list):
+            return {s: self.get_stock_daily(s, start_date, end_date, count, adjust) for s in symbol}
         """获取单只股票的日线行情数据（Mock）
 
         模拟真实的股价走势:
@@ -421,17 +423,6 @@ class MockDataSource(AbstractDataSource):
             df = df.tail(count)
 
         return df
-
-    def get_stock_daily_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
-        adjust: AdjustType = "qfq",
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取多只股票的日线行情数据"""
-        return {s: self.get_stock_daily(s, start_date, end_date, count, adjust) for s in symbols}
 
     def get_stock_minute(
         self,
@@ -574,10 +565,12 @@ class MockDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        if isinstance(symbol, list):
+            return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         """获取单只股票的估值数据（Mock）
 
         估值特征:
@@ -637,15 +630,6 @@ class MockDataSource(AbstractDataSource):
             "market_cap": np.round(market_cap, 2),
             "circulating_market_cap": np.round(circulating_cap, 2),
         }, index=pd.DatetimeIndex(dates))
-
-    def get_valuation_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取多只股票的估值数据"""
-        return {s: self.get_valuation(s, start_date, end_date) for s in symbols}
 
     def get_index_valuation(
         self,

@@ -96,7 +96,7 @@ class TestAbstractDataSourceContract(unittest.TestCase):
             'get_macro_indicator',
         ]
         batch_methods = {
-            'get_stock_daily_batch', 'get_valuation_batch',
+            'get_stock_daily', 'get_valuation',
         }
         for method_name in df_methods:
             method = getattr(self.ds, method_name, None)
@@ -138,7 +138,7 @@ class TestAbstractDataSourceContract(unittest.TestCase):
             if method is None:
                 continue
             try:
-                if method_name == 'get_stock_daily_batch':
+                if method_name == 'get_stock_daily':
                     result = method(["000001.SZ"], start_date="2024-01-01", end_date="2024-01-05")
                 else:
                     result = method(["000001.SZ"], start_date="2024-01-01", end_date="2024-01-05")

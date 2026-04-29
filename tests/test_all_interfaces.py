@@ -117,8 +117,8 @@ def build_interface_tests():
     tests.append(("get_stock_daily",
         lambda ds: ds.get_stock_daily(TEST_SYMBOL, start_date=TEST_START, end_date=TEST_END, count=TEST_COUNT)))
 
-    tests.append(("get_stock_daily_batch",
-        lambda ds: ds.get_stock_daily_batch(TEST_SYMBOLS, count=TEST_COUNT)))
+    tests.append(("get_stock_daily",
+        lambda ds: ds.get_stock_daily(TEST_SYMBOLS, count=TEST_COUNT)))
 
     tests.append(("get_stock_minute",
         lambda ds: ds.get_stock_minute(TEST_SYMBOL, date="2024-06-14", freq="5min")))
@@ -130,8 +130,8 @@ def build_interface_tests():
     tests.append(("get_valuation",
         lambda ds: ds.get_valuation(TEST_SYMBOL, start_date=TEST_START, end_date=TEST_END)))
 
-    tests.append(("get_valuation_batch",
-        lambda ds: ds.get_valuation_batch(TEST_SYMBOLS, start_date=TEST_START, end_date=TEST_END)))
+    tests.append(("get_valuation",
+        lambda ds: ds.get_valuation(TEST_SYMBOLS, start_date=TEST_START, end_date=TEST_END)))
 
     tests.append(("get_index_valuation",
         lambda ds: ds.get_index_valuation(TEST_INDEX, start_date=TEST_START, end_date=TEST_END)))
@@ -509,8 +509,8 @@ def generate_summary(reports, sources):
 
     # 按分类统计
     categories = {
-        "行情数据 (4)": ["get_stock_daily", "get_stock_daily_batch", "get_stock_minute", "get_call_auction"],
-        "估值数据 (3)": ["get_valuation", "get_valuation_batch", "get_index_valuation"],
+        "行情数据 (4)": ["get_stock_daily", "get_stock_minute", "get_call_auction"],
+        "估值数据 (2)": ["get_valuation", "get_index_valuation"],
         "财务数据 (5)": ["get_financial_income", "get_financial_balance", "get_financial_cashflow",
                          "get_finance_indicators", "get_dividend"],
         "指数与行业 (5)": ["get_index_daily", "get_index_components", "get_industry_daily",

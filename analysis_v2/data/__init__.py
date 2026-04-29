@@ -28,11 +28,32 @@ from .baostock_adapter import BaoStockDataSource
 from .tushare_adapter import TushareDataSource
 from .efinance_adapter import EFinanceDataSource
 
+# JoinQuant 适配器（如果 jqdatasdk/jqdata 可用）
+try:
+    from .joinquant_adapter import JoinQuantDataSource
+except ImportError:
+    JoinQuantDataSource = None  # type: ignore
+
+# BigQuant 适配器（通过 CLI）
+try:
+    from .bigquant_data_adapter import BigQuantDataSource
+except ImportError:
+    BigQuantDataSource = None  # type: ignore
+
 # 理杏仁适配器（如果存在）
 try:
     from .lixinger_adapter import LixingerDataSource
 except ImportError:
     LixingerDataSource = None  # type: ignore
+
+# THSQuant 适配器
+try:
+    from .thsquant_adapter import THSQuantDataSource
+except ImportError:
+    THSQuantDataSource = None  # type: ignore
+
+# RiceQuant 适配器
+from .ricequant_adapter import RiceQuantDataSource
 
 # 自动初始化数据源
 from ..core.config import DEFAULT_DATA_SOURCE
@@ -52,13 +73,21 @@ elif DEFAULT_DATA_SOURCE == "lixinger" and LixingerDataSource is not None:
 elif DEFAULT_DATA_SOURCE == "jk2bt":
     from .jk2bt_data_adapter import Jk2btDataAdapter
     DataSourceContext.set_data_source(Jk2btDataAdapter())
+elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
+    DataSourceContext.set_data_source(JoinQuantDataSource())
+elif DEFAULT_DATA_SOURCE == "ricequant":
+    DataSourceContext.set_data_source(RiceQuantDataSource())
+elif DEFAULT_DATA_SOURCE == "bigquant" and BigQuantDataSource is not None:
+    DataSourceContext.set_data_source(BigQuantDataSource())
+elif DEFAULT_DATA_SOURCE == "thsquant" and THSQuantDataSource is not None:
+    DataSourceContext.set_data_source(THSQuantDataSource())
 elif DEFAULT_DATA_SOURCE == "auto":
     from .router import AutoDataSource
     DataSourceContext.set_data_source(AutoDataSource())
 
 # 暴露的便捷 API 方法（懒加载绑定到当前数据源）
 _API_METHODS = [
-    "get_stock_daily", "get_stock_daily_batch", "get_stock_minute", "get_call_auction",
+    "get_stock_daily", "get_stock_minute", "get_call_auction",
     "get_valuation", "get_index_valuation",
     "get_financial", "get_finance_indicators", "get_dividend",
     "get_index_daily", "get_index_components", "get_industry_daily",
@@ -112,4 +141,6 @@ __all__ = [
     "BaoStockDataSource",
     "TushareDataSource",
     "EFinanceDataSource",
+    "JoinQuantDataSource",
+    "RiceQuantDataSource",
 ] + _API_METHODS

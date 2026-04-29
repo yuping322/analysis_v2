@@ -281,7 +281,7 @@ class FactorPipeline:
         size_df = None
         if self.data_source is not None:
             try:
-                size_data = self.data_source.get_valuation_batch(symbols)
+                size_data = self.data_source.get_valuation(symbols)
                 if isinstance(size_data, dict):
                     size_matrix = {}
                     for s, df in size_data.items():

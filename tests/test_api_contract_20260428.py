@@ -118,8 +118,8 @@ class TestAbstractDataSourceContract:
         # Document which methods properly declare pd.DataFrame return type
         # At minimum, the core data retrieval methods should declare it
         core_methods = [
-            'get_stock_daily', 'get_stock_daily_batch', 'get_stock_minute',
-            'get_call_auction', 'get_valuation', 'get_valuation_batch',
+            'get_stock_daily', 'get_stock_minute',
+            'get_call_auction', 'get_valuation',
             'get_index_valuation', 'get_financial', 'get_finance_indicators',
             'get_dividend', 'get_index_daily', 'get_industry_daily',
             'get_industry_classification', 'get_bond_yield', 'get_market_spot',
@@ -128,7 +128,7 @@ class TestAbstractDataSourceContract:
             'get_ah_premium', 'get_margin_trading',
         ]
 
-        batch_methods = {'get_stock_daily_batch', 'get_valuation_batch'}
+        batch_methods = set()
 
         undeclared = []
         for method_name in core_methods:

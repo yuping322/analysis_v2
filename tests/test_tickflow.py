@@ -192,8 +192,8 @@ class TickFlowPerfTester:
         ))
 
         results.append(self._timed_call(
-            "get_stock_daily_batch",
-            self.ds.get_stock_daily_batch,
+            "get_stock_daily",
+            self.ds.get_stock_daily,
             timeout_config.SLOW,
             ["000001", "600519"], start_date="2026-03-01", end_date="2026-03-10"
         ))

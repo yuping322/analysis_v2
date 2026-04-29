@@ -414,12 +414,12 @@ class AKShareDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame:
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
         """获取单只股票的日线行情数据
 
         优先使用新浪API（完整OHLCVA数据），腾讯API作为备用。
@@ -428,6 +428,16 @@ class AKShareDataSource(AbstractDataSource):
         - amount: 成交额(元)
         """
         self._require_available()
+        if isinstance(symbol, list):
+            result = {}
+            for s in symbol:
+                try:
+                    result[s] = self.get_stock_daily(s, start_date, end_date, count, adjust)
+                    time.sleep(0.1)
+                except Exception as e:
+                    _log_api_error(f"get_stock_daily_batch for {s}", e)
+                    result[s] = pd.DataFrame()
+            return result
         try:
             if count is not None and start_date is None and end_date is None:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -450,25 +460,6 @@ class AKShareDataSource(AbstractDataSource):
         except Exception as e:
             _log_api_error(f"get_stock_daily for {symbol}", e)
             return pd.DataFrame()
-
-    def get_stock_daily_batch(
-        self,
-        symbols: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
-        adjust: AdjustType = "qfq",
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取多只股票的日线行情数据"""
-        result = {}
-        for symbol in symbols:
-            try:
-                result[symbol] = self.get_stock_daily(symbol, start_date, end_date, count, adjust)
-                time.sleep(0.1)
-            except Exception as e:
-                _log_api_error(f"get_stock_daily_batch for {symbol}", e)
-                result[symbol] = pd.DataFrame()
-        return result
 
     def get_stock_minute(
         self,
@@ -510,15 +501,37 @@ class AKShareDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
         """获取单只股票的估值数据
 
         使用 stock_value_em 获取 PE/PB/PS/PCF/市值等指标。
         """
         self._require_available()
+        if isinstance(symbol, list):
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+            result = {}
+            max_workers = min(5, len(symbol))
+            def fetch_one(s):
+                try:
+                    df = self.get_valuation(s, start_date=start_date, end_date=end_date)
+                    return s, df
+                except Exception as e:
+                    logger.debug("get_valuation_batch: fetch_one failed for %s: %s", s, e)
+                    return s, pd.DataFrame()
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                futures = {executor.submit(fetch_one, s): s for s in symbol}
+                for future in as_completed(futures, timeout=300):
+                    try:
+                        s, df = future.result()
+                        result[s] = df
+                    except Exception as e:
+                        s = futures[future]
+                        logger.debug("get_valuation_batch: future result failed for %s: %s", s, e)
+                        result[s] = pd.DataFrame()
+            return result
         try:
             ak_symbol = self._normalize_symbol(symbol)
 
@@ -565,33 +578,6 @@ class AKShareDataSource(AbstractDataSource):
         except Exception as e:
             _log_api_error(f"get_valuation for {symbol}", e)
             return pd.DataFrame()
-
-    def get_valuation_batch(self, symbols, start_date=None, end_date=None):
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-        
-        result = {}
-        max_workers = min(5, len(symbols))
-        
-        def fetch_one(symbol):
-            try:
-                df = self.get_valuation(symbol, start_date=start_date, end_date=end_date)
-                return symbol, df
-            except Exception as e:
-                logger.debug("get_valuation_batch: fetch_one failed for %s: %s", symbol, e)
-                return symbol, pd.DataFrame()
-        
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = {executor.submit(fetch_one, s): s for s in symbols}
-            for future in as_completed(futures, timeout=300):
-                try:
-                    symbol, df = future.result()
-                    result[symbol] = df
-                except Exception as e:
-                    symbol = futures[future]
-                    logger.debug("get_valuation_batch: future result failed for %s: %s", symbol, e)
-                    result[symbol] = pd.DataFrame()
-        
-        return result
 
     def get_index_valuation(
         self,

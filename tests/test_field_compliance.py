@@ -98,7 +98,7 @@ EXPECTED_FIELDS: Dict[str, Set[str]] = {
     "get_stock_daily": {
         "open", "high", "low", "close", "volume", "amount", "turnover_rate",
     },
-    "get_stock_daily_batch": set(),  # 返回 Dict[str, DataFrame]，内部是 get_stock_daily 的列
+    "get_stock_daily": set(),  # 返回 Dict[str, DataFrame]，内部是 get_stock_daily 的列
     "get_stock_minute": {
         "open", "high", "low", "close", "volume", "amount",
     },
@@ -111,7 +111,7 @@ EXPECTED_FIELDS: Dict[str, Set[str]] = {
         "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
         "market_cap", "circulating_market_cap",
     },
-    "get_valuation_batch": set(),  # 内部是 get_valuation 的列
+    "get_valuation": set(),  # 内部是 get_valuation 的列
     "get_index_valuation": {
         "pe", "pb",
     },
@@ -299,9 +299,9 @@ def run_field_checks(source_name: str, source) -> List[FieldCheck]:
         EXPECTED_FIELDS["get_stock_daily"],
         lambda ds: ds.get_stock_daily(TEST_SYMBOL, start_date=TEST_START, end_date=TEST_END, count=TEST_COUNT)))
 
-    checks.append(check_one("get_stock_daily_batch",
+    checks.append(check_one("get_stock_daily",
         set(),
-        lambda ds: ds.get_stock_daily_batch(TEST_SYMBOLS, count=TEST_COUNT)))
+        lambda ds: ds.get_stock_daily(TEST_SYMBOLS, count=TEST_COUNT)))
 
     checks.append(check_one("get_stock_minute",
         EXPECTED_FIELDS["get_stock_minute"],
@@ -316,9 +316,9 @@ def run_field_checks(source_name: str, source) -> List[FieldCheck]:
         EXPECTED_FIELDS["get_valuation"],
         lambda ds: ds.get_valuation(TEST_SYMBOL, start_date=TEST_START, end_date=TEST_END)))
 
-    checks.append(check_one("get_valuation_batch",
+    checks.append(check_one("get_valuation",
         set(),
-        lambda ds: ds.get_valuation_batch(TEST_SYMBOLS, start_date=TEST_START, end_date=TEST_END)))
+        lambda ds: ds.get_valuation(TEST_SYMBOLS, start_date=TEST_START, end_date=TEST_END)))
 
     checks.append(check_one("get_index_valuation",
         EXPECTED_FIELDS["get_index_valuation"],
@@ -454,8 +454,8 @@ def generate_report(all_checks: Dict[str, List[FieldCheck]]):
 
     # 全局统计
     categories = {
-        "行情数据": ["get_stock_daily", "get_stock_daily_batch", "get_stock_minute", "get_call_auction"],
-        "估值数据": ["get_valuation", "get_valuation_batch", "get_index_valuation"],
+        "行情数据": ["get_stock_daily", "get_stock_minute", "get_call_auction"],
+        "估值数据": ["get_valuation", "get_index_valuation"],
         "财务数据": ["get_financial_income", "get_financial_balance", "get_financial_cashflow",
                       "get_finance_indicators", "get_dividend"],
         "指数与行业": ["get_index_daily", "get_index_components", "get_industry_daily",
