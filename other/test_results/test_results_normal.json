@@ -1,7 +1,7 @@
 {
   "scenario": "normal",
   "status": "FAILED",
-  "error": "Invalid comparison between dtype=datetime64[us, UTC] and Timestamp",
-  "data_records": 11052,
-  "timestamp": "2026-04-29T14:24:23.470076"
+  "error": "cannot access local variable 'pipeline_results' where it is not associated with a value",
+  "data_records": 10711,
+  "timestamp": "2026-04-29T15:02:44.594582"
 }
