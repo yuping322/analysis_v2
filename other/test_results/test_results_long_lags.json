@@ -1,0 +1,7 @@
+{
+  "scenario": "long_lags",
+  "status": "FAILED",
+  "error": "Invalid comparison between dtype=datetime64[us, UTC] and Timestamp",
+  "data_records": 10824,
+  "timestamp": "2026-04-29T14:24:24.448895"
+}

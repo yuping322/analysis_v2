@@ -1,0 +1,7 @@
+{
+  "scenario": "outliers",
+  "status": "FAILED",
+  "error": "Invalid comparison between dtype=datetime64[us, UTC] and Timestamp",
+  "data_records": 11688,
+  "timestamp": "2026-04-29T14:24:24.129500"
+}

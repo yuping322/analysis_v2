@@ -1,0 +1,7 @@
+{
+  "scenario": "normal",
+  "status": "FAILED",
+  "error": "Invalid comparison between dtype=datetime64[us, UTC] and Timestamp",
+  "data_records": 11052,
+  "timestamp": "2026-04-29T14:24:23.470076"
+}
