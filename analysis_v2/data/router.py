@@ -128,7 +128,7 @@ _DEFAULT_PRIORITY = {
 
 
 _METHOD_PRIORITY = {
-    "get_stock_daily": ["tushare", "lixinger", "eastmoney", "akshare", "efinance", "jk2bt", "tickflow"],
+    "get_stock_daily": ["akshare", "eastmoney", "lixinger", "efinance", "jk2bt", "tickflow", "tushare"],
     "get_stock_minute": ["eastmoney", "akshare", "tickflow"],
     "get_index_daily": ["lixinger", "eastmoney", "akshare", "efinance", "tickflow"],
 
@@ -140,7 +140,7 @@ _METHOD_PRIORITY = {
     "get_dividend": ["eastmoney", "lixinger", "tushare", "akshare"],
 
     "get_north_money": ["akshare", "eastmoney", "jk2bt", "lixinger"],
-    "get_north_money_holdings": ["tushare", "akshare", "eastmoney", "jk2bt", "lixinger"],
+    "get_north_money_holdings": ["akshare", "eastmoney", "jk2bt", "lixinger", "tushare"],
     "get_money_flow": ["akshare", "eastmoney", "jk2bt", "lixinger"],
 
     "get_bond_yield": ["akshare", "lixinger"],
