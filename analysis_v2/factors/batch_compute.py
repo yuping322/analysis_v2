@@ -10,7 +10,6 @@ from typing import Optional
 import pandas as pd
 import numpy as np
 import concurrent.futures
-import gc
 
 from ..indicators.indicators import (
     ma, ema, rsi, macd, volatility as vol_func,
@@ -20,10 +19,11 @@ from ..indicators.indicators import (
 )
 
 
-def _apply_per_symbol(grouped, func):
+def _apply_per_symbol(grouped, func, parallel=True, max_workers=None):
     """对每个 symbol 分组应用函数，返回对齐原始索引的 DataFrame。
 
     使用 pd.concat 而非 grouped.apply，避免单 symbol 时 pandas 返回 DataFrame 而非 Series 的问题。
+    支持并行处理以提升性能。
     """
     # Handle empty input
     if hasattr(grouped, 'obj') and grouped.obj.empty:
@@ -35,12 +35,29 @@ def _apply_per_symbol(grouped, func):
         else:
             return pd.Series(dtype=float)
 
-    parts = []
-    for name, group in grouped:
-        result = func(group)
-        result.index = group.index
-        parts.append(result)
-    return pd.concat(parts).reindex(grouped.obj.index)
+    groups = list(grouped)
+    if not parallel or len(groups) == 1:
+        # Sequential processing
+        parts = []
+        for name, group in groups:
+            result = func(group)
+            result.index = group.index
+            parts.append(result)
+        return pd.concat(parts).reindex(grouped.obj.index)
+    else:
+        # Parallel processing via threads (nested functions + ThreadPoolExecutor
+        # avoid the PicklingError that ProcessPoolExecutor would cause;
+        # pandas/numpy C extensions release the GIL during compute)
+        def process_group(name_group):
+            name, group = name_group
+            result = func(group)
+            result.index = group.index
+            return result
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+            parts = list(executor.map(process_group, groups))
+
+        return pd.concat(parts).reindex(grouped.obj.index)
 
 
 def compute_ma(df: pd.DataFrame, window: int, price_col: str = "close") -> pd.DataFrame:

@@ -7,7 +7,12 @@ import os
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from pydantic import BaseSettings, Field
+try:
+    from pydantic_settings import BaseSettings
+    from pydantic import Field
+except ImportError:
+    # Fallback for older pydantic versions
+    from pydantic import BaseSettings, Field
 
 
 class DataSourceConfig(BaseSettings):

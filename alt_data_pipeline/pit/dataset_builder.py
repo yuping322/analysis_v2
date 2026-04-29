@@ -94,6 +94,11 @@ class PITDatasetBuilder:
 
         for col in time_columns:
             if col in df.columns:
+                # Convert to datetime if not already
+                if not pd.api.types.is_datetime64_any_dtype(df[col]):
+                    df[col] = pd.to_datetime(df[col], errors='coerce')
+
+                # Handle timezone
                 if df[col].dt.tz is None:
                     # Assume local time, convert to UTC
                     df[col] = df[col].dt.tz_localize('UTC')
