@@ -508,5 +508,3 @@ class QualityGate:
                 recommendations=result.recommendations,
             )
 
-        return updated</content>
-<parameter name="filePath">analysis_v2/risk_control/quality_gate.py

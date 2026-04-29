@@ -332,5 +332,3 @@ class SchemaRegistry:
             logger.warning(f"Dropping columns during migration: {removed_cols}")
             migrated_data = migrated_data.drop(columns=removed_cols)
 
-        return migrated_data</content>
-<parameter name="filePath">/Users/fengzhi/Downloads/git2/analysis_v2/analysis_v2/storage/registry.py

@@ -451,5 +451,3 @@ class OverfittingDetector:
             window = factor_panel.iloc[i:i + window_size]
             windows.append(window)
 
-        return windows</content>
-<parameter name="filePath">analysis_v2/risk_control/overfitting_detection.py

@@ -153,7 +153,7 @@ def summarize_available_data():
     print("\n🚀 使用示例:")
     print("""
 # 使用真实BDI数据
-from connectors.real_akshare import ShippingIndexConnector
+from alt_data_pipeline.data.alt_connectors.real_akshare import ShippingIndexConnector
 
 connector = ShippingIndexConnector()
 data = connector.fetch(date(2024, 1, 1), date(2024, 3, 31))

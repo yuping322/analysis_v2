@@ -195,13 +195,13 @@ class SatelliteImageryExtractor(FeatureExtractor):
             # Feature 3: Rolling volatility
             occupancy_volatility = occupancy_ts.rolling(30).std() / occupancy_ts.rolling(252).mean()
 
-            # Combine features
+            # Combine features (use .values to avoid index alignment issues)
             feature_df = pd.DataFrame({
                 'entity_id': entity,
-                'date': dates,
-                'parking_occupancy_zscore': occupancy_zscore,
-                'parking_occupancy_momentum': occupancy_momentum,
-                'parking_occupancy_volatility': occupancy_volatility
+                'date': dates.values,
+                'parking_occupancy_zscore': occupancy_zscore.values,
+                'parking_occupancy_momentum': occupancy_momentum.values,
+                'parking_occupancy_volatility': occupancy_volatility.values
             })
 
             features_list.append(feature_df)
@@ -390,14 +390,14 @@ class NewsSentimentExtractor(FeatureExtractor):
             # Feature 4: Buzz intensity (pass through)
             buzz_intensity = buzz_ts
 
-            # Combine features
+            # Combine features (use .values to avoid index alignment issues)
             feature_df = pd.DataFrame({
                 'entity_id': entity,
-                'date': dates,
-                'sentiment_score_zscore': sentiment_zscore,
-                'sentiment_momentum': sentiment_momentum,
-                'news_volume_zscore': volume_zscore,
-                'buzz_intensity': buzz_intensity
+                'date': dates.values,
+                'sentiment_score_zscore': sentiment_zscore.values,
+                'sentiment_momentum': sentiment_momentum.values,
+                'news_volume_zscore': volume_zscore.values,
+                'buzz_intensity': buzz_intensity.values
             })
 
             features_list.append(feature_df)
@@ -486,24 +486,18 @@ class FeatureEngineeringPipeline:
         if features_df.empty:
             return features_df
 
-        # Group by feature and date for cross-sectional processing
+        # Group by feature for cross-sectional processing
         processed_features = []
 
         for feature_name in features_df['feature_name'].unique():
             feature_data = features_df[features_df['feature_name'] == feature_name].copy()
 
-            # Winsorize within each date
-            def winsorize_group(group):
-                values = group['feature_value']
-                if len(values) > 10:  # Only winsorize if enough data
-                    winsorized = self.robust_winsorize(values, method="percentile")
-                    group['feature_value'] = winsorized
-                return group
-
-            feature_data = feature_data.groupby('date').apply(winsorize_group)
-
-            # Cross-sectional rank normalization (optional)
-            # feature_data['feature_value'] = feature_data.groupby('date')['feature_value'].rank(pct=True)
+            # Winsorize across all values for this feature
+            values = feature_data['feature_value']
+            if len(values) > 10:  # Only winsorize if enough data
+                lower = values.quantile(0.01)
+                upper = values.quantile(0.99)
+                feature_data['feature_value'] = values.clip(lower=lower, upper=upper)
 
             processed_features.append(feature_data)
 

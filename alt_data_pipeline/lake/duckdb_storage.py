@@ -384,5 +384,4 @@ class DuckDBLakeStorage(BaseLakeStorage):
                     except Exception as e:
                         stats["tables"][table] = {"error": str(e)}
 
-        return stats</content>
-<parameter name="filePath">/Users/fengzhi/Downloads/git2/analysis_v2/analysis_v2/storage/duckdb_storage.py
+        return stats

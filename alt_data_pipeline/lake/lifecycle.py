@@ -244,5 +244,3 @@ class DataLifecycleManager:
             "automatic_cleanup_running": self._running
         }
 
-        return stats</content>
-<parameter name="filePath">/Users/fengzhi/Downloads/git2/analysis_v2/analysis_v2/storage/lifecycle.py

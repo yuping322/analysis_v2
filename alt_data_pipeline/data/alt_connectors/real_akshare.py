@@ -535,8 +535,8 @@ class RealDataPipelineTest:
             raise ValueError(f"Unknown data source: {data_source}")
 
         from datetime import date, timedelta
-        from pit.corrector import PITCorrector, DEFAULT_PIT_CONFIGS
-        from features.extractor import FeatureEngineeringPipeline
+        from alt_data_pipeline.pit.dataset_builder import PITDatasetBuilder, DEFAULT_PIT_CONFIGS
+        from alt_data_pipeline.features.alt_data_extractors import FeatureEngineeringPipeline
 
         connector = self.connectors[data_source]
 
@@ -555,11 +555,11 @@ class RealDataPipelineTest:
         logger.info(f"Fetched {len(raw_data)} records from {data_source}")
 
         # PIT Correction
-        pit_corrector = PITCorrector(DEFAULT_PIT_CONFIGS)
+        pit_corrector = PITDatasetBuilder(DEFAULT_PIT_CONFIGS)
 
         # Build PIT panel (simplified - take first date for demo)
         sample_date = raw_data['event_time'].dt.date.min()
-        pit_snapshot = pit_corrector.build_pit_snapshot(
+        pit_snapshot, _ = pit_corrector.build_pit_snapshot(
             raw_data, sample_date, data_source.replace("_real", "")
         )
 

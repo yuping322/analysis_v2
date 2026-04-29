@@ -75,7 +75,8 @@ def test_basic_components():
                 return 7
 
         connector = MockConnector()
-        result = lake.ingest_data(connector, date(2023, 1, 1), date(2023, 1, 31))
+        data_to_ingest = connector.fetch(date(2023, 1, 1), date(2023, 1, 31))
+        result = lake.ingest_data(data_to_ingest, source="mock_comprehensive")
 
         if result.success:
             print(f"✓ Ingestion successful: {result.records_ingested} records")
@@ -84,8 +85,9 @@ def test_basic_components():
             print(f"❌ Ingestion failed: {result.errors}")
 
         # Test querying
-        queried_data = lake.query_raw_data("satellite_imagery", date(2023, 1, 1), date(2023, 1, 15))
-        print(f"✓ Query returned {len(queried_data)} satellite records")
+        query_result = lake.query_data("mock_comprehensive", time_range=(date(2023, 1, 1), date(2023, 1, 15)))
+        queried_data = query_result.data if query_result.data is not None else pd.DataFrame()
+        print(f"✓ Query returned {len(queried_data)} records")
 
     # Test 4: PIT Correction
     logger.info("⏰ Testing PIT correction...")
@@ -94,7 +96,7 @@ def test_basic_components():
     satellite_data = test_data[test_data['source'] == 'satellite_imagery']
     if not satellite_data.empty:
         try:
-            pit_snapshot = pit_corrector.build_pit_snapshot(
+            pit_snapshot, _ = pit_corrector.build_pit_snapshot(
                 satellite_data, date(2023, 1, 15), "satellite_imagery"
             )
             print(f"✓ PIT snapshot: {len(pit_snapshot)} entities")
@@ -147,7 +149,7 @@ def test_basic_components():
             pit_success = False
             if not sat_data.empty:
                 try:
-                    pit_result = pit_corrector.build_pit_snapshot(
+                    pit_result, _ = pit_corrector.build_pit_snapshot(
                         sat_data, date(2023, 1, 10), "satellite_imagery"
                     )
                     pit_success = not pit_result.empty

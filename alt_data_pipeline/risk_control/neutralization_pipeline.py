@@ -314,9 +314,11 @@ class NeutralizationPipeline:
             report_lines.append(f"## 步骤: {result.step_name}")
             report_lines.append(f"- R²: {result.r_squared:.4f}")
             report_lines.append(f"- 截距: {result.intercept:.6f}")
-            report_lines.append("- 系数:"            for factor, coef in result.coefficients.items():
+            report_lines.append("- 系数:")
+            for factor, coef in result.coefficients.items():
                 report_lines.append(f"  - {factor}: {coef:.6f}")
-            report_lines.append("- 暴露检查:"            for check, value in result.exposure_check.items():
+            report_lines.append("- 暴露检查:")
+            for check, value in result.exposure_check.items():
                 report_lines.append(f"  - {check}: {value:.6f}")
             report_lines.append("")
 
@@ -376,5 +378,3 @@ class StyleFactorLibrary:
     def volatility(returns: pd.DataFrame, window: int = 252) -> pd.Series:
         """波动率因子"""
         vol = returns.rolling(window).std()
-        return vol.stack() if isinstance(vol, pd.DataFrame) else vol</content>
-<parameter name="filePath">analysis_v2/risk_control/neutralization_pipeline.py

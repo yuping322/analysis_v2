@@ -18,9 +18,9 @@ import pandas as pd
 import numpy as np
 import logging
 
-from ...analysis_v2.core.utils import safe_divide
-from ...analysis_v2.factors.base import FactorBase, FactorRegistry
-from ...analysis_v2.factors.preprocess import winsorize_cross_section, standardize_cross_section
+from analysis_v2.core.utils import safe_divide
+from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factors.preprocess import winsorize_cross_section, standardize_cross_section
 
 logger = logging.getLogger(__name__)
 
@@ -323,5 +323,3 @@ class BetaFactor(StyleFactorBase):
         if beta_factor is None:
             return pd.Series(dtype=float)
 
-        return beta_factor.compute(symbol, end_date=end_date, **kwargs)</content>
-<parameter name="filePath">analysis_v2/risk_control/style_factors.py

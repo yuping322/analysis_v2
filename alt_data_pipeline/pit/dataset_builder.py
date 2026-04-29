@@ -163,7 +163,7 @@ class PITDatasetBuilder:
         Returns:
             Tuple of (PIT snapshot DataFrame, validation result)
         """
-        validation = PITValidationResult(total_records=len(raw_df))
+        validation = PITValidationResult(is_valid=True, total_records=len(raw_df))
 
         if source not in self.config:
             logger.warning(f"No PIT config for {source}, using defaults")
@@ -330,7 +330,7 @@ class PITDatasetBuilder:
         """
         Comprehensive PIT correctness validation
         """
-        validation = PITValidationResult(total_records=len(pit_panel))
+        validation = PITValidationResult(is_valid=True, total_records=len(pit_panel))
 
         if pit_panel.empty:
             validation.warnings.append("PIT panel is empty")

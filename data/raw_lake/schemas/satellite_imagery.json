@@ -1,0 +1,15 @@
+{
+  "source": "satellite_imagery",
+  "columns": {
+    "symbol": "str",
+    "event_time": "datetime64[s, UTC]",
+    "received_at": "datetime64[us, UTC]",
+    "as_of": "datetime64[us, UTC]",
+    "raw_value": "object",
+    "source": "str",
+    "schema_version": "int64",
+    "ingested_at": "datetime64[us, UTC]"
+  },
+  "last_updated": "2026-04-29T09:42:30.101338+00:00",
+  "row_count": 1464
+}

@@ -351,5 +351,3 @@ class FDRController:
                 ic = stats.spearmanr(f_vals, r_vals)[0]
                 ic_values.append(ic)
 
-        return np.mean(ic_values) if ic_values else 0</content>
-<parameter name="filePath">analysis_v2/risk_control/fdr_control.py

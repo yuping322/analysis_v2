@@ -215,7 +215,7 @@ class IcebergLakeStorage(BaseLakeStorage):
     def _create_partition_spec(self, partition_keys: List[str]):
         """Create partition specification"""
         from pyiceberg.partitioning import PartitionSpec, PartitionField
-        from pyiceberg.transforms import *
+        from pyiceberg.transforms import IdentityTransform, YearTransform, MonthTransform, DayTransform
 
         partition_fields = []
         for key in partition_keys:
@@ -415,5 +415,3 @@ class IcebergLakeStorage(BaseLakeStorage):
             except Exception as e:
                 stats["error"] = str(e)
 
-        return stats</content>
-<parameter name="filePath">/Users/fengzhi/Downloads/git2/analysis_v2/analysis_v2/storage/iceberg_storage.py

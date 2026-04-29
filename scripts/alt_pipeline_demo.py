@@ -71,7 +71,7 @@ def demo_complete_pipeline():
     # PIT Correction
     pit_corrector = PITDatasetBuilder(DEFAULT_PIT_CONFIGS)
     satellite_data = mock_data[mock_data['source'] == 'satellite_imagery']
-    pit_snapshot = pit_corrector.build_pit_snapshot(
+    pit_snapshot, _ = pit_corrector.build_pit_snapshot(
         satellite_data, date(2023, 2, 1), "satellite_imagery"
     )
     print(f"✓ PIT correction: {len(pit_snapshot)} entities")
@@ -112,7 +112,7 @@ def demo_complete_pipeline():
         print(f"✓ Ingested {real_result.records_ingested} real records")
 
         # PIT Correction for real data
-        real_pit_snapshot = pit_corrector.build_pit_snapshot(
+        real_pit_snapshot, _ = pit_corrector.build_pit_snapshot(
             real_data, date(2024, 2, 1), "shipping_index"
         )
         print(f"✓ PIT correction: {len(real_pit_snapshot)} entities")
@@ -139,25 +139,28 @@ def demo_complete_pipeline():
 
     quality_gate = QualityGate()
 
-    # Mock returns data for quality testing
-    returns_data = pd.DataFrame({
+    # Mock returns panel (wide format: date x entity)
+    returns_long = pd.DataFrame({
         'entity_id': ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA'] * 20,
         'date': pd.date_range(date(2023, 1, 1), date(2023, 3, 31), periods=100),
         'fwd_return': np.random.normal(0, 0.02, 100)
     })
+    returns_panel = returns_long.pivot(index='date', columns='entity_id', values='fwd_return')
 
-    # Mock factor data
-    factor_data = pd.DataFrame({
+    # Mock factor panel (wide format: date x entity)
+    factor_long = pd.DataFrame({
         'entity_id': ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA'] * 20,
         'date': pd.date_range(date(2023, 1, 1), date(2023, 3, 31), periods=100),
         'factor_value': np.random.normal(0, 1, 100)
     })
+    factor_panel = factor_long.pivot(index='date', columns='entity_id', values='factor_value')
 
-    quality_result = quality_gate.validate_factor(factor_data, returns_data, "demo_factor")
+    quality_result = quality_gate.validate_factor(factor_panel, returns_panel, "demo_factor")
     print("✓ Quality gate validation completed")
-    print(f"   Status: {quality_result.status.value}")
-    print(".3f")
-    print(f"   IC Positive Ratio: {quality_result.metrics.ic_positive_ratio:.1%}")
+    print(f"   Status: {quality_result.status}")
+    print(f"   Score: {quality_result.score:.1f}")
+    print(f"   IC Mean: {quality_result.ic_analysis.ic_mean:.3f}")
+    print(f"   IC Positive Ratio: {quality_result.ic_analysis.ic_positive_ratio:.1%}")
 
     # ========================================================================
     # PART 4: Summary and Recommendations

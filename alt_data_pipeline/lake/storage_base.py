@@ -122,5 +122,3 @@ class BaseLakeStorage(ABC):
         Returns:
             Storage statistics
         """
-        pass</content>
-<parameter name="filePath">/Users/fengzhi/Downloads/git2/analysis_v2/analysis_v2/storage/base.py

@@ -1,5 +1,5 @@
 """
-Simplified Pipeline Test
+Simplified Pipeline Test (Updated for alt_data_pipeline API)
 
 Tests key components of the alternative data pipeline with mock data.
 """
@@ -35,52 +35,48 @@ def test_pipeline_components():
     logger.info("⏰ Testing PIT Correction...")
     pit_corrector = PITDatasetBuilder(DEFAULT_PIT_CONFIGS)
 
-    # Test satellite imagery PIT
+    # Test satellite imagery PIT (build panel for time series)
     satellite_data = test_data[test_data['source'] == 'satellite_imagery']
     if not satellite_data.empty:
-        pit_snapshot = pit_corrector.build_pit_snapshot(
-            satellite_data, date(2023, 2, 1), "satellite_imagery"
+        pit_panel, _ = pit_corrector.build_pit_panel(
+            satellite_data, date(2023, 1, 1), date(2023, 3, 31), "satellite_imagery"
         )
-        logger.info(f"✓ PIT snapshot: {len(pit_snapshot)} entities")
+        logger.info(f"✓ PIT panel: {len(pit_panel)} rows, {pit_panel['entity_id'].nunique()} entities")
 
     # Test Feature Engineering
     logger.info("🔧 Testing Feature Engineering...")
     feature_pipeline = FeatureEngineeringPipeline()
 
-    # Convert satellite data to expected format
-    if not pit_snapshot.empty:
-        # Create mock PIT format
-        mock_pit_data = pit_snapshot.copy()
-        mock_pit_data['date'] = pd.to_datetime(mock_pit_data['pit_date'])
-        mock_pit_data['entity_id'] = mock_pit_data['entity_id']
-
-        # Extract features
-        feature_input = {"satellite_imagery": mock_pit_data.to_frame().T if len(mock_pit_data) == 1 else mock_pit_data}
+    if not pit_panel.empty:
+        pit_panel = pit_panel.copy()
+        pit_panel['date'] = pd.to_datetime(pit_panel['pit_date'])
+        feature_input = {"satellite_imagery": pit_panel}
         features_df = feature_pipeline.extract_features(feature_input)
         logger.info(f"✓ Extracted {len(features_df)} feature values")
+    else:
+        features_df = pd.DataFrame()
+        logger.warning("No PIT data for feature extraction")
 
     # Test Quality Gate
     logger.info("🚪 Testing Quality Gate...")
     quality_gate = QualityGate()
 
-    # Mock returns data
-    entities = test_data['symbol'].unique()[:10]  # Test with subset
-    returns_data = pd.DataFrame({
-        'entity_id': np.random.choice(entities, 100),
-        'date': pd.date_range(date(2023, 1, 1), date(2023, 3, 31), periods=100),
-        'fwd_return': np.random.normal(0, 0.02, 100)
-    })
+    # Mock returns panel (wide format: date x entity)
+    entities = test_data['symbol'].unique()[:10]
+    dates = pd.date_range(date(2023, 1, 1), date(2023, 3, 31), freq='B')
+    returns_panel = pd.DataFrame(
+        np.random.normal(0, 0.02, (len(dates), len(entities))),
+        index=dates, columns=entities
+    )
 
-    # Mock factor panel
-    n_periods = 50
-    factor_panel = pd.DataFrame({
-        'entity_id': np.random.choice(entities[:5], n_periods),
-        'date': pd.date_range(date(2023, 1, 1), date(2023, 3, 31), periods=n_periods),
-        'factor_value': np.random.normal(0, 1, n_periods)
-    })
+    # Mock factor panel (wide format: date x entity)
+    factor_panel = pd.DataFrame(
+        np.random.normal(0, 1, (len(dates), len(entities))),
+        index=dates, columns=entities
+    )
 
-    result = quality_gate.validate_factor(factor_panel, returns_data, "test_factor")
-    logger.info(f"✓ Quality check: {result.status.value}")
+    result = quality_gate.validate_factor(factor_panel, returns_panel, "test_factor")
+    logger.info(f"✓ Quality check: {result.status}")
 
     # Test with different scenarios
     scenarios = ["normal", "missing_data", "outliers"]
@@ -91,31 +87,27 @@ def test_pipeline_components():
 
         # Generate scenario data
         scenario_data = generate_test_dataset(scenario, date(2023, 1, 1), date(2023, 1, 31))
-        data_quality = len(scenario_data) / 1000  # Normalize to expected size
+        data_quality = len(scenario_data) / 1000
 
         # Test PIT correction
         pit_success = False
-        try:
-            if not scenario_data.empty:
-                sample_data = scenario_data.head(100)  # Test subset
-                pit_result = pit_corrector.build_pit_snapshot(
-                    sample_data, date(2023, 1, 15), "satellite_imagery"
-                )
-                pit_success = not pit_result.empty
-        except Exception as e:
-            logger.warning(f"PIT test failed for {scenario}: {e}")
-
-        # Test feature extraction
         feature_success = False
         try:
-            if pit_success and not pit_result.empty:
-                mock_pit = pit_result.head(5).copy()
-                mock_pit['date'] = pd.to_datetime(mock_pit['pit_date'])
-                feature_input = {"satellite_imagery": mock_pit}
-                features = feature_pipeline.extract_features(feature_input)
-                feature_success = not features.empty
+            if not scenario_data.empty:
+                sat_data = scenario_data[scenario_data['source'] == 'satellite_imagery']
+                if not sat_data.empty:
+                    pit_result, _ = pit_corrector.build_pit_panel(
+                        sat_data, date(2023, 1, 1), date(2023, 1, 31), "satellite_imagery"
+                    )
+                    pit_success = not pit_result.empty
+
+                    if pit_success:
+                        pit_result = pit_result.copy()
+                        pit_result['date'] = pd.to_datetime(pit_result['pit_date'])
+                        features = feature_pipeline.extract_features({"satellite_imagery": pit_result})
+                        feature_success = not features.empty
         except Exception as e:
-            logger.warning(f"Feature test failed for {scenario}: {e}")
+            logger.warning(f"Test failed for {scenario}: {e}")
 
         results[scenario] = {
             "data_quality": data_quality,
@@ -134,7 +126,7 @@ def test_pipeline_components():
     for scenario, result in results.items():
         status = "✅" if result["overall_success"] else "❌"
         print(f"{status} {scenario}:")
-        print(".1f")
+        print(f"   Data Quality: {result['data_quality']:.1f}")
         print(f"   PIT Correction: {'✓' if result['pit_success'] else '✗'}")
         print(f"   Feature Engineering: {'✓' if result['feature_success'] else '✗'}")
         print()
@@ -145,12 +137,12 @@ def test_pipeline_components():
     print("📊 SUMMARY:")
     print(f"   Scenarios tested: {total_scenarios}")
     print(f"   Successful: {successful_scenarios}")
-    print(".1f")
+    print(f"   Pass Rate: {successful_scenarios/total_scenarios:.1%}")
 
     if successful_scenarios == total_scenarios:
-        print("🎉 All pipeline components working correctly!")
+        print("\n🎉 All pipeline components working correctly!")
     else:
-        print("⚠️  Some components need attention")
+        print("\n⚠️  Some components need attention")
 
     print("="*60)
 

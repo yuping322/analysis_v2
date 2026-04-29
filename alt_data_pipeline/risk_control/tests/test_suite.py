@@ -425,5 +425,3 @@ class TestSuite:
         if len(common_index) > 10:
             return stacked1.loc[common_index].corr(stacked2.loc[common_index])
 
-        return 0</content>
-<parameter name="filePath">analysis_v2/risk_control/tests/test_suite.py
