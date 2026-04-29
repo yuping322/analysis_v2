@@ -49,7 +49,7 @@ class DataLoader:
 
         data_sources = [
             ("trading_calendar", lambda: self._load_trading_calendar()),
-            ("daily", lambda: self._load_daily(symbols)),
+            ("daily", lambda: self._load_daily(symbols, date)),
             ("valuation", lambda: self._load_valuation(date, symbols)),
             ("index_daily", lambda: self._load_index_daily()),
             ("index_components", lambda: self._load_index_components(date)),
@@ -90,9 +90,10 @@ class DataLoader:
     # 内部加载方法 — 全部走 ds.get_xxx()，Router 自动回填缓存
     # =========================================================================
 
-    def _load_daily(self, symbols: List[str]) -> None:
+    def _load_daily(self, symbols: List[str], date: str) -> None:
+        # count=400 覆盖 LOOKBACK_DAYS(300) + 因子额外缓冲(50)
         try:
-            self._ds().get_stock_daily(symbols, count=LOOKBACK_DAYS)
+            self._ds().get_stock_daily(symbols, end_date=date, count=400, adjust="qfq")
         except Exception as e:
             logger.error("Failed to load daily data: %s", e)
 

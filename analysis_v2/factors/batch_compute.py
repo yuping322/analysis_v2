@@ -9,6 +9,8 @@
 from typing import Optional
 import pandas as pd
 import numpy as np
+import concurrent.futures
+import gc
 
 from ..indicators.indicators import (
     ma, ema, rsi, macd, volatility as vol_func,

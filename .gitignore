@@ -183,3 +183,6 @@ docs/data_source_validation_proposal/
 data_cache*
 venv312/
 tmp/
+
+other/demo_output
+test_results/

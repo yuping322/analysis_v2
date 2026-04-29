@@ -1,45 +1,5 @@
-[build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
-
-[project]
-name = "analysis_v2"
-version = "2.0.0"
-description = "独立、解耦、可测试的股票技术分析库"
-requires-python = ">=3.8"
-dependencies = [
-    "pandas>=1.5.0",
-    "numpy>=1.23.0",
-    "scipy>=1.9.0",
-    "TA-Lib>=0.4.24",
-]
-
-[project.optional-dependencies]
-qlib = [
-    "pyqlib; python_version < '3.13'",
-]
-extra_ta = [
-    "ta>=0.10.0",
-]
-data = [
-    "jk2bt>=0.1.0",
-]
-dev = [
-    "pytest>=7.0.0",
-]
-all = [
-    "ta>=0.10.0",
-    "jk2bt>=0.1.0",
-    "pyqlib; python_version < '3.13'",
-]
-
 [tool.setuptools.packages.find]
-include = ["analysis_v2*"]
+include = ["alt_data_pipeline*"]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = "-v --tb=short"
-markers = [
-    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-    "integration: marks tests as integration tests",
-]
+[tool.setuptools.package-data]
+alt_data_pipeline = ["*.yaml", "*.yml"]
