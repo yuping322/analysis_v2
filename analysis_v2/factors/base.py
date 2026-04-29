@@ -14,60 +14,7 @@ from ..core.config import DEFAULT_COUNT
 logger = logging.getLogger(__name__)
 
 
-class FetchMixin:
-    """
-    统一的数据获取 Mixin。
-
-    所有因子通过此 Mixin 获取数据，避免直接 import get_ohlcv。
-    便于测试时 mock 和替换数据源。
-    """
-
-    def fetch_ohlcv(
-        self,
-        symbol: str,
-        end_date: Optional[str] = None,
-        count: int = DEFAULT_COUNT,
-    ) -> pd.DataFrame:
-        """获取 OHLCV 数据"""
-        from ..data.fetcher import get_ohlcv
-        return get_ohlcv(symbol, end_date=end_date, count=count)
-
-    def fetch_ohlcv_batch(
-        self,
-        symbols: List[str],
-        end_date: Optional[str] = None,
-        count: int = DEFAULT_COUNT,
-    ) -> Dict[str, pd.DataFrame]:
-        """批量获取 OHLCV 数据"""
-        from ..data.fetcher import get_stock_daily_batch
-        return get_stock_daily_batch(symbols, end_date=end_date, count=count)
-
-    def fetch_valuation(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        """获取估值数据"""
-        ds = self.data_source
-        if ds is None:
-            logger.warning("fetch_valuation called but data_source is not initialized")
-            return pd.DataFrame()
-        return ds.get_valuation(symbol, start_date=start_date, end_date=end_date)
-
-    def fetch_industry(
-        self,
-        symbols: List[str],
-    ) -> pd.DataFrame:
-        """获取行业分类数据"""
-        ds = self.data_source
-        if ds is None:
-            logger.warning("fetch_industry called but data_source is not initialized")
-            return pd.DataFrame()
-        return ds.get_industry_classification(symbols)
-
-
-class FactorBase(ABC, FetchMixin):
+class FactorBase(ABC):
     """
     因子基类
 
@@ -81,9 +28,9 @@ class FactorBase(ABC, FetchMixin):
             description = "5日移动平均线"
 
             def compute(self, symbol, end_date=None, **kwargs):
-                from ..data.fetcher import get_ohlcv
+                from ..data import get_stock_daily
                 from ..indicators import ma
-                df = get_ohlcv(symbol, end_date=end_date, count=DEFAULT_COUNT)
+                df = get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
                 return ma(df['close'], 5)
     """
 
@@ -307,7 +254,7 @@ class ExpressionFactor(FactorBase):
         Returns:
             因子值序列
         """
-        df = self.fetch_ohlcv(symbol, end_date=end_date, count=count + 50)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=count + 50)
         if df is None or df.empty:
             return pd.Series(dtype=float)
 

@@ -124,7 +124,7 @@ def _make_ohlcv(
     return df
 
 
-def _mock_get_ohlcv(df, *args, **kwargs):
+def _mock_get_stock_daily(df, *args, **kwargs):
     """返回预设的 DataFrame，绕过真实数据源"""
     return df
 

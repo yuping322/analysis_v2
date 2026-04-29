@@ -563,7 +563,7 @@ class TestMissingColumns:
         from unittest.mock import patch
 
         empty_df = pd.DataFrame()
-        with patch("analysis_v2.risk.drawdown.get_ohlcv", return_value=empty_df):
+        with patch("analysis_v2.risk.drawdown.get_stock_daily", return_value=empty_df):
             result = monitor_drawdown("SYM001", threshold=0.1)
             assert result["symbol"] == "SYM001"
             assert np.isnan(result["current_drawdown"])

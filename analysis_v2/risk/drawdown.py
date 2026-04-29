@@ -5,7 +5,7 @@ from typing import Optional
 import pandas as pd
 import numpy as np
 
-from ..data.fetcher import get_ohlcv
+from ..data import get_stock_daily
 
 
 def compute_drawdown(prices: pd.Series) -> pd.Series:
@@ -190,7 +190,7 @@ def monitor_drawdown(
     Returns:
         Drawdown monitoring results.
     """
-    df = get_ohlcv(symbol, end_date=end_date, count=250)
+    df = get_stock_daily(symbol, end_date=end_date, count=250)
 
     if df.empty:
         return {

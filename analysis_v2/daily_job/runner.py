@@ -21,7 +21,7 @@ from analysis_v2.core.config import (
 )
 from .config import DEFAULT_SYMBOLS
 from .factor_computer import FactorComputer
-from .data_loader import DataLoader
+from .data_loader import DataLoader, format_raw_data
 from ..core.cache import FactorStore
 
 
@@ -69,7 +69,7 @@ def run_daily(
     from ..factors.qlib_factors import clear_qlib_cache
     clear_qlib_cache()
     computer = FactorComputer()
-    result = computer.compute(date, symbols, data_loader=loader)
+    result = computer.compute(date, symbols)
 
     factors_df = result.df
     errors = result.errors
@@ -88,7 +88,7 @@ def run_daily(
                 factors_df["symbol"].nunique() if "symbol" in factors_df.columns else 0)
 
     logger.info("Step 3: Writing factor cache...")
-    raw_df = loader.get_all_raw_data(date, symbols)
+    raw_df = format_raw_data(date, symbols)
     if not raw_df.empty:
         factors_df = factors_df.merge(raw_df, on=["date", "symbol"], how="left")
         logger.info("  Added %d raw columns", len([c for c in factors_df.columns if c.startswith("raw_")]))
@@ -207,7 +207,7 @@ def _compute_one_day(
         return {"status": "already_exists", "date": date, "meta": meta}
 
     computer = FactorComputer()
-    result = computer.compute(date, symbols, data_loader=loader)
+    result = computer.compute(date, symbols)
 
     factors_df = result.df
     errors = result.errors
@@ -221,7 +221,7 @@ def _compute_one_day(
         logger.error("No factors computed for %s", date)
         return {"status": "error", "reason": "no_factors_computed", "date": date, "errors": errors}
 
-    raw_df = loader.get_all_raw_data(date, symbols)
+    raw_df = format_raw_data(date, symbols)
     if not raw_df.empty:
         factors_df = factors_df.merge(raw_df, on=["date", "symbol"], how="left")
 

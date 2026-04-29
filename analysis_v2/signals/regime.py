@@ -9,6 +9,7 @@ import numpy as np
 
 from .base import SignalBase
 from ..indicators import ma, atr
+from ..data import get_stock_daily
 
 
 class RegimeVolatilitySignal(SignalBase):
@@ -117,7 +118,7 @@ class RegimeTrendSignal(SignalBase):
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         from ..indicators import adx
         
-        df = get_ohlcv(symbol, end_date=end_date, count=self.window + 30)
+        df = get_stock_daily(symbol, end_date=end_date, count=self.window + 30)
         
         if df.empty or len(df) < self.window + 14:
             return pd.DataFrame()

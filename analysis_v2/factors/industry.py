@@ -250,7 +250,7 @@ class IndustryDummyFactor(FactorBase):
 
         返回单值Series，索引为日期（固定日期），适配FactorComputer
         """
-        df = self.fetch_industry([symbol])
+        df = self.data_source.get_industry_classification([symbol])
         if df.empty:
             value = 0.0
         else:
@@ -272,7 +272,7 @@ class IndustryDummyFactor(FactorBase):
 
         重写此方法以使用批量数据获取，避免逐只调用API
         """
-        industry_data = self.fetch_industry(symbols)
+        industry_data = self.data_source.get_industry_classification(symbols)
         date = pd.Timestamp(end_date) if end_date else pd.Timestamp.today()
 
         if industry_data.empty:

@@ -31,7 +31,7 @@ analysis_v2 - 独立的技术分析、因子计算、信号检测和风控模块
 """
 
 # 便捷数据获取
-from .data.fetcher import (
+from .data import (
     get_stock_daily,
     get_stock_daily_batch,
     get_valuation,
@@ -46,9 +46,6 @@ from .data.fetcher import (
     get_money_flow,
     get_north_money,
     get_margin_trading,
-    # 别名 (向后兼容)
-    get_ohlcv,
-    get_ohlcv_batch,
 )
 
 # 指标计算模块
@@ -105,8 +102,6 @@ __all__ = [
     "get_money_flow",
     "get_north_money",
     "get_margin_trading",
-    "get_ohlcv",
-    "get_ohlcv_batch",
     # 指标模块
     "indicators",
     # 常用指标

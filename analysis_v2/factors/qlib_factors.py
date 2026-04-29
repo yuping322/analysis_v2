@@ -26,7 +26,7 @@ from .base import FactorBase, FactorRegistry
 from .factory import IndicatorFactor, register_factor
 from ..core.config import FACTOR_FALLBACK_COUNT
 from ..indicators import qlib as qlib_ind
-from ..data.fetcher import get_ohlcv
+
 
 # Module-level cache to avoid repeated qlib.init() calls.
 # Key: (symbol, end_date, count, factor_set)
@@ -63,7 +63,7 @@ class QlibAlphaFactor(FactorBase):
         count: int = FACTOR_FALLBACK_COUNT,
         **kwargs,
     ) -> pd.Series:
-        df = get_ohlcv(symbol, end_date=end_date, count=count + 60)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=count + 60)
         if df.empty:
             return pd.Series(dtype=float)
 

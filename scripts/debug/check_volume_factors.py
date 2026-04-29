@@ -4,7 +4,7 @@
 import sys
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
 
-from analysis_v2.data.fetcher import get_stock_daily
+from analysis_v2.data import get_stock_daily
 from analysis_v2.factors.volume import (
     VOL5Factor, VOL10Factor, VOL20Factor, VOL60Factor,
     DAVOL5Factor, DAVOL10Factor, DAVOL20Factor,

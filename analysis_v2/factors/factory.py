@@ -90,7 +90,7 @@ class IndicatorFactor(FactorBase):
             fetch_count = max(count + 50, self._default_count or DEFAULT_COUNT)
         else:
             fetch_count = self._default_count or DEFAULT_COUNT
-        df = self.fetch_ohlcv(symbol, end_date=end_date, count=fetch_count)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count)
         if df.empty:
             return pd.Series(dtype=float)
 

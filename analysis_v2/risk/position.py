@@ -146,9 +146,9 @@ def atr_position_size(
         包含 position_size, shares, stop_loss 的字典
     """
     from ..risk.volatility import compute_atr_stop_loss
-    from ..data.fetcher import get_ohlcv
+    from ..data import get_stock_daily
     
-    df = get_ohlcv(symbol, end_date=end_date, count=30)
+    df = get_stock_daily(symbol, end_date=end_date, count=30)
     
     if df.empty:
         return {

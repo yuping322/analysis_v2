@@ -1,4 +1,4 @@
-"""多源路由器
+"""多源路由器（带缓存）
 
 实现 AutoDataSource，根据数据类型自动选择最优数据源。
 支持按优先级依次尝试，首个成功返回数据的源被使用。
@@ -8,6 +8,7 @@
 - 重试机制（指数退避）
 - Circuit Breaker（连续失败3次后暂停60秒）
 - 错误分类（可重试 vs API错误）
+- 内存缓存（TTL + warm 预热接口）
 """
 
 import logging
@@ -27,6 +28,7 @@ from .abstract_data_source import (
     IndustryLevel,
     DataSourceContext,
 )
+from ..core.cache.memory import DataCache, make_cache_key
 
 logger = logging.getLogger(__name__)
 
@@ -210,12 +212,32 @@ _METHOD_PRIORITY = {
 
 
 class AutoDataSource(AbstractDataSource):
-    def __init__(self, priority: Optional[Dict[str, List[str]]] = None):
+    def __init__(self, priority: Optional[Dict[str, List[str]]] = None, cache_ttl: int = 3600):
         self._priority = priority or _DEFAULT_PRIORITY
         self._sources: Dict[str, AbstractDataSource] = {}
         self._circuit_breaker = CircuitBreaker()
         self._init_errors = {}
+        self._cache = DataCache(max_items=5000, ttl_seconds=cache_ttl)
         self._init_sources()
+
+    def warm(self, entries: Dict[str, Any]) -> None:
+        """批量预热缓存
+
+        Args:
+            entries: Dict[cache_key, data]，由 Dataset.to_cache_entries() 生成
+        """
+        count = 0
+        for key, data in entries.items():
+            if data is not None:
+                if isinstance(data, pd.DataFrame) and data.empty:
+                    continue
+                self._cache.put(key, data)
+                count += 1
+        logger.info("Warmed %d cache entries", count)
+
+    def invalidate_cache(self, key: Optional[str] = None) -> int:
+        """清除缓存"""
+        return self._cache.invalidate(key)
 
     def _init_sources(self):
         all_sources = set()
@@ -288,6 +310,12 @@ class AutoDataSource(AbstractDataSource):
         return None
 
     def _try_sources(self, data_type: str, func_name: str, *args, **kwargs):
+        # 生成缓存 key 并先查缓存
+        cache_key = make_cache_key(func_name, *args, **kwargs)
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            return cached
+
         sources = self._get_sources_for_method(func_name, data_type)
         retry_config = get_retry_config(func_name)
         max_retries = retry_config["max_retries"]
@@ -319,6 +347,7 @@ class AutoDataSource(AbstractDataSource):
 
                         if self._is_valid_result(result):
                             self._circuit_breaker.record_success(source_name)
+                            self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
                             return result
 
                         if attempt == 0 and method_name == func_name:

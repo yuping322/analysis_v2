@@ -60,32 +60,18 @@ class FactorComputer:
         self,
         date: str,
         symbols: List[str],
-        data_loader=None,
     ) -> FactorResult:
         """计算所有因子
 
         Args:
             date: 目标日期 (YYYY-MM-DD)
             symbols: 股票列表
-            data_loader: DataLoader 实例（已调用 load_all），如果为 None 则从 API 实时拉取
 
         Returns:
             FactorResult: 包含因子 DataFrame 和错误信息列表
         """
         logger.info("Computing %d factors for %d symbols on %s",
                     len(self.factor_names), len(symbols), date)
-
-        old_ds = None
-        had_existing_ds = False
-
-        if data_loader:
-            from ..data.abstract_data_source import DataSourceContext
-            try:
-                old_ds = DataSourceContext.get_data_source()
-                had_existing_ds = True
-            except RuntimeError:
-                pass
-            DataSourceContext.set_data_source(data_loader)
 
         errors = []
         try:
@@ -100,10 +86,6 @@ class FactorComputer:
             results = {}
             for name in self.factor_names:
                 errors.append({"factor": name, "error": str(e)})
-        finally:
-            if data_loader and had_existing_ds:
-                from ..data.abstract_data_source import DataSourceContext
-                DataSourceContext.set_data_source(old_ds)
 
         merged = self._merge_results(results, date, symbols)
 

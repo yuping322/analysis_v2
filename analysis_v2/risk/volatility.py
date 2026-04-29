@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from ..indicators import atr
-from ..data.fetcher import get_ohlcv
+from ..data import get_stock_daily
 
 
 def compute_volatility_from_prices(prices: pd.Series, high: pd.Series = None, low: pd.Series = None,
@@ -67,7 +67,7 @@ def compute_volatility(
     Returns:
         Dict with volatility, atr, atr_ratio.
     """
-    df = get_ohlcv(symbol, end_date=end_date, count=window + 10)
+    df = get_stock_daily(symbol, end_date=end_date, count=window + 10)
 
     if df.empty or len(df) < window:
         return {
@@ -182,7 +182,7 @@ def compute_atr_stop_loss(
     Returns:
         Dict with stop_loss_price, current_price, atr.
     """
-    df = get_ohlcv(symbol, end_date=end_date, count=window + 10)
+    df = get_stock_daily(symbol, end_date=end_date, count=window + 10)
 
     if df.empty:
         return {
