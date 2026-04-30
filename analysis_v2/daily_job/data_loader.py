@@ -36,6 +36,7 @@ class DataLoader:
                 "has_data: core data sources failed: %s",
                 ", ".join(self._failed_sources),
             )
+            return False
         return True
 
     def _parallel_map(self, func, items, desc="", max_workers=None) -> List:
@@ -111,19 +112,25 @@ class DataLoader:
             self._ds().get_stock_daily(symbols, end_date=date, count=400, adjust="qfq")
         except Exception as e:
             logger.error("Failed to load daily data: %s", e)
+            raise
 
     def _load_valuation(self, date: str, symbols: List[str]) -> None:
         try:
             self._ds().get_valuation(symbols, end_date=date)
         except Exception as e:
             logger.error("Failed to load valuation data: %s", e)
+            raise
 
     def _load_index_daily(self) -> None:
+        failures = []
         for idx in INDICES:
             try:
                 self._ds().get_index_daily(idx, count=LOOKBACK_DAYS)
             except Exception as e:
                 logger.debug("Failed to load index %s: %s", idx, e)
+                failures.append(idx)
+        if failures and len(failures) == len(INDICES):
+            raise RuntimeError(f"All index daily loads failed: {failures}")
 
     def _load_index_components(self, date: str) -> None:
         for idx in INDICES:
