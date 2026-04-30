@@ -288,7 +288,7 @@ def format_raw_data(date: str, symbols: List[str]) -> pd.DataFrame:
         if cfg.get("industry", {}).get("enabled"):
             ind_cfg = cfg["industry"]
             try:
-                industry = ds.get_industry_classification([symbol])
+                industry = ds.get_industry_classification(symbol)
                 if not industry.empty:
                     for field in ind_cfg["fields"]:
                         if field in industry.columns:

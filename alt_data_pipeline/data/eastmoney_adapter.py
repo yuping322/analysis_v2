@@ -575,6 +575,8 @@ class EastMoneyDataSource(AbstractDataSource):
             return []
 
     def get_industry_classification(self, symbols: List[str], level: IndustryLevel = "sw_l1") -> pd.DataFrame:
+        if isinstance(symbols, str):
+            symbols = [symbols]
         self._require_available()
         try:
             rows = []

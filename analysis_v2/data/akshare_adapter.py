@@ -1187,6 +1187,8 @@ class AKShareDataSource(AbstractDataSource):
 
         使用巨潮资讯 stock_profile_cninfo。
         """
+        if isinstance(symbols, str):
+            symbols = [symbols]
         self._require_available()
         try:
             rows = []

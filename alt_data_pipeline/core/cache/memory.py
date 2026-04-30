@@ -84,7 +84,10 @@ def make_cache_key(func_name: str, *args, **kwargs) -> str:
     """生成缓存 key"""
     parts = {"func": func_name}
     for i, v in enumerate(args):
-        parts[f"arg_{i}"] = v
+        if isinstance(v, list):
+            parts[f"arg_{i}"] = tuple(sorted(v)) if v else ()
+        else:
+            parts[f"arg_{i}"] = v
     for k, v in sorted(kwargs.items()):
         if isinstance(v, pd.DataFrame):
             continue
