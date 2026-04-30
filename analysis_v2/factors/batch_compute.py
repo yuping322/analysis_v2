@@ -6,17 +6,31 @@
 3. 内部按 symbol 分组，使用 indicators/indicators.py 的纯函数
 4. 不负责数据获取和存储
 """
-from typing import Optional
-import pandas as pd
-import numpy as np
 import concurrent.futures
+from typing import Optional
+
+import numpy as np
+import pandas as pd
 
 from ..indicators.indicators import (
-    ma, ema, rsi, macd, volatility as vol_func,
-    momentum as momentum_func, roc, adx, atr,
-    obv, boll, kdj, cci, bias, highest, lowest,
-    vwma
+    adx,
+    atr,
+    bias,
+    boll,
+    cci,
+    ema,
+    highest,
+    kdj,
+    lowest,
+    ma,
+    macd,
+    obv,
+    roc,
+    rsi,
+    vwma,
 )
+from ..indicators.indicators import momentum as momentum_func
+from ..indicators.indicators import volatility as vol_func
 
 
 def _apply_per_symbol(grouped, func, parallel=True, max_workers=None):
@@ -26,7 +40,7 @@ def _apply_per_symbol(grouped, func, parallel=True, max_workers=None):
     支持并行处理以提升性能。
     """
     # Handle empty input
-    if hasattr(grouped, 'obj') and grouped.obj.empty:
+    if hasattr(grouped, "obj") and grouped.obj.empty:
         obj = grouped.obj
         # Return empty DataFrame/Series with same structure
         sample = func(obj.iloc[:0]) if len(obj) == 0 else func(obj.iloc[:1])
@@ -78,7 +92,9 @@ def compute_ema(df: pd.DataFrame, span: int, price_col: str = "close") -> pd.Dat
     return result
 
 
-def compute_rsi(df: pd.DataFrame, window: int = 14, price_col: str = "close") -> pd.DataFrame:
+def compute_rsi(
+    df: pd.DataFrame, window: int = 14, price_col: str = "close"
+) -> pd.DataFrame:
     """计算RSI"""
     result = df[["date", "symbol"]].copy()
     result[f"rsi_{window}"] = df.groupby("symbol")[price_col].transform(
@@ -92,12 +108,14 @@ def compute_macd(
     fast: int = 12,
     slow: int = 26,
     signal: int = 9,
-    price_col: str = "close"
+    price_col: str = "close",
 ) -> pd.DataFrame:
     """计算MACD"""
     for col in ["high", "low", price_col]:
         if col not in df.columns:
-            raise KeyError(f"compute_macd requires '{col}' column, but got columns: {list(df.columns)}")
+            raise KeyError(
+                f"compute_macd requires '{col}' column, but got columns: {list(df.columns)}"
+            )
     result = df[["date", "symbol"]].copy()
     if df.empty:
         result["macd_dif"] = pd.Series(dtype=float)
@@ -111,17 +129,14 @@ def compute_macd(
         return pd.DataFrame({"macd_dif": dif, "macd_dea": dea, "macd_hist": macd_vals})
 
     macd_df = _apply_per_symbol(grouped, _macd_group)
-    result["macd_dif"] = macd_df["macd_dif"].values
-    result["macd_dea"] = macd_df["macd_dea"].values
-    result["macd_hist"] = macd_df["macd_hist"].values
+    result["macd_dif"] = macd_df["macd_dif"].reindex(result.index)
+    result["macd_dea"] = macd_df["macd_dea"].reindex(result.index)
+    result["macd_hist"] = macd_df["macd_hist"].reindex(result.index)
     return result
 
 
 def compute_volatility(
-    df: pd.DataFrame,
-    window: int = 20,
-    price_col: str = "close",
-    annualize: bool = True
+    df: pd.DataFrame, window: int = 20, price_col: str = "close", annualize: bool = True
 ) -> pd.DataFrame:
     """计算历史波动率"""
     result = df[["date", "symbol"]].copy()
@@ -132,9 +147,7 @@ def compute_volatility(
 
 
 def compute_momentum(
-    df: pd.DataFrame,
-    window: int = 10,
-    price_col: str = "close"
+    df: pd.DataFrame, window: int = 10, price_col: str = "close"
 ) -> pd.DataFrame:
     """计算动量"""
     result = df[["date", "symbol"]].copy()
@@ -145,9 +158,7 @@ def compute_momentum(
 
 
 def compute_roc(
-    df: pd.DataFrame,
-    window: int = 12,
-    price_col: str = "close"
+    df: pd.DataFrame, window: int = 12, price_col: str = "close"
 ) -> pd.DataFrame:
     """计算变动率"""
     result = df[["date", "symbol"]].copy()
@@ -157,10 +168,7 @@ def compute_roc(
     return result
 
 
-def compute_atr(
-    df: pd.DataFrame,
-    window: int = 14
-) -> pd.DataFrame:
+def compute_atr(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
     """计算平均真实波幅"""
     result = df[["date", "symbol"]].copy()
     if df.empty:
@@ -176,10 +184,7 @@ def compute_atr(
 
 
 def compute_boll(
-    df: pd.DataFrame,
-    window: int = 20,
-    num_std: float = 2.0,
-    price_col: str = "close"
+    df: pd.DataFrame, window: int = 20, num_std: float = 2.0, price_col: str = "close"
 ) -> pd.DataFrame:
     """计算布林带"""
     result = df[["date", "symbol"]].copy()
@@ -193,22 +198,24 @@ def compute_boll(
 
     def _boll_group(g):
         upper, mid, lower = boll(g[price_col], window, num_std)
-        return pd.DataFrame({"boll_up": upper, "boll": mid, "boll_down": lower, "boll_width": upper - lower})
+        return pd.DataFrame(
+            {
+                "boll_up": upper,
+                "boll": mid,
+                "boll_down": lower,
+                "boll_width": upper - lower,
+            }
+        )
 
     boll_df = _apply_per_symbol(grouped, _boll_group)
-    result["boll_up"] = boll_df["boll_up"].values
-    result["boll"] = boll_df["boll"].values
-    result["boll_down"] = boll_df["boll_down"].values
-    result["boll_width"] = boll_df["boll_width"].values
+    result["boll_up"] = boll_df["boll_up"].reindex(result.index)
+    result["boll"] = boll_df["boll"].reindex(result.index)
+    result["boll_down"] = boll_df["boll_down"].reindex(result.index)
+    result["boll_width"] = boll_df["boll_width"].reindex(result.index)
     return result
 
 
-def compute_kdj(
-    df: pd.DataFrame,
-    n: int = 9,
-    m1: int = 3,
-    m2: int = 3
-) -> pd.DataFrame:
+def compute_kdj(df: pd.DataFrame, n: int = 9, m1: int = 3, m2: int = 3) -> pd.DataFrame:
     """计算KDJ"""
     result = df[["date", "symbol"]].copy()
     if df.empty:
@@ -223,16 +230,13 @@ def compute_kdj(
         return pd.DataFrame({"kdj_k": k, "kdj_d": d, "kdj_j": j})
 
     kdj_df = _apply_per_symbol(grouped, _kdj_group)
-    result["kdj_k"] = kdj_df["kdj_k"].values
-    result["kdj_d"] = kdj_df["kdj_d"].values
-    result["kdj_j"] = kdj_df["kdj_j"].values
+    result["kdj_k"] = kdj_df["kdj_k"].reindex(result.index)
+    result["kdj_d"] = kdj_df["kdj_d"].reindex(result.index)
+    result["kdj_j"] = kdj_df["kdj_j"].reindex(result.index)
     return result
 
 
-def compute_cci(
-    df: pd.DataFrame,
-    window: int = 14
-) -> pd.DataFrame:
+def compute_cci(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
     """计算CCI"""
     result = df[["date", "symbol"]].copy()
     if df.empty:
@@ -262,7 +266,9 @@ def compute_obv(df: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def compute_vol_ratio(df: pd.DataFrame, short_window: int = 5, long_window: int = 20) -> pd.DataFrame:
+def compute_vol_ratio(
+    df: pd.DataFrame, short_window: int = 5, long_window: int = 20
+) -> pd.DataFrame:
     """计算成交量比率
 
     Note:
@@ -288,10 +294,7 @@ def compute_vol_ratio(df: pd.DataFrame, short_window: int = 5, long_window: int 
     return result
 
 
-def compute_adx(
-    df: pd.DataFrame,
-    window: int = 14
-) -> pd.DataFrame:
+def compute_adx(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
     """计算ADX"""
     result = df[["date", "symbol"]].copy()
     if df.empty:
@@ -302,20 +305,26 @@ def compute_adx(
     grouped = df.groupby("symbol")
 
     def _adx_group(g):
-        adx_val, plus_di_val, minus_di_val = adx(g["high"], g["low"], g["close"], window)
-        return pd.DataFrame({f"adx_{window}": adx_val, f"plus_di_{window}": plus_di_val, f"minus_di_{window}": minus_di_val})
+        adx_val, plus_di_val, minus_di_val = adx(
+            g["high"], g["low"], g["close"], window
+        )
+        return pd.DataFrame(
+            {
+                f"adx_{window}": adx_val,
+                f"plus_di_{window}": plus_di_val,
+                f"minus_di_{window}": minus_di_val,
+            }
+        )
 
     adx_df = _apply_per_symbol(grouped, _adx_group)
-    result[f"adx_{window}"] = adx_df[f"adx_{window}"].values
-    result[f"plus_di_{window}"] = adx_df[f"plus_di_{window}"].values
-    result[f"minus_di_{window}"] = adx_df[f"minus_di_{window}"].values
+    result[f"adx_{window}"] = adx_df[f"adx_{window}"].reindex(result.index)
+    result[f"plus_di_{window}"] = adx_df[f"plus_di_{window}"].reindex(result.index)
+    result[f"minus_di_{window}"] = adx_df[f"minus_di_{window}"].reindex(result.index)
     return result
 
 
 def compute_bias(
-    df: pd.DataFrame,
-    window: int = 10,
-    price_col: str = "close"
+    df: pd.DataFrame, window: int = 10, price_col: str = "close"
 ) -> pd.DataFrame:
     """计算乖离率"""
     result = df[["date", "symbol"]].copy()
@@ -325,10 +334,7 @@ def compute_bias(
     return result
 
 
-def compute_vwap(
-    df: pd.DataFrame,
-    window: int = 20
-) -> pd.DataFrame:
+def compute_vwap(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     """计算VWAP"""
     result = df[["date", "symbol"]].copy()
     if df.empty:
@@ -344,9 +350,7 @@ def compute_vwap(
 
 
 def compute_hhv(
-    df: pd.DataFrame,
-    window: int = 20,
-    price_col: str = "close"
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
 ) -> pd.DataFrame:
     """计算最高价"""
     result = df[["date", "symbol"]].copy()
@@ -357,9 +361,7 @@ def compute_hhv(
 
 
 def compute_llv(
-    df: pd.DataFrame,
-    window: int = 20,
-    price_col: str = "close"
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
 ) -> pd.DataFrame:
     """计算最低价"""
     result = df[["date", "symbol"]].copy()
@@ -369,7 +371,9 @@ def compute_llv(
     return result
 
 
-def compute_all_technical(df: pd.DataFrame, target_date: Optional[pd.Timestamp] = None) -> pd.DataFrame:
+def compute_all_technical(
+    df: pd.DataFrame, target_date: Optional[pd.Timestamp] = None
+) -> pd.DataFrame:
     """计算所有技术指标（批量）
 
     Args:
@@ -460,7 +464,7 @@ def compute_all_technical(df: pd.DataFrame, target_date: Optional[pd.Timestamp] 
             continue
         cols_to_add = [c for c in result_df.columns if c not in ["date", "symbol"]]
         for col in cols_to_add:
-            merged[col] = result_df[col].values
+            merged[col] = result_df[col].reindex(merged.index)
 
     # 过滤到目标日期：使用每个 symbol 自己的最新日期，避免不同 row counts 时丢失数据
     if date_is_int:
