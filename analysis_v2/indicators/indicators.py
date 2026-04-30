@@ -8,21 +8,22 @@
 
 所有指标函数都是纯函数，给定相同输入必定返回相同输出。
 """
-from typing import Optional, Tuple
-import pandas as pd
-import numpy as np
+from typing import Tuple
 
+import numpy as np
+import pandas as pd
 
 # ==================== 移动平均类 ====================
+
 
 def ma(series: pd.Series, window: int) -> pd.Series:
     """
     简单移动平均线
-    
+
     Args:
         series: 数据序列
         window: 窗口大小
-    
+
     Returns:
         移动平均序列
     """
@@ -32,11 +33,11 @@ def ma(series: pd.Series, window: int) -> pd.Series:
 def ema(series: pd.Series, span: int) -> pd.Series:
     """
     指数移动平均线
-    
+
     Args:
         series: 数据序列
         span: 周期
-    
+
     Returns:
         EMA序列
     """
@@ -53,38 +54,35 @@ def sma(series: pd.Series, window: int) -> pd.Series:
 def wma(series: pd.Series, window: int) -> pd.Series:
     """
     加权移动平均
-    
+
     Args:
         series: 数据序列
         window: 窗口大小
-    
+
     Returns:
         WMA序列
     """
     weights = np.arange(1, window + 1)
     return series.rolling(window=window).apply(
-        lambda x: np.dot(x, weights) / weights.sum(),
-        raw=True
+        lambda x: np.dot(x, weights) / weights.sum(), raw=True
     )
 
 
 # ==================== 趋势类 ====================
 
+
 def macd(
-    close: pd.Series,
-    fast: int = 12,
-    slow: int = 26,
-    signal: int = 9
+    close: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9
 ) -> Tuple[pd.Series, pd.Series, pd.Series]:
     """
     MACD指标
-    
+
     Args:
         close: 收盘价序列
         fast: 快线周期
         slow: 慢线周期
         signal: 信号线周期
-    
+
     Returns:
         (DIF, DEA, MACD柱)
     """
@@ -97,18 +95,16 @@ def macd(
 
 
 def boll(
-    close: pd.Series,
-    window: int = 20,
-    num_std: float = 2.0
+    close: pd.Series, window: int = 20, num_std: float = 2.0
 ) -> Tuple[pd.Series, pd.Series, pd.Series]:
     """
     布林带
-    
+
     Args:
         close: 收盘价序列
         window: 窗口大小
         num_std: 标准差倍数
-    
+
     Returns:
         (上轨, 中轨, 下轨)
     """
@@ -124,18 +120,18 @@ def sar(
     low: pd.Series,
     af_start: float = 0.02,
     af_increment: float = 0.02,
-    af_max: float = 0.2
+    af_max: float = 0.2,
 ) -> pd.Series:
     """
     抛物线SAR
-    
+
     Args:
         high: 最高价序列
         low: 最低价序列
         af_start: 起始加速因子
         af_increment: 加速因子增量
         af_max: 最大加速因子
-    
+
     Returns:
         SAR值序列
     """
@@ -144,14 +140,14 @@ def sar(
     ep = high.iloc[0]
     af = af_start
     trend = 1
-    
+
     sar.iloc[0] = low.iloc[0]
-    
+
     for i in range(1, length):
-        sar.iloc[i] = sar.iloc[i-1] + af * (ep - sar.iloc[i-1])
-        
+        sar.iloc[i] = sar.iloc[i - 1] + af * (ep - sar.iloc[i - 1])
+
         if trend == 1:
-            sar.iloc[i] = min(sar.iloc[i], low.iloc[i-1], low.iloc[i])
+            sar.iloc[i] = min(sar.iloc[i], low.iloc[i - 1], low.iloc[i])
             if low.iloc[i] < sar.iloc[i]:
                 trend = -1
                 sar.iloc[i] = ep
@@ -162,7 +158,7 @@ def sar(
                     ep = high.iloc[i]
                     af = min(af + af_increment, af_max)
         else:
-            sar.iloc[i] = max(sar.iloc[i], high.iloc[i-1], high.iloc[i])
+            sar.iloc[i] = max(sar.iloc[i], high.iloc[i - 1], high.iloc[i])
             if high.iloc[i] > sar.iloc[i]:
                 trend = 1
                 sar.iloc[i] = ep
@@ -172,33 +168,32 @@ def sar(
                 if low.iloc[i] < ep:
                     ep = low.iloc[i]
                     af = min(af + af_increment, af_max)
-    
+
     return sar
 
 
 # ==================== 动量类 ====================
 
+
 def rsi(close: pd.Series, window: int = 14) -> pd.Series:
     """
     相对强弱指标
-    
+
     Args:
         close: 收盘价序列
         window: 窗口大小
-    
+
     Returns:
         RSI序列 (0-100)
     """
     delta = close.diff()
     gain = delta.clip(lower=0).rolling(window=window).mean()
     loss = (-delta.clip(upper=0)).rolling(window=window).mean()
-    with np.errstate(divide='ignore', invalid='ignore'):
-        rs = gain / loss
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rs = np.where(loss == 0, np.where(gain == 0, 1.0, np.inf), gain / loss)
         rsi_value = 100 - (100 / (1 + rs))
-        rsi_value = rsi_value.where(~((gain == 0) & (loss == 0)), 50)
-        rsi_value = rsi_value.fillna(100)
         rsi_value = rsi_value.clip(0, 100)
-    return rsi_value
+    return pd.Series(rsi_value, index=close.index)
 
 
 def kdj(
@@ -207,11 +202,11 @@ def kdj(
     close: pd.Series,
     n: int = 9,
     m1: int = 3,
-    m2: int = 3
+    m2: int = 3,
 ) -> Tuple[pd.Series, pd.Series, pd.Series]:
     """
     KDJ随机指标
-    
+
     Args:
         high: 最高价序列
         low: 最低价序列
@@ -219,35 +214,34 @@ def kdj(
         n: RSV周期
         m1: K值平滑周期
         m2: D值平滑周期
-    
+
     Returns:
         (K, D, J)
     """
     low_n = low.rolling(window=n).min()
     high_n = high.rolling(window=n).max()
     denom = high_n - low_n
-    rsv = pd.Series(np.where(denom == 0, 50, (close - low_n) / denom * 100), index=close.index)
-    k = rsv.ewm(alpha=1/m1, adjust=False).mean()
-    d = k.ewm(alpha=1/m2, adjust=False).mean()
+    rsv = pd.Series(
+        np.where(denom == 0, 50, (close - low_n) / denom * 100), index=close.index
+    )
+    k = rsv.ewm(alpha=1 / m1, adjust=False).mean()
+    d = k.ewm(alpha=1 / m2, adjust=False).mean()
     j = 3 * k - 2 * d
     return k, d, j
 
 
 def wr(
-    high: pd.Series,
-    low: pd.Series,
-    close: pd.Series,
-    window: int = 14
+    high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
 ) -> pd.Series:
     """
     威廉指标
-    
+
     Args:
         high: 最高价序列
         low: 最低价序列
         close: 收盘价序列
         window: 窗口大小
-    
+
     Returns:
         WR序列 (-100 to 0)
     """
@@ -258,47 +252,44 @@ def wr(
 
 
 def cci(
-    high: pd.Series,
-    low: pd.Series,
-    close: pd.Series,
-    window: int = 14
+    high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
 ) -> pd.Series:
     """
     顺势指标
-    
+
     Args:
         high: 最高价序列
         low: 最低价序列
         close: 收盘价序列
         window: 窗口大小
-    
+
     Returns:
         CCI序列
     """
     tp = (high + low + close) / 3
     ma_tp = tp.rolling(window=window).mean()
-    md = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
+    md = tp.rolling(window=window).apply(
+        lambda x: np.abs(x - x.mean()).mean(), raw=True
+    )
     cci_value = (tp - ma_tp) / (0.015 * md.replace(0, np.nan))
     return cci_value
 
 
 # ==================== 波动率类 ====================
 
+
 def atr(
-    high: pd.Series,
-    low: pd.Series,
-    close: pd.Series,
-    window: int = 14
+    high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
 ) -> pd.Series:
     """
     平均真实波幅
-    
+
     Args:
         high: 最高价序列
         low: 最低价序列
         close: 收盘价序列
         window: 窗口大小
-    
+
     Returns:
         ATR序列
     """
@@ -312,12 +303,12 @@ def atr(
 def volatility(close: pd.Series, window: int = 20, annualize: bool = True) -> pd.Series:
     """
     历史波动率
-    
+
     Args:
         close: 收盘价序列
         window: 窗口大小
         annualize: 是否年化
-    
+
     Returns:
         波动率序列
     """
@@ -330,14 +321,15 @@ def volatility(close: pd.Series, window: int = 20, annualize: bool = True) -> pd
 
 # ==================== 成交量类 ====================
 
+
 def obv(close: pd.Series, volume: pd.Series) -> pd.Series:
     """
     能量潮指标
-    
+
     Args:
         close: 收盘价序列
         volume: 成交量序列
-    
+
     Returns:
         OBV序列
     """
@@ -346,19 +338,15 @@ def obv(close: pd.Series, volume: pd.Series) -> pd.Series:
     return (volume * direction).cumsum()
 
 
-def vwma(
-    close: pd.Series,
-    volume: pd.Series,
-    window: int = 20
-) -> pd.Series:
+def vwma(close: pd.Series, volume: pd.Series, window: int = 20) -> pd.Series:
     """
     成交量加权移动平均
-    
+
     Args:
         close: 收盘价序列
         volume: 成交量序列
         window: 窗口大小
-    
+
     Returns:
         VWMA序列
     """
@@ -371,41 +359,42 @@ def mfi(
     low: pd.Series,
     close: pd.Series,
     volume: pd.Series,
-    window: int = 14
+    window: int = 14,
 ) -> pd.Series:
     """
     资金流量指标
-    
+
     Args:
         high: 最高价序列
         low: 最低价序列
         close: 收盘价序列
         volume: 成交量序列
         window: 窗口大小
-    
+
     Returns:
         MFI序列 (0-100)
     """
     tp = (high + low + close) / 3
     mf = tp * volume
-    
+
     positive_mf = mf.where(tp > tp.shift(1), 0).rolling(window=window).sum()
     negative_mf = mf.where(tp < tp.shift(1), 0).rolling(window=window).sum()
-    
+
     mfi_value = 100 - (100 / (1 + positive_mf / negative_mf))
     return mfi_value
 
 
 # ==================== 形态类 ====================
 
+
 def cross_up(series1: pd.Series, series2: pd.Series) -> pd.Series:
     """
     上穿信号
-    
+
     Args:
         series1: 序列1
         series2: 序列2
-    
+
     Returns:
         布尔序列，True表示上穿
     """
@@ -415,11 +404,11 @@ def cross_up(series1: pd.Series, series2: pd.Series) -> pd.Series:
 def cross_down(series1: pd.Series, series2: pd.Series) -> pd.Series:
     """
     下穿信号
-    
+
     Args:
         series1: 序列1
         series2: 序列2
-    
+
     Returns:
         布尔序列，True表示下穿
     """
@@ -429,11 +418,11 @@ def cross_down(series1: pd.Series, series2: pd.Series) -> pd.Series:
 def highest(series: pd.Series, window: int) -> pd.Series:
     """
     滚动最高值
-    
+
     Args:
         series: 数据序列
         window: 窗口大小
-    
+
     Returns:
         滚动最高值
     """
@@ -443,11 +432,11 @@ def highest(series: pd.Series, window: int) -> pd.Series:
 def lowest(series: pd.Series, window: int) -> pd.Series:
     """
     滚动最低值
-    
+
     Args:
         series: 数据序列
         window: 窗口大小
-    
+
     Returns:
         滚动最低值
     """
@@ -466,14 +455,15 @@ def llv(low: pd.Series, window: int) -> pd.Series:
 
 # ==================== 其他 ====================
 
+
 def bias(close: pd.Series, window: int) -> pd.Series:
     """
     乖离率
-    
+
     Args:
         close: 收盘价序列
         window: 窗口大小
-    
+
     Returns:
         BIAS序列
     """
@@ -484,11 +474,11 @@ def bias(close: pd.Series, window: int) -> pd.Series:
 def roc(close: pd.Series, window: int = 12) -> pd.Series:
     """
     变动率指标
-    
+
     Args:
         close: 收盘价序列
         window: 窗口大小
-    
+
     Returns:
         ROC序列
     """
@@ -498,11 +488,11 @@ def roc(close: pd.Series, window: int = 12) -> pd.Series:
 def momentum(close: pd.Series, window: int = 10) -> pd.Series:
     """
     动量指标
-    
+
     Args:
         close: 收盘价序列
         window: 窗口大小
-    
+
     Returns:
         动量序列
     """
@@ -510,29 +500,26 @@ def momentum(close: pd.Series, window: int = 10) -> pd.Series:
 
 
 def adx(
-    high: pd.Series,
-    low: pd.Series,
-    close: pd.Series,
-    window: int = 14
+    high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
 ) -> Tuple[pd.Series, pd.Series, pd.Series]:
     """
     平均趋向指标
-    
+
     Args:
         high: 最高价序列
         low: 最低价序列
         close: 收盘价序列
         window: 窗口大小
-    
+
     Returns:
         (ADX, +DI, -DI)
     """
     up_move = high - high.shift(1)
     down_move = low.shift(1) - low
-    
+
     plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0)
     minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0)
-    
+
     tr_val = atr(high, low, close, 1) * 1  # TR = ATR with window=1
 
     # Wilder smoothing: ewm(alpha=1/window) is equivalent to Wilder's moving average
@@ -542,22 +529,19 @@ def adx(
 
     plus_di = 100 * smoothed_plus_dm / smoothed_tr
     minus_di = 100 * smoothed_minus_dm / smoothed_tr
-    
+
     dx = 100 * abs(plus_di - minus_di) / (plus_di + minus_di)
     adx_val = ma(dx, window)
-    
+
     return adx_val, plus_di, minus_di
 
 
 def dmi(
-    high: pd.Series,
-    low: pd.Series,
-    close: pd.Series,
-    window: int = 14
+    high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
 ) -> Tuple[pd.Series, pd.Series]:
     """
     动向指标（简化版，只返回+DI和-DI）
-    
+
     Returns:
         (+DI, -DI)
     """
