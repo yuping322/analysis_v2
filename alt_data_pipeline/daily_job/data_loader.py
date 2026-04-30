@@ -140,14 +140,12 @@ class DataLoader:
             logger.warning("Failed to load north money: %s", e)
 
     def _load_north_holdings(self, symbols: List[str], date: str) -> None:
-        # tushare hk_hold 接口频率限制 2次/分钟，必须串行+延时
-        for i, symbol in enumerate(symbols):
-            try:
-                self._ds().get_north_money_holdings(symbol, end_date=date)
-            except Exception as e:
-                logger.debug("Failed to load north holdings for %s: %s", symbol, e)
-            if i < len(symbols) - 1:
-                time.sleep(31)
+        # Router 优先走 akshare/eastmoney，最后才走 tushare（限流 2次/分钟）
+        # 改为并行加载，适配主流数据源
+        self._parallel_map(
+            lambda symbol: self._ds().get_north_money_holdings(symbol, end_date=date),
+            symbols, "north_holdings",
+        )
 
     def _load_industry(self, symbols: List[str]) -> None:
         try:

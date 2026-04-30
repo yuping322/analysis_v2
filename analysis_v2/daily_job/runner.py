@@ -124,6 +124,9 @@ def run_range(
 ) -> dict:
     """连续多天执行日批因子计算，共享进程内缓存
 
+    策略：预先以最后日期 + 足够回溯天数一次性加载全部数据，
+    然后逐日期计算因子。Router 内存缓存确保后续日期复用数据。
+
     Args:
         start_date: 开始日期 YYYY-MM-DD
         end_date: 结束日期 YYYY-MM-DD
@@ -141,6 +144,23 @@ def run_range(
 
     store = FactorStore(FACTOR_CACHE_DIR)
 
+    # Step 0: 预加载全部数据
+    # 1) 非日期相关数据源（financial, industry, stock_info, dividend, north_holdings 等）
+    #    只加载一次，Router 内存缓存后续全部复用
+    # 2) 日期相关数据源（daily, valuation）用最远日期 + 最大 count 加载一次，
+    #    然后为每个日期预热缓存 key，确保因子计算时零 API 调用
+    last_date = dates[-1] if dates else end_date
+    logger.info("Preloading all data sources (phase 1: bulk load for date=%s)", last_date)
+    preload_start = time.time()
+    loader = DataLoader()
+    loader.load_all(last_date, symbols)
+    logger.info("Bulk preload complete in %.1fs", time.time() - preload_start)
+
+    logger.info("Pre-warming per-date daily/valuation caches for %d dates", len(dates))
+    warm_start = time.time()
+    _warm_date_caches(dates, symbols)
+    logger.info("Per-date cache warm complete in %.1fs", time.time() - warm_start)
+
     results = []
     for i, date in enumerate(dates):
         logger.info("\n[%d/%d] Processing date: %s", i + 1, len(dates), date)
@@ -149,14 +169,6 @@ def run_range(
             meta = store.read_meta(date)
             logger.info("Factor cache already exists for %s, skipping. Meta: %s", date, meta)
             results.append({"status": "already_exists", "date": date, "meta": meta})
-            continue
-
-        loader = DataLoader()
-        loader.load_all(date, symbols)
-
-        if not loader.has_data:
-            logger.error("No daily data loaded for %s, skipping", date)
-            results.append({"status": "error", "reason": "no_daily_data", "date": date})
             continue
 
         from ..factors.qlib_factors import clear_qlib_cache
@@ -198,6 +210,58 @@ def _get_trading_dates(start_date: str, end_date: str) -> List[str]:
             dates.append(current.strftime("%Y-%m-%d"))
         current += timedelta(days=1)
     return dates
+
+
+def _warm_date_caches(dates: List[str], symbols: List[str]) -> None:
+    """为每个日期的 daily 数据预热 Router 缓存（零 API 调用）。
+
+    策略：从预加载的全量数据（end_date=last_date, count=400）中切片，
+    直接写入 Router 缓存。因子和 format_raw_data 都能零开销命中。
+
+    Args:
+        dates: 交易日列表
+        symbols: 股票代码列表
+    """
+    from ..data.abstract_data_source import DataSourceContext
+    from ..core.cache.memory import make_cache_key
+    import pandas as pd
+
+    ds = DataSourceContext.get_data_source()
+    last_date = dates[-1] if dates else None
+    if not last_date:
+        return
+
+    warm_entries = {}
+    for symbol in symbols:
+        # 命中预加载缓存，零 API 调用
+        full_data = ds.get_stock_daily(symbol, end_date=last_date, count=400, adjust="qfq")
+        if full_data.empty:
+            continue
+
+        for date in dates:
+            date_ts = pd.Timestamp(date)
+            subset = full_data[full_data.index <= date_ts]
+            if len(subset) == 0:
+                continue
+
+            # 因子使用的 key: count=300 (fetch_count = max(250+50, 250))
+            sliced_300 = subset.tail(300).copy()
+            key_300 = make_cache_key("get_stock_daily", symbol, end_date=date, count=300, adjust="qfq")
+            warm_entries[key_300] = sliced_300
+
+            # format_raw_data 使用的 key: count=400
+            sliced_400 = subset.tail(400).copy()
+            key_400 = make_cache_key("get_stock_daily", symbol, end_date=date, count=400, adjust="qfq")
+            warm_entries[key_400] = sliced_400
+
+    if warm_entries:
+        # 利用 AutoDataSource.warm() 批量写入 Router 内部缓存
+        if hasattr(ds, 'warm'):
+            ds.warm(warm_entries)
+            logger.info("  Warmed %d cache entries for %d symbols × %d dates",
+                        len(warm_entries), len(symbols), len(dates))
+        else:
+            logger.warning("  DataSource has no warm() method, per-date cache warm skipped")
 
 
 def _compute_one_day(

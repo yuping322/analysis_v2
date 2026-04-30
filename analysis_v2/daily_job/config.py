@@ -51,10 +51,13 @@ def _load_hs300_symbols():
         return ["000001.SZ", "000002.SZ", "600000.SH"]
 
 def _load_all_registered_factors():
-    """懒加载获取全部注册因子"""
+    """懒加载获取全部注册因子（排除日内因子，不下载分钟数据）"""
     try:
         from ..factors import FactorRegistry
-        return FactorRegistry.list_factors()
+        all_factors = FactorRegistry.list_factors()
+        return [f for f in all_factors
+                if FactorRegistry._factors.get(f) is not None
+                and FactorRegistry._factors[f].category != "intraday"]
     except Exception as e:
         logger.debug("_load_all_registered_factors: failed to load factors: %s", e)
         return []
@@ -62,7 +65,7 @@ def _load_all_registered_factors():
 ALL_INDICES_SYMBOLS = _load_all_indices_symbols()
 HS300_SYMBOLS = _load_hs300_symbols()
 
-ALL_FACTORS = _load_all_registered_factors()  # 全量1050个因子
+ALL_FACTORS = _load_all_registered_factors()  # 全量因子（排除分钟/日内因子）
 DEFAULT_SYMBOLS = ["000001.SZ", "000002.SZ", "600000.SH", "600016.SH", "600019.SH"]  # 5只股票
 
 POSTPROCESS = {

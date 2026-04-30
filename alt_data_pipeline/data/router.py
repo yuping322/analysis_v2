@@ -143,7 +143,7 @@ _METHOD_PRIORITY = {
     "get_dividend": ["eastmoney", "lixinger", "tushare", "akshare"],
 
     "get_north_money": ["akshare", "eastmoney", "jk2bt", "lixinger"],
-    "get_north_money_holdings": ["tushare", "akshare", "eastmoney", "jk2bt", "lixinger"],
+    "get_north_money_holdings": ["akshare", "eastmoney", "jk2bt", "lixinger", "tushare"],
     "get_money_flow": ["akshare", "eastmoney", "jk2bt", "lixinger"],
 
     "get_bond_yield": ["akshare", "lixinger"],
