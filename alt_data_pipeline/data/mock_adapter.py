@@ -2526,6 +2526,63 @@ class MockDataSource(AbstractDataSource):
         df = pd.DataFrame(data).set_index("公告日期")
         return df.sort_index()
 
+    def get_news_data(self, source_id: str, limit: int = 50) -> pd.DataFrame:
+        """获取新闻数据（Mock）"""
+        rng = self._get_symbol_rng(source_id, "news")
+
+        # 模拟不同新闻源的特点
+        source_configs = {
+            "zhihu": {"topics": ["科技", "投资", "生活", "教育"], "avg_length": 30},
+            "v2ex": {"topics": ["编程", "科技", "创业", "讨论"], "avg_length": 25},
+            "weibo": {"topics": ["热点", "娱乐", "社会", "体育"], "avg_length": 20},
+            "wallstreetcn": {"topics": ["财经", "股票", "基金", "宏观"], "avg_length": 35},
+            "36kr": {"topics": ["创业", "科技", "投资", "商业"], "avg_length": 28},
+            "hackernews": {"topics": ["技术", "创业", "AI", "编程"], "avg_length": 22},
+        }
+
+        config = source_configs.get(source_id, {"topics": ["综合"], "avg_length": 25})
+        topics = config["topics"]
+        avg_length = config["avg_length"]
+
+        news_items = []
+        for i in range(min(limit, rng.randint(10, 60))):
+            topic = rng.choice(topics)
+            title_length = max(5, int(rng.normal(avg_length, 5)))
+            words = ["的", "了", "是", "在", "有", "和", "这", "那", "我", "你", "他", "它", "我们", "你们", "他们"]
+            title = "".join(rng.choice(words, title_length))
+
+            # 生成随机ID
+            news_id = f"{source_id}_{rng.randint(1000000, 9999999)}"
+
+            # 生成URL
+            url = f"https://{source_id}.com/article/{news_id}"
+
+            # 发布时间（最近24小时内）
+            hours_ago = rng.uniform(0, 24)
+            pub_date = pd.Timestamp.now() - pd.Timedelta(hours=hours_ago)
+
+            news_items.append({
+                "id": news_id,
+                "title": f"[{topic}] {title}",
+                "url": url,
+                "pub_date": pub_date,
+                "extra": f'{{"topic": "{topic}", "source": "{source_id}"}}',
+            })
+
+        return pd.DataFrame(news_items)
+
+    def get_news_sources(self) -> pd.DataFrame:
+        """获取新闻源列表（Mock）"""
+        sources = [
+            {"source_id": "zhihu", "name": "知乎", "column": "china", "type": "hottest", "interval": 600000, "home": "https://www.zhihu.com"},
+            {"source_id": "v2ex", "name": "V2EX", "column": "tech", "type": "hottest", "interval": 600000, "home": "https://v2ex.com"},
+            {"source_id": "weibo", "name": "微博", "column": "china", "type": "hottest", "interval": 120000, "home": "https://weibo.com"},
+            {"source_id": "wallstreetcn", "name": "华尔街见闻", "column": "finance", "type": "realtime", "interval": 300000, "home": "https://wallstreetcn.com"},
+            {"source_id": "36kr", "name": "36氪", "column": "tech", "type": "realtime", "interval": 600000, "home": "https://36kr.com"},
+            {"source_id": "hackernews", "name": "Hacker News", "column": "tech", "type": "hottest", "interval": 600000, "home": "https://news.ycombinator.com"},
+        ]
+        return pd.DataFrame(sources)
+
 
 def init_mock_data_source(seed: int = 42) -> None:
     """

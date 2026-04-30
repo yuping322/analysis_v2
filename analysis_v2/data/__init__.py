@@ -34,6 +34,12 @@ try:
 except ImportError:
     JoinQuantDataSource = None  # type: ignore
 
+# JoinQuant CLI 适配器（通过 JS CLI 调用 Notebook）
+try:
+    from .joinquant_cli_adapter import JoinQuantCLIAdapter
+except ImportError:
+    JoinQuantCLIAdapter = None  # type: ignore
+
 # BigQuant 适配器（通过 CLI）
 try:
     from .bigquant_data_adapter import BigQuantDataSource
@@ -52,7 +58,7 @@ try:
 except ImportError:
     THSQuantDataSource = None  # type: ignore
 
-# RiceQuant 适配器
+# RiceQuant 适配器（通过 JS CLI 调用 Notebook）
 from .ricequant_adapter import RiceQuantDataSource
 
 # 自动初始化数据源
@@ -75,6 +81,8 @@ elif DEFAULT_DATA_SOURCE == "jk2bt":
     DataSourceContext.set_data_source(Jk2btDataAdapter())
 elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
     DataSourceContext.set_data_source(JoinQuantDataSource())
+elif DEFAULT_DATA_SOURCE == "joinquant_cli" and JoinQuantCLIAdapter is not None:
+    DataSourceContext.set_data_source(JoinQuantCLIAdapter())
 elif DEFAULT_DATA_SOURCE == "ricequant":
     DataSourceContext.set_data_source(RiceQuantDataSource())
 elif DEFAULT_DATA_SOURCE == "bigquant" and BigQuantDataSource is not None:
@@ -142,5 +150,7 @@ __all__ = [
     "TushareDataSource",
     "EFinanceDataSource",
     "JoinQuantDataSource",
+    "JoinQuantCLIAdapter",
     "RiceQuantDataSource",
+    "BigQuantDataSource",
 ] + _API_METHODS

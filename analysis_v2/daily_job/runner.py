@@ -213,10 +213,11 @@ def _get_trading_dates(start_date: str, end_date: str) -> List[str]:
 
 
 def _warm_date_caches(dates: List[str], symbols: List[str]) -> None:
-    """为每个日期的 daily 数据预热 Router 缓存（零 API 调用）。
+    """为所有日期相关数据预热 Router 缓存（零 API 调用）。
 
-    策略：从预加载的全量数据（end_date=last_date, count=400）中切片，
-    直接写入 Router 缓存。因子和 format_raw_data 都能零开销命中。
+    策略：从预加载的全量数据中切片/复制，直接写入 Router 缓存。
+    覆盖 get_stock_daily、get_valuation、get_north_money_holdings 等
+    被因子和 format_raw_data 以不同 end_date 参数调用的情况。
 
     Args:
         dates: 交易日列表
@@ -233,29 +234,45 @@ def _warm_date_caches(dates: List[str], symbols: List[str]) -> None:
 
     warm_entries = {}
     for symbol in symbols:
-        # 命中预加载缓存，零 API 调用
+        # === 1. get_stock_daily：切片预热 ===
+        # Router 传参: (symbol, start_date, end_date, count, adjust)
         full_data = ds.get_stock_daily(symbol, end_date=last_date, count=400, adjust="qfq")
-        if full_data.empty:
-            continue
+        if not full_data.empty:
+            for date in dates:
+                date_ts = pd.Timestamp(date)
+                subset = full_data[full_data.index <= date_ts]
+                if len(subset) == 0:
+                    continue
+                # 因子 key: (symbol, None, date, 300, "qfq")
+                key = make_cache_key("get_stock_daily", symbol, None, date, 300, "qfq")
+                warm_entries[key] = subset.tail(300).copy()
+                # format_raw_data key: (symbol, None, date, 400, "qfq")
+                key = make_cache_key("get_stock_daily", symbol, None, date, 400, "qfq")
+                warm_entries[key] = subset.tail(400).copy()
 
-        for date in dates:
-            date_ts = pd.Timestamp(date)
-            subset = full_data[full_data.index <= date_ts]
-            if len(subset) == 0:
-                continue
+        # === 2. get_valuation：切片预热 ===
+        # Router 传参: (symbol, start_date, end_date)
+        full_val = ds.get_valuation(symbol, end_date=last_date)
+        if not full_val.empty:
+            for date in dates:
+                date_ts = pd.Timestamp(date)
+                subset = full_val[full_val.index <= date_ts]
+                if len(subset) == 0:
+                    continue
+                # style_value 因子 key: (symbol, None, date)
+                key = make_cache_key("get_valuation", symbol, None, date)
+                warm_entries[key] = subset.tail(300).copy()
 
-            # 因子使用的 key: count=300 (fetch_count = max(250+50, 250))
-            sliced_300 = subset.tail(300).copy()
-            key_300 = make_cache_key("get_stock_daily", symbol, end_date=date, count=300, adjust="qfq")
-            warm_entries[key_300] = sliced_300
-
-            # format_raw_data 使用的 key: count=400
-            sliced_400 = subset.tail(400).copy()
-            key_400 = make_cache_key("get_stock_daily", symbol, end_date=date, count=400, adjust="qfq")
-            warm_entries[key_400] = sliced_400
+        # === 3. get_north_money_holdings：复制预热 ===
+        # Router 传参: (symbol, start_date, end_date)
+        full_north = ds.get_north_money_holdings(symbol)
+        if not full_north.empty:
+            for date in dates:
+                # northbound 因子 key: (symbol, None, date)
+                key = make_cache_key("get_north_money_holdings", symbol, None, date)
+                warm_entries[key] = full_north.copy()
 
     if warm_entries:
-        # 利用 AutoDataSource.warm() 批量写入 Router 内部缓存
         if hasattr(ds, 'warm'):
             ds.warm(warm_entries)
             logger.info("  Warmed %d cache entries for %d symbols × %d dates",

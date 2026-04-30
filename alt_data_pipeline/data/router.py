@@ -127,6 +127,7 @@ _DEFAULT_PRIORITY = {
     "northbound": ["akshare", "lixinger"],
     "industry": ["akshare", "eastmoney", "lixinger"],
     "auxiliary": ["eastmoney", "akshare", "lixinger", "tushare", "efinance"],
+    "news": ["newsnow"],
 }
 
 
@@ -279,6 +280,9 @@ class AutoDataSource(AbstractDataSource):
                 elif source_name == "jk2bt":
                     from .jk2bt_data_adapter import Jk2btDataAdapter
                     self._sources[source_name] = Jk2btDataAdapter()
+                elif source_name == "newsnow":
+                    from .newsnow_adapter import NewsNowDataSource
+                    self._sources[source_name] = NewsNowDataSource()
             except Exception as e:
                 logger.warning("Failed to initialize %s: %s", source_name, e)
                 self._init_errors[source_name] = str(e)
@@ -669,6 +673,12 @@ class AutoDataSource(AbstractDataSource):
 
     def get_shareholder_changes(self, symbol, start_date=None, end_date=None):
         return self._try_sources("auxiliary", "get_shareholder_changes", symbol, start_date, end_date)
+
+    def get_news_data(self, source_id, limit=50):
+        return self._try_sources("news", "get_news_data", source_id, limit, _result_type=pd.DataFrame)
+
+    def get_news_sources(self):
+        return self._try_sources("news", "get_news_sources", _result_type=pd.DataFrame)
 
 
 def init_auto_data_source() -> None:

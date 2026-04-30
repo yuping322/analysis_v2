@@ -1033,6 +1033,45 @@ class AbstractDataSource(ABC):
         """获取股东增减持数据"""
         ...
 
+    # =========================================================================
+    # 第十三类：新闻数据 (2个)
+    # =========================================================================
+
+    def get_news_data(
+        self,
+        source_id: str,
+        limit: int = 50,
+    ) -> pd.DataFrame:
+        """获取新闻数据
+
+        Args:
+            source_id: 新闻源ID，如 "zhihu", "v2ex", "weibo"
+            limit: 获取新闻条数上限
+
+        Returns:
+            DataFrame，列包括:
+                - id: 新闻ID
+                - title: 标题
+                - url: 链接
+                - pub_date: 发布时间
+                - extra: 额外信息（JSON字符串）
+        """
+        return pd.DataFrame()
+
+    def get_news_sources(self) -> pd.DataFrame:
+        """获取所有可用新闻源列表
+
+        Returns:
+            DataFrame，列包括:
+                - source_id: 新闻源ID
+                - name: 新闻源名称
+                - column: 分类（tech, finance, china, world）
+                - type: 类型（hottest, realtime）
+                - interval: 更新间隔（毫秒）
+                - home: 主页URL
+        """
+        return pd.DataFrame()
+
 
 class DataSourceContext:
     """数据源上下文管理器

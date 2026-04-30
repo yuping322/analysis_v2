@@ -1,345 +1,316 @@
-"""JoinQuant CLI 数据源实现
+"""JoinQuant (聚宽) CLI 数据源实现
 
-通过调用 joinquant_data_cli.js 执行数据获取操作。
-用于在本地环境（无 jqdata/jqdatasdk）下通过 Notebook 执行 API。
+通过 JS CLI 调用 JoinQuant Notebook 环境获取数据。
+需要先配置 JoinQuant session 才能使用。
 
 使用方法:
-    from analysis_v2.data.joinquant_cli_adapter import JoinQuantCLIDataSource
-
-    ds = JoinQuantCLIDataSource()
-    df = ds.get_stock_daily("000001.XSHE", count=5)
+    from analysis_v2.data import JoinQuantCLIAdapter
+    ds = JoinQuantCLIAdapter()
+    df = ds.get_stock_daily("000001.XSHE", count=30)
 
 环境变量:
-    JOINQUANT_NOTEBOOK_URL     # Notebook URL
-    JOINQUANT_CLI_PATH          # CLI 脚本路径 (可选)
+    ANALYSIS_JOINQUANT_CLI_PATH       # joinquant_data_cli.js 路径
+    ANALYSIS_JOINQUANT_SESSION_FILE    # Session 文件路径
+    ANALYSIS_JOINQUANT_NOTEBOOK_URL    # Notebook URL (可选)
 """
 
 import json
 import logging
 import os
-import re
 import subprocess
-from io import StringIO
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Dict, List, Optional, Union
 
 import pandas as pd
 
+from .abstract_data_source import (
+    AbstractDataSource,
+    AdjustType,
+    FinancialTable,
+    IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
+)
+
 logger = logging.getLogger(__name__)
 
-# 默认 CLI 路径
-DEFAULT_CLI_PATH = "/Users/fengzhi/Downloads/git/testlixingren/skills/joinquant_notebook/data_source/joinquant_data_cli.js"
+
+def _get_cli_path() -> Path:
+    """获取 CLI 脚本路径"""
+    cli_path = os.getenv("ANALYSIS_JOINQUANT_CLI_PATH", "")
+    if cli_path and os.path.exists(cli_path):
+        return Path(cli_path)
+
+    skill_dir = os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))))
+    default_cli = os.path.join(skill_dir, "webcli", "data_source", "joinquant", "joinquant_data_cli.js")
+    if os.path.exists(default_cli):
+        return Path(default_cli)
+
+    raise FileNotFoundError(
+        "JoinQuant CLI 脚本未找到。"
+        "请设置 ANALYSIS_JOINQUANT_CLI_PATH 环境变量，"
+        "或确保存在 webcli/data_source/joinquant/joinquant_data_cli.js"
+    )
 
 
-def _parse_df_from_string(data_str: str) -> pd.DataFrame:
-    """从字符串解析 DataFrame"""
-    lines = data_str.strip().split("\n")
-    if not lines:
+def _run_cli(function_name: str, params: Dict, timeout: int = 120) -> Dict:
+    """调用 JoinQuant CLI 并返回 JSON 结果"""
+    cli_path = _get_cli_path()
+
+    cmd = [
+        "node",
+        str(cli_path),
+        "--function", function_name,
+        "--params", json.dumps(params, ensure_ascii=False),
+    ]
+
+    env = os.environ.copy()
+    session_file = os.getenv("ANALYSIS_JOINQUANT_SESSION_FILE", "")
+    if session_file:
+        env["JOINQUANT_SESSION_FILE"] = session_file
+
+    notebook_url = os.getenv("ANALYSIS_JOINQUANT_NOTEBOOK_URL", "")
+    if notebook_url:
+        env["JOINQUANT_NOTEBOOK_URL"] = notebook_url
+
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+        )
+
+        if result.returncode != 0:
+            logger.error("CLI error: %s", result.stderr)
+            return {"error": result.stderr.strip(), "function": function_name}
+
+        output = result.stdout.strip()
+        if not output:
+            return {"error": "No output from CLI", "function": function_name}
+
+        for line in reversed(output.split('\n')):
+            line = line.strip()
+            if line.startswith('{') or line.startswith('['):
+                try:
+                    return json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+
+        return {"error": f"无法解析输出: {output[:500]}", "function": function_name}
+
+    except subprocess.TimeoutExpired:
+        return {"error": "执行超时", "function": function_name}
+    except FileNotFoundError as e:
+        return {"error": str(e), "function": function_name}
+    except Exception as e:
+        return {"error": str(e), "function": function_name}
+
+
+def _parse_result(result: Dict, index_col: str = "date") -> pd.DataFrame:
+    """解析 CLI 返回结果为 DataFrame"""
+    if "error" in result and result["error"]:
+        logger.warning("CLI 调用失败: %s", result["error"])
         return pd.DataFrame()
 
-    # 尝试解析为制表符分隔的表格
-    try:
-        # 找到数据开始的位置（跳过索引列）
-        headers = lines[0].split()
-        if not headers:
-            return pd.DataFrame()
+    if "data" not in result:
+        return pd.DataFrame()
 
-        # 解析数据行
-        data = []
-        for line in lines[1:]:
-            parts = line.split()
-            if len(parts) >= len(headers):
-                data.append(parts[:len(headers)])
-
-        if data:
-            return pd.DataFrame(data, columns=headers)
-    except:
-        pass
+    data = result["data"]
+    if isinstance(data, list) and len(data) > 0:
+        df = pd.DataFrame(data)
+        columns = result.get("columns", [])
+        if columns and len(columns) == len(df.columns):
+            df.columns = columns
+        if index_col and index_col in df.columns:
+            df[index_col] = pd.to_datetime(df[index_col], errors="coerce")
+            df = df.set_index(index_col)
+        return df
+    elif isinstance(data, dict):
+        return pd.DataFrame([data])
+    elif isinstance(data, list) and len(data) == 0:
+        return pd.DataFrame()
 
     return pd.DataFrame()
 
 
-class JoinQuantCLIDataSource:
-    """JoinQuant CLI 数据源
+class JoinQuantCLIAdapter(AbstractDataSource):
+    """JoinQuant (聚宽) CLI 数据源实现
 
-    通过调用 Node.js CLI 执行 JoinQuant Notebook API。
-    适用于本地环境无 jqdata/jqdatasdk 的情况。
+    通过 JS CLI 调用 JoinQuant Notebook 环境获取数据。
+
+    支持的数据:
+    - 行情数据: get_stock_daily, get_stock_daily_batch, get_stock_minute
+    - 估值数据: get_valuation, get_index_valuation
+    - 财务数据: get_financial, get_finance_indicators, get_dividend
+    - 指数数据: get_index_daily, get_index_components
+    - 行业数据: get_industry_list, get_industry_classification
+    - 交易事件: get_market_spot, get_money_flow, get_dragon_tiger_list, get_limit_up_pool
+    - 辅助数据: get_trading_calendar, get_stock_info
+    - 公司事件: get_restricted_release
+    - 板块概念: get_concept_list, get_concept_constituents, get_stock_industry, get_st_stocks
+    - 基金可转债: get_etf_list, get_etf_hist, get_convert_bond_list, get_convert_bond_hist
+
+    不支持的数据（JoinQuant API 限制）:
+    - 集合竞价数据
+    - 国债收益率、北向资金
+    - 融资融券
+    - 龙虎榜统计、涨跌停统计
+    - 宏观数据
+    - 股东增减持
     """
 
-    def __init__(
-        self,
-        cli_path: Optional[str] = None,
-        notebook_url: Optional[str] = None,
-        timeout_ms: int = 120000,
-    ):
-        """初始化 CLI 数据源
+    def __init__(self):
+        self._available = self._check_available()
 
-        Args:
-            cli_path: joinquant_data_cli.js 路径，默认使用 skills/joinquant_notebook/data_source/
-            notebook_url: Notebook URL，默认从环境变量 JOINQUANT_NOTEBOOK_URL 获取
-            timeout_ms: 超时时间（毫秒），默认 120 秒
-        """
-        self.cli_path = cli_path or os.environ.get("JOINQUANT_CLI_PATH", DEFAULT_CLI_PATH)
-        self.notebook_url = notebook_url or os.environ.get("JOINQUANT_NOTEBOOK_URL", "")
-        self.timeout_ms = timeout_ms
-
-        if not os.path.exists(self.cli_path):
-            raise FileNotFoundError(f"CLI script not found: {self.cli_path}")
-
-    def _call_cli(self, function_name: str, params: Dict[str, Any]) -> Any:
-        """调用 CLI 并返回结果
-
-        Args:
-            function_name: API 函数名
-            params: 参数字典
-
-        Returns:
-            解析后的结果（DataFrame, list, dict 等）
-
-        Raises:
-            RuntimeError: CLI 调用失败
-        """
-        # 构建命令
-        node_cmd = [
-            "node",
-            self.cli_path,
-            "--function", function_name,
-            "--params", json.dumps(params, ensure_ascii=False),
-        ]
-
-        if self.notebook_url:
-            node_cmd.extend(["--notebook-url", self.notebook_url])
-
-        node_cmd.extend(["--timeout-ms", str(self.timeout_ms)])
-
-        logger.debug(f"Executing: {' '.join(node_cmd)}")
-
+    def _check_available(self) -> bool:
+        """检查 JoinQuant CLI 是否可用"""
         try:
-            result = subprocess.run(
-                node_cmd,
-                capture_output=True,
-                text=True,
-                timeout=self.timeout_ms // 1000 + 30,  # 加一些缓冲
-                cwd=os.path.dirname(self.cli_path),
+            cli_path = _get_cli_path()
+            return cli_path.exists()
+        except Exception:
+            return False
+
+    def is_available(self) -> bool:
+        return self._available
+
+    def _require_available(self):
+        if not self._available:
+            raise RuntimeError(
+                "JoinQuant CLI 数据源未初始化。"
+                "请配置 ANALYSIS_JOINQUANT_CLI_PATH 环境变量，"
+                "或确保 joinquant_data_cli.js 存在。"
             )
 
-            if result.returncode != 0:
-                logger.error(f"CLI error: {result.stderr}")
-                raise RuntimeError(f"CLI failed: {result.stderr}")
+    def _call(self, function: str, **kwargs) -> Dict:
+        """调用 CLI 并返回结果"""
+        self._require_available()
+        result = _run_cli(function, kwargs)
+        if "error" in result:
+            logger.warning("%s 调用失败: %s", function, result["error"])
+        return result
 
-            # 解析输出
-            output = result.stdout
-            return self._parse_output(output)
-
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f"CLI timeout after {self.timeout_ms}ms")
-        except Exception as e:
-            raise RuntimeError(f"CLI call failed: {e}")
-
-    def _parse_output(self, output: str) -> Any:
-        """解析 CLI 输出
-
-        输出格式:
-            __RESULT_TYPE__DataFrame
-            __RESULT_SHAPE__(5, 6)
-            __RESULT_DATA__
-            ...DataFrame string...
-
-        Returns:
-            DataFrame, dict, list 或 原始值
-        """
-        if not output.strip():
-            return None
-
-        # 清理输出 - 只保留最后一个 ======== 之后的内容
-        lines = output.split('\n')
-        clean_lines = []
-        skip = False
-        for line in lines:
-            if '==========' in line and '执行结果' not in line:
-                skip = True
-            if skip:
-                if '==========' in line and '执行结果' not in line:
-                    skip = False
-                continue
-            clean_lines.append(line)
-
-        output = '\n'.join(clean_lines)
-
-        # 检查是否是错误
-        if "__RESULT_ERROR__" in output:
-            lines = output.split("\n")
-            for i, line in enumerate(lines):
-                if "__RESULT_ERROR__" in line:
-                    error_msg = lines[i + 1] if i + 1 < len(lines) else "unknown error"
-                    raise RuntimeError(f"API error: {error_msg}")
-
-        # 解析结果
-        if "__RESULT_TYPE__" in output:
-            parts = output.split("__RESULT_DATA__")
-            if len(parts) >= 2:
-                header = parts[0].strip()
-                data_str = parts[1].strip()
-
-                if "DataFrame" in header:
-                    return _parse_df_from_string(data_str)
-
-                elif "dict" in header.lower():
-                    try:
-                        return json.loads(data_str)
-                    except:
-                        pass
-
-                elif "list" in header.lower():
-                    try:
-                        return json.loads(data_str)
-                    except:
-                        pass
-
-        return output
-
-    # =========================================================================
-    # 简化封装 - 直接映射到 CLI 方法
-    # =========================================================================
+    # ═══════════════════════════════════════════════════════
+    # 第一类：行情数据
+    # ═══════════════════════════════════════════════════════
 
     def get_stock_daily(
         self,
-        symbol: str,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
-        adjust: str = "qfq",
-    ) -> pd.DataFrame:
-        """获取单只股票的日线行情数据"""
-        params = {"symbol": symbol}
-        if start_date:
-            params["start_date"] = start_date
-        if end_date:
-            params["end_date"] = end_date
+        adjust: AdjustType = "qfq",
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        if isinstance(symbol, list):
+            kwargs = {
+                "symbols": symbol,
+                "start_date": start_date,
+                "end_date": end_date,
+                "count": count,
+                "adjust": adjust,
+            }
+            result = _run_cli("get_stock_daily_batch", kwargs)
+            if "error" in result:
+                return {s: pd.DataFrame() for s in symbol}
+            outputs = {}
+            for s in symbol:
+                outputs[s] = pd.DataFrame()
+            return outputs
+        kwargs = {"symbol": symbol, "adjust": adjust}
         if count:
-            params["count"] = count
-        params["adjust"] = adjust
-
-        result = self._call_cli("get_stock_daily", params)
-        if isinstance(result, pd.DataFrame):
-            return result
-        if isinstance(result, str):
-            parsed = _parse_df_from_string(result)
-            return parsed if not parsed.empty else pd.DataFrame()
-        return pd.DataFrame()
-
-    def get_all_securities(
-        self,
-        types: Optional[List[str]] = None,
-        date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        """获取股票列表"""
-        params = {}
-        if types:
-            params["types"] = types
+            kwargs["count"] = count
         else:
-            params["types"] = ["stock"]
-        if date:
-            params["date"] = date
+            if start_date:
+                kwargs["start_date"] = start_date
+            if end_date:
+                kwargs["end_date"] = end_date
+        result = _run_cli("get_stock_daily", kwargs)
+        return _parse_result(result)
 
-        result = self._call_cli("get_all_securities", params)
-        if isinstance(result, pd.DataFrame):
-            return result
-        if isinstance(result, str):
-            parsed = _parse_df_from_string(result)
-            return parsed if not parsed.empty else pd.DataFrame()
-        return pd.DataFrame()
-
-    def get_trade_days(
+    def get_stock_minute(
         self,
+        symbol: str,
+        date: str,
+        freq: MinuteFreq = "5min",
+    ) -> pd.DataFrame:
+        kwargs = {"symbol": symbol, "date": date, "freq": freq}
+        result = _run_cli("get_stock_minute", kwargs)
+        return _parse_result(result)
+
+    def get_call_auction(
+        self,
+        symbol: str,
+        date: str,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持集合竞价数据")
+
+    # ═══════════════════════════════════════════════════════
+    # 第二类：估值数据
+    # ═══════════════════════════════════════════════════════
+
+    def get_valuation(
+        self,
+        symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-        count: Optional[int] = None,
-    ) -> pd.DatetimeIndex:
-        """获取交易日列表"""
-        params = {}
-        if start_date:
-            params["start_date"] = start_date
-        if end_date:
-            params["end_date"] = end_date
-        if count:
-            params["count"] = count
-
-        result = self._call_cli("get_trade_days", params)
-        if isinstance(result, list):
-            return pd.DatetimeIndex(result)
-        if isinstance(result, str):
-            # 尝试解析
-            try:
-                # 简单的日期解析
-                dates = re.findall(r'\d{4}-\d{2}-\d{2}', result)
-                return pd.DatetimeIndex(dates)
-            except:
-                pass
-        return pd.DatetimeIndex([])
-
-    def get_index_stocks(self, index_symbol: str, date: Optional[str] = None) -> List[str]:
-        """获取指数成分股"""
-        params = {"index_symbol": index_symbol}
-        if date:
-            params["date"] = date
-
-        result = self._call_cli("get_index_components", params)
-        if isinstance(result, list):
+    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        if isinstance(symbol, list):
+            result = {}
+            for s in symbol:
+                result[s] = self.get_valuation(s, start_date, end_date)
             return result
-        if isinstance(result, str):
-            try:
-                return json.loads(result)
-            except:
-                pass
-        return []
+        kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
+        result = _run_cli("get_valuation", kwargs)
+        return _parse_result(result)
 
-    def get_industry(self, symbol: str) -> Dict:
-        """获取股票行业信息"""
-        params = {"symbol": symbol}
-        result = self._call_cli("get_stock_industry", params)
-        if isinstance(result, dict):
-            return result
-        if isinstance(result, str):
-            try:
-                return json.loads(result)
-            except:
-                pass
-        return {}
+    def get_index_valuation(
+        self,
+        index_symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        kwargs = {"index_symbol": index_symbol, "start_date": start_date, "end_date": end_date}
+        result = _run_cli("get_index_valuation", kwargs)
+        return _parse_result(result)
 
-    def get_money_flow(
+    # ═══════════════════════════════════════════════════════
+    # 第三类：财务数据
+    # ═══════════════════════════════════════════════════════
+
+    def get_financial(
+        self,
+        symbol: str,
+        table: FinancialTable = "income",
+        period: ReportPeriod = "quarterly",
+    ) -> pd.DataFrame:
+        kwargs = {"symbol": symbol, "table": table, "period": period}
+        result = _run_cli("get_financial", kwargs)
+        return _parse_result(result)
+
+    def get_finance_indicators(
         self,
         symbol: str,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        """获取资金流向"""
-        params = {"symbol": symbol}
-        if start_date:
-            params["start_date"] = start_date
-        if end_date:
-            params["end_date"] = end_date
+        kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
+        result = _run_cli("get_finance_indicators", kwargs)
+        return _parse_result(result)
 
-        result = self._call_cli("get_money_flow", params)
-        if isinstance(result, pd.DataFrame):
-            return result
-        if isinstance(result, str):
-            parsed = _parse_df_from_string(result)
-            return parsed if not parsed.empty else pd.DataFrame()
-        return pd.DataFrame()
-
-    def get_price(
+    def get_dividend(
         self,
-        security: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
-        frequency: str = "daily",
+        symbol: str,
     ) -> pd.DataFrame:
-        """获取行情数据 (get_price 的简化封装)"""
-        if frequency == "daily":
-            return self.get_stock_daily(security, start_date, end_date, count)
-        # 其他频率暂不支持
-        return pd.DataFrame()
+        kwargs = {"symbol": symbol}
+        result = _run_cli("get_dividend", kwargs)
+        return _parse_result(result)
+
+    # ═══════════════════════════════════════════════════════
+    # 第四类：指数与行业
+    # ═══════════════════════════════════════════════════════
 
     def get_index_daily(
         self,
@@ -348,111 +319,518 @@ class JoinQuantCLIDataSource:
         end_date: Optional[str] = None,
         count: Optional[int] = None,
     ) -> pd.DataFrame:
-        """获取指数日线行情"""
-        params = {"symbol": symbol}
-        if start_date:
-            params["start_date"] = start_date
-        if end_date:
-            params["end_date"] = end_date
+        kwargs = {"symbol": symbol}
         if count:
-            params["count"] = count
+            kwargs["count"] = count
+        else:
+            if start_date:
+                kwargs["start_date"] = start_date
+            if end_date:
+                kwargs["end_date"] = end_date
+        result = _run_cli("get_index_daily", kwargs)
+        return _parse_result(result)
 
-        result = self._call_cli("get_index_daily", params)
-        if isinstance(result, pd.DataFrame):
-            return result
-        if isinstance(result, str):
-            parsed = _parse_df_from_string(result)
-            return parsed if not parsed.empty else pd.DataFrame()
-        return pd.DataFrame()
+    def get_index_components(
+        self,
+        index_symbol: str,
+        date: str,
+    ) -> List[str]:
+        kwargs = {"index_symbol": index_symbol, "date": date}
+        result = _run_cli("get_index_components", kwargs)
+        if "data" in result:
+            return result["data"]
+        return []
 
-    # =========================================================================
-    # 测试方法
-    # =========================================================================
+    def get_industry_daily(
+        self,
+        industry_name: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持行业指数日线")
 
-    def test_connection(self) -> bool:
-        """测试连接是否正常"""
-        try:
-            df = self.get_all_securities(["stock"], "2024-01-02")
-            return not df.empty
-        except:
-            return False
+    def get_industry_list(
+        self,
+        level: IndustryLevel = "sw_l1",
+    ) -> List[str]:
+        kwargs = {"level": level}
+        result = _run_cli("get_industry_list", kwargs)
+        if "data" in result:
+            return result["data"]
+        return []
 
+    def get_industry_classification(
+        self,
+        symbols: List[str],
+        level: IndustryLevel = "sw_l1",
+    ) -> pd.DataFrame:
+        kwargs = {"symbols": symbols, "level": level}
+        result = _run_cli("get_industry_classification", kwargs)
+        return _parse_result(result)
 
-# ============================================================
-# 测试函数
-# ============================================================
+    # ═══════════════════════════════════════════════════════
+    # 第五类：宏观与情绪
+    # ═══════════════════════════════════════════════════════
 
-def test_cli_source():
-    """测试 CLI 数据源"""
-    import os
+    def get_bond_yield(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持国债收益率")
 
-    notebook_url = os.environ.get("JOINQUANT_NOTEBOOK_URL", "")
-    cli_path = os.environ.get(
-        "JOINQUANT_CLI_PATH",
-        DEFAULT_CLI_PATH
-    )
+    def get_market_spot(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        kwargs = {"date": date}
+        result = _run_cli("get_market_spot", kwargs)
+        return _parse_result(result)
 
-    if not notebook_url:
-        print("错误: 请设置 JOINQUANT_NOTEBOOK_URL 环境变量")
-        print("示例: export JOINQUANT_NOTEBOOK_URL='https://www.joinquant.com/user/xxxx/notebooks/test.ipynb'")
-        return
+    def get_money_flow(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
+        result = _run_cli("get_money_flow", kwargs)
+        return _parse_result(result)
 
-    ds = JoinQuantCLIDataSource(
-        cli_path=cli_path,
-        notebook_url=notebook_url,
-        timeout_ms=120000,
-    )
+    def get_north_money(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持北向资金")
 
-    print("测试 JoinQuant CLI 数据源...")
-    print(f"CLI: {cli_path}")
-    print(f"Notebook: {notebook_url}")
+    def get_north_money_holdings(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持北向资金持仓")
 
-    # 测试 get_all_securities
-    print("\n1. 测试 get_all_securities...")
-    try:
-        df = ds.get_all_securities(["stock"], "2024-01-02")
-        print(f"   结果: {df.shape}")
-        print(df.head(2))
-    except Exception as e:
-        print(f"   错误: {e}")
+    def get_analyst_forecast(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
+        result = _run_cli("get_analyst_forecast", kwargs)
+        return _parse_result(result)
 
-    # 测试 get_stock_daily
-    print("\n2. 测试 get_stock_daily...")
-    try:
-        df = ds.get_stock_daily("000001.XSHE", count=5)
-        print(f"   结果: {df.shape}")
-        print(df.head(2))
-    except Exception as e:
-        print(f"   错误: {e}")
+    def get_shareholder_data(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
+        result = _run_cli("get_shareholder_data", kwargs)
+        return _parse_result(result)
 
-    # 测试 get_trade_days
-    print("\n3. 测试 get_trade_days...")
-    try:
-        dates = ds.get_trade_days("2024-01-01", "2024-01-10")
-        print(f"   结果: {len(dates)} 个交易日")
-        print(list(dates))
-    except Exception as e:
-        print(f"   错误: {e}")
+    def get_macro_indicator(
+        self,
+        indicator_type: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持宏观数据")
 
-    # 测试 get_index_stocks
-    print("\n4. 测试 get_index_stocks...")
-    try:
-        stocks = ds.get_index_stocks("000300.XSHG")
-        print(f"   结果: {len(stocks)} 只成分股")
-        print(f"   前5只: {stocks[:5]}")
-    except Exception as e:
-        print(f"   错误: {e}")
+    # ═══════════════════════════════════════════════════════
+    # 第六类：辅助数据
+    # ═══════════════════════════════════════════════════════
 
-    # 测试 get_industry
-    print("\n5. 测试 get_industry...")
-    try:
-        ind = ds.get_industry("000001.XSHE")
-        print(f"   结果: {ind}")
-    except Exception as e:
-        print(f"   错误: {e}")
+    def get_trading_calendar(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        count: Optional[int] = None,
+    ) -> pd.DatetimeIndex:
+        kwargs = {}
+        if start_date:
+            kwargs["start_date"] = start_date
+        if end_date:
+            kwargs["end_date"] = end_date
+        if count:
+            kwargs["count"] = count
+        result = _run_cli("get_trading_calendar", kwargs)
+        if "data" in result:
+            dates = [pd.Timestamp(d) for d in result["data"]]
+            return pd.DatetimeIndex(sorted(dates))
+        return pd.DatetimeIndex([])
 
-    print("\n测试完成!")
+    def get_stock_info(
+        self,
+        symbol: str,
+    ) -> Dict:
+        kwargs = {"symbol": symbol}
+        result = _run_cli("get_stock_info", kwargs)
+        if "data" in result:
+            return result["data"]
+        return {}
 
+    def get_ah_premium(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持AH溢价")
 
-if __name__ == "__main__":
-    test_cli_source()
+    def get_margin_trading(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持融资融券")
+
+    # ═══════════════════════════════════════════════════════
+    # 第七类：交易事件
+    # ═══════════════════════════════════════════════════════
+
+    def get_dragon_tiger_list(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        kwargs = {"date": date}
+        result = _run_cli("get_dragon_tiger_list", kwargs)
+        return _parse_result(result)
+
+    def get_dragon_tiger_summary(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持龙虎榜统计")
+
+    def get_limit_up_pool(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        kwargs = {"date": date}
+        result = _run_cli("get_limit_up_pool", kwargs)
+        return _parse_result(result)
+
+    def get_limit_down_pool(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持跌停池")
+
+    def get_limit_stats(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持涨跌停统计")
+
+    def get_limit_list(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持涨跌停历史")
+
+    def get_block_deal(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持大宗交易")
+
+    def get_block_deal_summary(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持大宗交易汇总")
+
+    # ═══════════════════════════════════════════════════════
+    # 第八类：公司事件
+    # ═══════════════════════════════════════════════════════
+
+    def get_equity_pledge(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持股权质押")
+
+    def get_restricted_release(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        kwargs = {"start_date": start_date, "end_date": end_date}
+        result = _run_cli("get_restricted_release", kwargs)
+        return _parse_result(result)
+
+    def get_goodwill_data(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持商誉数据")
+
+    def get_repurchase_data(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持回购数据")
+
+    def get_performance_forecast(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持业绩预告")
+
+    def get_performance_express(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持业绩快报")
+
+    def get_institutional_research(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持机构调研")
+
+    # ═══════════════════════════════════════════════════════
+    # 第九类：板块与概念
+    # ═══════════════════════════════════════════════════════
+
+    def get_concept_list(
+        self,
+    ) -> pd.DataFrame:
+        result = _run_cli("get_concept_list", {})
+        return _parse_result(result)
+
+    def get_concept_constituents(
+        self,
+        concept_code: str,
+    ) -> pd.DataFrame:
+        kwargs = {"concept_code": concept_code}
+        result = _run_cli("get_concept_constituents", kwargs)
+        return _parse_result(result)
+
+    def get_stock_industry(
+        self,
+        symbol: str,
+    ) -> Dict:
+        kwargs = {"symbol": symbol}
+        result = _run_cli("get_stock_industry", kwargs)
+        if "data" in result:
+            return result["data"]
+        return {}
+
+    def get_name_history(
+        self,
+        symbol: str,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持更名历史")
+
+    def get_st_stocks(
+        self,
+    ) -> List[str]:
+        result = _run_cli("get_st_stocks", {})
+        if "data" in result:
+            return result["data"]
+        return []
+
+    # ═══════════════════════════════════════════════════════
+    # 第十类：基金与可转债
+    # ═══════════════════════════════════════════════════════
+
+    def get_etf_list(
+        self,
+    ) -> pd.DataFrame:
+        result = _run_cli("get_etf_list", {})
+        return _parse_result(result)
+
+    def get_etf_hist(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
+        result = _run_cli("get_etf_hist", kwargs)
+        return _parse_result(result)
+
+    def get_fund_nav(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持基金净值")
+
+    def get_convert_bond_list(
+        self,
+    ) -> pd.DataFrame:
+        result = _run_cli("get_convert_bond_list", {})
+        return _parse_result(result)
+
+    def get_convert_bond_hist(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
+        result = _run_cli("get_convert_bond_hist", kwargs)
+        return _parse_result(result)
+
+    def get_fund_portfolio(
+        self,
+        fund_code: str,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持基金持仓")
+
+    def get_lof_list(
+        self,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持LOF列表")
+
+    # ═══════════════════════════════════════════════════════
+    # 第十一类：宏观扩展
+    # ═══════════════════════════════════════════════════════
+
+    def get_cpi_data(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持CPI")
+
+    def get_ppi_data(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持PPI")
+
+    def get_pmi_index(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持PMI")
+
+    def get_m2_supply(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持M2")
+
+    def get_gdp(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持GDP")
+
+    def get_gold_price(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持黄金价格")
+
+    def get_crude_oil(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持原油价格")
+
+    def get_shibor_rate(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持Shibor")
+
+    def get_social_financing(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持社融")
+
+    def get_foreign_trade(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持外贸数据")
+
+    def get_currency_exchange_rate(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持汇率数据")
+
+    def get_macro_series(
+        self,
+        indicators: List[str],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持宏观指标")
+
+    # ═══════════════════════════════════════════════════════
+    # 第十二类：股东深度
+    # ═══════════════════════════════════════════════════════
+
+    def get_top_shareholders(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持前十大股东")
+
+    def get_top10_float_shareholders(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持前十大流通股东")
+
+    def get_institution_holdings(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持机构持仓")
+
+    def get_shareholder_changes(
+        self,
+        symbol: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("JoinQuant 不支持股东增减持")
