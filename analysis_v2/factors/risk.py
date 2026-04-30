@@ -12,17 +12,19 @@ Main functions:
 - compute_style_factor_returns_real: Fama-MacBeth cross-sectional regression
 """
 
-from typing import Optional, List, Dict, Tuple, Union, Literal
 import logging
-import pandas as pd
+from typing import Dict, List, Literal, Optional, Union
+
 import numpy as np
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
-from ..core.utils import safe_divide, trim_result as _trim_result
-from .base import FactorBase, FactorRegistry
 
+from ..core.utils import safe_divide
+from ..core.utils import trim_result as _trim_result
+from .base import FactorBase, FactorRegistry
 
 CNE6_STYLE_FACTORS = [
     "beta",
@@ -168,7 +170,9 @@ def _ewma_cov(
     for fi in factors:
         for fj in factors:
             key = (fi, fj)
-            ewm_prods[key] = (returns[fi] * returns[fj]).ewm(halflife=halflife).mean().iloc[-1]
+            ewm_prods[key] = (
+                (returns[fi] * returns[fj]).ewm(halflife=halflife).mean().iloc[-1]
+            )
 
     for i, fi in enumerate(factors):
         for j, fj in enumerate(factors):
@@ -327,6 +331,7 @@ def compute_style_factor_returns_real(
     max_stocks = 100
     if len(stocks) > max_stocks:
         import random
+
         rng = random.Random(42)
         stocks = rng.sample(stocks, max_stocks)
 
@@ -760,7 +765,9 @@ def portfolio_factor_risk(
         "total_risk": total_risk,
         "factor_risk": factor_risk,
         "idiosyncratic_risk": idiosyncratic_risk,
-        "factor_risk_pct": safe_divide(factor_risk, total_risk) * 100 if total_risk > 0 else 0.0,
+        "factor_risk_pct": safe_divide(factor_risk, total_risk) * 100
+        if total_risk > 0
+        else 0.0,
     }
 
 
@@ -831,8 +838,8 @@ def eigenvalue_decomposition(
     }
 
 
-
 # ── Sharpe Ratio 夏普比率 ────────────────────────────────────────────
+
 
 @FactorRegistry.register("sharpe_ratio_20", aliases=["SHARPE_RATIO_20"])
 class SharpeRatio20RiskFactor(FactorBase):
@@ -840,18 +847,24 @@ class SharpeRatio20RiskFactor(FactorBase):
     category = "risk_factors"
     description = "20日夏普比率 = (Rp - Rf) / Sigma_p"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         rf = 0.03
         ann_mean = returns.rolling(window=20).mean() * 252
         ann_std = returns.rolling(window=20).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
-        result = (ann_mean - rf) / ann_std_safe
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = (ann_mean - rf) / ann_std_safe
+            result = result.where(ann_std_safe >= 1e-10, other=np.nan)
         return _trim_result(result, count)
 
 
@@ -861,18 +874,24 @@ class SharpeRatio60RiskFactor(FactorBase):
     category = "risk_factors"
     description = "60日夏普比率 = (Rp - Rf) / Sigma_p"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         rf = 0.03
         ann_mean = returns.rolling(window=60).mean() * 252
         ann_std = returns.rolling(window=60).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
-        result = (ann_mean - rf) / ann_std_safe
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = (ann_mean - rf) / ann_std_safe
+            result = result.where(ann_std_safe >= 1e-10, other=np.nan)
         return _trim_result(result, count)
 
 
@@ -882,22 +901,29 @@ class SharpeRatio120RiskFactor(FactorBase):
     category = "risk_factors"
     description = "120日夏普比率 = (Rp - Rf) / Sigma_p"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         rf = 0.03
         ann_mean = returns.rolling(window=120).mean() * 252
         ann_std = returns.rolling(window=120).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
-        result = (ann_mean - rf) / ann_std_safe
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = (ann_mean - rf) / ann_std_safe
+            result = result.where(ann_std_safe >= 1e-10, other=np.nan)
         return _trim_result(result, count)
 
 
 # ── Variance 方差 ────────────────────────────────────────────────────
+
 
 @FactorRegistry.register("variance_20", aliases=["VARIANCE_20"])
 class Variance20RiskFactor(FactorBase):
@@ -905,13 +931,17 @@ class Variance20RiskFactor(FactorBase):
     category = "risk_factors"
     description = "20日年化收益方差"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=20).var() * 252
         return _trim_result(result, count)
 
@@ -922,13 +952,17 @@ class Variance60RiskFactor(FactorBase):
     category = "risk_factors"
     description = "60日年化收益方差"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=60).var() * 252
         return _trim_result(result, count)
 
@@ -939,18 +973,23 @@ class Variance120RiskFactor(FactorBase):
     category = "risk_factors"
     description = "120日年化收益方差"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=120).var() * 252
         return _trim_result(result, count)
 
 
 # ── Skewness 偏度 ────────────────────────────────────────────────────
+
 
 @FactorRegistry.register("skewness_20", aliases=["SKEWNESS_20"])
 class Skewness20RiskFactor(FactorBase):
@@ -958,13 +997,17 @@ class Skewness20RiskFactor(FactorBase):
     category = "risk_factors"
     description = "个股收益的20日偏度"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=20).skew()
         return _trim_result(result, count)
 
@@ -975,13 +1018,17 @@ class Skewness60RiskFactor(FactorBase):
     category = "risk_factors"
     description = "个股收益的60日偏度"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=60).skew()
         return _trim_result(result, count)
 
@@ -992,18 +1039,23 @@ class Skewness120RiskFactor(FactorBase):
     category = "risk_factors"
     description = "个股收益的120日偏度"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=120).skew()
         return _trim_result(result, count)
 
 
 # ── Kurtosis 峰度 ────────────────────────────────────────────────────
+
 
 @FactorRegistry.register("kurtosis_20", aliases=["KURTOSIS_20"])
 class Kurtosis20RiskFactor(FactorBase):
@@ -1011,13 +1063,17 @@ class Kurtosis20RiskFactor(FactorBase):
     category = "risk_factors"
     description = "个股收益的20日峰度"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=20).kurt()
         return _trim_result(result, count)
 
@@ -1028,13 +1084,17 @@ class Kurtosis60RiskFactor(FactorBase):
     category = "risk_factors"
     description = "个股收益的60日峰度"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=60).kurt()
         return _trim_result(result, count)
 
@@ -1045,13 +1105,17 @@ class Kurtosis120RiskFactor(FactorBase):
     category = "risk_factors"
     description = "个股收益的120日峰度"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df['close'].pct_change(fill_method=None)
+        returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=120).kurt()
         return _trim_result(result, count)
 
