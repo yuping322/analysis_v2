@@ -339,9 +339,10 @@ class FactorStore:
         try:
             if symbols:
                 index_col = self._get_index_column(conn, parquet_path)
+                safe_index = _escape_sql_identifier(index_col)
                 placeholders = ", ".join("?" * len(symbols))
-                sql += f' WHERE "{index_col}" IN ({placeholders})'
-                sql += f' ORDER BY "{index_col}"'
+                sql += f' WHERE "{safe_index}" IN ({placeholders})'
+                sql += f' ORDER BY "{safe_index}"'
                 return conn.execute(sql, symbols).fetchdf()
             return conn.execute(sql).fetchdf()
         except Exception as e:
@@ -389,8 +390,9 @@ class FactorStore:
         try:
             if symbols:
                 index_col = self._get_index_column(conn, paths[0])
+                safe_index = _escape_sql_identifier(index_col)
                 placeholders = ", ".join("?" * len(symbols))
-                sql += f' WHERE "{index_col}" IN ({placeholders})'
+                sql += f' WHERE "{safe_index}" IN ({placeholders})'
                 return conn.execute(sql, symbols).fetchdf()
             return conn.execute(sql).fetchdf()
         except Exception as e:
