@@ -19,8 +19,6 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-LOOKBACK_DAYS = LOOKBACK_DAYS
-MAX_WORKERS = MAX_WORKERS
 
 def _get_trading_date():
     """获取前一个交易日（默认前一天）"""

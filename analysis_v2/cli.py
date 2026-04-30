@@ -21,12 +21,11 @@ import json
 import logging
 import sys
 import unicodedata
-from pathlib import Path
 from typing import Any, List, Optional
 
 import pandas as pd
 
-from .core.config import DEFAULT_COUNT
+from .core.config import DEFAULT_COUNT, FACTOR_CACHE_DIR, LOG_FORMAT, LOG_LEVEL
 
 
 def _display_width(s: str) -> int:
@@ -61,15 +60,7 @@ def _print_table(df: pd.DataFrame) -> None:
     for row in rows:
         print("  ".join(_pad(row[i], col_widths[i]) for i in range(len(cols))))
 
-from analysis_v2.core.config import LOG_LEVEL, LOG_FORMAT
-
-logging.basicConfig(
-    level=logging.DEBUG if LOG_LEVEL == "DEBUG" else logging.INFO,
-    format=LOG_FORMAT,
-)
 logger = logging.getLogger("cli")
-
-from analysis_v2.core.config import PROJECT_ROOT, FACTOR_CACHE_DIR
 
 
 def _init() -> None:
@@ -403,6 +394,11 @@ def cmd_series(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
+    logging.basicConfig(
+        level=logging.DEBUG if LOG_LEVEL == "DEBUG" else logging.INFO,
+        format=LOG_FORMAT,
+    )
+
     parser = argparse.ArgumentParser(
         prog="analysis_v2.cli",
         description="因子读取与分析命令行工具",

@@ -170,10 +170,7 @@ class RSSRSIndexSignal(SignalBase):
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         """检测指数RSRS信号"""
         need_count = self.window * 2 + 30
-        df = get_index_daily(symbol, end_date=end_date)
-        
-        if df.empty or len(df) < need_count:
-            df = self.data_source.get_index_daily(symbol, end_date=end_date)
+        df = self.data_source.get_index_daily(symbol, end_date=end_date)
         
         if df.empty or len(df) < self.window:
             return pd.DataFrame()

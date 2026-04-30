@@ -20,13 +20,23 @@ logger = logging.getLogger(__name__)
 class DataLoader:
     """批量数据并行加载器 — 只做并行触发，不存数据"""
 
+    _CORE_SOURCES = frozenset({"daily", "valuation", "index_daily"})
+
     def __init__(self, max_workers: int = 16):
         self._loaded = False
         self._max_workers = max_workers
+        self._failed_sources: List[str] = []
 
     @property
     def has_data(self) -> bool:
-        return self._loaded
+        if not self._loaded:
+            return False
+        if self._failed_sources:
+            logger.warning(
+                "has_data: core data sources failed: %s",
+                ", ".join(self._failed_sources),
+            )
+        return True
 
     def _parallel_map(self, func, items, desc="", max_workers=None) -> List:
         n = max_workers or self._max_workers
@@ -83,6 +93,8 @@ class DataLoader:
                     logger.info("[%d/%d] %s loaded", completed, total_sources, name)
                 except Exception as e:
                     logger.warning("[%d/%d] %s failed: %s", completed, total_sources, name, e)
+                    if name in self._CORE_SOURCES:
+                        self._failed_sources.append(name)
 
         self._loaded = True
         logger.info("Data loading complete: %d sources preloaded", total_sources)
@@ -91,8 +103,10 @@ class DataLoader:
     # 内部加载方法 — 全部走 ds.get_xxx()，Router 自动回填缓存
     # =========================================================================
 
-    def _load_daily(self, symbols: List[str], date: str) -> None:
+    def _load_daily(self, symbols: List[str], date: str, adjust: str = "qfq") -> None:
         # count=400 覆盖 LOOKBACK_DAYS(300) + 因子额外缓冲(50)
+        if adjust != 'qfq':
+            logger.warning('DataLoader ignores adjust=%s, always returns qfq data', adjust)
         try:
             self._ds().get_stock_daily(symbols, end_date=date, count=400, adjust="qfq")
         except Exception as e:

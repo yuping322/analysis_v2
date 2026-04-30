@@ -8,6 +8,7 @@ Usage:
 
 import argparse
 import logging
+import re
 import sys
 import time
 from datetime import datetime, timedelta
@@ -345,6 +346,11 @@ def main():
         format=LOG_FORMAT,
     )
 
+    # 校验日期格式
+    for date in filter(None, [args.date, args.start_date, args.end_date]):
+        if not re.match(r'^\d{4}-\d{2}-\d{2}$', date):
+            parser.error(f'Invalid date format: {date}, expected YYYY-MM-DD')
+
     if args.start_date and args.end_date:
         result = run_range(
             start_date=args.start_date,
@@ -358,7 +364,7 @@ def main():
             force_refresh=args.force,
         )
 
-    print(f"\nResult: {result}")
+    logger.info("Result: %s", result)
     return 0 if result.get("status") in ("success", "done") else 1
 
 
