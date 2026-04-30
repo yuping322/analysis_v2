@@ -2,9 +2,11 @@
 工具函数模块
 """
 from __future__ import annotations
-from typing import Union, Optional
-from datetime import datetime
+
 import logging
+from datetime import datetime
+from typing import Optional, Union
+
 import numpy as np
 import pandas as pd
 
@@ -14,29 +16,26 @@ logger = logging.getLogger(__name__)
 def safe_divide(
     a: Union[pd.Series, np.ndarray, float],
     b: Union[pd.Series, np.ndarray, float],
-    fill_value: float = np.nan
+    fill_value: float = np.nan,
 ) -> Union[pd.Series, np.ndarray, float]:
     """
     安全除法，避免除零错误
-    
+
     Args:
         a: 被除数
         b: 除数
         fill_value: 除零时的填充值
-    
+
     Returns:
         计算结果，除零时返回fill_value
     """
-    with np.errstate(divide='ignore', invalid='ignore'):
+    with np.errstate(divide="ignore", invalid="ignore"):
         if isinstance(a, pd.Series) and isinstance(b, pd.Series):
             result = a / b
             result = result.where(np.isfinite(result), fill_value)
         elif isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
             result = np.divide(a, b)
             result = np.where(np.isfinite(result), result, fill_value)
-        elif isinstance(a, pd.Series) or isinstance(b, pd.Series):
-            result = a / b
-            result = result.where(np.isfinite(result), fill_value)
         else:
             if b == 0:
                 result = fill_value
@@ -59,7 +58,7 @@ def validate_ohlcv(df: pd.DataFrame) -> bool:
     """
     if df.empty:
         return False
-    required_cols = {'open', 'high', 'low', 'close', 'volume'}
+    required_cols = {"open", "high", "low", "close", "volume"}
     df_cols = set(col.lower() for col in df.columns)
     return required_cols.issubset(df_cols)
 
@@ -79,7 +78,7 @@ def extract_ohlcv(df: pd.DataFrame) -> dict[str, pd.Series]:
     result = {}
     col_map = {col.lower(): col for col in df.columns}
 
-    for name in ['open', 'high', 'low', 'close', 'volume']:
+    for name in ["open", "high", "low", "close", "volume"]:
         if name in col_map:
             result[name] = df[col_map[name]]
 
@@ -100,12 +99,16 @@ def normalize_date(
     """
     if date is None:
         return None
-    if isinstance(date, str):
+    try:
         return pd.Timestamp(date)
-    return pd.Timestamp(date)
+    except (ValueError, TypeError) as e:
+        msg = f"无法解析日期 '{date}': {e}"
+        raise ValueError(msg) from e
 
 
-def normalize_chinese_date(date_str: Union[str, pd.DataFrame, pd.Series]) -> Union[str, pd.DataFrame, pd.Series]:
+def normalize_chinese_date(
+    date_str: Union[str, pd.DataFrame, pd.Series]
+) -> Union[str, pd.DataFrame, pd.Series]:
     """
     将中文日期格式转换为标准 YYYY-MM-DD 格式
 
@@ -139,14 +142,27 @@ def normalize_chinese_date(date_str: Union[str, pd.DataFrame, pd.Series]) -> Uni
             pd.Timestamp(date_val)
             return date_val
         except Exception as e:
-            logger.debug("normalize_chinese_date: timestamp parse failed for %s: %s", date_val, e)
-            pass
+            logger.debug(
+                "normalize_chinese_date: timestamp parse failed for %s: %s", date_val, e
+            )
 
         patterns = [
-            (r"^(\d{4})年第(\d)季度$", lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}"),
-            (r"^(\d{4})年第(\d+)季度$", lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}"),
-            (r"^(\d{4})年(\d{1,2})月份?$", lambda m: f"{m.group(1)}-{int(m.group(2)):02d}"),
-            (r"^(\d{4})年(\d{1,2})月$", lambda m: f"{m.group(1)}-{int(m.group(2)):02d}"),
+            (
+                r"^(\d{4})年第(\d)季度$",
+                lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}",
+            ),
+            (
+                r"^(\d{4})年第(\d+)季度$",
+                lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}",
+            ),
+            (
+                r"^(\d{4})年(\d{1,2})月份?$",
+                lambda m: f"{m.group(1)}-{int(m.group(2)):02d}",
+            ),
+            (
+                r"^(\d{4})年(\d{1,2})月$",
+                lambda m: f"{m.group(1)}-{int(m.group(2)):02d}",
+            ),
         ]
 
         for pattern, converter in patterns:
@@ -170,15 +186,13 @@ def normalize_chinese_date(date_str: Union[str, pd.DataFrame, pd.Series]) -> Uni
         return _convert_single(date_str)
 
 
-def ensure_dataframe(
-    data: Union[pd.DataFrame, pd.Series, dict]
-) -> pd.DataFrame:
+def ensure_dataframe(data: Union[pd.DataFrame, pd.Series, dict]) -> pd.DataFrame:
     """
     确保返回DataFrame
-    
+
     Args:
         data: 数据
-    
+
     Returns:
         DataFrame
     """
@@ -192,17 +206,14 @@ def ensure_dataframe(
         raise ValueError(f"Cannot convert {type(data)} to DataFrame")
 
 
-def rolling_window(
-    data: pd.Series,
-    window: int
-) -> np.ndarray:
+def rolling_window(data: pd.Series, window: int) -> np.ndarray:
     """
     创建滚动窗口视图（不复制数据）
-    
+
     Args:
         data: 数据序列
         window: 窗口大小
-    
+
     Returns:
         滚动窗口数组
     """
@@ -211,17 +222,14 @@ def rolling_window(
     return np.lib.stride_tricks.sliding_window_view(data.values, window)
 
 
-def compute_returns(
-    prices: pd.Series,
-    method: str = "simple"
-) -> pd.Series:
+def compute_returns(prices: pd.Series, method: str = "simple") -> pd.Series:
     """
     计算收益率
-    
+
     Args:
         prices: 价格序列
         method: "simple" 或 "log"
-    
+
     Returns:
         收益率序列
     """
@@ -239,30 +247,30 @@ def calc_ttm(series: pd.Series) -> pd.Series:
     """
     计算 TTM (Trailing Twelve Months)。
     专门处理中国财报的累计值逻辑（Q1, Q1+Q2, Q1+Q2+Q3, Q1+Q2+Q3+Q4）。
-    
+
     算法：TTM = 当前累计值 + (上年年报值 - 上年同期累计值)
-    
+
     Args:
         series: 原始财务报表序列（通常按季度报告期索引，如 03-31, 06-30...）
-    
+
     Returns:
         TTM 序列
     """
     if series is None or series.empty:
         return series
-    
+
     # 确保索引是日期
     series = series.copy()
     series.index = pd.to_datetime(series.index)
     series = series.sort_index()
-    
+
     # 计算去累计值（每个季度的独立值）
     # 如果是 Q1 (month=3)，独立值 = 累计值
     # 否则，独立值 = 当前累计值 - 前一期累计值
     is_q1 = series.index.month == 3
     discrete = series.diff()
     discrete[is_q1] = series[is_q1]
-    
+
     # TTM 是最近 4 个独立季度的和
     return discrete.rolling(window=4, min_periods=4).sum()
 
@@ -270,16 +278,17 @@ def calc_ttm(series: pd.Series) -> pd.Series:
 def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
     """
     对截面数据进行排名（百分比排名）
-    
+
     委托给 factors.preprocess 模块的统一实现。
-    
+
     Args:
         df: 因子矩阵 (index=Date, columns=Symbols)
-        
+
     Returns:
         百分比排名矩阵 [0, 1]
     """
     from ..factors.preprocess import cross_sectional_rank as _csr
+
     return _csr(df)
 
 
@@ -291,24 +300,23 @@ def trim_result(result, count):
 
 
 def neutralize(
-    factor_df: pd.DataFrame, 
-    industry_series: pd.Series, 
-    size_df: pd.DataFrame
+    factor_df: pd.DataFrame, industry_series: pd.Series, size_df: pd.DataFrame
 ) -> pd.DataFrame:
     """
     因子的截面中性化（行业 + 市值对冲）
-    
+
     委托给 factors.preprocess 模块的统一实现。
-    
+
     Args:
         factor_df: 待中性化的因子矩阵 (index=Date, columns=Symbols)
         industry_series: 股票所属行业序列 (index=Symbols, values=IndustryName)
         size_df: 市值矩阵 (index=Date, columns=Symbols)
-        
+
     Returns:
         中性化后的因子矩阵
     """
     from ..factors.preprocess import neutralize_cross_section
+
     return neutralize_cross_section(factor_df, industry_series, size_df)
 
 
@@ -426,7 +434,9 @@ def ensure_datetime_index(
     return df.sort_index()
 
 
-def keep_columns(df: pd.DataFrame, columns: list, fill_na: bool = False) -> pd.DataFrame:
+def keep_columns(
+    df: pd.DataFrame, columns: list, fill_na: bool = False
+) -> pd.DataFrame:
     """
     只保留指定的列，过滤掉其他列。
 
