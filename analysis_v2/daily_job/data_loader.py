@@ -5,6 +5,7 @@ Router 自动缓存结果，后面因子计算 / format_raw_data() 都命中缓�
 """
 
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional
 
@@ -222,9 +223,9 @@ def format_raw_data(date: str, symbols: List[str]) -> pd.DataFrame:
         if cfg.get("daily", {}).get("enabled"):
             daily_cfg = cfg["daily"]
             try:
-                daily = ds.get_stock_daily(symbol, count=daily_cfg["max_lag"])
+                daily = ds.get_stock_daily(symbol, end_date=date, count=400, adjust="qfq")
                 if not daily.empty:
-                    for i, (_, series) in enumerate(daily.iterrows()):
+                    for i, (_, series) in enumerate(daily.tail(daily_cfg["max_lag"]).iterrows()):
                         for field in daily_cfg["fields"]:
                             if field in series.index:
                                 row[f"raw_daily_{field}_lag{i}"] = series[field]
@@ -235,9 +236,9 @@ def format_raw_data(date: str, symbols: List[str]) -> pd.DataFrame:
         if cfg.get("valuation", {}).get("enabled"):
             val_cfg = cfg["valuation"]
             try:
-                valuation = ds.get_valuation(symbol)
+                valuation = ds.get_valuation(symbol, end_date=date)
                 if not valuation.empty:
-                    for i, (_, series) in enumerate(valuation.iterrows()):
+                    for i, (_, series) in enumerate(valuation.tail(val_cfg["max_lag"]).iterrows()):
                         for field in val_cfg["fields"]:
                             if field in series.index:
                                 row[f"raw_valuation_{field}_lag{i}"] = series[field]

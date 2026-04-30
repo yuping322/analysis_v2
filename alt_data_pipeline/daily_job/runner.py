@@ -139,16 +139,29 @@ def run_range(
     dates = _get_trading_dates(start_date, end_date)
     logger.info("Running daily job for %d dates: %s -> %s", len(dates), start_date, end_date)
 
+    store = FactorStore(FACTOR_CACHE_DIR)
+
     results = []
     for i, date in enumerate(dates):
         logger.info("\n[%d/%d] Processing date: %s", i + 1, len(dates), date)
-        # 每天预加载该日期数据，保证缓存命中
+
+        if store.exists(date, category="factors") and not force_refresh:
+            meta = store.read_meta(date)
+            logger.info("Factor cache already exists for %s, skipping. Meta: %s", date, meta)
+            results.append({"status": "already_exists", "date": date, "meta": meta})
+            continue
+
         loader = DataLoader()
         loader.load_all(date, symbols)
-        # Clear qlib factor cache between dates to avoid stale data
+
+        if not loader.has_data:
+            logger.error("No daily data loaded for %s, skipping", date)
+            results.append({"status": "error", "reason": "no_daily_data", "date": date})
+            continue
+
         from ..factors.qlib_factors import clear_qlib_cache
         clear_qlib_cache()
-        result = _compute_one_day(date, symbols, loader, force_refresh)
+        result = _compute_one_day(date, symbols, force_refresh)
         results.append(result)
 
     elapsed = time.time() - overall_start
@@ -190,17 +203,11 @@ def _get_trading_dates(start_date: str, end_date: str) -> List[str]:
 def _compute_one_day(
     date: str,
     symbols: List[str],
-    loader: DataLoader,
     force_refresh: bool,
 ) -> dict:
-    """计算单天因子（复用已加载的 DataLoader）"""
+    """计算单天因子（数据已通过 DataLoader 预加载到 Router 缓存）"""
     start_time = time.time()
     store = FactorStore(FACTOR_CACHE_DIR)
-
-    if store.exists(date, category="factors") and not force_refresh:
-        meta = store.read_meta(date)
-        logger.info("Factor cache already exists for %s, skipping. Meta: %s", date, meta)
-        return {"status": "already_exists", "date": date, "meta": meta}
 
     computer = FactorComputer()
     result = computer.compute(date, symbols)

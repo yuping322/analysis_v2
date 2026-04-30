@@ -82,12 +82,15 @@ class CircuitBreaker:
 
 
 _RETRY_CONFIG = {
-    "get_stock_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_stock_daily": {"max_retries": 3, "backoff": 1.0, "backoff_factor": 2.0},
     "get_index_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_valuation": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_financial": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_finance_indicators": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_dividend": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_north_money_holdings": {"max_retries": 2, "backoff": 2.0, "backoff_factor": 2.0},
+    "get_north_money": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_money_flow": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_index_components": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_industry_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_trading_calendar": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
@@ -132,12 +135,12 @@ _METHOD_PRIORITY = {
     "get_stock_minute": ["eastmoney", "akshare", "tickflow"],
     "get_index_daily": ["lixinger", "eastmoney", "akshare", "efinance", "tickflow"],
 
-    "get_valuation": ["akshare", "eastmoney", "tushare", "jk2bt", "lixinger"],
+    "get_valuation": ["akshare", "eastmoney", "jk2bt", "lixinger", "tushare"],
     "get_index_valuation": ["akshare", "eastmoney", "jk2bt", "lixinger"],
 
-    "get_financial": ["akshare", "eastmoney", "lixinger", "tushare", "jk2bt"],
-    "get_finance_indicators": ["akshare", "eastmoney", "tushare", "jk2bt", "lixinger"],
-    "get_dividend": ["eastmoney", "lixinger", "tushare", "akshare"],
+    "get_financial": ["akshare", "eastmoney", "lixinger", "jk2bt", "tushare"],
+    "get_finance_indicators": ["akshare", "eastmoney", "jk2bt", "lixinger", "tushare"],
+    "get_dividend": ["eastmoney", "lixinger", "akshare", "tushare"],
 
     "get_north_money": ["akshare", "eastmoney", "jk2bt", "lixinger"],
     "get_north_money_holdings": ["akshare", "eastmoney", "jk2bt", "lixinger", "tushare"],
@@ -165,7 +168,7 @@ _METHOD_PRIORITY = {
     "get_shareholder_data": ["lixinger", "jk2bt", "akshare", "eastmoney"],
 
     "get_index_components": ["eastmoney", "akshare", "lixinger", "jk2bt"],
-    "get_industry_daily": ["tushare", "akshare", "eastmoney", "jk2bt", "lixinger"],
+    "get_industry_daily": ["akshare", "eastmoney", "jk2bt", "lixinger", "tushare"],
     "get_industry_list": ["eastmoney", "akshare", "jk2bt"],
     "get_industry_classification": ["eastmoney", "akshare", "lixinger", "jk2bt"],
 
@@ -212,12 +215,12 @@ _METHOD_PRIORITY = {
 
 
 class AutoDataSource(AbstractDataSource):
-    def __init__(self, priority: Optional[Dict[str, List[str]]] = None, cache_ttl: int = 3600):
+    def __init__(self, priority: Optional[Dict[str, List[str]]] = None, cache_ttl: int = 7200):
         self._priority = priority or _DEFAULT_PRIORITY
         self._sources: Dict[str, AbstractDataSource] = {}
         self._circuit_breaker = CircuitBreaker()
         self._init_errors = {}
-        self._cache = DataCache(max_items=5000, ttl_seconds=cache_ttl)
+        self._cache = DataCache(max_items=10000, ttl_seconds=cache_ttl)
         self._first_working_source: Dict[tuple, str] = {}
         self._in_flight_lock = threading.Lock()
         self._in_flight: Dict[str, threading.Event] = {}
@@ -452,13 +455,16 @@ class AutoDataSource(AbstractDataSource):
         return None
 
     def _populate_individual_caches(self, func_name: str, result: Any, args: tuple, kwargs: dict):
-        """When a batch call returns dict result, also cache individual symbol entries."""
-        if not isinstance(result, dict):
-            return
-        for sym, df in result.items():
-            if df is not None and not (isinstance(df, pd.DataFrame) and df.empty):
+        """When a batch call returns dict or DataFrame with symbol column, also cache individual symbol entries."""
+        if isinstance(result, dict):
+            for sym, df in result.items():
+                if df is not None and not (isinstance(df, pd.DataFrame) and df.empty):
+                    ind_key = make_cache_key(func_name, sym, *args[1:], **kwargs)
+                    self._cache.put(ind_key, df.copy() if isinstance(df, pd.DataFrame) else df)
+        elif isinstance(result, pd.DataFrame) and "symbol" in result.columns:
+            for sym, group in result.groupby("symbol"):
                 ind_key = make_cache_key(func_name, sym, *args[1:], **kwargs)
-                self._cache.put(ind_key, df.copy() if isinstance(df, pd.DataFrame) else df)
+                self._cache.put(ind_key, group.copy())
 
     def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
         return self._try_sources("daily_ohlcv", "get_stock_daily", symbol, start_date, end_date, count, adjust)
