@@ -11,18 +11,14 @@ import json
 import logging
 import os
 import sys
-import tempfile
 import threading
 import time
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import duckdb
 import pandas as pd
-
-from analysis_v2.core.config import DUCKDB_THREADS, DUCKDB_MEMORY, FILE_LOCK_TIMEOUT, MERGE_LOCK_TIMEOUT
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +26,11 @@ logger = logging.getLogger(__name__)
 def _escape_sql_str(s: str) -> str:
     """Escape single quotes in a string for safe SQL interpolation."""
     return str(s).replace("'", "''")
+
+
+def _escape_sql_identifier(s: str) -> str:
+    """Escape double quotes in an identifier for safe SQL interpolation."""
+    return str(s).replace('"', '""')
 
 
 class FileLock:
@@ -62,7 +63,7 @@ class FileLock:
                 self._lock_file.write(str(os.getpid()))
                 self._lock_file.flush()
                 return True
-            except (IOError, OSError):
+            except OSError:
                 if self._lock_file:
                     self._lock_file.close()
                     self._lock_file = None
@@ -146,8 +147,10 @@ class FactorStore:
     ) -> Path:
         """写入临时 parquet 文件（每个进程独立调用）"""
         if data.empty:
-            logger.warning("Empty data for date=%s category=%s, skipping", date, category)
-            return Path("")
+            logger.warning(
+                "Empty data for date=%s category=%s, skipping", date, category
+            )
+            return Path()
 
         date_dir = self._date_dir(date)
         date_dir.mkdir(parents=True, exist_ok=True)
@@ -165,9 +168,7 @@ class FactorStore:
         logger.info("Wrote temp file: %s (%d rows)", tmp_path, len(data))
         return tmp_path
 
-    def merge(
-        self, date: str, category: str, pids: list[int] | None = None
-    ) -> Path:
+    def merge(self, date: str, category: str, pids: list[int] | None = None) -> Path:
         """合并临时文件为最终 parquet 文件（主进程调用，加文件锁）"""
         date_dir = self._date_dir(date)
         if not date_dir.exists():
@@ -187,8 +188,10 @@ class FactorStore:
             tmp_files = filtered
 
         if not tmp_files:
-            logger.warning("No temp files found for date=%s category=%s", date, category)
-            return Path("")
+            logger.warning(
+                "No temp files found for date=%s category=%s", date, category
+            )
+            return Path()
 
         done_files = []
         for tf in tmp_files:
@@ -214,10 +217,8 @@ class FactorStore:
             conn = self._get_connection()
             paths_str = ", ".join(f"'{_escape_sql_str(f)}'" for f in done_files)
 
-            first_df = pd.read_parquet(done_files[0])
-            columns = list(first_df.columns)
-            index_name = first_df.index.name or "index"
-            safe_index = _escape_sql_str(index_name)
+            index_name = self._get_index_column(conn, done_files[0])
+            safe_index = _escape_sql_identifier(index_name)
             safe_target = _escape_sql_str(str(target_path))
 
             sql = f"""
@@ -251,9 +252,7 @@ class FactorStore:
 
     # ── 单进程写入 ──────────────────────────────────────────────
 
-    def write(
-        self, date: str, data: pd.DataFrame, meta: dict | None = None
-    ) -> Path:
+    def write(self, date: str, data: pd.DataFrame, meta: dict | None = None) -> Path:
         """直接写入因子结果（单进程模式）
 
         Args:
@@ -307,9 +306,7 @@ class FactorStore:
         date_dir.mkdir(parents=True, exist_ok=True)
 
         target_path = date_dir / f"{category}.parquet"
-        data.to_parquet(
-            target_path, engine="pyarrow", compression="snappy", index=True
-        )
+        data.to_parquet(target_path, engine="pyarrow", compression="snappy", index=True)
 
         if meta:
             self.write_meta(date, meta)
@@ -332,8 +329,12 @@ class FactorStore:
 
         conn = self._get_connection()
         safe_path = _escape_sql_str(str(parquet_path))
-        safe_cols = ", ".join(f'"{str(f).replace(chr(34), chr(34)+chr(34))}"' for f in factors) if factors else "*"
-        sql = f'SELECT {safe_cols} FROM read_parquet(\'{safe_path}\')'
+        safe_cols = (
+            ", ".join(f'"{str(f).replace(chr(34), chr(34)+chr(34))}"' for f in factors)
+            if factors
+            else "*"
+        )
+        sql = f"SELECT {safe_cols} FROM read_parquet('{safe_path}')"
 
         try:
             if symbols:
@@ -360,7 +361,11 @@ class FactorStore:
 
         date_dirs = []
         for year_dir in self.base_dir.iterdir():
-            if year_dir.is_dir() and year_dir.name.isdigit() and len(year_dir.name) == 4:
+            if (
+                year_dir.is_dir()
+                and year_dir.name.isdigit()
+                and len(year_dir.name) == 4
+            ):
                 for d in year_dir.iterdir():
                     if d.is_dir() and start <= d.name <= end:
                         date_dirs.append(d)
@@ -437,7 +442,11 @@ class FactorStore:
             return []
         dates = []
         for year_dir in self.base_dir.iterdir():
-            if year_dir.is_dir() and year_dir.name.isdigit() and len(year_dir.name) == 4:
+            if (
+                year_dir.is_dir()
+                and year_dir.name.isdigit()
+                and len(year_dir.name) == 4
+            ):
                 for d in year_dir.iterdir():
                     if d.is_dir() and d.name[0].isdigit():
                         dates.append(d.name)
@@ -458,7 +467,11 @@ class FactorStore:
         else:
             dirs = []
             for year_dir in self.base_dir.iterdir():
-                if year_dir.is_dir() and year_dir.name.isdigit() and len(year_dir.name) == 4:
+                if (
+                    year_dir.is_dir()
+                    and year_dir.name.isdigit()
+                    and len(year_dir.name) == 4
+                ):
                     for d in year_dir.iterdir():
                         if d.is_dir():
                             dirs.append(d)
@@ -540,17 +553,18 @@ class FactorStore:
     def _get_index_column(
         self, conn: duckdb.DuckDBPyConnection, parquet_path: Path
     ) -> str:
-        """获取 parquet 文件的索引列名"""
-        df = pd.read_parquet(parquet_path)
-        idx_name = df.index.name
-        if idx_name:
-            return idx_name
-        if "__index_level_0__" in df.columns:
+        """获取 parquet 文件的索引列名（仅读取元数据，不加载数据）"""
+        safe_path = _escape_sql_str(str(parquet_path))
+        result = conn.execute(
+            f"DESCRIBE SELECT * FROM read_parquet('{safe_path}')"
+        ).fetchall()
+        columns = [row[0] for row in result]
+        if "__index_level_0__" in columns:
             return "__index_level_0__"
         for col in ("symbol", "code", "security", "index"):
-            if col in df.columns:
+            if col in columns:
                 return col
-        return df.columns[0] if len(df.columns) > 0 else "index"
+        return columns[0] if columns else "index"
 
     def close(self):
         """Close the DuckDB connection for the current thread."""
@@ -559,7 +573,6 @@ class FactorStore:
                 self._local.conn.close()
             except Exception as e:
                 logger.debug("close: DuckDB connection close failed: %s", e)
-                pass
             self._local.conn = None
 
     def __del__(self):
@@ -567,7 +580,6 @@ class FactorStore:
             self.close()
         except Exception as e:
             logger.debug("__del__: cleanup failed: %s", e)
-            pass
 
     def __enter__(self):
         return self
