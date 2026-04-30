@@ -19,7 +19,7 @@
 """
 
 import logging
-from typing import Optional, List, Dict
+from typing import Dict, List, Optional, Union
 
 import pandas as pd
 
@@ -27,9 +27,9 @@ from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
     FinancialTable,
-    ReportPeriod,
-    MinuteFreq,
     IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
 )
 
 logger = logging.getLogger(__name__)
@@ -37,23 +37,47 @@ logger = logging.getLogger(__name__)
 # ── 检测 JoinQuant 环境 ──────────────────────────────────
 try:
     import jqdatasdk as _jq_sdk
+
     _HAS_JQDATASDK = True
 except ImportError:
     _HAS_JQDATASDK = False
 
 try:
     from jqdata import (
-        get_price, get_valuation, get_fundamentals, query,
-        get_index_stocks, get_industry_stocks, get_concept_stocks,
-        get_trade_days, get_all_securities, get_security_info,
-        get_money_flow, get_mtss, get_billboard_list,
-        get_dividends, get_locked_shares, get_pledge_info,
-        get_shareholders, get_forcast, get_express,
-        get_research_report, get_blocktrade, get_buyback,
-        get_goodwill, get_num_shareholders, get_consensus_predict,
-        get_extras, get_industries, get_concepts,
-        finance, indicator as jq_indicator,
+        finance,
+        get_all_securities,
+        get_billboard_list,
+        get_blocktrade,
+        get_buyback,
+        get_concept_stocks,
+        get_concepts,
+        get_consensus_predict,
+        get_dividends,
+        get_express,
+        get_extras,
+        get_forcast,
+        get_fundamentals,
+        get_goodwill,
+        get_index_stocks,
+        get_industries,
+        get_industry_stocks,
+        get_locked_shares,
+        get_money_flow,
+        get_mtss,
+        get_num_shareholders,
+        get_pledge_info,
+        get_price,
+        get_research_report,
+        get_security_info,
+        get_shareholders,
+        get_trade_days,
+        get_valuation,
+        query,
     )
+    from jqdata import (
+        indicator as jq_indicator,
+    )
+
     _HAS_JQDATA = True
 except ImportError:
     _HAS_JQDATA = False
@@ -100,7 +124,9 @@ class JoinQuantDataSource(AbstractDataSource):
         from ..core.config import get_env
 
         self._available = _HAS_JQDATASDK or _HAS_JQDATA
-        self._mode = "platform" if _HAS_JQDATA else ("local" if _HAS_JQDATASDK else "none")
+        self._mode = (
+            "platform" if _HAS_JQDATA else ("local" if _HAS_JQDATASDK else "none")
+        )
 
         if self._mode == "local":
             # 本地模式：需要登录
@@ -158,7 +184,11 @@ class JoinQuantDataSource(AbstractDataSource):
         """
         if "." not in symbol:
             # 纯数字代码，根据规则判断交易所
-            if symbol.startswith("6") or symbol.startswith("5") or symbol.startswith("9"):
+            if (
+                symbol.startswith("6")
+                or symbol.startswith("5")
+                or symbol.startswith("9")
+            ):
                 return f"{symbol}.XSHG"
             elif symbol.startswith("8") or symbol.startswith("4"):
                 return f"{symbol}.BJSE"
@@ -196,7 +226,13 @@ class JoinQuantDataSource(AbstractDataSource):
 
     @staticmethod
     def _jq_freq(freq: MinuteFreq) -> str:
-        return {"1min": "1m", "5min": "5m", "15min": "15m", "30min": "30m", "60min": "60m"}.get(freq, "5m")
+        return {
+            "1min": "1m",
+            "5min": "5m",
+            "15min": "15m",
+            "30min": "30m",
+            "60min": "60m",
+        }.get(freq, "5m")
 
     @staticmethod
     def _set_dt_index(df: pd.DataFrame, col: str = "date") -> pd.DataFrame:
@@ -222,7 +258,7 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str,
+        symbol: Union[str, List[str]],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
         count: Optional[int] = None,
@@ -233,11 +269,15 @@ class JoinQuantDataSource(AbstractDataSource):
             jq_syms = self._to_jq_symbols(symbol)
             try:
                 df = self._call_jq(
-                    "get_price", jq_syms,
-                    start_date=start_date, end_date=end_date,
+                    "get_price",
+                    jq_syms,
+                    start_date=start_date,
+                    end_date=end_date,
                     frequency="daily",
                     fields=["open", "high", "low", "close", "volume", "money"],
-                    skip_paused=True, fq=self._jq_adjust(adjust), count=count,
+                    skip_paused=True,
+                    fq=self._jq_adjust(adjust),
+                    count=count,
                 )
                 if df is None or df.empty:
                     return {s: pd.DataFrame() for s in symbol}
@@ -272,9 +312,12 @@ class JoinQuantDataSource(AbstractDataSource):
                 df = df.rename(columns={"money": "amount"})
                 try:
                     tdf = self._call_jq(
-                        "get_valuation", jq_sym,
-                        start_date=start_date, end_date=end_date,
-                        fields=["turnover_ratio"], count=count,
+                        "get_valuation",
+                        jq_sym,
+                        start_date=start_date,
+                        end_date=end_date,
+                        fields=["turnover_ratio"],
+                        count=count,
                     )
                     if tdf is not None and not tdf.empty:
                         df["turnover_rate"] = tdf["turnover_ratio"] / 100.0
@@ -294,11 +337,14 @@ class JoinQuantDataSource(AbstractDataSource):
         self._require_available()
         try:
             df = self._call_jq(
-                "get_price", self._to_jq_symbol(symbol),
-                start_date=date, end_date=date,
+                "get_price",
+                self._to_jq_symbol(symbol),
+                start_date=date,
+                end_date=date,
                 frequency=self._jq_freq(freq),
                 fields=["open", "high", "low", "close", "volume", "money"],
-                skip_paused=True, fq="pre",
+                skip_paused=True,
+                fq="pre",
             )
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -321,7 +367,7 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str,
+        symbol: Union[str, List[str]],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ):
@@ -330,10 +376,18 @@ class JoinQuantDataSource(AbstractDataSource):
             jq_syms = self._to_jq_symbols(symbol)
             try:
                 df = self._call_jq(
-                    "get_valuation", jq_syms,
-                    start_date=start_date, end_date=end_date,
-                    fields=["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
-                           "market_cap", "circulating_market_cap"],
+                    "get_valuation",
+                    jq_syms,
+                    start_date=start_date,
+                    end_date=end_date,
+                    fields=[
+                        "pe_ratio",
+                        "pb_ratio",
+                        "ps_ratio",
+                        "pcf_ratio",
+                        "market_cap",
+                        "circulating_market_cap",
+                    ],
                 )
                 if df is None or df.empty:
                     return {s: pd.DataFrame() for s in symbol}
@@ -351,10 +405,18 @@ class JoinQuantDataSource(AbstractDataSource):
         else:
             try:
                 df = self._call_jq(
-                    "get_valuation", self._to_jq_symbol(symbol),
-                    start_date=start_date, end_date=end_date,
-                    fields=["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
-                           "market_cap", "circulating_market_cap"],
+                    "get_valuation",
+                    self._to_jq_symbol(symbol),
+                    start_date=start_date,
+                    end_date=end_date,
+                    fields=[
+                        "pe_ratio",
+                        "pb_ratio",
+                        "ps_ratio",
+                        "pcf_ratio",
+                        "market_cap",
+                        "circulating_market_cap",
+                    ],
                 )
                 return df if df is not None and not df.empty else pd.DataFrame()
             except Exception as e:
@@ -419,12 +481,16 @@ class JoinQuantDataSource(AbstractDataSource):
         try:
             q, _, indicator_mod = self._get_q_module()
             jq_sym = self._to_jq_symbol(symbol)
-            df = self._call_jq("get_fundamentals", q(indicator_mod).filter(indicator_mod.code == jq_sym))
+            df = self._call_jq(
+                "get_fundamentals",
+                q(indicator_mod).filter(indicator_mod.code == jq_sym),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             # 列名标准化
             col_map = {
-                "roe": "roe", "roa": "roa",
+                "roe": "roe",
+                "roa": "roa",
                 "gross_profit_margin": "gross_profit_margin",
                 "net_profit_margin": "net_profit_margin",
                 "debt_to_asset": "debt_to_asset",
@@ -434,7 +500,9 @@ class JoinQuantDataSource(AbstractDataSource):
                 "inventory_turnover": "inventory_turnover",
                 "receivables_turnover": "receivables_turnover",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             # 日期索引
             date_col = "day" if "day" in df.columns else "statDate"
             df = self._set_dt_index(df, date_col)
@@ -444,7 +512,13 @@ class JoinQuantDataSource(AbstractDataSource):
             if end_date:
                 df = df[df.index <= pd.Timestamp(end_date)]
             # 百分比转小数
-            for col in ["roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset"]:
+            for col in [
+                "roe",
+                "roa",
+                "gross_profit_margin",
+                "net_profit_margin",
+                "debt_to_asset",
+            ]:
                 if col in df.columns:
                     df[col] = pd.to_numeric(df[col], errors="coerce") / 100.0
             return df
@@ -466,7 +540,9 @@ class JoinQuantDataSource(AbstractDataSource):
                 "dividend_stock": "stock_dividend",
                 "transfer_stock": "stock_split",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "ex_date" in df.columns and "date" not in df.columns:
                 df["date"] = df["ex_date"]
             if "date" in df.columns:
@@ -490,8 +566,10 @@ class JoinQuantDataSource(AbstractDataSource):
         self._require_available()
         try:
             df = self._call_jq(
-                "get_price", self._to_jq_symbol(symbol),
-                start_date=start_date, end_date=end_date,
+                "get_price",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
                 frequency="daily",
                 fields=["open", "high", "low", "close", "volume", "money"],
                 count=count,
@@ -510,7 +588,9 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> List[str]:
         self._require_available()
         try:
-            stocks = self._call_jq("get_index_stocks", self._to_jq_symbol(index_symbol), date=date)
+            stocks = self._call_jq(
+                "get_index_stocks", self._to_jq_symbol(index_symbol), date=date
+            )
             return self._from_jq_symbols(stocks) if stocks else []
         except Exception as e:
             logger.error("get_index_components failed for %s: %s", index_symbol, e)
@@ -551,11 +631,13 @@ class JoinQuantDataSource(AbstractDataSource):
             rows = []
             for i, sym in enumerate(symbols):
                 info = industries.get(jq_syms[i], {}).get(level, {})
-                rows.append({
-                    "symbol": sym,
-                    "industry": info.get("industry_name"),
-                    "industry_code": info.get("industry_code"),
-                })
+                rows.append(
+                    {
+                        "symbol": sym,
+                        "industry": info.get("industry_name"),
+                        "industry_code": info.get("industry_code"),
+                    }
+                )
             return pd.DataFrame(rows)
         except Exception as e:
             logger.error("get_industry_classification failed: %s", e)
@@ -587,19 +669,34 @@ class JoinQuantDataSource(AbstractDataSource):
             batch_size = 300
             all_price, all_val = [], []
             for i in range(0, len(stocks), batch_size):
-                batch = stocks[i:i + batch_size]
+                batch = stocks[i : i + batch_size]
                 try:
-                    p = self._call_jq("get_price", batch, start_date=date, end_date=date,
-                                     frequency="daily",
-                                     fields=["close", "volume", "money", "high", "low", "open"])
+                    p = self._call_jq(
+                        "get_price",
+                        batch,
+                        start_date=date,
+                        end_date=date,
+                        frequency="daily",
+                        fields=["close", "volume", "money", "high", "low", "open"],
+                    )
                     if p is not None and not p.empty:
                         all_price.append(p)
                 except Exception:
                     pass
                 try:
-                    v = self._call_jq("get_valuation", batch, start_date=date, end_date=date,
-                                     fields=["market_cap", "circulating_market_cap",
-                                            "pe_ratio", "pb_ratio", "turnover_ratio"])
+                    v = self._call_jq(
+                        "get_valuation",
+                        batch,
+                        start_date=date,
+                        end_date=date,
+                        fields=[
+                            "market_cap",
+                            "circulating_market_cap",
+                            "pe_ratio",
+                            "pb_ratio",
+                            "turnover_ratio",
+                        ],
+                    )
                     if v is not None and not v.empty:
                         all_val.append(v)
                 except Exception:
@@ -611,16 +708,24 @@ class JoinQuantDataSource(AbstractDataSource):
             rows = []
             for jq_sym in stocks:
                 try:
-                    row = {"symbol": self._from_jq_symbol(jq_sym), "name": stocks_df.loc[jq_sym, "display_name"]}
+                    row = {
+                        "symbol": self._from_jq_symbol(jq_sym),
+                        "name": stocks_df.loc[jq_sym, "display_name"],
+                    }
                     if not price_df.empty:
                         try:
                             p = price_df.xs(jq_sym, level="code")
                             if not p.empty:
-                                row.update({
-                                    "open": p["open"].iloc[0], "high": p["high"].iloc[0],
-                                    "low": p["low"].iloc[0], "close": p["close"].iloc[0],
-                                    "volume": p["volume"].iloc[0], "amount": p["money"].iloc[0],
-                                })
+                                row.update(
+                                    {
+                                        "open": p["open"].iloc[0],
+                                        "high": p["high"].iloc[0],
+                                        "low": p["low"].iloc[0],
+                                        "close": p["close"].iloc[0],
+                                        "volume": p["volume"].iloc[0],
+                                        "amount": p["money"].iloc[0],
+                                    }
+                                )
                         except KeyError:
                             pass
                     if not val_df.empty:
@@ -630,14 +735,20 @@ class JoinQuantDataSource(AbstractDataSource):
                                 row["market_cap"] = v["market_cap"].iloc[0]
                                 row["pe_ratio"] = v["pe_ratio"].iloc[0]
                                 row["pb_ratio"] = v["pb_ratio"].iloc[0]
-                                row["turnover_rate"] = v.get("turnover_ratio", pd.Series([None])).iloc[0]
+                                row["turnover_rate"] = v.get(
+                                    "turnover_ratio", pd.Series([None])
+                                ).iloc[0]
                         except KeyError:
                             pass
                     rows.append(row)
                 except Exception:
                     continue
             df = pd.DataFrame(rows)
-            return df.set_index("symbol") if not df.empty and "symbol" in df.columns else df
+            return (
+                df.set_index("symbol")
+                if not df.empty and "symbol" in df.columns
+                else df
+            )
         except Exception as e:
             logger.error("get_market_spot failed: %s", e)
             return pd.DataFrame()
@@ -651,20 +762,29 @@ class JoinQuantDataSource(AbstractDataSource):
         self._require_available()
         try:
             df = self._call_jq(
-                "get_money_flow", self._to_jq_symbol(symbol),
-                start_date=start_date, end_date=end_date,
-                fields=["net_amount_main", "net_amount_xl", "net_amount_l",
-                       "net_amount_m", "net_amount_s"],
+                "get_money_flow",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+                fields=[
+                    "net_amount_main",
+                    "net_amount_xl",
+                    "net_amount_l",
+                    "net_amount_m",
+                    "net_amount_s",
+                ],
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df.rename(columns={
-                "net_amount_main": "net_inflow",
-                "net_amount_xl": "net_inflow_super",
-                "net_amount_l": "net_inflow_large",
-                "net_amount_m": "net_inflow_medium",
-                "net_amount_s": "net_inflow_small",
-            })
+            return df.rename(
+                columns={
+                    "net_amount_main": "net_inflow",
+                    "net_amount_xl": "net_inflow_super",
+                    "net_amount_l": "net_inflow_large",
+                    "net_amount_m": "net_inflow_medium",
+                    "net_amount_s": "net_inflow_small",
+                }
+            )
         except Exception as e:
             logger.error("get_money_flow failed for %s: %s", symbol, e)
             return pd.DataFrame()
@@ -694,17 +814,23 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_consensus_predict", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_consensus_predict",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df.rename(columns={
-                "predict_year": "year",
-                "inst_num": "num_analysts",
-                "eps_avg": "eps_mean",
-                "eps_min": "eps_min",
-                "eps_max": "eps_max",
-            })
+            return df.rename(
+                columns={
+                    "predict_year": "year",
+                    "inst_num": "num_analysts",
+                    "eps_avg": "eps_mean",
+                    "eps_min": "eps_min",
+                    "eps_max": "eps_max",
+                }
+            )
         except Exception as e:
             logger.error("get_analyst_forecast failed for %s: %s", symbol, e)
             return pd.DataFrame()
@@ -717,11 +843,20 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_num_shareholders", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_num_shareholders",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"share_holders": "num_shareholders", "avg_holdings": "avg_hold_shares"})
+            df = df.rename(
+                columns={
+                    "share_holders": "num_shareholders",
+                    "avg_holdings": "avg_hold_shares",
+                }
+            )
             if "num_shareholders" in df.columns:
                 df["num_shareholders_change"] = df["num_shareholders"].pct_change()
             return df
@@ -749,7 +884,9 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DatetimeIndex:
         self._require_available()
         try:
-            days = self._call_jq("get_trade_days", start_date=start_date, end_date=end_date)
+            days = self._call_jq(
+                "get_trade_days", start_date=start_date, end_date=end_date
+            )
             return pd.DatetimeIndex(days) if days is not None else pd.DatetimeIndex([])
         except Exception as e:
             logger.error("get_trading_calendar failed: %s", e)
@@ -793,20 +930,29 @@ class JoinQuantDataSource(AbstractDataSource):
         self._require_available()
         try:
             df = self._call_jq(
-                "get_mtss", self._to_jq_symbol(symbol),
-                start_date=start_date, end_date=end_date,
-                fields=["fin_value", "fin_buy_value", "fin_refund_value",
-                       "sec_value", "sec_sell_value"],
+                "get_mtss",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+                fields=[
+                    "fin_value",
+                    "fin_buy_value",
+                    "fin_refund_value",
+                    "sec_value",
+                    "sec_sell_value",
+                ],
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df.rename(columns={
-                "fin_value": "margin_balance",
-                "fin_buy_value": "margin_buy",
-                "fin_refund_value": "margin_repay",
-                "sec_value": "short_balance",
-                "sec_sell_value": "short_sell",
-            })
+            return df.rename(
+                columns={
+                    "fin_value": "margin_balance",
+                    "fin_buy_value": "margin_buy",
+                    "fin_refund_value": "margin_repay",
+                    "sec_value": "short_balance",
+                    "sec_sell_value": "short_sell",
+                }
+            )
         except Exception as e:
             logger.error("get_margin_trading failed for %s: %s", symbol, e)
             return pd.DataFrame()
@@ -835,8 +981,12 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_billboard_list", stock_list=[self._to_jq_symbol(symbol)],
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_billboard_list",
+                stock_list=[self._to_jq_symbol(symbol)],
+                start_date=start_date,
+                end_date=end_date,
+            )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
             logger.error("get_dragon_tiger_summary failed for %s: %s", symbol, e)
@@ -852,8 +1002,14 @@ class JoinQuantDataSource(AbstractDataSource):
             if stocks is None or stocks.empty:
                 return pd.DataFrame()
             stock_list = stocks.index.tolist()[:500]  # 限制数量避免超时
-            df = self._call_jq("get_price", stock_list, start_date=date, end_date=date,
-                              frequency="daily", fields=["close", "high_limit"])
+            df = self._call_jq(
+                "get_price",
+                stock_list,
+                start_date=date,
+                end_date=date,
+                frequency="daily",
+                fields=["close", "high_limit"],
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             return df[df["close"] >= df["high_limit"] * 0.999]
@@ -871,8 +1027,14 @@ class JoinQuantDataSource(AbstractDataSource):
             if stocks is None or stocks.empty:
                 return pd.DataFrame()
             stock_list = stocks.index.tolist()[:500]
-            df = self._call_jq("get_price", stock_list, start_date=date, end_date=date,
-                              frequency="daily", fields=["close", "low_limit"])
+            df = self._call_jq(
+                "get_price",
+                stock_list,
+                start_date=date,
+                end_date=date,
+                frequency="daily",
+                fields=["close", "low_limit"],
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             return df[df["close"] <= df["low_limit"] * 1.001]
@@ -887,7 +1049,9 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            days = self._call_jq("get_trade_days", start_date=start_date, end_date=end_date)
+            days = self._call_jq(
+                "get_trade_days", start_date=start_date, end_date=end_date
+            )
             if not days:
                 return pd.DataFrame()
             results = []
@@ -896,7 +1060,9 @@ class JoinQuantDataSource(AbstractDataSource):
                 try:
                     up = len(self.get_limit_up_pool(d_str))
                     down = len(self.get_limit_down_pool(d_str))
-                    results.append({"date": d, "limit_up_count": up, "limit_down_count": down})
+                    results.append(
+                        {"date": d, "limit_up_count": up, "limit_down_count": down}
+                    )
                 except Exception:
                     continue
             df = pd.DataFrame(results)
@@ -913,9 +1079,14 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_price", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date,
-                              frequency="daily", fields=["close", "high_limit", "low_limit"])
+            df = self._call_jq(
+                "get_price",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+                frequency="daily",
+                fields=["close", "high_limit", "low_limit"],
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             df["limit_type"] = ""
@@ -937,8 +1108,12 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_blocktrade", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_blocktrade",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
             logger.error("get_block_deal failed for %s: %s", symbol, e)
@@ -963,8 +1138,12 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_pledge_info", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_pledge_info",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
             logger.error("get_equity_pledge failed for %s: %s", symbol, e)
@@ -982,8 +1161,12 @@ class JoinQuantDataSource(AbstractDataSource):
                 return pd.DataFrame()
             # 取前100只避免超时
             stock_list = stocks.index.tolist()[:100]
-            df = self._call_jq("get_locked_shares", stock_list,
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_locked_shares",
+                stock_list,
+                start_date=start_date,
+                end_date=end_date,
+            )
             if df is not None and not df.empty:
                 if "code" in df.columns:
                     df["symbol"] = df["code"].apply(self._from_jq_symbol)
@@ -1001,8 +1184,12 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_goodwill", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_goodwill",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
             logger.error("get_goodwill_data failed for %s: %s", symbol, e)
@@ -1016,8 +1203,12 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_buyback", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_buyback",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
             logger.error("get_repurchase_data failed for %s: %s", symbol, e)
@@ -1031,8 +1222,12 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_forcast", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_forcast",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
             logger.error("get_performance_forecast failed for %s: %s", symbol, e)
@@ -1046,8 +1241,12 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_express", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_express",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
             logger.error("get_performance_express failed for %s: %s", symbol, e)
@@ -1061,8 +1260,12 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_research_report", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_research_report",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
             logger.error("get_institutional_research failed for %s: %s", symbol, e)
@@ -1092,10 +1295,12 @@ class JoinQuantDataSource(AbstractDataSource):
             stocks = self._call_jq("get_concept_stocks", concept_code)
             if not stocks:
                 return pd.DataFrame()
-            return pd.DataFrame({
-                "symbol": self._from_jq_symbols(stocks),
-                "concept_code": concept_code,
-            })
+            return pd.DataFrame(
+                {
+                    "symbol": self._from_jq_symbols(stocks),
+                    "concept_code": concept_code,
+                }
+            )
         except Exception as e:
             logger.error("get_concept_constituents failed for %s: %s", concept_code, e)
             return pd.DataFrame()
@@ -1109,10 +1314,13 @@ class JoinQuantDataSource(AbstractDataSource):
             jq_sym = self._to_jq_symbol(symbol)
             industries = self._call_jq("get_industry", [jq_sym])
             info = industries.get(jq_sym, {})
-            return {level: {
-                "industry_name": info.get(level, {}).get("industry_name"),
-                "industry_code": info.get(level, {}).get("industry_code"),
-            } for level in ["sw_l1", "sw_l2", "sw_l3"]}
+            return {
+                level: {
+                    "industry_name": info.get(level, {}).get("industry_name"),
+                    "industry_code": info.get(level, {}).get("industry_code"),
+                }
+                for level in ["sw_l1", "sw_l2", "sw_l3"]
+            }
         except Exception as e:
             logger.error("get_stock_industry failed for %s: %s", symbol, e)
             return {}
@@ -1134,8 +1342,14 @@ class JoinQuantDataSource(AbstractDataSource):
                 return []
             stock_list = stocks.index.tolist()[:500]
             today = pd.Timestamp.today().strftime("%Y-%m-%d")
-            df = self._call_jq("get_extras", "is_st", stock_list,
-                              start_date=today, end_date=today, df=True)
+            df = self._call_jq(
+                "get_extras",
+                "is_st",
+                stock_list,
+                start_date=today,
+                end_date=today,
+                df=True,
+            )
             if df is None or df.empty:
                 return []
             return [self._from_jq_symbol(col) for col in df.columns if df[col].iloc[-1]]
@@ -1178,8 +1392,14 @@ class JoinQuantDataSource(AbstractDataSource):
         self._require_available()
         try:
             jq_sym = self._to_jq_symbol(symbol)
-            df = self._call_jq("get_extras", "unit_net_value", [jq_sym],
-                              start_date=start_date, end_date=end_date, df=True)
+            df = self._call_jq(
+                "get_extras",
+                "unit_net_value",
+                [jq_sym],
+                start_date=start_date,
+                end_date=end_date,
+                df=True,
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             return df.rename(columns={jq_sym: "net_value"})
@@ -1219,7 +1439,9 @@ class JoinQuantDataSource(AbstractDataSource):
             jq_sym = self._to_jq_symbol(fund_code)
             df = self._call_jq(
                 "get_fundamentals",
-                q(finance_mod.Fund_Portfolio).filter(finance_mod.Fund_Portfolio.code == jq_sym)
+                q(finance_mod.Fund_Portfolio).filter(
+                    finance_mod.Fund_Portfolio.code == jq_sym
+                ),
             )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
@@ -1284,11 +1506,15 @@ class JoinQuantDataSource(AbstractDataSource):
         logger.warning("JoinQuant 不支持外贸数据")
         return pd.DataFrame()
 
-    def get_currency_exchange_rate(self, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_currency_exchange_rate(
+        self, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持汇率数据")
         return pd.DataFrame()
 
-    def get_macro_series(self, indicators, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_macro_series(
+        self, indicators, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持宏观指标序列: %s", indicators)
         return pd.DataFrame()
 
@@ -1331,8 +1557,12 @@ class JoinQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         self._require_available()
         try:
-            df = self._call_jq("get_shareholders", self._to_jq_symbol(symbol),
-                              start_date=start_date, end_date=end_date)
+            df = self._call_jq(
+                "get_shareholders",
+                self._to_jq_symbol(symbol),
+                start_date=start_date,
+                end_date=end_date,
+            )
             return df if df is not None and not df.empty else pd.DataFrame()
         except Exception as e:
             logger.error("get_shareholder_changes failed for %s: %s", symbol, e)

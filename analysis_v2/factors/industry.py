@@ -9,16 +9,15 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Optional
+
 import pandas as pd
-import numpy as np
 
 from .base import FactorBase, FactorRegistry
 
-
 # 申万一级行业分类 - 官方28个行业
 # 数据来源：jk2bt.data.market.industry_sw.SW_LEVEL1_CODES 或聚宽接口
-SHENWAN_L1_INDUSTRIES: Dict[str, str] = {
+SHENWAN_L1_INDUSTRIES: dict[str, str] = {
     "农林牧渔": "agriculture_forestry_fishery",
     "采掘": "mining",
     "化工": "chemical",
@@ -52,7 +51,7 @@ SHENWAN_L1_INDUSTRIES: Dict[str, str] = {
 
 # 证监会行业分类 → 申万一级行业分类映射
 # 数据源（eastmoney/akshare/lixinger）返回的是证监会行业，需转换后才能匹配申万分类
-CSRC_TO_SHENWAN: Dict[str, str] = {
+CSRC_TO_SHENWAN: dict[str, str] = {
     # 金融业
     "货币金融服务": "银行",
     "资本市场服务": "非银金融",
@@ -166,7 +165,7 @@ def normalize_industry_name(industry: str) -> str:
 
 
 def compute_industry_factors(
-    symbols: List[str],
+    symbols: list[str],
     industry_data: Optional[pd.DataFrame] = None,
     data_source=None,
 ) -> pd.DataFrame:
@@ -203,10 +202,9 @@ def compute_industry_factors(
         else:
             industry_data = pd.DataFrame({"symbol": symbols, "industry": "Unknown"})
 
-    industry_map = dict(zip(
-        industry_data["symbol"].astype(str),
-        industry_data["industry"]
-    ))
+    industry_map = dict(
+        zip(industry_data["symbol"].astype(str), industry_data["industry"])
+    )
 
     result_data = []
     for symbol in symbols:
@@ -220,12 +218,12 @@ def compute_industry_factors(
     return pd.DataFrame(result_data)
 
 
-def get_industry_name_mapping() -> Dict[str, str]:
+def get_industry_name_mapping() -> dict[str, str]:
     """获取行业因子名称 -> 中文名称的映射"""
     return {v: k for k, v in SHENWAN_L1_INDUSTRIES.items()}
 
 
-def get_industry_factor_names() -> List[str]:
+def get_industry_factor_names() -> list[str]:
     """获取所有行业因子名称列表"""
     return list(SHENWAN_L1_INDUSTRIES.values())
 
@@ -263,7 +261,7 @@ class IndustryDummyFactor(FactorBase):
 
     def compute_batch(
         self,
-        symbols: List[str],
+        symbols: list[str],
         end_date: Optional[str] = None,
         **kwargs,
     ) -> pd.DataFrame:
@@ -278,17 +276,21 @@ class IndustryDummyFactor(FactorBase):
         if industry_data.empty:
             result = {symbol: pd.Series([0.0], index=[date]) for symbol in symbols}
         else:
-            if "symbol" not in industry_data.columns or "industry" not in industry_data.columns:
+            if (
+                "symbol" not in industry_data.columns
+                or "industry" not in industry_data.columns
+            ):
                 if len(industry_data.columns) >= 2:
                     industry_data = industry_data.iloc[:, :2].copy()
                     industry_data.columns = ["symbol", "industry"]
                 else:
-                    industry_data = pd.DataFrame({"symbol": symbols, "industry": "Unknown"})
+                    industry_data = pd.DataFrame(
+                        {"symbol": symbols, "industry": "Unknown"}
+                    )
 
-            industry_map = dict(zip(
-                industry_data["symbol"].astype(str),
-                industry_data["industry"]
-            ))
+            industry_map = dict(
+                zip(industry_data["symbol"].astype(str), industry_data["industry"])
+            )
 
             result = {}
             for symbol in symbols:
@@ -303,7 +305,9 @@ class IndustryDummyFactor(FactorBase):
         return pd.concat(result, axis=1).sort_index()
 
 
-def _make_industry_class(industry_name: str, industry_key: str) -> Type[IndustryDummyFactor]:
+def _make_industry_class(
+    industry_name: str, industry_key: str
+) -> type[IndustryDummyFactor]:
     """动态创建行业因子类"""
     safe_name = industry_key.title().replace("_", "")
 
@@ -311,10 +315,10 @@ def _make_industry_class(industry_name: str, industry_key: str) -> Type[Industry
         f"{safe_name}IndustryFactor",
         (IndustryDummyFactor,),
         {
-            'industry_name': industry_name,
-            'category': 'industry',
-            'description': f'申万一级行业因子: {industry_name} (1=属于该行业, 0=不属于)',
-        }
+            "industry_name": industry_name,
+            "category": "industry",
+            "description": f"申万一级行业因子: {industry_name} (1=属于该行业, 0=不属于)",
+        },
     )
 
 

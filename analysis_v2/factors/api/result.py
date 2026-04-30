@@ -7,7 +7,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any
+from typing import Any, Optional
+
 import pandas as pd
 
 
@@ -25,12 +26,12 @@ class FactorResult:
         metadata: 元数据（计算耗时、缓存命中率等）
     """
 
-    data: Dict[str, pd.DataFrame] = field(default_factory=dict)
-    securities: List[str] = field(default_factory=list)
-    factors: Optional[List[str]] = None
-    dates: List[str] = field(default_factory=list)
-    metadata: Dict[str, Any] = field(default_factory=dict)
-    factor_names: Optional[List[str]] = None
+    data: dict[str, pd.DataFrame] = field(default_factory=dict)
+    securities: list[str] = field(default_factory=list)
+    factors: Optional[list[str]] = None
+    dates: list[str] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+    factor_names: Optional[list[str]] = None
 
     def __post_init__(self):
         # Convert dict-of-dict data to dict-of-DataFrame
@@ -66,7 +67,7 @@ class FactorResult:
             raise KeyError(f"Factor '{factor}' not found in result")
         return self.data[factor]
 
-    def to_dict(self) -> Dict[str, pd.DataFrame]:
+    def to_dict(self) -> dict[str, pd.DataFrame]:
         """
         返回字典格式（因子名 -> DataFrame）
 
@@ -118,22 +119,23 @@ class FactorResult:
             2024-01-01  000001.XSHE rsi_14      55.2
             2024-01-02  000001.XSHE pe_ratio    10.8
         """
-        records = []
+        frames = []
         for factor in self.factors:
             df = self.data.get(factor)
             if df is None or df.empty:
                 continue
-            for date in df.index:
-                for security in df.columns:
-                    value = df.loc[date, security]
-                    records.append({
-                        "date": date,
-                        "security": security,
-                        "factor": factor,
-                        "value": value,
-                    })
+            stacked = df.stack()
+            stacked.name = "value"
+            long = stacked.reset_index()
+            long.columns = ["date", "security", "value"]
+            long["factor"] = factor
+            frames.append(long)
 
-        result = pd.DataFrame(records)
+        if not frames:
+            return pd.DataFrame(columns=["date", "security", "factor", "value"])
+
+        result = pd.concat(frames, ignore_index=True)
+        result = result[["date", "security", "factor", "value"]]
         if not result.empty:
             result["date"] = pd.to_datetime(result["date"])
         return result
@@ -152,11 +154,13 @@ class FactorResult:
                 continue
             for date in df.index:
                 for security in df.columns:
-                    records.append({
-                        "date": date,
-                        "security": security,
-                        factor: df.loc[date, security],
-                    })
+                    records.append(
+                        {
+                            "date": date,
+                            "security": security,
+                            factor: df.loc[date, security],
+                        }
+                    )
 
         if not records:
             return pd.DataFrame()
@@ -183,16 +187,18 @@ class FactorResult:
             values = df.values.flatten()
             series = pd.Series(values)
 
-            stats.append({
-                "factor": factor,
-                "count": int(series.notna().sum()),
-                "mean": float(series.mean()) if series.notna().any() else None,
-                "std": float(series.std()) if series.notna().any() else None,
-                "min": float(series.min()) if series.notna().any() else None,
-                "max": float(series.max()) if series.notna().any() else None,
-                "null_count": int(series.isna().sum()),
-                "null_pct": float(series.isna().mean()),
-            })
+            stats.append(
+                {
+                    "factor": factor,
+                    "count": int(series.notna().sum()),
+                    "mean": float(series.mean()) if series.notna().any() else None,
+                    "std": float(series.std()) if series.notna().any() else None,
+                    "min": float(series.min()) if series.notna().any() else None,
+                    "max": float(series.max()) if series.notna().any() else None,
+                    "null_count": int(series.isna().sum()),
+                    "null_pct": float(series.isna().mean()),
+                }
+            )
 
         if not stats:
             return pd.DataFrame()
