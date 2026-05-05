@@ -9,9 +9,8 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 os.chdir(str(PROJECT_ROOT))
-sys.path.insert(0, str(PROJECT_ROOT))
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("dl_fin_parallel")
@@ -25,7 +24,8 @@ from analysis_v2.data_fetch.schemas import get_table_schema, TABLES
 ds = AutoDataSource(cache_ttl=300)
 DataSourceContext.set_data_source(ds)
 
-with open("all_symbols.txt") as f:
+symbols_path = Path(__file__).resolve().parents[2] / "all_symbols.txt"
+with open(symbols_path) as f:
     all_symbols = [l.strip() for l in f if l.strip()]
 
 normalizer = DataNormalizer()

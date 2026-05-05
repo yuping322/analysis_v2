@@ -19,6 +19,10 @@ class BacktestMetrics:
     win_rate: float = 0.0
     var_95: float = 0.0
     cvar_95: float = 0.0
+    turnover_ratio: float = 0.0
+    avg_active_share: float = 0.0
+    avg_concentration: float = 0.0
+    avg_holding_period: float = 0.0
     extra: dict[str, float] = field(default_factory=dict)
 
 
@@ -27,16 +31,6 @@ def calculate_metrics(
     annual_trading_days: int = 252,
     risk_free_rate: float = 0.03,
 ) -> BacktestMetrics:
-    """Calculate performance metrics from a returns series.
-
-    Args:
-        returns: Daily return series
-        annual_trading_days: Number of trading days per year
-        risk_free_rate: Annual risk-free rate
-
-    Returns:
-        BacktestMetrics with computed values
-    """
     returns = returns.dropna()
     if len(returns) == 0:
         return BacktestMetrics()
@@ -82,6 +76,58 @@ def calculate_metrics(
     )
 
 
+def calculate_turnover(weights_history: pd.DataFrame) -> float:
+    if weights_history.empty or len(weights_history) < 2:
+        return 0.0
+    turnovers = []
+    prev = weights_history.iloc[0]
+    for i in range(1, len(weights_history)):
+        curr = weights_history.iloc[i]
+        combined = prev.index.union(curr.index)
+        diff = (curr.reindex(combined, fill_value=0.0) - prev.reindex(combined, fill_value=0.0)).abs().sum() / 2.0
+        turnovers.append(diff)
+        prev = curr
+    return float(np.mean(turnovers)) if turnovers else 0.0
+
+
+def calculate_active_share(portfolio_weights: pd.Series, benchmark_weights: pd.Series) -> float:
+    combined = portfolio_weights.index.union(benchmark_weights.index)
+    p = portfolio_weights.reindex(combined, fill_value=0.0)
+    b = benchmark_weights.reindex(combined, fill_value=0.0)
+    return float(0.5 * (p - b).abs().sum())
+
+
+def calculate_concentration(weights: pd.Series) -> float:
+    weights = weights[weights > 0]
+    if weights.empty:
+        return 0.0
+    n = len(weights)
+    hhi = float((weights**2).sum())
+    if n <= 1:
+        return 1.0
+    normalized = (hhi - 1.0 / n) / (1.0 - 1.0 / n)
+    return normalized
+
+
+def calculate_holding_period(trades: list) -> float:
+    holding_days = []
+    for t in trades:
+        if hasattr(t, "holding_days"):
+            holding_days.append(t.holding_days)
+        elif isinstance(t, dict):
+            buy = t.get("buy_date")
+            sell = t.get("sell_date")
+            if buy and sell:
+                if hasattr(buy, "date"):
+                    buy = buy.date()
+                if hasattr(sell, "date"):
+                    sell = sell.date()
+                if hasattr(buy, "strftime") and hasattr(sell, "strftime"):
+                    delta = (sell - buy).days
+                    holding_days.append(delta)
+    return float(np.mean(holding_days)) if holding_days else 0.0
+
+
 @dataclass
 class PeriodBreakdown:
     monthly_returns: pd.DataFrame
@@ -106,10 +152,6 @@ class RollingMetrics:
 def calculate_period_breakdown(
     returns: pd.Series,
 ) -> PeriodBreakdown:
-    """Decompose returns into monthly and yearly performance.
-
-    Returns a PeriodBreakdown with month x year heatmap data.
-    """
     if returns.empty:
         return PeriodBreakdown(
             monthly_returns=pd.DataFrame(), yearly_returns=pd.Series(),
@@ -149,7 +191,6 @@ def calculate_rolling_metrics(
     annual_trading_days: int = 252,
     risk_free_rate: float = 0.03,
 ) -> RollingMetrics:
-    """Calculate rolling window performance metrics."""
     if returns.empty or len(returns) < window:
         empty = pd.Series(dtype=float)
         return RollingMetrics(

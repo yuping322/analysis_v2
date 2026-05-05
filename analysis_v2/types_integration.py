@@ -107,6 +107,9 @@ class MiningResult:
     generation_stats: dict[str, Any] = field(default_factory=dict)
     pareto_front: list[Any] = field(default_factory=list)
     elapsed_seconds: float = 0.0
+    diversity_history: list[float] = field(default_factory=list)
+    early_stopped: bool = False
+    stagnation_count: int = 0
 
 
 @dataclass

@@ -41,6 +41,12 @@ class TradeAnalysisResult:
     avg_win_holding_days: float = 0.0
     avg_loss_holding_days: float = 0.0
     commission_to_return_ratio: float = 0.0
+    avg_position_size_pct: float = 0.0
+    max_position_size_pct: float = 0.0
+    avg_turnover_per_trade: float = 0.0
+    position_concentration: float = 0.0
+    avg_win_position_size: float = 0.0
+    avg_loss_position_size: float = 0.0
 
     def to_dict(self) -> dict:
         result = {
@@ -58,6 +64,12 @@ class TradeAnalysisResult:
             "holding_period_distribution": self.holding_period_distribution,
             "avg_win_holding_days": self.avg_win_holding_days,
             "avg_loss_holding_days": self.avg_loss_holding_days,
+            "avg_position_size_pct": self.avg_position_size_pct,
+            "max_position_size_pct": self.max_position_size_pct,
+            "avg_turnover_per_trade": self.avg_turnover_per_trade,
+            "position_concentration": self.position_concentration,
+            "avg_win_position_size": self.avg_win_position_size,
+            "avg_loss_position_size": self.avg_loss_position_size,
         }
         return result
 
@@ -65,11 +77,6 @@ class TradeAnalysisResult:
 def rebuild_round_trips(
     trade_log: list[dict],
 ) -> list[RoundTrip]:
-    """FIFO queue-based round-trip reconstruction.
-
-    Each trade entry: {date, code, action ("BUY"/"SELL"), size (positive), price, value}.
-    Uses a FIFO deque per stock code to match buys with sells.
-    """
     from collections import defaultdict
 
     buys: dict[str, deque[tuple[datetime, float, int]]] = defaultdict(deque)
@@ -109,11 +116,6 @@ def rebuild_round_trips(
 def compute_turnover_from_holdings(
     daily_holdings: list[dict],
 ) -> pd.Series:
-    """Compute daily one-sided turnover from holdings snapshots.
-
-    Each entry: {date, holdings: [{code, weight}]}.
-    Turnover = sum(abs(w_t - w_{t-1})) / 2 (one-sided).
-    """
     if not daily_holdings or len(daily_holdings) < 2:
         return pd.Series(dtype=float)
 
@@ -138,25 +140,63 @@ def compute_turnover_from_holdings(
     return pd.Series(turnovers, index=pd.to_datetime(dates), name="turnover")
 
 
+def analyze_positions(
+    round_trips: list[RoundTrip],
+    portfolio_values: pd.Series | None = None,
+) -> dict:
+    if not round_trips:
+        return {
+            "avg_position_size_pct": 0.0,
+            "max_position_size_pct": 0.0,
+            "avg_turnover_per_trade": 0.0,
+            "position_concentration": 0.0,
+            "avg_win_position_size": 0.0,
+            "avg_loss_position_size": 0.0,
+        }
+
+    position_sizes = []
+    for t in round_trips:
+        trade_value = t.buy_price * t.shares
+        if portfolio_values is not None and t.buy_date in portfolio_values.index:
+            pv = float(portfolio_values.loc[t.buy_date])
+            position_sizes.append(trade_value / pv if pv > 0 else 0.0)
+        else:
+            position_sizes.append(float(trade_value))
+
+    sizes = np.array(position_sizes)
+    avg_pos = float(sizes.mean())
+    max_pos = float(sizes.max())
+
+    total_trade_value = sizes.sum()
+    if total_trade_value > 0:
+        weights = sizes / total_trade_value
+        hhi = float((weights**2).sum())
+    else:
+        hhi = 0.0
+
+    wins = [sizes[i] for i, t in enumerate(round_trips) if t.pnl > 0]
+    losses = [sizes[i] for i, t in enumerate(round_trips) if t.pnl <= 0]
+    avg_win = float(np.mean(wins)) if wins else 0.0
+    avg_loss = float(np.mean(losses)) if losses else 0.0
+
+    return {
+        "avg_position_size_pct": avg_pos,
+        "max_position_size_pct": max_pos,
+        "avg_turnover_per_trade": avg_pos,
+        "position_concentration": hhi,
+        "avg_win_position_size": avg_win,
+        "avg_loss_position_size": avg_loss,
+    }
+
+
 def analyze_trades(
     trade_log: list[dict],
     round_trips: list[RoundTrip] | None = None,
     daily_holdings: list[dict] | None = None,
     total_commission: float = 0.0,
     total_return: float = 0.0,
+    portfolio_values: pd.Series | None = None,
 ) -> TradeAnalysisResult:
-    """Compute all trade-level analysis metrics.
-
-    Args:
-        trade_log: Raw trade log entries.
-        round_trips: Pre-computed round trips (if None, rebuilds from trade_log).
-        daily_holdings: For turnover computation (optional).
-        total_commission: Total commission paid (optional).
-        total_return: Total strategy return (optional, for cost efficiency).
-
-    Returns:
-        TradeAnalysisResult with all derived metrics.
-    """
     if round_trips is None:
         round_trips = rebuild_round_trips(trade_log)
 
@@ -177,7 +217,6 @@ def analyze_trades(
     avg_win_hold = float(np.mean([t.holding_days for t in wins])) if wins else 0.0
     avg_loss_hold = float(np.mean([t.holding_days for t in losses])) if losses else 0.0
 
-    # Consecutive wins/losses
     max_cons_w = max_cons_l = 0
     cur_w = cur_l = 0
     for t in round_trips:
@@ -190,13 +229,13 @@ def analyze_trades(
             cur_w = 0
             max_cons_l = max(max_cons_l, cur_l)
 
-    # Holding period distribution
     short = sum(1 for t in round_trips if t.holding_days <= 5)
     medium = sum(1 for t in round_trips if 5 < t.holding_days <= 20)
     long_h = sum(1 for t in round_trips if t.holding_days > 20)
 
-    # Cost efficiency
     cost_ratio = total_commission / total_return if total_return != 0 else 0.0
+
+    pos_analysis = analyze_positions(round_trips, portfolio_values)
 
     return TradeAnalysisResult(
         round_trips=round_trips, total_trades=total,
@@ -209,4 +248,10 @@ def analyze_trades(
         avg_win_holding_days=avg_win_hold,
         avg_loss_holding_days=avg_loss_hold,
         commission_to_return_ratio=cost_ratio,
+        avg_position_size_pct=pos_analysis["avg_position_size_pct"],
+        max_position_size_pct=pos_analysis["max_position_size_pct"],
+        avg_turnover_per_trade=pos_analysis["avg_turnover_per_trade"],
+        position_concentration=pos_analysis["position_concentration"],
+        avg_win_position_size=pos_analysis["avg_win_position_size"],
+        avg_loss_position_size=pos_analysis["avg_loss_position_size"],
     )

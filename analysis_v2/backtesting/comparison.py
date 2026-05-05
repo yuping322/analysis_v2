@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
+from scipy import stats
 
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest
 from analysis_v2.types_integration import BacktestResult
@@ -16,21 +18,8 @@ def compare_strategies(
     initial_capital: float = 1_000_000,
     commission: float = 0.0003,
     slippage: float = 0.0,
+    return_series: dict[str, pd.Series] | None = None,
 ) -> dict[str, BacktestResult]:
-    """Run multiple strategy backtests and return comparison results.
-
-    Args:
-        ohlcv: OHLCV data
-        factors: Dict of factor name -> DataFrame
-        strategies: Dict of strategy_name -> config dict
-            config keys: factor_names, weight_scheme, direction, etc.
-        initial_capital: Starting capital
-        commission: Commission rate
-        slippage: Slippage rate
-
-    Returns:
-        Dict of strategy_name -> BacktestResult
-    """
     results: dict[str, BacktestResult] = {}
     for name, config in strategies.items():
         result = multi_factor_backtest(
@@ -44,18 +33,14 @@ def compare_strategies(
             direction=config.get("direction", "long"),
         )
         results[name] = result
+        if return_series is not None:
+            index = pd.to_datetime(result.equity_dates) if result.equity_dates else None
+            eq = pd.Series(result.equity_curve, index=index)
+            return_series[name] = eq.pct_change().dropna()
     return results
 
 
 def strategies_to_dataframe(results: dict[str, BacktestResult]) -> pd.DataFrame:
-    """Convert comparison results to a ranked DataFrame.
-
-    Args:
-        results: Dict of strategy_name -> BacktestResult
-
-    Returns:
-        DataFrame with metrics and ranking
-    """
     records = []
     for name, r in results.items():
         records.append({
@@ -78,6 +63,61 @@ def strategies_to_dataframe(results: dict[str, BacktestResult]) -> pd.DataFrame:
     return df
 
 
+def paired_t_test(results1: pd.Series, results2: pd.Series) -> dict:
+    aligned = results1.dropna().align(results2.dropna(), join="inner")
+    r1, r2 = aligned
+    if len(r1) < 2:
+        return {"t_stat": 0.0, "p_value": 1.0, "mean_diff": 0.0, "cohens_d": 0.0}
+    t_stat, p_value = stats.ttest_rel(r1, r2)
+    mean_diff = float(r1.mean() - r2.mean())
+    std_diff = float((r1 - r2).std())
+    cohens_d = mean_diff / std_diff if std_diff > 0 else 0.0
+    return {
+        "t_stat": float(t_stat),
+        "p_value": float(p_value),
+        "mean_diff": mean_diff,
+        "cohens_d": cohens_d,
+    }
+
+
+def rank_strategies(results: dict[str, BacktestResult]) -> pd.DataFrame:
+    records = []
+    for name, r in results.items():
+        records.append({
+            "strategy": name,
+            "sharpe_ratio": r.sharpe_ratio,
+            "calmar_ratio": r.calmar_ratio,
+            "sortino_ratio": r.metrics.get("sortino_ratio", 0.0),
+            "max_drawdown": r.max_drawdown,
+            "win_rate": r.win_rate,
+            "total_return": r.total_return,
+        })
+    df = pd.DataFrame(records)
+    if df.empty:
+        return df
+    metrics_to_rank = ["sharpe_ratio", "calmar_ratio", "sortino_ratio", "win_rate", "total_return"]
+    for m in metrics_to_rank:
+        df[f"{m}_rank"] = df[m].rank(ascending=False)
+    df["max_drawdown_rank"] = df["max_drawdown"].rank(ascending=True)
+    rank_cols = [f"{m}_rank" for m in metrics_to_rank] + ["max_drawdown_rank"]
+    df["composite_rank"] = df[rank_cols].mean(axis=1)
+    df = df.sort_values("composite_rank")
+    df["rank"] = range(1, len(df) + 1)
+    return df
+
+
+@dataclass
+class StrategyComparisonResult:
+    strategy_name: str
+    sharpe: float = 0.0
+    calmar: float = 0.0
+    sortino: float = 0.0
+    max_dd: float = 0.0
+    win_rate: float = 0.0
+    total_return: float = 0.0
+    paired_t_test_results: dict | None = None
+
+
 @dataclass
 class BatchResult:
     results: dict[str, BacktestResult] = field(default_factory=dict)
@@ -96,20 +136,6 @@ def run_batch_backtest(
     consensus_threshold: float = 0.5,
     **kwargs,
 ) -> BatchResult:
-    """Run batch backtests on multiple prediction files, rank by Sharpe, extract consensus.
-
-    Args:
-        prediction_files: Dict of file_name -> pred_df with {date, code, weight}
-        ohlcv: OHLCV data
-        strategy_name: Strategy to use for each file
-        initial_capital: Starting capital
-        commission: Commission rate
-        top_n_strategies: Only extract consensus from top-N by Sharpe
-        consensus_threshold: Min frequency (0-1) to be considered consensus
-
-    Returns:
-        BatchResult with results, ranking, and consensus stocks
-    """
     from analysis_v2.backtesting.engine import single_factor_backtest
 
     results: dict[str, BacktestResult] = {}
@@ -149,11 +175,6 @@ def _extract_consensus_stocks(
     top_n: int,
     threshold: float,
 ) -> list[dict]:
-    """Extract consensus stocks from top-N strategies.
-
-    A stock is consensus if it appears in > threshold of top-N strategies
-    on the same date.
-    """
     from collections import defaultdict
 
     sorted_names = sorted(ranked_results.keys(), key=lambda n: ranked_results[n].sharpe_ratio, reverse=True)

@@ -302,7 +302,7 @@ class IntradayOpeningGapSignal(SignalBase):
         df = df.sort_index()
         first_open = float(df["open"].iloc[0])
         prev_close = self._get_prev_close(symbol, end_date)
-        if np.isnan(prev_close) or abs(prev_close) < 1e-12:
+        if not np.isfinite(first_open) or not np.isfinite(prev_close) or abs(prev_close) < 1e-12:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         gap_pct = (first_open - prev_close) / prev_close
         if abs(gap_pct) < self.gap_threshold:

@@ -1,6 +1,8 @@
 """Pre-built strategy templates."""
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pandas as pd
 
 from analysis_v2.strategies.base import BaseStrategy
@@ -92,3 +94,197 @@ class MeanReversionStrategy(BaseStrategy):
     def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series:
         """Equal weights among selected stocks."""
         return EqualWeightStrategy().get_weights(signals, **kwargs)
+
+
+# ======================================================================
+# New template strategies
+# ======================================================================
+
+
+class RegimeAwareStrategy(BaseStrategy):
+    """Adapts a base strategy to the current market regime.
+
+    The ``regime_func`` is called each period and is expected to return
+    ``"bull"``, ``"bear"``, or ``"range"``.  Per-regime keyword
+    dictionaries are merged into **kwargs at signal / weight time so
+    that parameters such as lookback windows can be adjusted
+    dynamically.
+    """
+
+    def __init__(
+        self,
+        base_strategy: BaseStrategy,
+        regime_func: Callable[[pd.DataFrame], str],
+        bull_params: dict | None = None,
+        bear_params: dict | None = None,
+        range_params: dict | None = None,
+    ):
+        self.base_strategy = base_strategy
+        self.regime_func = regime_func
+        self.bull_params = bull_params or {}
+        self.bear_params = bear_params or {}
+        self.range_params = range_params or {}
+        self._current_regime: str = "range"
+
+    def on_data(self, data: pd.DataFrame, date: str) -> None:
+        regime = self.regime_func(data)
+        self._current_regime = regime
+
+    def _get_current_params(self) -> dict:
+        if self._current_regime == "bull":
+            return self.bull_params
+        if self._current_regime == "bear":
+            return self.bear_params
+        return self.range_params
+
+    def generate_signals(self, factor: pd.Series, **kwargs) -> pd.Series:
+        params = {**kwargs, **self._get_current_params()}
+        return self.base_strategy.generate_signals(factor, **params)
+
+    def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series:
+        params = {**kwargs, **self._get_current_params()}
+        return self.base_strategy.get_weights(signals, **params)
+
+
+class MultiFactorLayeredStrategy(BaseStrategy):
+    """Composite signal with risk-factor overlay.
+
+    A weighted average of ``signal_factors`` produces the base long
+    signal, which is then multiplied by a risk overlay derived from
+    ``risk_factors``.  When the average risk score exceeds
+    ``risk_threshold`` the position is reduced or eliminated.
+    """
+
+    def __init__(
+        self,
+        signal_factors: list[str],
+        risk_factors: list[str],
+        signal_weights: list[float] | None = None,
+        risk_threshold: float = 0.5,
+    ):
+        self.signal_factors = signal_factors
+        self.risk_factors = risk_factors
+        n = len(signal_factors)
+        self.signal_weights = (
+            signal_weights if signal_weights is not None else [1.0 / n] * n
+        )
+        self.risk_threshold = risk_threshold
+
+    def generate_signals(self, factor: pd.Series, **kwargs) -> pd.Series:
+        factors_df = kwargs.get("factors_df")
+        if factors_df is not None:
+            composite = sum(
+                factors_df[col] * w
+                for col, w in zip(self.signal_factors, self.signal_weights)
+            )
+            risk = factors_df[self.risk_factors].mean(axis=1)
+            overlay = (risk <= self.risk_threshold).astype(int)
+            return (composite > 0).astype(int) * overlay
+        return (factor > 0).astype(int)
+
+    def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series:
+        selected = signals[signals > 0]
+        if selected.empty:
+            return pd.Series(0.0, index=signals.index)
+        weights = pd.Series(0.0, index=signals.index)
+        weights[selected.index] = 1.0 / len(selected)
+        return weights
+
+
+class TopKRankStrategy(BaseStrategy):
+    """Select top-K stocks by factor score.
+
+    Supports three weight schemes:
+
+    * ``"equal"`` — all selected stocks get the same weight
+    * ``"factor-weighted"`` — weight proportional to factor magnitude
+    * ``"volatility-weighted"`` — weight inversely proportional to vol
+    """
+
+    def __init__(
+        self,
+        k: int = 30,
+        min_score: float = 0.0,
+        weight_scheme: str = "equal",
+    ):
+        self.k = k
+        self.min_score = min_score
+        self.weight_scheme = weight_scheme
+
+    def generate_signals(self, factor: pd.Series, **kwargs) -> pd.Series:
+        k = kwargs.get("k", self.k)
+        min_score = kwargs.get("min_score", self.min_score)
+        sorted_idx = factor.sort_values(ascending=False).index
+        selected = set(sorted_idx[:k])
+        return pd.Series(
+            {
+                idx: 1 if idx in selected and factor[idx] >= min_score else 0
+                for idx in factor.index
+            }
+        )
+
+    def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series:
+        scheme = kwargs.get("weight_scheme", self.weight_scheme)
+        selected = signals[signals > 0]
+        if selected.empty:
+            return pd.Series(0.0, index=signals.index)
+
+        if scheme == "factor-weighted":
+            factor = kwargs.get("factor")
+            if factor is not None:
+                vals = factor[selected.index].abs()
+                total = vals.sum()
+                if total > 0:
+                    weights = pd.Series(0.0, index=signals.index)
+                    weights[selected.index] = vals / total
+                    return weights
+
+        if scheme == "volatility-weighted":
+            vols = kwargs.get("volatilities")
+            if vols is not None:
+                inv_vol = 1.0 / vols[selected.index].abs().clip(lower=1e-10)
+                total = inv_vol.sum()
+                if total > 0:
+                    weights = pd.Series(0.0, index=signals.index)
+                    weights[selected.index] = inv_vol / total
+                    return weights
+
+        # Default: equal weight
+        weights = pd.Series(0.0, index=signals.index)
+        weights[selected.index] = 1.0 / len(selected)
+        return weights
+
+
+class SignalTimingStrategy(BaseStrategy):
+    """Only take positions when both the signal factor *and* a timing
+    factor are aligned.
+
+    For example, use momentum as the primary signal and volatility as
+    the timing gate — avoiding entries during high-volatility regimes.
+    """
+
+    def __init__(
+        self,
+        signal_factor: str,
+        timing_factor: str,
+        timing_threshold: float = 0.0,
+    ):
+        self.signal_factor = signal_factor
+        self.timing_factor = timing_factor
+        self.timing_threshold = timing_threshold
+
+    def generate_signals(self, factor: pd.Series, **kwargs) -> pd.Series:
+        signal = (factor > 0).astype(int)
+        timing = kwargs.get("timing")
+        if timing is not None:
+            timing_ok = (timing > self.timing_threshold).astype(int)
+            signal = signal * timing_ok
+        return signal
+
+    def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series:
+        selected = signals[signals > 0]
+        if selected.empty:
+            return pd.Series(0.0, index=signals.index)
+        weights = pd.Series(0.0, index=signals.index)
+        weights[selected.index] = 1.0 / len(selected)
+        return weights

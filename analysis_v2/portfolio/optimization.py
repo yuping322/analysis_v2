@@ -1,0 +1,259 @@
+"""Portfolio optimization suite — mean-variance, risk parity, Black-Litterman, and efficient frontier."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from scipy.optimize import minimize
+
+
+@dataclass
+class OptimizationConstraints:
+    weight_bounds: tuple[float, float] = (0.0, 1.0)
+    max_position_count: int | None = None
+    industry_bounds: dict[str, tuple[float, float]] | None = None
+    turnover_limit: float | None = None
+    target_volatility: float | None = None
+
+
+@dataclass
+class OptimizationResult:
+    weights: dict[str, float]
+    expected_return: float
+    expected_volatility: float
+    sharpe_ratio: float
+    converged: bool
+    n_iterations: int
+
+
+def _mvo_solve(
+    mu: np.ndarray,
+    Sigma: np.ndarray,
+    assets: list[str],
+    constraints: OptimizationConstraints,
+    risk_aversion: float = 1.0,
+) -> OptimizationResult:
+    n = len(assets)
+
+    def objective(w: np.ndarray) -> float:
+        port_return = float(w @ mu)
+        port_risk = float(w @ Sigma @ w)
+        return -(port_return - 0.5 * risk_aversion * port_risk)
+
+    bounds = [constraints.weight_bounds] * n
+    constraints_list: list[dict[str, Any]] = [{"type": "eq", "fun": lambda w: w.sum() - 1.0}]
+
+    x0 = np.ones(n) / n
+    result = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=constraints_list, options={"maxiter": 1000})
+
+    w_opt = result.x
+    port_return = float(w_opt @ mu)
+    port_vol = float(np.sqrt(w_opt @ Sigma @ w_opt)) if w_opt @ Sigma @ w_opt > 0 else 0.0
+    sharpe = port_return / port_vol if port_vol > 0 else 0.0
+
+    return OptimizationResult(
+        weights={a: float(w_opt[i]) for i, a in enumerate(assets)},
+        expected_return=port_return,
+        expected_volatility=port_vol,
+        sharpe_ratio=sharpe,
+        converged=result.success,
+        n_iterations=result.nit,
+    )
+
+
+def mean_variance_optimization(
+    returns: pd.DataFrame,
+    constraints: OptimizationConstraints | None = None,
+    risk_aversion: float = 1.0,
+) -> OptimizationResult:
+    """Mean-variance optimization — maximize risk-adjusted return.
+
+    Solves: max w'μ - 0.5 * λ * w'Σw  subject to sum(w)=1, w >= 0.
+
+    Args:
+        returns: DataFrame of asset returns (columns=assets)
+        constraints: Optional constraints
+        risk_aversion: Risk aversion coefficient lambda
+
+    Returns:
+        OptimizationResult with optimal weights and portfolio stats
+    """
+    if constraints is None:
+        constraints = OptimizationConstraints()
+    assets = list(returns.columns)
+    mu = returns.mean().values
+    Sigma = returns.cov().values
+    return _mvo_solve(mu, Sigma, assets, constraints, risk_aversion)
+
+
+def risk_parity_optimization(
+    returns: pd.DataFrame,
+    constraints: OptimizationConstraints | None = None,
+) -> OptimizationResult:
+    """Risk parity optimization — equal risk contribution portfolio.
+
+    Minimizes sum of squared deviations from equal risk contribution.
+
+    Args:
+        returns: DataFrame of asset returns (columns=assets)
+        constraints: Optional constraints
+
+    Returns:
+        OptimizationResult with risk parity weights
+    """
+    if constraints is None:
+        constraints = OptimizationConstraints()
+
+    assets = list(returns.columns)
+    n = len(assets)
+    Sigma = returns.cov().values
+
+    def objective(w: np.ndarray) -> float:
+        port_var = float(w @ Sigma @ w)
+        port_vol = np.sqrt(port_var)
+        if port_vol < 1e-12:
+            return 0.0
+        mrc = Sigma @ w / port_vol
+        rc = w * mrc
+        target_rc = port_vol / n
+        return float(np.sum((rc - target_rc) ** 2))
+
+    bounds = [constraints.weight_bounds] * n
+    constraints_list: list[dict[str, Any]] = [{"type": "eq", "fun": lambda w: w.sum() - 1.0}]
+
+    vols = returns.std().values
+    inv_vols = np.where(vols > 0, 1.0 / vols, 1.0)
+    x0 = inv_vols / inv_vols.sum()
+
+    result = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=constraints_list, options={"maxiter": 1000})
+
+    w_opt = result.x
+    mu = returns.mean().values
+    port_return = float(w_opt @ mu)
+    port_vol = float(np.sqrt(w_opt @ Sigma @ w_opt)) if w_opt @ Sigma @ w_opt > 0 else 0.0
+    sharpe = port_return / port_vol if port_vol > 0 else 0.0
+
+    return OptimizationResult(
+        weights={a: float(w_opt[i]) for i, a in enumerate(assets)},
+        expected_return=port_return,
+        expected_volatility=port_vol,
+        sharpe_ratio=sharpe,
+        converged=result.success,
+        n_iterations=result.nit,
+    )
+
+
+def black_litterman_optimization(
+    returns: pd.DataFrame,
+    views: dict[str, float],
+    view_confidences: dict[str, float],
+    market_caps: dict[str, float] | None = None,
+    constraints: OptimizationConstraints | None = None,
+) -> OptimizationResult:
+    """Black-Litterman optimization — blend market equilibrium with investor views.
+
+    Computes implied returns from market cap weights (or equal weights),
+    incorporates views using the Black-Litterman formula, then runs MVO
+    on the blended returns with the original covariance matrix.
+
+    Args:
+        returns: DataFrame of asset returns (columns=assets)
+        views: Dict of asset -> expected return view
+        view_confidences: Dict of asset -> confidence (0 to 1)
+        market_caps: Dict of asset -> market capitalization. Uses equal weights if None.
+        constraints: Optional constraints
+
+    Returns:
+        OptimizationResult with Black-Litterman optimal weights
+    """
+    if constraints is None:
+        constraints = OptimizationConstraints()
+
+    assets = list(returns.columns)
+    n = len(assets)
+    Sigma = returns.cov().values
+    tau = 0.05
+
+    if market_caps is not None:
+        mkt_weights = np.array([market_caps.get(a, 0.0) for a in assets])
+        mkt_sum = mkt_weights.sum()
+        mkt_weights = mkt_weights / mkt_sum if mkt_sum > 0 else np.ones(n) / n
+    else:
+        mkt_weights = np.ones(n) / n
+
+    port_mu = returns.mean().values
+    port_var = mkt_weights @ Sigma @ mkt_weights
+    delta = float(port_mu @ mkt_weights / port_var) if port_var > 0 else 2.5
+
+    implied_returns = delta * Sigma @ mkt_weights
+
+    viewed_assets = [a for a in assets if a in views]
+    k = len(viewed_assets)
+    if k == 0:
+        mu_bl = implied_returns
+    else:
+        idx_map = {a: i for i, a in enumerate(assets)}
+        P = np.zeros((k, n))
+        Q = np.zeros(k)
+        omega_diag = np.zeros(k)
+        for j, asset in enumerate(viewed_assets):
+            P[j, idx_map[asset]] = 1.0
+            Q[j] = views[asset]
+            conf = max(min(view_confidences.get(asset, 0.5), 0.999), 0.001)
+            omega_diag[j] = ((1.0 - conf) / conf) * Sigma[idx_map[asset], idx_map[asset]]
+
+        Omega = np.diag(omega_diag)
+        tau_Sigma = tau * Sigma
+        inv_tau_Sigma = np.linalg.inv(tau_Sigma)
+        P_Omega = P.T @ np.linalg.solve(Omega, P)
+        posterior_cov = np.linalg.inv(inv_tau_Sigma + P_Omega)
+        mu_bl = posterior_cov @ (inv_tau_Sigma @ implied_returns + P.T @ np.linalg.solve(Omega, Q))
+
+    return _mvo_solve(mu_bl, Sigma, assets, constraints)
+
+
+def compute_efficient_frontier(
+    returns: pd.DataFrame,
+    n_portfolios: int = 50,
+) -> list[dict]:
+    """Compute the efficient frontier for portfolio visualization.
+
+    Varies target return from min to max individual asset return,
+    minimizing portfolio variance at each target.
+
+    Args:
+        returns: DataFrame of asset returns (columns=assets)
+        n_portfolios: Number of points on the frontier
+
+    Returns:
+        List of dicts with keys: return, volatility, sharpe
+    """
+    assets = list(returns.columns)
+    n = len(assets)
+    mu = returns.mean().values
+    Sigma = returns.cov().values
+
+    ret_min = float(mu.min())
+    ret_max = float(mu.max())
+    target_returns = np.linspace(ret_min, ret_max, n_portfolios)
+
+    frontier: list[dict] = []
+    bounds = [(0.0, 1.0)] * n
+    x0 = np.ones(n) / n
+
+    for target in target_returns:
+        constraints_list: list[dict[str, Any]] = [
+            {"type": "eq", "fun": lambda w: w.sum() - 1.0},
+            {"type": "eq", "fun": lambda w, t=target: float(w @ mu) - t},
+        ]
+        result = minimize(lambda w: float(w @ Sigma @ w), x0, method="SLSQP", bounds=bounds, constraints=constraints_list, options={"maxiter": 1000})
+        if result.success:
+            w_opt = result.x
+            r = float(w_opt @ mu)
+            v = float(np.sqrt(w_opt @ Sigma @ w_opt))
+            s = r / v if v > 0 else 0.0
+            frontier.append({"return": r, "volatility": v, "sharpe": s})
+
+    return frontier

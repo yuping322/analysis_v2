@@ -60,6 +60,17 @@ class DataNormalizer:
             if pk_col not in result.columns and pk_col in context:
                 result[pk_col] = context[pk_col]
 
+        # 2b. 财务数据：报告类型映射（类型 → report_type）
+        if table_name.startswith("financial_") and "类型" in result.columns and "report_type" not in result.columns:
+            result["report_type"] = result["类型"].map({
+                "合并期末": "quarterly",
+                "合并期初": "quarterly",
+                "合并本期": "quarterly",
+                "母公司期末": "annual",
+                "母公司期初": "annual",
+                "母公司本期": "annual",
+            }).fillna("quarterly")
+
         # 3. 补全缺失的其它列（用 pd.NA 填充）
         for col in schema_def.schema:
             if col not in result.columns:
