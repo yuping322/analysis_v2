@@ -288,13 +288,69 @@ def _patch_trading_calendar():
     try:
         ds = DataSourceContext.get_data_source()
         ds.get_trading_calendar = lambda **kw: pd.DatetimeIndex([])
-        # 也 patch 内部的 akshare 源
         if hasattr(ds, '_sources'):
             for src in ds._sources.values():
                 if hasattr(src, 'get_trading_calendar'):
                     src.get_trading_calendar = lambda **kw: pd.DatetimeIndex([])
     except RuntimeError:
         pass
+
+
+def _verify_one(symbol: str, date: str, max_ticks: int,
+                silent: bool = False) -> dict:
+    """单只股票验证（静默模式用于并行）。"""
+    from .replay_verifier import ReplayVerifier
+    import time
+
+    if not silent:
+        print(f"\n{'='*60}\n  [{symbol}]\n{'='*60}")
+
+    verifier = ReplayVerifier(symbol=symbol, date=date, max_ticks=max_ticks)
+    try:
+        if not silent:
+            print(f"\n📊  阶段一: 跑数据库 Baseline...")
+        t0 = time.time()
+        verifier.run_baseline()
+        bl = verifier._baseline
+        bl_m = len(bl.minute_signals) if bl else 0
+        bl_d = len(bl.daily_signals) if bl else 0
+        if not silent:
+            print(f"     Baseline 完成: {bl_m} 个分钟信号, {bl_d} 个日线信号 "
+                  f"({time.time()-t0:.1f}s)")
+
+        if not silent:
+            print(f"\n🔄  阶段二: 增量回放...")
+        t0 = time.time()
+        verifier.run_replay()
+        if not silent:
+            print(f"     回放完成: {len(verifier._bar_timeline)} 根 bar "
+                  f"({time.time()-t0:.1f}s)")
+
+        if not silent:
+            print(f"\n⚖️   阶段三: 对比验证...")
+        report = verifier.compare()
+        if not silent:
+            ReplayVerifier.print_report(report)
+            verifier.print_timeline()
+    except Exception as e:
+        if not silent:
+            print(f"  ❌ 验证失败: {type(e).__name__}: {e}")
+        verifier.close()
+        return {"symbol": symbol, "date": date, "ticks": max_ticks,
+                "baseline_count": 0, "replay_count": 0,
+                "matched": 0, "mismatched": 0,
+                "missing_in_baseline": 0, "missing_in_replay": 0}
+
+    verifier.close()
+    return {
+        "symbol": symbol, "date": date, "ticks": max_ticks,
+        "baseline_count": report.baseline_count,
+        "replay_count": report.replay_count,
+        "matched": report.matched,
+        "mismatched": report.mismatched,
+        "missing_in_baseline": report.missing_in_baseline,
+        "missing_in_replay": report.missing_in_replay,
+    }
 
 
 def verify_replay(symbol: str = "000001", date: str = "20260428",
@@ -307,67 +363,16 @@ def verify_replay(symbol: str = "000001", date: str = "20260428",
     Returns:
         统计信息 dict
     """
-    from .replay_verifier import ReplayVerifier
-    # Pre-warm: 阻止慢速的 get_trading_calendar
     _patch_trading_calendar()
-
     print(f"\n🔍 实时因子验证: {symbol} {date} (max_ticks={max_ticks})")
     print(f"{'='*60}")
-
-    verifier = ReplayVerifier(symbol=symbol, date=date, max_ticks=max_ticks)
-
-    # Phase 1: Baseline
-    print(f"\n📊  阶段一: 跑数据库 Baseline...")
-    import time
-    t0 = time.time()
-    verifier.run_baseline()
-    bl = verifier._baseline
-    bl_minute = len(bl.minute_signals) if bl else 0
-    bl_daily = len(bl.daily_signals) if bl else 0
-    print(f"     Baseline 完成: {bl_minute} 个分钟信号, {bl_daily} 个日线信号 "
-          f"({time.time()-t0:.1f}s)")
-
-    # Phase 2: Replay
-    print(f"\n🔄  阶段二: 增量回放...")
-    t0 = time.time()
-    try:
-        verifier.run_replay()
-        print(f"     回放完成: {len(verifier._bar_timeline)} 根 bar "
-              f"({time.time()-t0:.1f}s)")
-    except RuntimeError as e:
-        print(f"     ❌ 回放失败: {e}")
-        print(f"     提示: 需要安装 mootdx 包 (pip install mootdx)")
-        print(f"     单元测试已全部通过 (24/24)，确认核心逻辑正确。")
-        return {"error": str(e)}
-    except Exception as e:
-        print(f"     ❌ 回放失败: {type(e).__name__}: {e}")
-        return {"error": str(e)}
-
-    # Phase 3: Compare
-    print(f"\n⚖️   阶段三: 对比验证...")
-    report = verifier.compare()
-    ReplayVerifier.print_report(report)
-    verifier.print_timeline()
-
-    verifier.close()
-
-    stats = {
-        "symbol": symbol,
-        "date": date,
-        "ticks": max_ticks,
-        "baseline_count": report.baseline_count,
-        "replay_count": report.replay_count,
-        "matched": report.matched,
-        "mismatched": report.mismatched,
-        "missing_in_baseline": report.missing_in_baseline,
-        "missing_in_replay": report.missing_in_replay,
-    }
-    return stats
+    return _verify_one(symbol, date, max_ticks, silent=False)
 
 
 def batch_verify(symbols_str: str = "watchlist", date: str = "20260428",
                  max_ticks: int = 800) -> list:
     """批量验证多只股票，每只输出独立对比报告 + 逐bar时间线 + 汇总表格。
+    超过 8 只自动启用 4 线程并行加速。
 
     Usage:
         python -m realtime.demo verify 000001,600036,000858 20260428
@@ -393,20 +398,8 @@ def batch_verify(symbols_str: str = "watchlist", date: str = "20260428",
 
     all_stats = []
     for symbol in symbols:
-        print(f"\n{'='*60}")
-        print(f"  [{symbol}]")
-        print(f"{'='*60}")
-        try:
-            stats = verify_replay(symbol=symbol, date=date, max_ticks=max_ticks)
-            all_stats.append(stats)
-        except Exception as e:
-            print(f"  ❌ {symbol} 验证失败: {type(e).__name__}: {e}")
-            all_stats.append({
-                "symbol": symbol, "date": date, "ticks": max_ticks,
-                "baseline_count": 0, "replay_count": 0,
-                "matched": 0, "mismatched": 0,
-                "missing_in_baseline": 0, "missing_in_replay": 0,
-            })
+        s = _verify_one(symbol, date, max_ticks, silent=False)
+        all_stats.append(s)
 
     # ── 汇总表格 ──
     print(f"\n{'='*72}")

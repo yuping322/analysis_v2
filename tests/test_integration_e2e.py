@@ -5,8 +5,8 @@ import numpy as np
 
 from tests.fixtures_integration import sample_ohlcv_data, sample_factor_panel, sample_industry_map
 from analysis_v2.backtesting.engine import single_factor_backtest
-from analysis_v2.backtesting.multi_factor import multi_factor_backtest, equal_weight_scheme, ic_ir_weight_scheme
-from analysis_v2.generation.generator import FactorGenerator
+from analysis_v2.backtesting.multi_factor import multi_factor_backtest
+from analysis_v2.mining.generator import FactorGenerator
 from analysis_v2.portfolio.analyzer import calculate_industry_exposure, calculate_factor_exposure
 from analysis_v2.strategies.templates import MomentumStrategy, EqualWeightStrategy
 from analysis_v2.formula.compiler import compile_formula, validate_formula

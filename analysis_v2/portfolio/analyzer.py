@@ -1,8 +1,10 @@
-"""Portfolio analysis — exposure analysis and weight optimization."""
+"""Portfolio analysis — exposure analysis, concentration metrics, and weight optimization."""
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+
+from .weights import equal_weights, normalize_weight_scores, inverse_volatility_weights, inverse_covariance_weights
 
 
 def calculate_industry_exposure(
@@ -88,39 +90,28 @@ def optimize_weights(
         returns = pd.DataFrame(returns)
 
     assets = returns.columns.tolist()
-    n = len(assets)
 
     if method == "equal":
-        w = 1.0 / n
-        return {a: w for a in assets}
+        return equal_weights(assets)
 
     if method == "ic_ir":
         annualized = returns * 252
-        ic_irs: dict[str, float] = {}
+        scores: dict[str, float] = {}
         for col in assets:
             mu = annualized[col].mean()
             sigma = annualized[col].std()
-            ic_irs[col] = abs((mu - risk_free_rate) / sigma) if sigma > 0 else 0.0
-        total = sum(ic_irs.values())
-        if total > 0:
-            return {a: v / total for a, v in ic_irs.items()}
-        return {a: 1.0 / n for a in assets}
+            scores[col] = abs((mu - risk_free_rate) / sigma) if sigma > 0 else 0.0
+        return normalize_weight_scores(scores)
 
     if method == "min_risk":
         cov = returns.cov() * 252
-        inv_cov = np.linalg.pinv(cov.values)
-        ones = np.ones(n)
-        w = inv_cov @ ones / (ones @ inv_cov @ ones)
-        return {a: float(w[i]) for i, a in enumerate(assets)}
+        return inverse_covariance_weights(cov)
 
     if method == "risk_parity":
         vols = {a: float(returns[a].std() * np.sqrt(252)) for a in assets}
-        inv_vol = {a: 1.0 / v if v > 0 else 1.0 for a, v in vols.items()}
-        total = sum(inv_vol.values())
-        return {a: v / total for a, v in inv_vol.items()}
+        return inverse_volatility_weights(vols)
 
-    w = 1.0 / n
-    return {a: w for a in assets}
+    return equal_weights(assets)
 
 
 def calculate_concentration(weights: dict[str, float]) -> dict[str, float]:
@@ -141,4 +132,79 @@ def calculate_concentration(weights: dict[str, float]) -> dict[str, float]:
         "top5": sum(sorted_w[:5]) if len(sorted_w) >= 5 else sum(sorted_w),
         "hhi": hhi,
         "effective_n": 1.0 / hhi if hhi > 0 else 0.0,
+    }
+
+
+def calculate_shannon_entropy(weights: dict[str, float]) -> float:
+    """Normalized Shannon entropy (0-1, 1=fully diversified)."""
+    if not weights:
+        return 0.0
+    total = sum(weights.values())
+    if total <= 0:
+        return 0.0
+    probs = np.array([w / total for w in weights.values()])
+    entropy = -np.sum(probs * np.log2(probs + 1e-10))
+    n = len(probs)
+    max_entropy = np.log2(n) if n > 0 else 1.0
+    return float(entropy / max_entropy) if max_entropy > 0 else 0.0
+
+
+def calculate_gini_coefficient(weights: dict[str, float]) -> float:
+    """Gini coefficient (0=perfect equality, 1=perfect concentration)."""
+    if not weights:
+        return 0.0
+    sorted_w = np.sort(list(weights.values()))
+    n = len(sorted_w)
+    if n == 0 or sorted_w.sum() == 0:
+        return 0.0
+    cumsum = np.cumsum(sorted_w)
+    area = cumsum.sum()
+    gini = (2 * area - n * sorted_w.sum()) / (n * sorted_w.sum())
+    return float(gini)
+
+
+def calculate_industry_rotation(
+    weights_t: dict[str, float],
+    weights_t1: dict[str, float],
+) -> float:
+    """Cosine similarity of industry weight vectors between two periods.
+
+    1.0 = no rotation (identical weights)
+    0.0 = completely different weights
+    """
+    all_industries = set(weights_t) | set(weights_t1)
+    v1 = np.array([weights_t.get(ind, 0.0) for ind in all_industries])
+    v2 = np.array([weights_t1.get(ind, 0.0) for ind in all_industries])
+    norm = np.linalg.norm(v1) * np.linalg.norm(v2)
+    if norm == 0:
+        return 1.0
+    return float(np.dot(v1, v2) / norm)
+
+
+def calculate_diversification_metrics(
+    positions: pd.DataFrame,
+    industry_col: str = "industry",
+    weight_col: str = "weight",
+) -> dict[str, float]:
+    """One-stop diversification: HHI + Shannon Entropy + Gini + effective positions."""
+    if positions.empty or weight_col not in positions.columns:
+        return {"hhi": 0.0, "entropy": 0.0, "gini": 0.0, "effective_n": 0.0}
+
+    weights_series = positions[weight_col]
+    total = weights_series.sum()
+    if total <= 0:
+        return {"hhi": 0.0, "entropy": 0.0, "gini": 0.0, "effective_n": 0.0}
+
+    weight_dict = weights_series.to_dict()
+    hhi = sum(w ** 2 for w in weight_dict.values()) / (total ** 2)
+
+    concentration = calculate_concentration({k: v / total for k, v in weight_dict.items()})
+    entropy = calculate_shannon_entropy(weight_dict)
+    gini = calculate_gini_coefficient(weight_dict)
+
+    return {
+        "hhi": hhi,
+        "entropy": entropy,
+        "gini": gini,
+        "effective_n": concentration["effective_n"],
     }

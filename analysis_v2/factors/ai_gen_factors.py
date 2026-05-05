@@ -22,6 +22,7 @@ AI-Gen 插件因子桥接层
 
 import logging
 import os
+from collections import OrderedDict
 from pathlib import Path
 from typing import ClassVar, Dict, List, Optional
 
@@ -44,7 +45,13 @@ def _resolve_output_dir() -> str:
     sibling = Path(PROJECT_ROOT).parent / "lixinger-openapi" / "output" / "daily"
     if sibling.exists():
         return str(sibling)
-    return str(Path(PROJECT_ROOT) / "tests" / "mock_ai_gen_output")
+    fallback = Path(PROJECT_ROOT) / "data" / "ai_gen_plugin_data"
+    if fallback.exists():
+        return str(fallback)
+    logger.warning("AI_GEN_OUTPUT_DIR not configured and no plugin data found at %s", fallback)
+    logger.warning("Set env ANALYSIS_AI_GEN_DIR to the directory containing {date}/{plugin}.csv files")
+    return str(fallback)
+
 
 AI_GEN_OUTPUT_DIR = _resolve_output_dir()
 
@@ -130,18 +137,26 @@ class AiGenFactor(FactorBase):
         self.category = "ai_gen"
         self.description = f"AI-Gen {sub_category}.{csv_column}: {description_suffix}"
 
-    # 内存缓存 {(date, csv_basename) -> DataFrame(index=symbol)}
-    _csv_cache: ClassVar[dict] = {}
+    # 内存缓存 {(date, csv_basename) -> DataFrame(index=symbol)} — LRU
+    _csv_cache: ClassVar[OrderedDict] = OrderedDict()
+    _CACHE_MAXSIZE: ClassVar[int] = 500
+
+    def _resolve_dir(self) -> str:
+        """运行时解析目录：优先 env var（可在 import 后修改），其次 import 时路径。"""
+        env_dir = os.getenv("ANALYSIS_AI_GEN_DIR", "")
+        return env_dir if env_dir else AI_GEN_OUTPUT_DIR
 
     def _read_csv(self, end_date) -> Optional[pd.DataFrame]:
-        if not AI_GEN_OUTPUT_DIR:
+        base_dir = self._resolve_dir()
+        if not base_dir:
             logger.warning("AI_GEN_OUTPUT_DIR is not set")
             return None
         date_str = pd.Timestamp(end_date).strftime("%Y-%m-%d")
         cache_key = (date_str, self._csv_basename)
         if cache_key in self._csv_cache:
+            self._csv_cache.move_to_end(cache_key)
             return self._csv_cache[cache_key]
-        csv_path = Path(AI_GEN_OUTPUT_DIR) / date_str / f"{self._csv_basename}.csv"
+        csv_path = Path(base_dir) / date_str / f"{self._csv_basename}.csv"
         if not csv_path.exists():
             logger.debug("CSV not found: %s", csv_path)
             return None
@@ -149,6 +164,10 @@ class AiGenFactor(FactorBase):
             df = pd.read_csv(csv_path, dtype={"symbol": str})
             df = df.set_index("symbol")
             self._csv_cache[cache_key] = df
+            self._csv_cache.move_to_end(cache_key)
+            # LRU eviction
+            while len(self._csv_cache) > self._CACHE_MAXSIZE:
+                self._csv_cache.popitem(last=False)
             return df
         except Exception:
             logger.warning("Failed to read %s", csv_path, exc_info=True)

@@ -15,7 +15,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from scipy import stats
-from scipy.optimize import curve_fit
+
+from .ic_core import cross_sectional_ic, ic_half_life, ic_decay
 
 from .types import (
     CapacityResult,
@@ -128,35 +129,6 @@ def compute_mean_returns_spread(
     return mean_return_difference, joint_std_err
 
 
-def ic_half_life(ic_series: pd.Series) -> float:
-    """
-    计算 IC 半衰期: 指数衰减 IC(t) = IC0 * exp(-t/τ)
-    """
-    ic_clean = ic_series.dropna()
-    if len(ic_clean) < 20:
-        return 0.0
-    ic_abs = ic_clean.abs()
-    if ic_abs.mean() < 0.001:
-        return 0.0
-    t = np.arange(len(ic_abs))
-    def f(t, ic0, tau):
-        return ic0 * np.exp(-t / tau)
-    try:
-        p, _ = curve_fit(f, t, ic_abs.values, p0=(ic_abs.iloc[0], 20), maxfev=1000)
-        tau = p[1]
-        if tau <= 0 or tau >= 1000:
-            return 0.0
-        fitted = f(t, *p)
-        ss_res = np.sum((ic_abs.values - fitted) ** 2)
-        ss_tot = np.sum((ic_abs.values - ic_abs.mean()) ** 2)
-        r_squared = 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
-        if r_squared < 0.1:
-            return 0.0
-        return float(tau)
-    except Exception:
-        return 0.0
-
-
 class QualityGate:
     """
     升级版质量检验门
@@ -243,28 +215,7 @@ class QualityGate:
         if len(common_dates) < self.config["min_periods"]:
             return ICResult(0, 0, 0, 0, 1.0, pd.Series(), 0)
 
-        factor_aligned = factor_panel.loc[common_dates, common_symbols]
-        returns_aligned = primary_returns.loc[common_dates, common_symbols]
-
-        rank_ic_series = []
-        for date in common_dates:
-            f_row = factor_aligned.loc[date].dropna()
-            r_row = returns_aligned.loc[date].reindex(f_row.index).dropna()
-            common_idx = f_row.index.intersection(r_row.index)
-            fv = f_row[common_idx]
-            rv = r_row[common_idx]
-            if len(fv) > 10:
-                try:
-                    corr = stats.spearmanr(fv, rv)[0]
-                except Exception:
-                    corr = 0.0
-                if np.isnan(corr):
-                    corr = 0.0
-                rank_ic_series.append(corr)
-            else:
-                rank_ic_series.append(np.nan)
-
-        rank_ic_series = pd.Series(rank_ic_series, index=common_dates)
+        rank_ic_series = cross_sectional_ic(factor_panel, primary_returns)
         valid_ic = rank_ic_series.dropna()
 
         if len(valid_ic) == 0:
@@ -276,14 +227,7 @@ class QualityGate:
         ic_positive_ratio = (valid_ic > 0).mean()
         ic_significance = stats.ttest_1samp(valid_ic, 0)[1]
 
-        ic_decay = 0
-        if len(valid_ic) > 10:
-            lags = []
-            for lag in range(1, min(5, len(valid_ic) // 2)):
-                c = valid_ic.corr(valid_ic.shift(lag))
-                lags.append(c)
-            ic_decay = np.mean(lags) if lags else 0
-
+        ic_decay_val = ic_decay(valid_ic)
         hl = ic_half_life(valid_ic)
 
         ic_by_period = {self.config["periods"][0]: ic_mean}
@@ -291,21 +235,10 @@ class QualityGate:
         if returns_by_period is not None and isinstance(returns_by_period, dict):
             ic_by_period = {}
             for period, rp in returns_by_period.items():
-                cd = factor_panel.index.intersection(rp.index)
-                cs = factor_panel.columns.intersection(rp.columns)
-                if len(cd) < self.config["min_periods"]:
-                    continue
-                vals = []
-                for date in cd:
-                    f = factor_panel.loc[date, cs].dropna()
-                    r = rp.loc[date, cs].reindex(f.index).dropna()
-                    common_idx = f.index.intersection(r.index)
-                    fv = f[common_idx]
-                    rv = r[common_idx]
-                    if len(fv) > 10:
-                        vals.append(stats.spearmanr(fv, rv)[0])
-                if vals:
-                    ic_by_period[period] = np.mean(vals)
+                ic_series = cross_sectional_ic(factor_panel, rp)
+                v = ic_series.dropna()
+                if len(v) >= self.config["min_periods"]:
+                    ic_by_period[period] = float(v.mean())
 
         if len(valid_ic) > 60:
             try:
@@ -325,7 +258,7 @@ class QualityGate:
             ic_positive_ratio=ic_positive_ratio,
             ic_significance=ic_significance,
             rolling_ic=valid_ic,
-            ic_decay=ic_decay,
+            ic_decay=ic_decay_val,
             ic_by_period=ic_by_period,
             ic_half_life=hl,
             monthly_ic=monthly_ic,

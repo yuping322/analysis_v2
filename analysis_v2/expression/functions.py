@@ -194,14 +194,10 @@ def BETWEEN(series, lower, upper):
 # ── 元素级数学 ──
 
 def MAX(series1, series2):
-    if isinstance(series1, pd.Series) and isinstance(series2, pd.Series):
-        return series1.combine(series2, max)
     return np.maximum(series1, series2)
 
 
 def MIN(series1, series2):
-    if isinstance(series1, pd.Series) and isinstance(series2, pd.Series):
-        return series1.combine(series2, min)
     return np.minimum(series1, series2)
 
 
@@ -330,6 +326,7 @@ EXPRESSION_FUNCS = {
     "ABS": ABS,
     "SQRT": SQRT,
     "LN": LN,
+    "LOG": LN,
     "POW": POW,
     "DMA": DMA,
     "RSI": RSI,

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 import pandas as pd
@@ -30,6 +31,73 @@ class BacktestResult:
     calmar_ratio: float = 0.0
     volatility: float = 0.0
     metrics: dict[str, float] = field(default_factory=dict)
+
+    # Benchmark comparison
+    benchmark_returns: list[float] = field(default_factory=list)
+    alpha: float = 0.0
+    beta: float = 0.0
+    information_ratio: float = 0.0
+    tracking_error: float = 0.0
+    up_capture: float = 0.0
+    down_capture: float = 0.0
+    treynor_ratio: float = 0.0
+    relative_drawdown: float = 0.0
+
+    # Period breakdown
+    monthly_returns: dict[str, float] = field(default_factory=dict)
+    yearly_returns: dict[str, float] = field(default_factory=dict)
+    monthly_win_rate: float = 0.0
+    best_month: tuple[str, float] = ("", 0.0)
+    worst_month: tuple[str, float] = ("", 0.0)
+
+    # Rolling metrics
+    rolling_sharpe: list[float] = field(default_factory=list)
+    rolling_volatility: list[float] = field(default_factory=list)
+    rolling_drawdown: list[float] = field(default_factory=list)
+    rolling_win_rate: list[float] = field(default_factory=list)
+    rolling_dates: list[str] = field(default_factory=list)
+
+    # Trade analysis
+    trade_analysis: dict[str, Any] = field(default_factory=dict)
+
+    # Statistical tests
+    sharpe_ci_lower: float = 0.0
+    sharpe_ci_upper: float = 0.0
+    annual_return_ci_lower: float = 0.0
+    annual_return_ci_upper: float = 0.0
+    return_t_stat: float = 0.0
+    return_p_value: float = 0.0
+
+    # Metadata
+    backtest_id: str = ""
+    timestamp: str = ""
+    run_config: dict[str, Any] = field(default_factory=dict)
+    equity_dates: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        from dataclasses import asdict
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> BacktestResult:
+        return cls(**data)
+
+    def save(self, path: str | Path, format: str = "json") -> None:
+        import json
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if format == "json":
+            path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+
+    @classmethod
+    def load(cls, path: str | Path) -> BacktestResult:
+        import json
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return cls.from_dict(data)
+
+    def report(self) -> str:
+        from analysis_v2.reporting.markdown_report import MarkdownReportGenerator
+        return MarkdownReportGenerator(self).generate()
 
 
 @dataclass

@@ -55,6 +55,12 @@ class StorageDataSource(AbstractDataSource):
     def __init__(self, base_dir: str | None = None, table_registry=None):
         base_dir = base_dir or str(CACHE_DIR / "market_data")
         self._manager = StoreManager(base_dir, table_registry=table_registry)
+        self._hot_update = False
+
+    def set_hot_update(self, enabled: bool = True):
+        self._hot_update = enabled
+        self._manager._cache.ttl_seconds = 0 if enabled else 3600
+        logger.info("Hot-update mode %s (cache TTL=%d)", "enabled" if enabled else "disabled", self._manager._cache.ttl_seconds)
 
     def _query(
         self,
@@ -76,7 +82,8 @@ class StorageDataSource(AbstractDataSource):
         elif start:
             where["date"] = (start, None)
         return self._manager.read(
-            table, where=where, columns=columns, order_by=order_by, limit=limit
+            table, where=where, columns=columns, order_by=order_by, limit=limit,
+            skip_cache=self._hot_update,
         )
 
     def get_stock_daily(
@@ -174,7 +181,8 @@ class StorageDataSource(AbstractDataSource):
         where = {"symbol": _symbol_where(symbol)}
         if period != "ttm":
             where["report_type"] = period
-        df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
+        df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"],
+                                 skip_cache=self._hot_update)
         return _set_date_index(df, "report_date")
 
     def get_finance_indicators(

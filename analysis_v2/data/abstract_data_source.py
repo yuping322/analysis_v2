@@ -1336,50 +1336,38 @@ class AbstractDataSource(
 class DataSourceContext:
     """数据源上下文管理器
 
-    管理全局唯一的数据源实例，所有模块通过 DataSourceContext 获取数据源。
-    支持运行时切换数据源实现。
-
-    特性：
-    - 线程安全：多线程环境下正确处理初始化竞争
+    管理每个线程独立的数据源实例。
+    - 主线程 set_data_source 时记录全局默认值
+    - 子线程首次 get 时自动创建一份全新的 AutoDataSource（非 deepcopy）
+    - 子线程随后可通过 set 切换自己的数据源，互不干扰
     """
 
-    _lock = threading.Lock()
-    _initialized = False
-    _data_source: Optional[AbstractDataSource] = None
+    _global_default: Optional[AbstractDataSource] = None
+    _local = threading.local()
 
     @classmethod
     def set_data_source(cls, data_source: AbstractDataSource) -> None:
-        """设置全局数据源实例
-
-        Args:
-            data_source: AbstractDataSource 的具体实现实例
-        """
-        with cls._lock:
-            cls._data_source = data_source
-            cls._initialized = True
+        """设置当前线程的数据源实例。"""
+        cls._local._data_source = data_source
+        import threading
+        if threading.current_thread() is threading.main_thread():
+            cls._global_default = data_source
 
     @classmethod
     def get_data_source(cls) -> AbstractDataSource:
-        """获取全局数据源实例
-
-        Returns:
-            AbstractDataSource 实例
-
-        Raises:
-            RuntimeError: 如果数据源未初始化
-        """
-        with cls._lock:
-            ds = cls._data_source
-            if ds is None:
-                raise RuntimeError("数据源未初始化")
+        """获取当前线程的数据源实例。"""
+        ds = getattr(cls._local, '_data_source', None)
+        if ds is not None:
             return ds
+        # 子线程首次访问时自动创建一份默认源
+        from ..data.router import AutoDataSource
+        cls._local._data_source = AutoDataSource()
+        return cls._local._data_source
 
     @classmethod
     def reset(cls) -> None:
-        """重置数据源实例（用于测试）"""
-        with cls._lock:
-            cls._data_source = None
-            cls._initialized = False
+        if hasattr(cls._local, '_data_source'):
+            del cls._local._data_source
 
     @classmethod
     @contextmanager

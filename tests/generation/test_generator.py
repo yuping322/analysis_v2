@@ -1,7 +1,7 @@
 """Tests for factor generator module."""
 import pytest
 
-from analysis_v2.generation.generator import FactorGenerator
+from analysis_v2.mining.generator import FactorGenerator
 
 
 def test_binary_combination_generates_expressions():

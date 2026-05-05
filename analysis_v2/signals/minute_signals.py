@@ -144,10 +144,10 @@ class MinuteBollingerBreakoutSignal(SignalBase):
             if bw < 1e-10: continue
             pos = (close.iloc[i] - lower.iloc[i]) / bw
             if pos <= 0.05:
-                s = max(1.0 - pos / 0.05, 0.3)
+                s = min(max(1.0 - pos / 0.05, 0.3), 1.0)
                 signals.append({"date": df.index[i], "type": "minute_bollinger_bounce", "direction": "buy", "strength": s, "metadata": {"position": float(pos), "lower": float(lower.iloc[i]), "close": float(close.iloc[i])}})
             elif pos >= 0.95:
-                s = max((pos - 0.95) / 0.05, 0.3)
+                s = min(max((pos - 0.95) / 0.05, 0.3), 1.0)
                 signals.append({"date": df.index[i], "type": "minute_bollinger_top", "direction": "sell", "strength": s, "metadata": {"position": float(pos), "upper": float(upper.iloc[i]), "close": float(close.iloc[i])}})
         return pd.DataFrame(signals)
 

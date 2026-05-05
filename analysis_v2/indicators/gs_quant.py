@@ -201,7 +201,10 @@ def gs_max_drawdown(prices: pd.Series) -> float:
 def gs_drawdown_series(prices: pd.Series) -> pd.Series:
     """回撤序列"""
     cummax = prices.cummax()
-    return np.where(cummax == 0, 0.0, (prices - cummax) / cummax)
+    return pd.Series(
+        np.where(cummax == 0, 0.0, (prices - cummax) / cummax),
+        index=prices.index,
+    )
 
 
 def gs_drawdown_duration(prices: pd.Series) -> int:

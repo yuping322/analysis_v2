@@ -40,16 +40,32 @@ class IntradayVWAPSignal(SignalBase):
         signals = []
         for i in range(1, len(df)):
             if cross_up.iloc[i]:
-                strength = min(abs(df["close"].iloc[i] - vwap.iloc[i]) / (vwap.iloc[i] * 0.01), 1.0)
+                diff = abs(df["close"].iloc[i] - vwap.iloc[i])
+                denom = max(abs(vwap.iloc[i]) * 0.01, 0.001)
+                strength = min(diff / denom, 1.0)
+                if np.isnan(strength):
+                    strength = 0.3
                 signals.append({"date": df.index[i], "type": "vwap_cross_up", "direction": "buy", "strength": max(strength, 0.3), "metadata": {"vwap": float(vwap.iloc[i]), "close": float(df["close"].iloc[i])}})
             elif cross_down.iloc[i]:
-                strength = min(abs(df["close"].iloc[i] - vwap.iloc[i]) / (vwap.iloc[i] * 0.01), 1.0)
+                diff = abs(df["close"].iloc[i] - vwap.iloc[i])
+                denom = max(abs(vwap.iloc[i]) * 0.01, 0.001)
+                strength = min(diff / denom, 1.0)
+                if np.isnan(strength):
+                    strength = 0.3
                 signals.append({"date": df.index[i], "type": "vwap_cross_down", "direction": "sell", "strength": max(strength, 0.3), "metadata": {"vwap": float(vwap.iloc[i]), "close": float(df["close"].iloc[i])}})
             if df["close"].iloc[i] <= lower.iloc[i]:
-                s = min(abs(df["close"].iloc[i] - lower.iloc[i]) / (lower.iloc[i] * 0.005), 1.0)
+                diff = abs(df["close"].iloc[i] - lower.iloc[i])
+                denom = max(abs(lower.iloc[i]) * 0.005, 0.001)
+                s = min(diff / denom, 1.0)
+                if np.isnan(s):
+                    s = 0.5
                 signals.append({"date": df.index[i], "type": "vwap_oversold", "direction": "buy", "strength": max(s, 0.5), "metadata": {"vwap": float(vwap.iloc[i]), "lower": float(lower.iloc[i])}})
             elif df["close"].iloc[i] >= upper.iloc[i]:
-                s = min(abs(df["close"].iloc[i] - upper.iloc[i]) / (upper.iloc[i] * 0.005), 1.0)
+                diff = abs(df["close"].iloc[i] - upper.iloc[i])
+                denom = max(abs(upper.iloc[i]) * 0.005, 0.001)
+                s = min(diff / denom, 1.0)
+                if np.isnan(s):
+                    s = 0.5
                 signals.append({"date": df.index[i], "type": "vwap_overbought", "direction": "sell", "strength": max(s, 0.5), "metadata": {"vwap": float(vwap.iloc[i]), "upper": float(upper.iloc[i])}})
         return pd.DataFrame(signals)
 

@@ -5,6 +5,7 @@ from typing import Optional
 import pandas as pd
 import numpy as np
 
+from ..core.types import DrawdownResult
 from ..data import get_stock_daily
 
 
@@ -25,65 +26,44 @@ def compute_drawdown(prices: pd.Series) -> pd.Series:
     return drawdown
 
 
-def compute_max_drawdown(prices: pd.Series) -> dict:
+def compute_max_drawdown(prices: pd.Series) -> DrawdownResult:
     """
     计算最大回撤
     
     修复：检查非唯一索引并抛出 ValueError
     """
     if prices.empty:
-        return {
-            'max_drawdown': 0.0,
-            'start_date': None,
-            'end_date': None,
-            'recovery_days': 0
-        }
-    
+        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+
     # 检查索引是否唯一
     if not prices.index.is_unique:
         raise ValueError("Found non-unique values in index")
-    
+
     drawdown = compute_drawdown(prices)
-    
+
     if drawdown.empty:
-        return {
-            'max_drawdown': 0.0,
-            'start_date': None,
-            'end_date': None,
-            'recovery_days': 0
-        }
-    
+        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+
     max_dd = drawdown.max()
-    
+
     if max_dd == 0 or pd.isna(max_dd):
-        return {
-            'max_drawdown': 0.0,
-            'start_date': None,
-            'end_date': None,
-            'recovery_days': 0
-        }
-    
+        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+
     # 找到最大回撤结束点
     try:
         end_idx = drawdown.idxmax()
     except ValueError:
-        return {
-            'max_drawdown': 0.0,
-            'start_date': None,
-            'end_date': None,
-            'recovery_days': 0
-        }
-    
+        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+
     # 找到最大回撤开始点（在此之前的高点）
     end_loc = prices.index.get_loc(end_idx)
     if isinstance(end_loc, (slice, np.ndarray)):
         end_loc = end_loc.start if isinstance(end_loc, slice) else end_loc[0]
     cummax_until_end = prices.iloc[:end_loc + 1].cummax()
     start_idx = cummax_until_end.idxmax()
-    
+
     # 计算恢复天数
     if end_loc < len(prices) - 1:
-        # 检查是否恢复
         recovery_idx = prices.iloc[end_loc + 1:][prices.iloc[end_loc + 1:] >= cummax_until_end.iloc[end_loc]]
         if len(recovery_idx) > 0:
             if isinstance(prices.index, pd.DatetimeIndex):
@@ -91,16 +71,11 @@ def compute_max_drawdown(prices: pd.Series) -> dict:
             else:
                 recovery_days = int(recovery_idx.index[0]) - int(end_idx)
         else:
-            recovery_days = -1  # 未恢复
+            recovery_days = -1
     else:
         recovery_days = 0
-    
-    return {
-        'max_drawdown': max_dd,
-        'start_date': start_idx,
-        'end_date': end_idx,
-        'recovery_days': recovery_days
-    }
+
+    return DrawdownResult(max_drawdown=max_dd, start_date=start_idx, end_date=end_idx, recovery_days=recovery_days)
 
 
 def compute_recovery_time(prices: pd.Series) -> dict:
@@ -169,6 +144,23 @@ def compute_recovery_time(prices: pd.Series) -> dict:
     }
 
 
+def compute_absolute_drawdown(series: pd.Series) -> pd.Series:
+    """通用绝对回撤序列: series - cummax(series)，返回负值或零。
+    可用于任意累积序列（价格、累积收益等），不限于价格回撤。
+    """
+    if series.empty:
+        return pd.Series(dtype=float)
+    return series - series.cummax()
+
+
+def compute_max_absolute_drawdown(series: pd.Series) -> float:
+    """通用最大绝对回撤（最负的回撤值）"""
+    dd = compute_absolute_drawdown(series)
+    if dd.empty:
+        return 0.0
+    return float(dd.min())
+
+
 def monitor_drawdown_from_prices(
     prices: pd.Series,
     threshold: float = 0.1,
@@ -201,6 +193,37 @@ def monitor_drawdown_from_prices(
         'exceeds_threshold': current_dd > threshold,
         'alert': current_dd > threshold
     }
+
+
+def calculate_ulcer_index(
+    prices: pd.Series,
+    window: int = 14,
+) -> float:
+    """Ulcer Index = sqrt(mean(drawdown^2)), measures drawdown severity.
+
+    A lower value means less downside risk.
+    """
+    if prices.empty or len(prices) < 2:
+        return 0.0
+    dd = compute_drawdown(prices)
+    if len(dd) < window:
+        window = len(dd)
+    dd_sq_mean = dd.rolling(window).mean().dropna()
+    if dd_sq_mean.empty:
+        return 0.0
+    return float(np.sqrt(dd_sq_mean.iloc[-1]))
+
+
+def calculate_ulcer_index_series(
+    prices: pd.Series,
+    window: int = 14,
+) -> pd.Series:
+    """Rolling Ulcer Index time series."""
+    if prices.empty or len(prices) < window:
+        return pd.Series(dtype=float)
+    dd = compute_drawdown(prices)
+    ui = dd.rolling(window).apply(lambda x: float(np.sqrt(np.mean(x ** 2))), raw=True)
+    return ui
 
 
 def monitor_drawdown(

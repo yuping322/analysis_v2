@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 # 允许外部指定 mock 目录，否则默认
-_DEFAULT_MOCK = str(Path(__file__).parent.parent / "tests" / "mock_ai_gen_output")
+_DEFAULT_MOCK = str(Path(__file__).parent.parent / "data" / "ai_gen_plugin_data")
 
 import pandas as pd
 

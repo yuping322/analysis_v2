@@ -16,6 +16,7 @@ import numpy as np
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
+from .ic_core import cross_sectional_ic
 from .types import DataMiningResult, FDRResult, OutOfSampleResult
 
 if TYPE_CHECKING:
@@ -304,22 +305,7 @@ class FDRController:
 
     def _calculate_ic(self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame) -> float:
         """计算IC"""
-        common_dates = factor_panel.index.intersection(returns_panel.index)
-        common_symbols = factor_panel.columns.intersection(returns_panel.columns)
-
-        if len(common_dates) == 0:
-            return 0
-
-        factor_aligned = factor_panel.loc[common_dates, common_symbols]
-        returns_aligned = returns_panel.loc[common_dates, common_symbols]
-
-        ic_values = []
-        for date in common_dates:
-            f_vals = factor_aligned.loc[date].dropna()
-            r_vals = returns_aligned.loc[date].reindex(f_vals.index).dropna()
-
-            if len(f_vals) > 10:
-                ic = stats.spearmanr(f_vals, r_vals)[0]
-                ic_values.append(ic)
-        return np.mean(ic_values) if ic_values else 0
+        ic_series = cross_sectional_ic(factor_panel, returns_panel)
+        valid = ic_series.dropna()
+        return float(valid.mean()) if len(valid) > 0 else 0
 

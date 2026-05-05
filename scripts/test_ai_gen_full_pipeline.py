@@ -388,21 +388,18 @@ def test_cli_evaluation():
 
     api = FactorAPI()
 
-    # 检查因子信息
     for fn in ["ai_val_upside_pct", "ai_foren_fragility", "ai_flow_quality"]:
         info = api.get_factor_info(fn)
         assert info["name"] == fn, f"Name mismatch: {info['name']}"
         assert info["category"] == "ai_gen", f"Category mismatch: {info['category']}"
     print(f"  ✓ Factor info API works for ai_gen factors")
 
-    # 列出所有 ai_gen 因子
     ai_factors = FactorRegistry.list_factors(category="ai_gen")
     assert len(ai_factors) == 28, f"Expected 28, got {len(ai_factors)}"
     print(f"  ✓ FactorRegistry.list_factors(ai_gen) = {len(ai_factors)}")
 
-    # 从 mock 数据中动态发现 symbol
-    MOCK_DIR = str(Path(__file__).parent.parent / "tests" / "mock_ai_gen_output")
-    os.environ.setdefault("ANALYSIS_AI_GEN_DIR", MOCK_DIR)
+    MOCK_DIR = str(Path(__file__).parent.parent / "data" / "ai_gen_plugin_data")
+    os.environ["ANALYSIS_AI_GEN_DIR"] = MOCK_DIR
 
     import pandas as _pd
     subdirs = sorted(Path(MOCK_DIR).iterdir())
@@ -415,6 +412,9 @@ def test_cli_evaluation():
         raise RuntimeError("Need at least 2 mock symbols!")
     mock_date = subdirs[len(subdirs) // 2].name
     sym_a, sym_b = mock_symbols[0], mock_symbols[1]
+
+    from analysis_v2.factors.ai_gen_factors import AiGenFactor
+    AiGenFactor.clear_cache()
 
     result = api.get_factors(
         securities=[sym_a, sym_b],

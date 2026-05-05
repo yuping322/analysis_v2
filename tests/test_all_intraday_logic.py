@@ -639,11 +639,10 @@ class TestEngineIntegration:
         se, _, _ = early
         assert se.total_signals <= sf.total_signals
 
-    def test_empty_watchlist_falls_back_to_default(self):
+    def test_empty_watchlist_returns_empty(self):
         from analysis_v2.timing_engine import TimingEngine
         e = TimingEngine(watchlist=[])
-        # [] is falsy, so DEFAULT_WATCHLIST kicks in — verify engine still works
-        assert len(e.watchlist) >= 1, "Empty watchlist should fall back to defaults"
+        assert len(e.watchlist) == 0, "Empty watchlist should stay empty"
 
     def test_all_minute_signal_names_resolve(self):
         from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator

@@ -174,11 +174,13 @@ class TestSignalBaseDataSource:
         signal = ConcreteSignal(data_source=None)
         assert signal.data_source is mock
 
-    def test_data_source_raises_when_not_set(self):
-        """Should raise RuntimeError when no data source is available."""
+    def test_data_source_default_when_not_set(self):
+        """Should return default AutoDataSource when none explicitly set."""
+        from analysis_v2.data import DataSourceContext
         signal = ConcreteSignal(data_source=None)
-        with pytest.raises(RuntimeError, match="数据源未初始化"):
-            _ = signal.data_source
+        ds = signal.data_source
+        assert ds is not None
+        assert hasattr(ds, 'get_stock_daily')
 
     def test_injected_source_takes_priority_over_context(self):
         """Injected data_source should take priority over global context."""

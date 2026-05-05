@@ -3,12 +3,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.multi_factor import (
-    multi_factor_backtest,
-    equal_weight_scheme,
-    ic_ir_weight_scheme,
-)
+from analysis_v2.backtesting.multi_factor import multi_factor_backtest
 from analysis_v2.backtesting.comparison import compare_strategies
+from analysis_v2.portfolio.weights import equal_weights, normalize_weight_scores
 from tests.fixtures_integration import sample_ohlcv_data, sample_factor_panel
 
 
@@ -68,17 +65,16 @@ def test_compare_strategies():
         assert len(r.equity_curve) > 0
 
 
-def test_equal_weight_scheme():
-    weights = equal_weight_scheme(["a", "b", "c"])
-    assert np.isclose(sum(weights), 1.0)
+def test_equal_weights():
+    weights = equal_weights(["a", "b", "c"])
+    assert np.isclose(sum(weights.values()), 1.0)
     assert len(weights) == 3
-    assert all(w == pytest.approx(1 / 3) for w in weights)
+    assert all(w == pytest.approx(1 / 3) for w in weights.values())
 
 
-def test_ic_ir_weight_scheme():
-    factor_rets = {
-        "f1": pd.Series(np.random.normal(0.001, 0.02, 100)),
-        "f2": pd.Series(np.random.normal(0.002, 0.02, 100)),
-    }
-    weights = ic_ir_weight_scheme(factor_rets)
-    assert np.isclose(sum(weights.values()), 1.0, atol=0.01)
+def test_normalize_weight_scores():
+    scores = {"a": 2.0, "b": 3.0, "c": 5.0}
+    weights = normalize_weight_scores(scores)
+    assert np.isclose(sum(weights.values()), 1.0)
+    assert weights["c"] == pytest.approx(0.5)
+    assert weights["a"] == pytest.approx(0.2)

@@ -1,28 +1,21 @@
-"""
-类型定义模块
-"""
-from typing import TypedDict, Literal, Optional, Any, Dict
+"""类型定义模块"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
 from datetime import datetime
-import pandas as pd
+from typing import Any, Dict, Optional, TypedDict, Literal
 
 
 class OHLCV(TypedDict):
-    """标准OHLCV数据结构
-
-    注意：volume 和 amount 是独立的字段
-    - volume: 成交量，单位为股
-    - amount: 成交额，单位为元
-
-    新浪API提供完整的 volume 和 amount
-    腾讯API只有 amount（万元），volume 通过 amount/close 推算
-    """
+    """标准OHLCV数据结构"""
     date: datetime
     open: float
     high: float
     low: float
     close: float
-    volume: float  # 成交量（股数）
-    amount: float  # 成交额（元）
+    volume: float
+    amount: float
 
 
 class IndicatorResult(TypedDict):
@@ -48,17 +41,24 @@ class FactorValue(TypedDict):
     value: float
 
 
-class VolatilityResult(TypedDict):
+@dataclass
+class VolatilityResult:
     """波动率结果"""
     volatility: float
     atr: float
     atr_ratio: float
 
+    def __getitem__(self, key: str) -> Any:
+        return getattr(self, key)
 
-class DrawdownResult(TypedDict):
-    """回撤结果"""
+
+@dataclass
+class DrawdownResult:
+    """最大回撤结果"""
     max_drawdown: float
-    max_drawdown_date: datetime
-    current_drawdown: float
-    in_drawdown: bool
+    start_date: Any
+    end_date: Any
     recovery_days: int
+
+    def __getitem__(self, key: str) -> Any:
+        return getattr(self, key)

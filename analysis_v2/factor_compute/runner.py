@@ -90,13 +90,15 @@ def _check_date_has_data(data_dir: str, date: str) -> bool:
 
 
 def compute_factors(date: str, symbols: List[str], force: bool = False,
-                    data_dir: str | None = None) -> dict:
+                    data_dir: str | None = None, hot_update: bool = False) -> dict:
     if data_dir is None:
         data_dir = str(CACHE_DIR / "market_data")
     """计算指定日期的因子值。
 
     无 --force：计算并合并已有文件（只更新本次计算的列，保留其他列）。
     有 --force：完整覆盖已有文件。
+    hot_update: 热更新模式，跳过进程内缓存，每次读取都走磁盘，适用于
+                与数据下载程序并发运行时的场景。
     """
     store = FactorStore(FACTOR_CACHE_DIR)
     has_data = _check_date_has_data(data_dir, date)
@@ -105,6 +107,8 @@ def compute_factors(date: str, symbols: List[str], force: bool = False,
 
     # ── 会话缓存层：预加载数据到内存，避免 1016 因子 × N 股票的重复 Parquet IO ──
     base_ds = DataSourceContext.get_data_source()
+    if hot_update and hasattr(base_ds, "set_hot_update"):
+        base_ds.set_hot_update(True)
     session = SessionDataSource(base_ds, symbols, end_date=date)
     DataSourceContext.set_data_source(session)
     try:
@@ -159,6 +163,7 @@ def main():
     parser.add_argument("--force", action="store_true", help="完整覆盖（默认只更新本次计算的列，合并保留其他列）")
     parser.add_argument("--min-days", type=int, default=LOOKBACK_DAYS, help="最少数据天数")
     parser.add_argument("--symbols", type=str, nargs="*", help="指定股票")
+    parser.add_argument("--hot-update", action="store_true", help="热更新模式：跳过进程内缓存，适合与下载程序并行运行")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 
@@ -170,9 +175,11 @@ def main():
 
     init_data_source(args.data_dir)
 
+    hot_update = args.hot_update
+
     if args.date:
         symbols = args.symbols or DEFAULT_SYMBOLS
-        result = compute_factors(args.date, symbols, force=args.force)
+        result = compute_factors(args.date, symbols, force=args.force, hot_update=hot_update)
         logger.info("Result: %s", result)
         return 0 if result["status"] == "success" else 1
 
@@ -180,7 +187,7 @@ def main():
         symbols = args.symbols or DEFAULT_SYMBOLS
         dates = _generate_date_range(args.start_date, args.end_date)
         for date in dates:
-            result = compute_factors(date, symbols, force=args.force)
+            result = compute_factors(date, symbols, force=args.force, hot_update=hot_update)
             logger.info("Result: %s", result)
         return 0
 
@@ -195,7 +202,7 @@ def main():
 
         success = 0
         for date in all_dates:
-            result = compute_factors(date, symbols, force=args.force)
+            result = compute_factors(date, symbols, force=args.force, hot_update=hot_update)
             if result["status"] == "success":
                 success += 1
 

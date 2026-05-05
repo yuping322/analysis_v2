@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from .ic_core import cross_sectional_ic
 from .types import (
     EconomicRobustness,
     FeatureStability,
@@ -400,33 +401,10 @@ class OverfittingDetector:
         return recommendations
 
     def _calculate_ic(self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame) -> float:
-        """计算IC (安全处理空面板)"""
-        common_dates = factor_panel.index.intersection(returns_panel.index)
-        common_symbols = factor_panel.columns.intersection(returns_panel.columns)
-
-        if len(common_dates) == 0 or len(common_symbols) == 0:
-            return 0
-
-        factor_aligned = factor_panel.loc[common_dates, common_symbols]
-        returns_aligned = returns_panel.loc[common_dates, common_symbols]
-
-        ic_values = []
-        for date in common_dates:
-            f_vals = factor_aligned.loc[date].dropna()
-            r_vals = returns_aligned.loc[date].reindex(f_vals.index).dropna()
-            common_idx = f_vals.index.intersection(r_vals.index)
-            f_vals = f_vals[common_idx]
-            r_vals = r_vals[common_idx]
-
-            if len(f_vals) > 10:
-                try:
-                    ic = stats.spearmanr(f_vals, r_vals)[0]
-                    if not np.isnan(ic):
-                        ic_values.append(ic)
-                except Exception:
-                    continue
-
-        return np.mean(ic_values) if ic_values else 0
+        """计算IC"""
+        ic_series = cross_sectional_ic(factor_panel, returns_panel)
+        valid = ic_series.dropna()
+        return float(valid.mean()) if len(valid) > 0 else 0
 
     def _split_time_windows(self, factor_panel: pd.DataFrame) -> list[pd.DataFrame]:
         """分割时间窗口"""

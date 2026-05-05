@@ -12,6 +12,34 @@ class FormulaNode:
         self.value = value
         self.children = children or []
 
+    _OP_MAP = {
+        "&&": "&", "||": "|",
+        ">": ">", "<": "<", ">=": ">=", "<=": "<=", "==": "==", "!=": "!=",
+        "+": "+", "-": "-", "*": "*", "/": "/",
+    }
+
+    _COLUMN_MAP = {
+        "CLOSE": "close", "OPEN": "open", "HIGH": "high", "LOW": "low",
+        "VOLUME": "volume", "AMOUNT": "amount",
+    }
+
+    def to_python(self) -> str:
+        """将 MyLanguage AST 转换为 Python 表达式字符串。"""
+        if self.node_type == "number":
+            v = self.value
+            return str(int(v)) if v == int(v) else str(v)
+        if self.node_type == "column":
+            return self._COLUMN_MAP.get(self.value, self.value.lower())
+        if self.node_type == "func":
+            args = ", ".join(c.to_python() for c in self.children)
+            return f"{self.value}({args})"
+        if self.node_type == "op":
+            left = self.children[0].to_python()
+            right = self.children[1].to_python()
+            op = self._OP_MAP.get(self.value, self.value)
+            return f"({left} {op} {right})"
+        return self.value
+
     def __repr__(self):
         if self.node_type == "column":
             return f"Column({self.value})"
@@ -27,13 +55,20 @@ class FormulaNode:
         return f"{self.node_type}({self.value})"
 
 
+_COMPARE_OPS = {">", "<", ">=", "<=", "==", "!="}
+_ARITH_OPS = {"+", "-"}
+_TERM_OPS = {"*", "/"}
+
+
 def parse(tokens: list[tuple[str, str]]) -> FormulaNode:
     """Parse token list into AST.
 
     Grammar:
-        expr   → term (('+' | '-') term)*
-        term   → factor (('*' | '/') factor)*
-        factor → NUMBER | COLUMN | FUNC '(' expr (',' expr)* ')' | '(' expr ')'
+        expr       → compare
+        compare    → arith_expr (('>' | '<' | '>=' | '<=' | '==' | '!=') arith_expr)*
+        arith_expr → term (('+' | '-') term)*
+        term       → factor (('*' | '/') factor)*
+        factor     → NUMBER | COLUMN | FUNC '(' expr (',' expr)* ')' | '(' expr ')'
     """
     pos = [0]
 
@@ -50,8 +85,19 @@ def parse(tokens: list[tuple[str, str]]) -> FormulaNode:
         return t
 
     def parse_expr() -> FormulaNode:
+        return parse_compare()
+
+    def parse_compare() -> FormulaNode:
+        left = parse_arith()
+        while peek() and peek()[0] == "OP" and peek()[1] in _COMPARE_OPS:
+            op = consume()[1]
+            right = parse_arith()
+            left = FormulaNode("op", op, [left, right])
+        return left
+
+    def parse_arith() -> FormulaNode:
         left = parse_term()
-        while peek() and peek()[0] == "OP" and peek()[1] in ("+", "-"):
+        while peek() and peek()[0] == "OP" and peek()[1] in _ARITH_OPS:
             op = consume()[1]
             right = parse_term()
             left = FormulaNode("op", op, [left, right])
@@ -59,7 +105,7 @@ def parse(tokens: list[tuple[str, str]]) -> FormulaNode:
 
     def parse_term() -> FormulaNode:
         left = parse_factor()
-        while peek() and peek()[0] == "OP" and peek()[1] in ("*", "/"):
+        while peek() and peek()[0] == "OP" and peek()[1] in _TERM_OPS:
             op = consume()[1]
             right = parse_factor()
             left = FormulaNode("op", op, [left, right])

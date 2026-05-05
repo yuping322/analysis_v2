@@ -5,7 +5,7 @@ Risk 模块 - 风险管理
 """
 
 from .volatility import compute_volatility_summary, compute_volatility_adjusted_position
-from .drawdown import compute_drawdown, compute_max_drawdown, compute_recovery_time
+from .drawdown import compute_drawdown, compute_max_drawdown, compute_recovery_time, compute_absolute_drawdown, compute_max_absolute_drawdown
 from .position import kelly_criterion, risk_parity_position
 
 __all__ = [
@@ -14,6 +14,8 @@ __all__ = [
     "compute_drawdown",
     "compute_max_drawdown",
     "compute_recovery_time",
+    "compute_absolute_drawdown",
+    "compute_max_absolute_drawdown",
     "kelly_criterion",
     "risk_parity_position",
 ]

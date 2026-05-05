@@ -1,0 +1,27 @@
+{
+  "date": "2026-03-09",
+  "symbol_count": 48,
+  "seed": 19920,
+  "plugins": {
+    "valuation": {
+      "status": "ok",
+      "rows": 48
+    },
+    "regime_lab": {
+      "status": "ok",
+      "rows": 48
+    },
+    "earnings_gap": {
+      "status": "ok",
+      "rows": 15
+    },
+    "forensics": {
+      "status": "ok",
+      "rows": 48
+    },
+    "flow_microstructure": {
+      "status": "ok",
+      "rows": 48
+    }
+  }
+}

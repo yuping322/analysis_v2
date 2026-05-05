@@ -5,12 +5,13 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from ..core.types import VolatilityResult
 from ..indicators import atr
 from ..data import get_stock_daily
 
 
 def compute_volatility_from_prices(prices: pd.Series, high: pd.Series = None, low: pd.Series = None,
-                                    window: int = 20, annualize: bool = True) -> dict:
+                                    window: int = 20, annualize: bool = True) -> VolatilityResult:
     """
     Pure computation: calculate volatility metrics from price series.
 
@@ -22,14 +23,10 @@ def compute_volatility_from_prices(prices: pd.Series, high: pd.Series = None, lo
         annualize: Whether to annualize volatility.
 
     Returns:
-        Dict with volatility, atr, atr_ratio.
+        VolatilityResult with volatility, atr, atr_ratio.
     """
     if prices.empty or len(prices) < window:
-        return {
-            'volatility': np.nan,
-            'atr': np.nan,
-            'atr_ratio': np.nan
-        }
+        return VolatilityResult(volatility=np.nan, atr=np.nan, atr_ratio=np.nan)
 
     returns = prices.pct_change(fill_method=None)
     volatility = returns.rolling(window=window).std().iloc[-1]
@@ -42,11 +39,7 @@ def compute_volatility_from_prices(prices: pd.Series, high: pd.Series = None, lo
         atr_value = atr(high, low, prices, window).iloc[-1]
         atr_ratio = atr_value / prices.iloc[-1] if prices.iloc[-1] > 0 else np.nan
 
-    return {
-        'volatility': volatility,
-        'atr': atr_value,
-        'atr_ratio': atr_ratio
-    }
+    return VolatilityResult(volatility=volatility, atr=atr_value, atr_ratio=atr_ratio)
 
 
 def compute_volatility(
@@ -162,6 +155,41 @@ def compute_atr_stop_loss_from_prices(
         'current_price': current_price,
         'atr': atr_value
     }
+
+
+def calculate_tail_ratio(
+    returns: pd.Series,
+    lower_percentile: float = 5.0,
+    upper_percentile: float = 95.0,
+) -> float:
+    """Tail Ratio = upper_percentile / abs(lower_percentile).
+
+    Measures fatness of tails. > 1 means upside tail is fatter,
+    < 1 means downside tail is fatter, 1 = symmetric tails.
+    """
+    returns = returns.dropna()
+    if len(returns) < 20:
+        return 1.0
+    upper = float(returns.quantile(upper_percentile / 100.0))
+    lower = float(returns.quantile(lower_percentile / 100.0))
+    if abs(lower) == 0:
+        return 1.0
+    return upper / abs(lower)
+
+
+def calculate_downside_deviation(
+    returns: pd.Series,
+    threshold: float = 0.0,
+    annual_trading_days: int = 252,
+) -> float:
+    """Downside deviation (returns below threshold)."""
+    returns = returns.dropna()
+    if len(returns) < 2:
+        return 0.0
+    downside = returns[returns < threshold]
+    if len(downside) == 0:
+        return 0.0
+    return float(downside.std() * np.sqrt(annual_trading_days))
 
 
 def compute_atr_stop_loss(

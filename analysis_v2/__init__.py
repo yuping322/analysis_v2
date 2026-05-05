@@ -119,7 +119,7 @@ except ImportError:
     pass
 
 # 因子生成器
-from .generation import FactorGenerator
+from .mining import FactorGenerator
 
 # 通达信公式编译器
 from .formula.compiler import compile_formula, validate_formula, get_available_functions

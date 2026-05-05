@@ -228,12 +228,15 @@ class FactorComputer:
         else:
             status["winsorize"] = "disabled"
 
-        neutralize_cols = [c for c in factor_cols if c not in skip_postprocess]
-        if neutralize_cols:
-            df, neu_status = self._neutralize_cs(df, neutralize_cols, symbols, date)
-            status["neutralize"] = neu_status
+        if self.postprocess.get("neutralize", {}).get("enabled", False):
+            neutralize_cols = [c for c in factor_cols if c not in skip_postprocess]
+            if neutralize_cols:
+                df, neu_status = self._neutralize_cs(df, neutralize_cols, symbols, date)
+                status["neutralize"] = neu_status
+            else:
+                status["neutralize"] = "skipped_all_cols"
         else:
-            status["neutralize"] = "skipped_all_cols"
+            status["neutralize"] = "disabled"
 
         if self.postprocess.get("standardize", {}).get("enabled"):
             standardize_cols = [c for c in factor_cols if c not in INDUSTRY_FACTORS]

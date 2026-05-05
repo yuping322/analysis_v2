@@ -22,7 +22,8 @@ from .data import align_panels, build_factor_panel, build_returns_panel, multiin
 from .fdr import FDRController
 from .monitoring import FactorMonitor
 from .overfitting import OverfittingDetector
-from .quality_gate import QualityGate, ic_half_life, quantize_factor
+from .ic_core import ic_half_life
+from .quality_gate import QualityGate, quantize_factor
 from .registry import FactorRegistry
 from .reporting import create_summary_table, create_tear_sheet, plot_ic_timeseries
 from .scoring import FactorScorer, FactorSelector, compute_ic_weight, rank_factors
@@ -48,7 +49,6 @@ from .types import (
 )
 
 __all__ = [
-    "AlignmentResult",
     "AlertSeverity",
     "CapacityResult",
     "align_panels",

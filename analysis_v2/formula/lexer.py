@@ -10,10 +10,11 @@ FUNCTIONS = {
     "MA", "DMA", "DIFF", "SLOPE", "COUNT", "EVERY", "EXIST",
     "CROSS", "UP", "DOWN", "IF", "BETWEEN",
     "BARSLAST", "BARSLASTCOUNT", "LN",
+    "OBV", "CCI", "KDJ", "WR",
 }
 
 TOKEN_SPEC = [
-    ("NUMBER", r"\d+(\.\d*)?"),
+    ("NUMBER", r"\d+(\.\d*)?([eE][+\-]?\d+)?"),
     ("FUNC", "|".join(rf"\b{fn}\b" for fn in sorted(FUNCTIONS, key=len, reverse=True))),
     ("COLUMN", r"[A-Z_][A-Z_0-9]*"),
     ("OP", r">=|<=|==|!=|&&|\|\||[+\-*/<>!&|]"),

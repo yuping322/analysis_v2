@@ -22,8 +22,9 @@ ALL_FACTORS = _load_all_registered_factors()
 
 
 POSTPROCESS = {
-    "winsorize": {"enabled": True},
-    "standardize": {"enabled": True},
+    "winsorize": {"enabled": False},
+    "neutralize": {"enabled": False},
+    "standardize": {"enabled": False},
     "rank": {"enabled": False},
 }
 
