@@ -210,7 +210,10 @@ def dedup_by_correlation(
     kept_ic: dict[str, pd.Series] = {}
 
     for factor in factors:
-        name = factor["name"]
+        name = factor.get("name") or factor.get("factor_name", "")
+        if not name:
+            selected.append(factor)
+            continue
         ic_series = factor_values.get(name)
         if ic_series is None or not isinstance(ic_series, pd.Series) or ic_series.dropna().empty:
             selected.append(factor)

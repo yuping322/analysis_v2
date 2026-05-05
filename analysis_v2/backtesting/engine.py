@@ -131,6 +131,8 @@ def single_factor_backtest(
         annual_return = 0.0
 
     ret_series = returns.dropna()
+    if isinstance(ret_series, pd.DataFrame):
+        ret_series = ret_series.iloc[:, 0]
 
     # Benchmark comparison
     alpha = beta = ir = te = up_cap = down_cap = treynor = rel_dd = 0.0

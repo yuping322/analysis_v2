@@ -159,11 +159,24 @@ def calculate_period_breakdown(
             best_month=("", 0.0), worst_month=("", 0.0),
             best_year=("", 0.0), worst_year=("", 0.0),
         )
+    if isinstance(returns, pd.DataFrame):
+        returns = returns.iloc[:, 0]
+    if not isinstance(returns.index, pd.DatetimeIndex):
+        return PeriodBreakdown(
+            monthly_returns=pd.DataFrame(), yearly_returns=pd.Series(),
+            monthly_win_rate=0.0, yearly_win_rate=0.0,
+            best_month=("", 0.0), worst_month=("", 0.0),
+            best_year=("", 0.0), worst_year=("", 0.0),
+        )
     monthly = (1 + returns).groupby([returns.index.year, returns.index.month]).prod() - 1
     monthly.name = "return"
     monthly.index.names = ["year", "month"]
     heatmap = monthly.unstack(level="month")
-    heatmap.columns = [f"{int(m):02d}" for m in heatmap.columns]
+    def _format_month(m):
+        if isinstance(m, tuple):
+            return f"{int(m[-1]):02d}"
+        return f"{int(m):02d}"
+    heatmap.columns = [_format_month(m) for m in heatmap.columns]
 
     yearly = (1 + returns).groupby(returns.index.year).prod() - 1
     yearly.name = "return"
@@ -171,8 +184,12 @@ def calculate_period_breakdown(
     monthly_win = float((monthly > 0).mean())
     yearly_win = float((yearly > 0).mean()) if len(yearly) > 0 else 0.0
 
-    best_m = (f"{monthly.idxmax()[0]}-{monthly.idxmax()[1]:02d}", float(monthly.max())) if len(monthly) > 0 else ("", 0.0)
-    worst_m = (f"{monthly.idxmin()[0]}-{monthly.idxmin()[1]:02d}", float(monthly.min())) if len(monthly) > 0 else ("", 0.0)
+    def _format_best_month(idx):
+        if isinstance(idx, tuple):
+            return f"{idx[0]}-{idx[1]:02d}"
+        return str(idx)
+    best_m = (_format_best_month(monthly.idxmax()), float(monthly.max())) if len(monthly) > 0 else ("", 0.0)
+    worst_m = (_format_best_month(monthly.idxmin()), float(monthly.min())) if len(monthly) > 0 else ("", 0.0)
 
     best_y = (str(yearly.idxmax()), float(yearly.max())) if len(yearly) > 0 else ("", 0.0)
     worst_y = (str(yearly.idxmin()), float(yearly.min())) if len(yearly) > 0 else ("", 0.0)

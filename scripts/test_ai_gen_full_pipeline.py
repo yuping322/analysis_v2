@@ -398,7 +398,7 @@ def test_cli_evaluation():
     assert len(ai_factors) == 28, f"Expected 28, got {len(ai_factors)}"
     print(f"  ✓ FactorRegistry.list_factors(ai_gen) = {len(ai_factors)}")
 
-    MOCK_DIR = str(Path(__file__).parent.parent / "data" / "ai_gen_plugin_data")
+    MOCK_DIR = str(Path(__file__).parent.parent / "data_cache" / "ai_gen_plugin_data")
     os.environ["ANALYSIS_AI_GEN_DIR"] = MOCK_DIR
 
     import pandas as _pd

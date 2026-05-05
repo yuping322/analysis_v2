@@ -28,7 +28,7 @@ class IntradayVWAPSignal(SignalBase):
         df = df.sort_index()
         tp = (df["high"] + df["low"] + df["close"]) / 3
         vwap = (tp * df["volume"]).cumsum() / df["volume"].cumsum()
-        rolling_std = df["close"].rolling(self.lookback, min_periods=5).std()
+        rolling_std = df["close"].rolling(self.lookback, min_periods=min(self.lookback, 5)).std()
         upper = vwap + self.std_multiplier * rolling_std
         lower = vwap - self.std_multiplier * rolling_std
         prev_above = df["close"].shift(1) >= vwap.shift(1)
@@ -207,10 +207,10 @@ class IntradayBreakoutSignal(SignalBase):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         df = df.sort_index()
         high = df["high"]; low = df["low"]; close = df["close"]
-        dc_u = high.rolling(self.donchian_window, min_periods=5).max()
-        dc_l = low.rolling(self.donchian_window, min_periods=5).min()
+        dc_u = high.rolling(self.donchian_window, min_periods=min(self.donchian_window, 5)).max()
+        dc_l = low.rolling(self.donchian_window, min_periods=min(self.donchian_window, 5)).min()
         tr = pd.DataFrame({"hl": high - low, "hc": (high - close.shift(1)).abs(), "lc": (low - close.shift(1)).abs()}).max(axis=1)
-        atr = tr.rolling(self.atr_window, min_periods=5).mean()
+        atr = tr.rolling(self.atr_window, min_periods=min(self.atr_window, 5)).mean()
         atr_u = close + atr * self.atr_multiplier
         atr_l = close - atr * self.atr_multiplier
         signals = []
@@ -347,7 +347,7 @@ class IntradayVolumeSpikeSignal(SignalBase):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         df = df.sort_index()
         vol = df["volume"].astype(float)
-        avg_vol = vol.rolling(self.lookback, min_periods=3).mean()
+        avg_vol = vol.rolling(self.lookback, min_periods=min(self.lookback, 3)).mean()
         ratio = vol / avg_vol.replace(0, np.nan)
         signals = []
         for i in range(self.lookback, len(df)):

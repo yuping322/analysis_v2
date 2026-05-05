@@ -1,14 +1,20 @@
-"""Strategy comparison — run multiple backtests, batch runner, and consensus stock picking."""
+"""Strategy comparison, batch backtesting, and consensus stock picking."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import numpy as np
 import pandas as pd
-from scipy import stats
 
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest
 from analysis_v2.types_integration import BacktestResult
+
+
+@dataclass
+class BatchResult:
+    results: dict[str, BacktestResult] = field(default_factory=dict)
+    ranking: pd.DataFrame = field(default_factory=pd.DataFrame)
+    consensus_stocks: list[dict] = field(default_factory=list)
+    consensus_threshold: float = 0.5
 
 
 def compare_strategies(
@@ -18,8 +24,21 @@ def compare_strategies(
     initial_capital: float = 1_000_000,
     commission: float = 0.0003,
     slippage: float = 0.0,
-    return_series: dict[str, pd.Series] | None = None,
 ) -> dict[str, BacktestResult]:
+    """Run multiple strategy backtests and return comparison results.
+
+    Args:
+        ohlcv: OHLCV data
+        factors: Dict of factor name -> DataFrame
+        strategies: Dict of strategy_name -> config dict
+            config keys: factor_names, weight_scheme, direction, etc.
+        initial_capital: Starting capital
+        commission: Commission rate
+        slippage: Slippage rate
+
+    Returns:
+        Dict of strategy_name -> BacktestResult
+    """
     results: dict[str, BacktestResult] = {}
     for name, config in strategies.items():
         result = multi_factor_backtest(
@@ -31,16 +50,21 @@ def compare_strategies(
             slippage=slippage,
             weight_scheme=config.get("weight_scheme", "equal"),
             direction=config.get("direction", "long"),
+            benchmark=config.get("benchmark"),
         )
         results[name] = result
-        if return_series is not None:
-            index = pd.to_datetime(result.equity_dates) if result.equity_dates else None
-            eq = pd.Series(result.equity_curve, index=index)
-            return_series[name] = eq.pct_change().dropna()
     return results
 
 
 def strategies_to_dataframe(results: dict[str, BacktestResult]) -> pd.DataFrame:
+    """Convert comparison results to a ranked DataFrame.
+
+    Args:
+        results: Dict of strategy_name -> BacktestResult
+
+    Returns:
+        DataFrame with metrics and ranking
+    """
     records = []
     for name, r in results.items():
         records.append({
@@ -63,69 +87,6 @@ def strategies_to_dataframe(results: dict[str, BacktestResult]) -> pd.DataFrame:
     return df
 
 
-def paired_t_test(results1: pd.Series, results2: pd.Series) -> dict:
-    aligned = results1.dropna().align(results2.dropna(), join="inner")
-    r1, r2 = aligned
-    if len(r1) < 2:
-        return {"t_stat": 0.0, "p_value": 1.0, "mean_diff": 0.0, "cohens_d": 0.0}
-    t_stat, p_value = stats.ttest_rel(r1, r2)
-    mean_diff = float(r1.mean() - r2.mean())
-    std_diff = float((r1 - r2).std())
-    cohens_d = mean_diff / std_diff if std_diff > 0 else 0.0
-    return {
-        "t_stat": float(t_stat),
-        "p_value": float(p_value),
-        "mean_diff": mean_diff,
-        "cohens_d": cohens_d,
-    }
-
-
-def rank_strategies(results: dict[str, BacktestResult]) -> pd.DataFrame:
-    records = []
-    for name, r in results.items():
-        records.append({
-            "strategy": name,
-            "sharpe_ratio": r.sharpe_ratio,
-            "calmar_ratio": r.calmar_ratio,
-            "sortino_ratio": r.metrics.get("sortino_ratio", 0.0),
-            "max_drawdown": r.max_drawdown,
-            "win_rate": r.win_rate,
-            "total_return": r.total_return,
-        })
-    df = pd.DataFrame(records)
-    if df.empty:
-        return df
-    metrics_to_rank = ["sharpe_ratio", "calmar_ratio", "sortino_ratio", "win_rate", "total_return"]
-    for m in metrics_to_rank:
-        df[f"{m}_rank"] = df[m].rank(ascending=False)
-    df["max_drawdown_rank"] = df["max_drawdown"].rank(ascending=True)
-    rank_cols = [f"{m}_rank" for m in metrics_to_rank] + ["max_drawdown_rank"]
-    df["composite_rank"] = df[rank_cols].mean(axis=1)
-    df = df.sort_values("composite_rank")
-    df["rank"] = range(1, len(df) + 1)
-    return df
-
-
-@dataclass
-class StrategyComparisonResult:
-    strategy_name: str
-    sharpe: float = 0.0
-    calmar: float = 0.0
-    sortino: float = 0.0
-    max_dd: float = 0.0
-    win_rate: float = 0.0
-    total_return: float = 0.0
-    paired_t_test_results: dict | None = None
-
-
-@dataclass
-class BatchResult:
-    results: dict[str, BacktestResult] = field(default_factory=dict)
-    ranking: pd.DataFrame = field(default_factory=pd.DataFrame)
-    consensus_stocks: list[dict] = field(default_factory=list)
-    consensus_threshold: float = 0.5
-
-
 def run_batch_backtest(
     prediction_files: dict[str, pd.DataFrame],
     ohlcv: pd.DataFrame,
@@ -136,36 +97,57 @@ def run_batch_backtest(
     consensus_threshold: float = 0.5,
     **kwargs,
 ) -> BatchResult:
+    """Batch run multiple prediction files, rank by Sharpe, extract consensus stocks.
+
+    Args:
+        prediction_files: Dict of file_name -> pred_df (must have date, code, weight columns)
+        ohlcv: Market data
+        strategy_name: Strategy name for single_factor_backtest
+        initial_capital: Starting capital
+        commission: Commission rate
+        top_n_strategies: Number of top strategies to use for consensus
+        consensus_threshold: Min frequency (0-1) for a stock to be considered consensus
+
+    Returns:
+        BatchResult with results, ranking, and consensus stocks
+    """
     from analysis_v2.backtesting.engine import single_factor_backtest
 
     results: dict[str, BacktestResult] = {}
-    for fname, pred_df in prediction_files.items():
-        try:
-            result = multi_factor_backtest(
-                ohlcv=ohlcv,
-                factors={"pred_weight": pred_df.pivot(index="date", columns="code", values="weight")},
-                factor_names=["pred_weight"],
-                initial_capital=initial_capital,
-                commission=commission,
-                weight_scheme="equal",
-                **kwargs,
-            )
-            results[fname] = result
-        except Exception as e:
-            import logging
-            logging.getLogger(__name__).warning(f"Batch backtest failed for {fname}: {e}")
+    ranking_records = []
 
-    ranking = strategies_to_dataframe(results)
+    for file_name, pred_df in prediction_files.items():
+        factor = _prediction_to_signal(pred_df, ohlcv)
+        if factor is None:
+            continue
+        result = single_factor_backtest(
+            ohlcv=ohlcv,
+            factor=factor,
+            factor_name=file_name,
+            initial_capital=initial_capital,
+            commission=commission,
+            **kwargs,
+        )
+        results[file_name] = result
+        ranking_records.append({
+            "file_name": file_name,
+            "sharpe_ratio": result.sharpe_ratio,
+            "total_return": result.total_return,
+            "annual_return": result.annual_return,
+        })
 
-    consensus = _extract_consensus_stocks(
-        results, prediction_files,
-        top_n=min(top_n_strategies, len(results)),
-        threshold=consensus_threshold,
+    ranking = pd.DataFrame(ranking_records)
+    if not ranking.empty:
+        ranking = ranking.sort_values("sharpe_ratio", ascending=False).reset_index(drop=True)
+        ranking["rank"] = range(1, len(ranking) + 1)
+
+    consensus_stocks = _extract_consensus_stocks(
+        results, prediction_files, top_n_strategies, consensus_threshold,
     )
 
     return BatchResult(
         results=results, ranking=ranking,
-        consensus_stocks=consensus, consensus_threshold=consensus_threshold,
+        consensus_stocks=consensus_stocks, consensus_threshold=consensus_threshold,
     )
 
 
@@ -175,31 +157,69 @@ def _extract_consensus_stocks(
     top_n: int,
     threshold: float,
 ) -> list[dict]:
-    from collections import defaultdict
+    """Find stocks that appear frequently in the top-N ranked strategies."""
+    top_strategies = sorted(ranked_results.keys(), key=lambda k: ranked_results[k].sharpe_ratio, reverse=True)[:top_n]
+    if not top_strategies:
+        return []
 
-    sorted_names = sorted(ranked_results.keys(), key=lambda n: ranked_results[n].sharpe_ratio, reverse=True)
-    top_names = sorted_names[:top_n]
+    stock_counts: dict[str, float] = {}
+    total_weighted = 0.0
 
-    date_stock_counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for name in top_names:
-        if name not in prediction_files:
+    for i, name in enumerate(top_strategies):
+        if name in prediction_files:
+            df = prediction_files[name]
+            codes = df["code"].unique() if "code" in df.columns else []
+            weight = 1.0 / (i + 1)
+            for code in codes:
+                stock_counts[code] = stock_counts.get(code, 0.0) + weight
+            total_weighted += 1.0
+
+    if total_weighted == 0:
+        return []
+
+    result = []
+    for code, freq in sorted(stock_counts.items(), key=lambda x: -x[1]):
+        freq_ratio = freq / max(len(top_strategies), 1)
+        if freq_ratio >= threshold:
+            result.append({"code": code, "frequency": freq_ratio, "strategies": int(freq)})
+    return result
+
+
+def _prediction_to_signal(
+    pred_df: pd.DataFrame,
+    ohlcv: pd.DataFrame,
+) -> pd.Series | None:
+    """Convert a prediction DataFrame (date, code, weight) into a factor-like signal."""
+    import numpy as np
+
+    if pred_df.empty or "date" not in pred_df.columns or "code" not in pred_df.columns:
+        return None
+    if isinstance(ohlcv.index, pd.MultiIndex):
+        dates = ohlcv.index.get_level_values("date").unique()
+        symbols = ohlcv.index.get_level_values("symbol").unique()
+    else:
+        dates = ohlcv.index
+        symbols = ohlcv.columns if ohlcv.columns.nlevels > 1 else list(ohlcv.columns) if not ohlcv.empty else []
+
+    pred_df = pred_df.copy()
+    pred_df["date"] = pd.to_datetime(pred_df["date"]).normalize()
+    pred_df["code"] = pred_df["code"].astype(str).str.zfill(6)
+    if "weight" not in pred_df.columns:
+        pred_df["weight"] = 1.0
+
+    signal_list = []
+    for d in dates:
+        day_df = pred_df[pred_df["date"] == d]
+        if day_df.empty:
             continue
-        pdf = prediction_files[name]
-        for _, row in pdf.iterrows():
-            date = str(row["date"])[:10] if hasattr(row["date"], "strftime") else str(row["date"])
-            code = str(row["code"]).zfill(6)
-            date_stock_counts[date][code] += 1
+        for _, row in day_df.iterrows():
+            code = row["code"]
+            weight = row.get("weight", 1.0)
+            if code in symbols:
+                signal_list.append({"date": d, "symbol": code, "signal": float(weight)})
 
-    min_count = max(1, int(top_n * threshold))
-    consensus: list[dict] = []
-    for date, stocks in date_stock_counts.items():
-        for code, count in stocks.items():
-            if count >= min_count:
-                consensus.append({
-                    "date": date,
-                    "code": code,
-                    "frequency": count / top_n,
-                    "strategy_count": count,
-                })
+    if not signal_list:
+        return None
 
-    return sorted(consensus, key=lambda x: x["frequency"], reverse=True)
+    signal_df = pd.DataFrame(signal_list)
+    return signal_df.set_index(["date", "symbol"])["signal"]

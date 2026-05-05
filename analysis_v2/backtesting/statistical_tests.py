@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
+from scipy import stats as scipy_stats
 
 
 @dataclass
@@ -44,7 +45,8 @@ def bootstrap_sharpe_ci(
     n = len(returns)
 
     for i in range(n_samples):
-        sample = returns.sample(n=n, replace=True, random_state=rng.integers(0, 2**31))
+        idx = rng.integers(0, n, size=n)
+        sample = returns.iloc[idx]
         excess = sample - daily_rf
         mu = excess.mean() * annual_trading_days
         sigma = sample.std() * np.sqrt(annual_trading_days)
@@ -73,7 +75,8 @@ def bootstrap_annual_return_ci(
     n = len(returns)
 
     for i in range(n_samples):
-        sample = returns.sample(n=n, replace=True, random_state=rng.integers(0, 2**31))
+        idx = rng.integers(0, n, size=n)
+        sample = returns.iloc[idx]
         total_ret = float((1 + sample).prod() - 1)
         ann_ret = (1 + total_ret) ** (annual_trading_days / n) - 1
         ann_values[i] = ann_ret
@@ -93,9 +96,11 @@ def t_test_against_benchmark(
     Returns:
         (t_statistic, p_value)
     """
-    from scipy import stats as scipy_stats
-
-    common = strategy_returns.dropna().align(benchmark_returns.dropna(), join="inner")
+    if isinstance(strategy_returns, pd.DataFrame):
+        strategy_returns = strategy_returns.iloc[:, 0]
+    if isinstance(benchmark_returns, pd.DataFrame):
+        benchmark_returns = benchmark_returns.iloc[:, 0]
+    common = strategy_returns.align(benchmark_returns, join="inner")
     if len(common[0]) < 3:
         return (0.0, 1.0)
     excess = common[0] - common[1]
@@ -154,13 +159,7 @@ def calculate_significance(
     risk_free_rate: float = 0.03,
     seed: int | None = None,
 ) -> SignificanceResult:
-    """One-stop statistical significance computation.
-
-    Computes:
-    - Bootstrap CI for Sharpe ratio
-    - Bootstrap CI for annualized return
-    - t-test against benchmark (if provided) or against zero
-    """
+    """One-stop statistical significance computation."""
     rets = returns.dropna()
     if len(rets) < 5:
         return SignificanceResult(bootstrap_samples=n_bootstrap, confidence_level=confidence_level)

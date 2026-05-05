@@ -133,8 +133,8 @@ class MinuteBollingerBreakoutSignal(SignalBase):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         df = df.sort_index()
         close = df["close"]
-        mid = close.rolling(self.window, min_periods=5).mean()
-        std = close.rolling(self.window, min_periods=5).std()
+        mid = close.rolling(self.window, min_periods=min(self.window, 5)).mean()
+        std = close.rolling(self.window, min_periods=min(self.window, 5)).std()
         upper = mid + self.num_std * std; lower = mid - self.num_std * std
         signals = []
         for i in range(self.window, len(df)):
@@ -168,7 +168,7 @@ class MinuteVolumeBreakoutSignal(SignalBase):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         df = df.sort_index()
         vol = df["volume"].astype(float)
-        avg_vol = vol.rolling(self.window, min_periods=5).mean()
+        avg_vol = vol.rolling(self.window, min_periods=min(self.window, 5)).mean()
         ratio = vol / avg_vol.replace(0, np.nan)
         prev_close = df["close"].shift(1)
         signals = []

@@ -7,7 +7,7 @@ AI-Gen 插件因子桥接层
 配置（按优先级）:
   1. 环境变量 ANALYSIS_AI_GEN_DIR
   2. 同级目录 lixinger-openapi/output/daily/
-  3. 回退: tests/mock_ai_gen_output/
+  3. 回退: data_cache/ai_gen_plugin_data/
 
 负向因子（值越大越差，ML 预处理需取反）:
   ai_foren_fragility, ai_foren_band_id,
@@ -45,7 +45,7 @@ def _resolve_output_dir() -> str:
     sibling = Path(PROJECT_ROOT).parent / "lixinger-openapi" / "output" / "daily"
     if sibling.exists():
         return str(sibling)
-    fallback = Path(PROJECT_ROOT) / "data" / "ai_gen_plugin_data"
+    fallback = Path(PROJECT_ROOT) / "data_cache" / "ai_gen_plugin_data"
     if fallback.exists():
         return str(fallback)
     logger.warning("AI_GEN_OUTPUT_DIR not configured and no plugin data found at %s", fallback)

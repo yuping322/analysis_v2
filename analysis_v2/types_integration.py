@@ -82,11 +82,11 @@ class BacktestResult:
     def from_dict(cls, data: dict[str, Any]) -> BacktestResult:
         return cls(**data)
 
-    def save(self, path: str | Path, format: str = "json") -> None:
+    def save(self, path: str | Path, fmt: str = "json") -> None:
         import json
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        if format == "json":
+        if fmt == "json":
             path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
 
     @classmethod

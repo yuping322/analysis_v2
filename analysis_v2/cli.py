@@ -266,6 +266,105 @@ def _to_human(result: Any, title: str = "Result") -> None:
     print(f"{'=' * 60}\n")
 
 
+def cmd_backtest(args: argparse.Namespace) -> int:
+    """Run backtest for a factor and generate report."""
+    from pathlib import Path
+    from analysis_v2.factors import FactorAPI
+    from analysis_v2.data import init_data_source
+
+    _init()
+
+    factor_name = args.factor
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        api = FactorAPI()
+        symbols_list = None
+        if args.symbols:
+            symbols_list = [s.strip() for s in args.symbols.split(",")]
+        start = args.start or "2024-01-01"
+        end = args.end or "2025-12-31"
+
+        logger.info("Loading factor '%s' from %s to %s", factor_name, start, end)
+        factor_data = api.get_factors(
+            securities=symbols_list,
+            factors=[factor_name],
+            start_date=start,
+            end_date=end,
+        )
+
+        logger.info("Loading OHLCV data")
+        from analysis_v2.data import get_ohlcv
+        symbols = symbols_list or []
+        ohlcv = get_ohlcv(symbols, start, end)
+
+        benchmark = None
+        if args.benchmark:
+            try:
+                from analysis_v2.data import get_index_daily
+                bm = get_index_daily(args.benchmark, start, end)
+                if bm is not None and not bm.empty:
+                    benchmark = bm["close"].pct_change().dropna() if "close" in bm.columns else None
+            except Exception as e:
+                logger.warning("Failed to load benchmark %s: %s", args.benchmark, e)
+
+        logger.info("Running backtest...")
+        result = single_factor_backtest(
+            ohlcv=ohlcv,
+            factor=factor_data,
+            factor_name=factor_name,
+            initial_capital=args.capital,
+            commission=args.commission,
+            n_quantiles=args.n_quantiles,
+            direction=args.direction,
+            benchmark=benchmark,
+        )
+
+        json_path = output_dir / f"{factor_name}_result.json"
+        result.save(str(json_path))
+        logger.info("Saved result to %s", json_path)
+
+        md_path = output_dir / f"{factor_name}_report.md"
+        from analysis_v2.reporting.markdown_report import MarkdownReportGenerator
+        report = MarkdownReportGenerator(result)
+        report.add_overview()
+        report.add_benchmark_comparison()
+        report.add_period_breakdown()
+        report.add_risk_metrics()
+        if result.trade_analysis:
+            report.add_trade_analysis()
+        report.save(str(md_path))
+        logger.info("Saved report to %s", md_path)
+
+        if args.json:
+            print(result.to_json() if hasattr(result, 'to_json') else json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+        else:
+            print(f"\n=== Backtest Result: {factor_name} ===")
+            print(f"  Total Return:    {result.total_return:.2%}")
+            print(f"  Annual Return:   {result.annual_return:.2%}")
+            print(f"  Sharpe Ratio:    {result.sharpe_ratio:.3f}")
+            print(f"  Max Drawdown:    {result.max_drawdown:.2%}")
+            print(f"  Win Rate:        {result.win_rate:.2%}")
+            print(f"  Volatility:      {result.volatility:.2%}")
+            print(f"  Total Trades:    {result.trades}")
+            if result.benchmark_returns:
+                print(f"  Alpha:           {result.alpha:.4f}")
+                print(f"  Beta:            {result.beta:.3f}")
+                print(f"  Info Ratio:      {result.information_ratio:.3f}")
+            if result.trade_analysis:
+                ta = result.trade_analysis
+                print(f"  Avg Holding:     {ta.get('avg_holding_days', 0):.1f} days")
+            print(f"  Output:          {output_dir}/")
+
+        return 0
+
+    except Exception as e:
+        logger.error("Backtest failed: %s", e, exc_info=True)
+        print(f"Error: {e}")
+        return 1
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     if args.categories:
         cats = list_categories()
@@ -495,6 +594,20 @@ def main() -> int:
     p_ml_pred.add_argument("--model", default="best", help="模型名称")
     p_ml_pred.add_argument("--json", action="store_true", help="输出 JSON 格式")
 
+    # backtest
+    p_bt = sub.add_parser("backtest", help="因子回测")
+    p_bt.add_argument("--factor", type=str, required=True, help="因子名称")
+    p_bt.add_argument("--symbols", type=str, help="股票代码文件或逗号分隔列表")
+    p_bt.add_argument("--start", type=str, help="起始日期 YYYY-MM-DD")
+    p_bt.add_argument("--end", type=str, help="截止日期 YYYY-MM-DD")
+    p_bt.add_argument("--benchmark", type=str, default="000300.SH", help="基准指数代码")
+    p_bt.add_argument("--n-quantiles", type=int, default=5, help="分位数数量")
+    p_bt.add_argument("--direction", type=str, default="long", choices=["long", "short", "both"], help="交易方向")
+    p_bt.add_argument("--commission", type=float, default=0.0003, help="手续费率")
+    p_bt.add_argument("--capital", type=float, default=1_000_000, help="初始资金")
+    p_bt.add_argument("--output-dir", type=str, default="backtest_results", help="输出目录")
+    p_bt.add_argument("--json", action="store_true", help="输出 JSON 格式")
+
     # evaluate
     p_eval = sub.add_parser("evaluate", help="因子评估 (替代 run_factor_evaluation.py)")
     p_eval.add_argument("--factors", type=str, help="因子名称，逗号分隔 (默认全部)")
@@ -513,7 +626,8 @@ def main() -> int:
         logging.getLogger().setLevel(logging.DEBUG)
 
     dispatch = {"list": cmd_list, "cache": cmd_cache, "api": cmd_api, "series": cmd_series,
-                 "ml-train": cmd_ml_train, "ml-backtest": cmd_ml_backtest, "ml-predict": cmd_ml_predict}
+                 "ml-train": cmd_ml_train, "ml-backtest": cmd_ml_backtest, "ml-predict": cmd_ml_predict,
+                 "backtest": cmd_backtest}
 
     # evaluate: 预处理逗号分隔参数
     if args.command == "evaluate":

@@ -1,0 +1,136 @@
+{
+  "champions": [
+    {
+      "name": "champion_gen_1",
+      "expression": "(close - open)",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.405233+00:00",
+      "updated_at": "2026-05-05T08:43:45.405233+00:00",
+      "metrics": {
+        "fitness": 7.6328708712719475
+      },
+      "status": "active",
+      "generation": 1,
+      "parent_names": []
+    },
+    {
+      "name": "champion_gen_2",
+      "expression": "volume",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.405462+00:00",
+      "updated_at": "2026-05-05T08:43:45.405462+00:00",
+      "metrics": {
+        "fitness": 0.8077785284924863
+      },
+      "status": "active",
+      "generation": 2,
+      "parent_names": []
+    },
+    {
+      "name": "champion_gen_3",
+      "expression": "sqrt(volume)",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.405714+00:00",
+      "updated_at": "2026-05-05T08:43:45.405714+00:00",
+      "metrics": {
+        "fitness": 0.8010530700136702
+      },
+      "status": "active",
+      "generation": 3,
+      "parent_names": []
+    },
+    {
+      "name": "champion_gen_4",
+      "expression": "sqrt(sqrt(volume))",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.405838+00:00",
+      "updated_at": "2026-05-05T08:43:45.405838+00:00",
+      "metrics": {
+        "fitness": 0.7928973487927478
+      },
+      "status": "active",
+      "generation": 4,
+      "parent_names": []
+    },
+    {
+      "name": "champion_gen_5",
+      "expression": "open",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.405969+00:00",
+      "updated_at": "2026-05-05T08:43:45.405969+00:00",
+      "metrics": {
+        "fitness": 0.73941782650788
+      },
+      "status": "active",
+      "generation": 5,
+      "parent_names": []
+    },
+    {
+      "name": "champion_gen_6",
+      "expression": "(open - volume)",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.406087+00:00",
+      "updated_at": "2026-05-05T08:43:45.406087+00:00",
+      "metrics": {
+        "fitness": 0.6614035669279629
+      },
+      "status": "active",
+      "generation": 6,
+      "parent_names": []
+    },
+    {
+      "name": "champion_gen_7",
+      "expression": "(close - volume)",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.406195+00:00",
+      "updated_at": "2026-05-05T08:43:45.406195+00:00",
+      "metrics": {
+        "fitness": 0.6614034735439885
+      },
+      "status": "active",
+      "generation": 7,
+      "parent_names": []
+    },
+    {
+      "name": "champion_gen_8",
+      "expression": "ema(close, 20)",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.406303+00:00",
+      "updated_at": "2026-05-05T08:43:45.406303+00:00",
+      "metrics": {
+        "fitness": 0.5062777110809003
+      },
+      "status": "active",
+      "generation": 8,
+      "parent_names": []
+    },
+    {
+      "name": "champion_gen_9",
+      "expression": "ema(close, 60)",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.406412+00:00",
+      "updated_at": "2026-05-05T08:43:45.406412+00:00",
+      "metrics": {
+        "fitness": 0.47608562566894536
+      },
+      "status": "active",
+      "generation": 9,
+      "parent_names": []
+    },
+    {
+      "name": "champion_gen_10",
+      "expression": "(open + close)",
+      "version": 1,
+      "created_at": "2026-05-05T08:43:45.406528+00:00",
+      "updated_at": "2026-05-05T08:43:45.406528+00:00",
+      "metrics": {
+        "fitness": 0.37825087478187336
+      },
+      "status": "active",
+      "generation": 10,
+      "parent_names": []
+    }
+  ],
+  "registry_version": "1.0",
+  "last_updated": "2026-05-05T08:43:45.406530+00:00"
+}
