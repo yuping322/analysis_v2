@@ -1,0 +1,198 @@
+{
+  "adx_trend": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "aroon_signal": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.5,
+    "n_events": 2,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "breakout": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "cci_signal": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "death_cross": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "dmi_cross": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "donchian": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "ema_cross": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.5,
+    "n_events": 2,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "engulfing": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "evening_star": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "golden_cross": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "intraday_volume_spike": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.5,
+    "n_events": 2,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "kdj_signal": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.5,
+    "n_events": 2,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "ma_cross": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.5,
+    "n_events": 2,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "macd_cross": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.5,
+    "n_events": 2,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "minute_macd": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.1429,
+    "n_events": 7,
+    "sharpe_1": 0.6964,
+    "is_predictive": false
+  },
+  "minute_volume_breakout": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.5,
+    "n_events": 2,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "mtf_macd": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.5,
+    "n_events": 2,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "mtf_rsi": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "obv_divergence": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "resistance_break": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "super_trend": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "support_bounce": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "tail_risk": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "vmacd_cross": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 0.5,
+    "n_events": 2,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "vol_regime": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "volume_breakout": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  },
+  "volume_climax": {
+    "optimal_percentile": 0.5,
+    "hit_rate_1": 1.0,
+    "n_events": 1,
+    "sharpe_1": 0.0,
+    "is_predictive": false
+  }
+}
