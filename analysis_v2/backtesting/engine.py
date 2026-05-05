@@ -19,6 +19,12 @@ from analysis_v2.backtesting.validation import BacktestValidator
 from analysis_v2.risk.benchmark import calculate_benchmark_comparison
 from analysis_v2.types_integration import BacktestResult
 
+try:
+    from analysis_v2.evaluation.monitoring import FactorMonitor
+    _MONITORING_AVAILABLE = True
+except ImportError:
+    _MONITORING_AVAILABLE = False
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -43,6 +49,7 @@ def single_factor_backtest(
     bootstrap_samples: int = 1000,
     rolling_window: int = 60,
     strict_validation: bool = False,
+    monitor: Any = None,
 ) -> BacktestResult:
     """Run single factor quantile backtest with comprehensive analysis.
 
@@ -61,6 +68,7 @@ def single_factor_backtest(
         bootstrap_samples: Number of bootstrap resamples for CI
         rolling_window: Window size for rolling metrics
         strict_validation: Whether to raise on validation warnings
+        monitor: Optional FactorMonitor instance for production monitoring
 
     Returns:
         BacktestResult with comprehensive metrics
@@ -125,7 +133,7 @@ def single_factor_backtest(
     sharpe = _safe_stat(stats, "Sharpe Ratio", 0.0)
     max_dd = _safe_stat(stats, "Max Drawdown [%]", 0.0) / 100.0
     win_rate_val = _safe_stat(stats, "Win Rate [%]", np.nan)
-    trades_count = int(_safe_stat(stats, "Total Trades", 0))
+    trades_count = int(round(_safe_stat(stats, "Total Trades", 0)))
 
     if total_return != 0.0:
         n_days = max(len(returns.dropna()), 1)
@@ -195,7 +203,27 @@ def single_factor_backtest(
     equity_list = equity.tolist() if hasattr(equity, 'tolist') else list(equity)
     equity_dates = [str(d.date()) if hasattr(d, 'date') else str(d) for d in equity.index] if hasattr(equity, 'index') else []
 
+    # Monitoring
+    monitoring_alerts: list[dict[str, Any]] = []
+    if monitor is not None and _MONITORING_AVAILABLE and len(ret_series) >= 60:
+        try:
+            from dataclasses import asdict
+            if hasattr(monitor, 'monitor_consecutive_losses'):
+                alert = monitor.monitor_consecutive_losses(factor_name, ret_series)
+                if alert:
+                    monitoring_alerts.append({"check": "consecutive_losses", **asdict(alert)})
+            if hasattr(monitor, 'monitor_turnover') and trade_analysis_result:
+                turnover_vals = np.array([trade_analysis_result.avg_turnover_per_trade])
+                if len(turnover_vals) > 0:
+                    turnover_series = pd.Series(turnover_vals)
+                    alert = monitor.monitor_turnover(factor_name, turnover_series)
+                    if alert:
+                        monitoring_alerts.append({"check": "turnover_spike", **asdict(alert)})
+        except Exception:
+            logger.exception("FactorMonitor failed during backtest")
+
     return BacktestResult(
+        monitoring_alerts=monitoring_alerts,
         total_return=float(total_return),
         annual_return=float(annual_return),
         sharpe_ratio=float(sharpe),

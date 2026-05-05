@@ -60,6 +60,9 @@ class BacktestResult:
     # Trade analysis
     trade_analysis: dict[str, Any] = field(default_factory=dict)
 
+    # Monitoring alerts
+    monitoring_alerts: list[dict[str, Any]] = field(default_factory=list)
+
     # Statistical tests
     sharpe_ci_lower: float = 0.0
     sharpe_ci_upper: float = 0.0

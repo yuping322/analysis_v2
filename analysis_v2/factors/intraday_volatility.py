@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
+from .intraday_utils import ensure_numeric
 
 
 @FactorRegistry.register("realized_variance", aliases=["realized_var", "已实现方差"])
@@ -30,6 +31,7 @@ class RealizedVarianceFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 2:
@@ -61,6 +63,7 @@ class BiPowerVariationFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
@@ -93,6 +96,7 @@ class JumpIndicatorFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
@@ -129,6 +133,7 @@ class JumpRatioFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
@@ -168,6 +173,7 @@ class QuantileVolatilityFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 10:
@@ -202,6 +208,7 @@ class IntermittencyFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 2:

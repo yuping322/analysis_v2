@@ -78,11 +78,19 @@ class SessionDataSource:
         if not self._path_exists(base):
             return
 
+        import glob as _glob
+        all_files = sorted(_glob.glob(f"{base}/**/*.parquet", recursive=True))
+        all_files = [f for f in all_files if "part_remaining" not in f]
+        if not all_files:
+            logger.warning("No stock_daily parquet files found")
+            return
+
         sym_filter = self._symbol_filter(symbols)
         con = duckdb.connect()
         try:
             cols = ", ".join(DAILY_COLS)
-            sql = f"""SELECT {cols} FROM read_parquet('{base}/**/*.parquet')
+            paths = ", ".join(f"'{p}'" for p in all_files)
+            sql = f"""SELECT {cols} FROM read_parquet([{paths}], hive_partitioning=true)
                        WHERE date >= '{lookback_start}' AND date <= '{end_date}'
                          AND symbol IN ({sym_filter})
                        ORDER BY symbol, date"""
@@ -116,11 +124,19 @@ class SessionDataSource:
         if not self._path_exists(base):
             return
 
+        import glob as _glob
+        all_files = sorted(_glob.glob(f"{base}/**/*.parquet", recursive=True))
+        all_files = [f for f in all_files if "part_remaining" not in f]
+        if not all_files:
+            logger.warning("No stock_valuation parquet files found")
+            return
+
         sym_filter = self._symbol_filter(symbols)
         con = duckdb.connect()
         try:
             cols = ", ".join(VALUATION_COLS)
-            sql = f"""SELECT {cols} FROM read_parquet('{base}/**/*.parquet', union_by_name=true)
+            paths = ", ".join(f"'{p}'" for p in all_files)
+            sql = f"""SELECT {cols} FROM read_parquet([{paths}], hive_partitioning=true, union_by_name=true)
                        WHERE date >= '{lookback_start}' AND date <= '{end_date}'
                          AND symbol IN ({sym_filter})
                        ORDER BY symbol, date"""

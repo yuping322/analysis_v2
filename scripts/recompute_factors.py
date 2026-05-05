@@ -158,6 +158,8 @@ def main():
                         help="Symbol list (auto-discover if empty)")
     parser.add_argument("--limit-dates", type=int, default=0,
                         help="Process only first N dates (for testing)")
+    parser.add_argument("--skip-alpha", action="store_true",
+                        help="Skip alpha factors (alpha101/alpha191) for faster computation")
     args = parser.parse_args()
 
     logger.info("=" * 60)
@@ -168,7 +170,11 @@ def main():
     # 1. 数据源 + 因子列表
     init_data_source("data_cache/market_data")
     all_factors = get_full_factor_set()
-    logger.info("Full factor set: %d factors", len(all_factors))
+    if args.skip_alpha:
+        all_factors = [f for f in all_factors if not f.startswith("alpha")]
+        logger.info("Core factor set (no alpha): %d factors", len(all_factors))
+    else:
+        logger.info("Full factor set: %d factors", len(all_factors))
 
     # 2. 股票池
     if args.symbols:

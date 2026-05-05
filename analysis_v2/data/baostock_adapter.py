@@ -52,7 +52,13 @@ class BaoStockDataSource(AbstractDataSource):
             try:
                 import baostock as bs
                 self._bs = bs
-                bs.login()
+                import socket
+                old_timeout = socket.getdefaulttimeout()
+                socket.setdefaulttimeout(10)
+                try:
+                    bs.login()
+                finally:
+                    socket.setdefaulttimeout(old_timeout)
                 self._connected = True
             except ImportError:
                 raise RuntimeError("baostock is not installed. Run: pip install baostock")

@@ -119,8 +119,9 @@ class SignalStrengthFactor(FactorBase):
         df["date"] = pd.to_datetime(df["date"])
 
         # direction → 符号映射
+        # NaN = unknown (保留 NaN, 不填充 0), buy=+1, sell=-1, hold=0
         direction_map = {"buy": 1, "sell": -1, "hold": 0}
-        df["sign"] = df["direction"].map(direction_map).fillna(0)
+        df["sign"] = df["direction"].map(direction_map)
 
         # signed_strength = strength × direction_sign × polarity
         df["value"] = df["strength"] * df["sign"] * self.polarity

@@ -27,8 +27,12 @@ class IntradayVWAPSignal(SignalBase):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         df = df.sort_index()
         tp = (df["high"] + df["low"] + df["close"]) / 3
-        vwap = (tp * df["volume"]).cumsum() / df["volume"].cumsum()
-        rolling_std = df["close"].rolling(self.lookback, min_periods=min(self.lookback, 5)).std()
+        vol = df["volume"].astype(float)
+        vwap_num = (tp * vol).rolling(self.lookback, min_periods=min(self.lookback, 5)).sum()
+        vwap_den = vol.rolling(self.lookback, min_periods=min(self.lookback, 5)).sum()
+        vwap = vwap_num / vwap_den.replace(0, np.nan)
+        dev = (df["close"] - vwap).abs()
+        rolling_std = dev.rolling(self.lookback, min_periods=min(self.lookback, 5)).mean()
         upper = vwap + self.std_multiplier * rolling_std
         lower = vwap - self.std_multiplier * rolling_std
         prev_above = df["close"].shift(1) >= vwap.shift(1)
@@ -39,6 +43,8 @@ class IntradayVWAPSignal(SignalBase):
         cross_down = prev_above & now_below
         signals = []
         for i in range(1, len(df)):
+            if pd.isna(vwap.iloc[i]) or pd.isna(upper.iloc[i]) or pd.isna(lower.iloc[i]):
+                continue
             if cross_up.iloc[i]:
                 diff = abs(df["close"].iloc[i] - vwap.iloc[i])
                 denom = max(abs(vwap.iloc[i]) * 0.01, 0.001)
@@ -126,7 +132,7 @@ class VolumeProfileSignal(SignalBase):
     signal_type = "intraday"
     description = "Volume profile POC shift signal"
 
-    def __init__(self, bins: int = 20, value_area_pct: float = 0.70,
+    def __init__(self, bins: int = 15, value_area_pct: float = 0.70,
                  lookback: int = 12, data_source=None):
         super().__init__(data_source)
         self.bins = bins
@@ -154,14 +160,19 @@ class VolumeProfileSignal(SignalBase):
                 return None, None, None
             poc_idx = np.argmax(vol_by_bin)
             poc_price = bin_centers[poc_idx]
-            sorted_idx = np.argsort(vol_by_bin)[::-1]
-            cum_vol = 0.0
-            va_high_idx, va_low_idx = poc_idx, poc_idx
-            for idx in sorted_idx:
-                cum_vol += vol_by_bin[idx]
-                va_high_idx = max(va_high_idx, idx)
-                va_low_idx = min(va_low_idx, idx)
-                if cum_vol >= total_vol * self.value_area_pct:
+            va_low_idx = va_high_idx = poc_idx
+            cum_vol = vol_by_bin[poc_idx]
+            target_vol = total_vol * self.value_area_pct
+            while cum_vol < target_vol:
+                left_vol = vol_by_bin[va_low_idx - 1] if va_low_idx > 0 else -1
+                right_vol = vol_by_bin[va_high_idx + 1] if va_high_idx < self.bins - 1 else -1
+                if left_vol >= right_vol and left_vol >= 0:
+                    va_low_idx -= 1
+                    cum_vol += left_vol
+                elif right_vol >= 0:
+                    va_high_idx += 1
+                    cum_vol += right_vol
+                else:
                     break
             return poc_price, bin_edges[va_high_idx + 1], bin_edges[va_low_idx]
         signals = []
@@ -184,9 +195,9 @@ class VolumeProfileSignal(SignalBase):
                     if np.isnan(s):
                         s = 0.3
                     signals.append({"date": df.index[-1], "type": "vp_below_va", "direction": "sell", "strength": max(s, 0.3), "metadata": {"poc": float(poc), "va_low": float(va_low), "close": float(last_close)}})
-                if poc > mid_price * 1.005:
+                if poc > mid_price * 1.003:
                     signals.append({"date": df.index[-1], "type": "vp_poc_high", "direction": "sell", "strength": 0.5, "metadata": {"poc": float(poc), "mid": float(mid_price)}})
-                elif poc < mid_price * 0.995:
+                elif poc < mid_price * 0.997:
                     signals.append({"date": df.index[-1], "type": "vp_poc_low", "direction": "buy", "strength": 0.5, "metadata": {"poc": float(poc), "mid": float(mid_price)}})
         return pd.DataFrame(signals)
 
@@ -292,7 +303,7 @@ class IntradayOpeningGapSignal(SignalBase):
     signal_type = "intraday"
     description = "Opening gap + non-fill confirmation signal"
 
-    def __init__(self, gap_threshold: float = 0.01, confirm_bars: int = 2, data_source=None):
+    def __init__(self, gap_threshold: float = 0.003, confirm_bars: int = 2, data_source=None):
         super().__init__(data_source)
         self.gap_threshold = gap_threshold
         self.confirm_bars = confirm_bars
@@ -377,44 +388,47 @@ class IntradayTimePatternSignal(SignalBase):
         if df.empty or "close" not in df.columns:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         df = df.sort_index()
-        now = df.index[-1]
-        hour, minute = now.hour, now.minute
         session_open = df["open"].iloc[0]
+        signals = []
 
-        # Morning 9:30-10:30: opening momentum
-        if (hour == 9 and minute >= 30) or (hour == 10 and minute <= 30):
-            lookback_bars = max(1, len(df) - 10) if len(df) > 10 else 0
-            if lookback_bars > 0:
-                mid_idx = lookback_bars
-                early_price = df["close"].iloc[mid_idx] if mid_idx < len(df) else df["close"].iloc[0]
-                momentum = (df["close"].iloc[-1] - early_price) / early_price
-                if momentum > 0.003:
-                    return pd.DataFrame([{"date": now, "type": "time_morning_momentum", "direction": "buy", "strength": 0.7, "metadata": {"session": "morning", "morn_return": float(momentum)}}])
-                elif momentum < -0.003:
-                    return pd.DataFrame([{"date": now, "type": "time_morning_weakness", "direction": "sell", "strength": 0.6, "metadata": {"session": "morning", "morn_return": float(momentum)}}])
+        for i in range(1, len(df)):
+            now = df.index[i]
+            hour, minute = now.hour, now.minute
 
-        # Pre-lunch 11:00-11:30: exhaustion
-        if hour == 11 and minute >= 0:
-            if df["close"].iloc[-1] < session_open:
-                return pd.DataFrame([{"date": now, "type": "time_pre_lunch_exhaustion", "direction": "sell", "strength": 0.5, "metadata": {"session": "pre_lunch", "vs_open": float((df["close"].iloc[-1] - session_open) / session_open)}}])
+            # Morning 9:30-10:30: opening momentum
+            if (hour == 9 and minute >= 30) or (hour == 10 and minute <= 30):
+                if i >= 3:
+                    early_price = df["close"].iloc[i - 3]
+                    momentum = (df["close"].iloc[i] - early_price) / early_price
+                    if momentum > 0.003:
+                        signals.append({"date": now, "type": "time_morning_momentum", "direction": "buy", "strength": 0.7, "metadata": {"session": "morning", "morn_return": float(momentum)}})
+                    elif momentum < -0.003:
+                        signals.append({"date": now, "type": "time_morning_weakness", "direction": "sell", "strength": 0.6, "metadata": {"session": "morning", "morn_return": float(momentum)}})
 
-        # Post-lunch 13:00-13:30: afternoon gap fill
-        if hour == 13 and minute <= 30:
-            lunch_low = df["low"].min() if len(df) > 3 else 0
-            if lunch_low > 0 and df["close"].iloc[-1] > lunch_low * 1.002:
-                return pd.DataFrame([{"date": now, "type": "time_afternoon_recovery", "direction": "buy", "strength": 0.6, "metadata": {"session": "post_lunch", "recovery_pct": float((df["close"].iloc[-1] - lunch_low) / lunch_low)}}])
+            # Pre-lunch 11:00-11:30: exhaustion
+            if hour == 11 and minute >= 0:
+                if df["close"].iloc[i] < session_open:
+                    signals.append({"date": now, "type": "time_pre_lunch_exhaustion", "direction": "sell", "strength": 0.5, "metadata": {"session": "pre_lunch", "vs_open": float((df["close"].iloc[i] - session_open) / session_open)}})
 
-        # Late session 14:30-15:00: final push
-        if (hour == 14 and minute >= 30) or hour == 15:
-            intraday_range = df["high"].max() - df["low"].min()
-            if intraday_range > 0:
-                pos = (df["close"].iloc[-1] - df["low"].min()) / intraday_range
-                if pos > 0.7:
-                    return pd.DataFrame([{"date": now, "type": "time_late_session_rally", "direction": "buy", "strength": 0.8, "metadata": {"session": "late", "position_in_range": float(pos)}}])
-                elif pos < 0.3:
-                    return pd.DataFrame([{"date": now, "type": "time_late_session_selloff", "direction": "sell", "strength": 0.7, "metadata": {"session": "late", "position_in_range": float(pos)}}])
+            # Post-lunch 13:00-13:30: afternoon gap fill
+            if hour == 13 and minute <= 30:
+                lookback = df["low"].iloc[:i]
+                lunch_low = lookback.min() if len(lookback) > 0 else 0
+                if lunch_low > 0 and df["close"].iloc[i] > lunch_low * 1.002:
+                    signals.append({"date": now, "type": "time_afternoon_recovery", "direction": "buy", "strength": 0.6, "metadata": {"session": "post_lunch", "recovery_pct": float((df["close"].iloc[i] - lunch_low) / lunch_low)}})
 
-        return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            # Late session 14:30-15:00: final push
+            if (hour == 14 and minute >= 30) or hour == 15:
+                lookback = df.iloc[:i]
+                intraday_range = lookback["high"].max() - lookback["low"].min()
+                if intraday_range > 0:
+                    pos = (df["close"].iloc[i] - lookback["low"].min()) / intraday_range
+                    if pos > 0.7:
+                        signals.append({"date": now, "type": "time_late_session_rally", "direction": "buy", "strength": 0.8, "metadata": {"session": "late", "position_in_range": float(pos)}})
+                    elif pos < 0.3:
+                        signals.append({"date": now, "type": "time_late_session_selloff", "direction": "sell", "strength": 0.7, "metadata": {"session": "late", "position_in_range": float(pos)}})
+
+        return pd.DataFrame(signals)
 
 
 class IntradayPullbackSignal(SignalBase):
@@ -422,11 +436,13 @@ class IntradayPullbackSignal(SignalBase):
     signal_type = "intraday"
     description = "Pullback after strong rise signal"
 
-    def __init__(self, up_threshold: float = 0.008, pullback_pct: float = 0.003, min_bars: int = 3, data_source=None):
+    def __init__(self, up_threshold: float = 0.005, pullback_pct: float = 0.002,
+                 min_bars: int = 3, cooldown: int = 5, data_source=None):
         super().__init__(data_source)
         self.up_threshold = up_threshold
         self.pullback_pct = pullback_pct
         self.min_bars = min_bars
+        self.cooldown = cooldown
 
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
@@ -438,12 +454,12 @@ class IntradayPullbackSignal(SignalBase):
         rise_pct = (session_high - close[0]) / max(abs(close[0]), 1e-10)
         pullback = (session_high - close) / np.maximum(np.abs(session_high), 1e-10)
         signals = []
-        triggered = False
+        last_signal_idx = -self.cooldown
         for i in range(self.min_bars, len(df)):
-            if rise_pct[i] >= self.up_threshold and pullback[i] >= self.pullback_pct and not triggered:
-                s = min(pullback[i] / self.pullback_pct * 0.8, 1.0)
+            if rise_pct[i] >= self.up_threshold and pullback[i] >= self.pullback_pct and i - last_signal_idx >= self.cooldown:
+                s = min(pullback[i] / max(self.pullback_pct, 1e-10) * 0.8, 1.0)
                 signals.append({"date": df.index[i], "type": "pullback_buy", "direction": "buy", "strength": max(s, 0.3), "metadata": {"rise_pct": float(rise_pct[i]), "pullback_pct": float(pullback[i]), "session_high": float(session_high[i]), "close": float(close[i])}})
-                triggered = True
+                last_signal_idx = i
         return pd.DataFrame(signals)
 
 
@@ -469,7 +485,7 @@ class IntradayAmihudLiquiditySignal(SignalBase):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         recent = amihud.tail(self.lookback).mean()
         prior = amihud.tail(self.lookback * 2).head(self.lookback).mean()
-        if prior <= 0 or recent / prior < 0.5:
+        if prior <= 0 or recent / prior < 1e-10:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         liq_change = (recent - prior) / prior
         last_close = df["close"].iloc[-1]

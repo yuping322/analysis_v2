@@ -1,309 +1,247 @@
 """
-1. 因子相关性 + 冗余合并 + 多因子复合评分
-2. Walk-Forward 滚动IC稳定性
+因子相关性矩阵 + 多因子复合 + Walk-Forward IC 稳定性
 """
-import pandas as pd, numpy as np, glob, os, time, sys, logging
+import pandas as pd, numpy as np, glob, os, sys, logging, time, pickle
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
-logger = logging.getLogger('adv_analysis')
+logger = logging.getLogger('adv')
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-
-from analysis_v2.evaluation import QualityGate, FactorScorer, FactorSelector, create_tear_sheet, create_summary_table
+from analysis_v2.evaluation import QualityGate, FactorScorer, create_tear_sheet
 from analysis_v2.evaluation.data import build_returns_panel
-from analysis_v2.evaluation.scoring import get_grade
 
-out = 'evaluation_results/advanced'
-os.makedirs(out, exist_ok=True)
+OUT = 'evaluation_results/advanced'
+os.makedirs(OUT, exist_ok=True)
 
-# ── Load data ──
-logger.info("Loading data...")
-all_d = []
-for p in sorted(glob.glob('data_cache/market_data/daily/stock_daily/date=2025-0[5-9]*/data.parquet') +
-                glob.glob('data_cache/market_data/daily/stock_daily/date=2025-1[0-2]*/data.parquet') +
-                glob.glob('data_cache/market_data/daily/stock_daily/date=2026-0[1-4]*/data.parquet')):
-    df = pd.read_parquet(p); df['date']=pd.to_datetime(df['date']); all_d.append(df)
-daily = pd.concat(all_d, ignore_index=True).drop_duplicates(subset=['symbol','date'])
-c = daily.pivot_table(index='date', columns='symbol', values='close').astype(float)
-o = daily.pivot_table(index='date', columns='symbol', values='open').astype(float)
-h = daily.pivot_table(index='date', columns='symbol', values='high').astype(float)
-l = daily.pivot_table(index='date', columns='symbol', values='low').astype(float)
-v = daily.pivot_table(index='date', columns='symbol', values='volume').astype(float)
-a = daily.pivot_table(index='date', columns='symbol', values='amount').astype(float)
-rets = c.pct_change().fillna(0)
+# ── Parameters ──
+IC_MIN = 0.01           # 因子选择：最小 |IC|
+REDUNDANCY_CORR = 0.5   # 因子选择：相关性冗余阈值
+WF_WINDOWS = [40, 60, 80, 120]  # Walk-Forward 多窗口
+WF_STEP = 20
+CACHE_PVT = f'{OUT}/_pivoted.pkl'
 
-# Load valuation
-all_v = []
-for p in sorted(glob.glob('data_cache/market_data/daily/stock_valuation/date=2025-0[5-9]*/data.parquet') +
-                glob.glob('data_cache/market_data/daily/stock_valuation/date=2025-1[0-2]*/data.parquet') +
-                glob.glob('data_cache/market_data/daily/stock_valuation/date=2026-0[1-4]*/data.parquet')):
-    df = pd.read_parquet(p); df['date']=pd.to_datetime(df['date']); all_v.append(df)
-val = pd.concat(all_v, ignore_index=True).drop_duplicates(subset=['symbol','date'])
-pe = val.pivot_table(index='date', columns='symbol', values='pe_ratio').astype(float)
-mc = val.pivot_table(index='date', columns='symbol', values='market_cap').astype(float)
+if os.path.exists(CACHE_PVT):
+    logger.info(f"Loading pivoted data from {CACHE_PVT}")
+    t0 = time.time()
+    c, o, h, l, v, a, rets, pe, mc = pickle.load(open(CACHE_PVT, 'rb'))
+    logger.info(f"Loaded {len(c)} days x {c.shape[1]} stocks ({time.time()-t0:.1f}s)")
+else:
+    logger.info("Loading raw data..."); t0 = time.time()
+    ad = []
+    for p in sorted(glob.glob("data_cache/market_data/daily/stock_daily/date=*/data_0.parquet")):
+        df = pd.read_parquet(p)
+        if 'date' not in df.columns:
+            df['date'] = pd.to_datetime(p.split('/')[-2].replace('date=', ''))
+        else:
+            df['date'] = pd.to_datetime(df['date'])
+        ad.append(df)
+    daily = pd.concat(ad, ignore_index=True).drop_duplicates(subset=['symbol','date'])
+    c = daily.pivot_table(index='date', columns='symbol', values='close').astype(float)
+    o = daily.pivot_table(index='date', columns='symbol', values='open').astype(float)
+    h = daily.pivot_table(index='date', columns='symbol', values='high').astype(float)
+    l = daily.pivot_table(index='date', columns='symbol', values='low').astype(float)
+    v = daily.pivot_table(index='date', columns='symbol', values='volume').astype(float)
+    a = daily.pivot_table(index='date', columns='symbol', values='amount').astype(float)
+    rets = c.pct_change(fill_method=None).fillna(0)
+    av = []
+    for p in sorted(glob.glob("data_cache/market_data/daily/stock_valuation/date=*/data.parquet")):
+        df = pd.read_parquet(p)
+        if 'date' not in df.columns:
+            df['date'] = pd.to_datetime(p.split('/')[-2].replace('date=', ''))
+        else:
+            df['date'] = pd.to_datetime(df['date'])
+        av.append(df)
+    val = pd.concat(av, ignore_index=True).drop_duplicates(subset=['symbol','date'])
+    pe = val.pivot_table(index='date', columns='symbol', values='pe_ratio').astype(float)
+    mc = val.pivot_table(index='date', columns='symbol', values='market_cap').astype(float)
+    pickle.dump((c, o, h, l, v, a, rets, pe, mc), open(CACHE_PVT, 'wb'))
+    logger.info(f"Data cached ({time.time()-t0:.1f}s)")
 
-top = mc.iloc[-1].dropna().sort_values(ascending=False).head(800).index
+# limit to top 800 stocks using a well-covered recent date
+covered = mc.apply(lambda s: s.dropna().shape[0], axis=1)
+ref_date = covered[covered >= 800].index[-1] if (covered >= 800).any() else mc.index[-1]
+logger.info(f"Reference date for stock selection: {ref_date.date()} ({int(covered.loc[ref_date])} stocks)")
+top = mc.loc[ref_date].dropna().sort_values(ascending=False).head(800).index
 c = c[c.columns.intersection(top)]
-v = v[v.columns.intersection(top)]
+o = o[o.columns.intersection(top)]; h = h[h.columns.intersection(top)]
+l = l[l.columns.intersection(top)]; v = v[v.columns.intersection(top)]
 a = a[a.columns.intersection(top)]
-pe = pe[pe.columns.intersection(top)]
-mc = mc[mc.columns.intersection(top)]
+pe = pe[pe.columns.intersection(top)]; mc = mc[mc.columns.intersection(top)]
 rets = rets[rets.columns.intersection(top)]
 logger.info(f"Data: {len(c)} days x {c.shape[1]} stocks")
 
-# ── Compute 12 diverse factors (low correlation design) ──
-logger.info("Computing diverse factors...")
+# ── Compute 13 diverse factors ──
+def build_factors(c, o, h, l, v, a, rets, pe, mc):
+    return {
+        'size': np.log(mc).fillna(0),
+        'vwap_rat': (c / (a / v.replace(0,np.nan)).replace(0,np.nan) - 1).fillna(0),
+        'ma20_bias': (c / c.rolling(20).mean() - 1).fillna(0),
+        'vol_20': rets.rolling(20, min_periods=10).std().fillna(0),
+        'skew_60': rets.rolling(60, min_periods=20).skew().fillna(0),
+        'kurt_60': rets.rolling(60, min_periods=20).kurt().fillna(0),
+        'dvol_20': (a / a.rolling(20,min_periods=10).mean()).fillna(0),
+        'vma_20': (v / v.rolling(20,min_periods=10).mean()).fillna(0),
+        'mom_20': c.pct_change(20, fill_method=None).fillna(0),
+        'rsi_14': (100 - 100 / (1 + rets.where(rets>0,0).rolling(14).mean() / (-rets.where(rets<0,0)).rolling(14).mean().replace(0,np.nan))).fillna(50),
+        'body': (abs(c-o) / (h-l).replace(0,np.nan)).fillna(0),
+        'ep': (1.0 / pe.replace([np.inf,-np.inf,0],np.nan)).fillna(0),
+        'mf_net': (-rets * v).fillna(0),
+    }
+
+logger.info("Computing 13 factors...")
+factors = build_factors(c, o, h, l, v, a, rets, pe, mc)
 rp = build_returns_panel(c, periods=[1])
 qg = QualityGate({'min_periods': 10, 'groups': 5})
-
-def all_factors():
-    f = {}
-    f['size'] = np.log(mc).fillna(0)
-    f['vwap_rat'] = (c / (a / v.replace(0,np.nan)).replace(0,np.nan) - 1).fillna(0)
-    f['ma20_bias'] = (c / c.rolling(20).mean() - 1).fillna(0)
-    f['vol_20'] = rets.rolling(20, min_periods=10).std().fillna(0)
-    f['skew_60'] = rets.rolling(60, min_periods=20).skew().fillna(0)
-    f['kurt_60'] = rets.rolling(60, min_periods=20).kurt().fillna(0)
-    f['dvol_20'] = (a / a.rolling(20,min_periods=10).mean()).fillna(0)
-    f['vma_20'] = (v / v.rolling(20,min_periods=10).mean()).fillna(0)
-    f['mom_20'] = c.pct_change(20).fillna(0)
-    f['rsi_14'] = 100 - 100 / (1 + rets.where(rets>0,0).rolling(14).mean() / (-rets.where(rets<0,0)).rolling(14).mean().replace(0,np.nan))
-    f['rsi_14'] = f['rsi_14'].fillna(50)
-    f['body'] = (abs(c-o) / (h-l).replace(0,np.nan)).fillna(0)
-    f['ep'] = (1.0 / pe.replace([np.inf,-np.inf,0],np.nan)).fillna(0)
-    f['mf_net'] = (-rets * v).fillna(0)
-    return f
-
-factors = all_factors()
-names = sorted(factors.keys())
-logger.info(f"Computed {len(names)} factors: {names}")
-
-# ── Evaluate each ──
 results = {}
-for name in names:
-    fp = factors[name]
+for name, fp in factors.items():
     if isinstance(fp, pd.Series): fp = fp.to_frame()
     fpc = fp.iloc[60:].dropna(axis=1, thresh=len(fp)//3)
     if fpc.shape[1] < 50: continue
     rpa = {1: rp[1].reindex(index=fpc.index, columns=fpc.columns)}
     try:
-        r = qg.validate_factor(fpc, rpa, factor_name=name)
-        results[name] = r
+        results[name] = qg.validate_factor(fpc, rpa, factor_name=name)
     except Exception as e:
         logger.warning(f'{name}: {e}')
 
+names = sorted(results.keys())
+
 # ── 1. Correlation matrix ──
-logger.info("Computing factor correlation matrix...")
-# Build daily IC series for each factor
-ic_series = {}
-for name, r in results.items():
-    ic_series[name] = r.ic_analysis.rolling_ic
-
-ic_df = pd.DataFrame(ic_series)
-corr_matrix = ic_df.corr(method='spearman')
-
-# Print correlation matrix
-print('\n' + '=' * 60)
-print('FACTOR IC CORRELATION MATRIX')
-print('=' * 60)
-print(corr_matrix.round(3).to_string())
-
-# Find redundant groups (|r| > 0.7)
-print('\n' + '=' * 60)
-print('REDUNDANT FACTOR GROUPS (|r| > 0.7)')
-print('=' * 60)
-seen = set()
+logger.info("Correlation matrix...")
+ic_series = {n: results[n].ic_analysis.rolling_ic for n in names if hasattr(results[n], 'ic_analysis')}
+cm = pd.DataFrame(ic_series).corr(method='spearman')
+print('\n' + '='*60)
+print('IC CORRELATION MATRIX')
+print('='*60)
+print(cm.round(3).to_string())
+print('\nREDUNDANT (|r|>0.7):')
 for i, n1 in enumerate(names):
-    for j, n2 in enumerate(names):
-        if n1 >= n2: continue
-        if n1 not in corr_matrix.index or n2 not in corr_matrix.columns: continue
-        r_val = corr_matrix.loc[n1, n2]
-        if abs(r_val) > 0.7:
-            print(f'  {n1:12s} ~ {n2:12s}  r={r_val:.3f}')
-            seen.add(n1); seen.add(n2)
+    if n1 not in cm.index: continue
+    for n2 in names[i+1:]:
+        if n2 not in cm.columns: continue
+        rv = cm.loc[n1, n2]
+        if abs(rv) > 0.7:
+            print(f'  {n1:12s} ~ {n2:12s}  r={rv:.3f}')
 
-# ── 2. Multi-factor composite ──
-logger.info("Building multi-factor composites...")
-# Pick factors with IC > 1 AND |r| < 0.5 with other selected factors
-selected = []
-for name in sorted(results.keys()):
-    ic = results[name].ic_analysis.ic_mean
-    if abs(ic) < 0.01: continue
+# ── 2. Composite ──
+logger.info("Multi-factor composite...")
+def xz(df):
+    return df.subtract(df.mean(axis=1), axis=0).div(df.std(axis=1).replace(0,np.nan), axis=0).fillna(0)
+
+def _dir(n):
+    return np.sign(results[n].ic_analysis.ic_mean)
+
+sel = []
+for n in sorted(names):
+    ic = results[n].ic_analysis.ic_mean
+    if abs(ic) < IC_MIN: continue
     redundant = False
-    for s in selected:
-        if name in corr_matrix.index and s in corr_matrix.columns:
-            r_val = abs(corr_matrix.loc[name, s])
-            if r_val > 0.5:
-                redundant = True
-                break
+    for s in sel:
+        if n in cm.index and s in cm.columns and abs(cm.loc[n, s]) > REDUNDANCY_CORR:
+            redundant = True; break
     if not redundant:
-        selected.append(name)
+        sel.append(n)
+logger.info(f"Selected {len(sel)}: {sel}")
 
-logger.info(f"Selected {len(selected)} low-correlation factors: {selected}")
-
-# Build composite signals
-fp60 = pd.concat({name: factors[name] for name in selected}, axis=1)
-if isinstance(fp60.columns, pd.MultiIndex):
-    fp60.columns = fp60.columns.droplevel(0)
-else:
-    pass
-
-# Build composites (cross-sectional z-score: per date, across stocks)
-def cross_sectional_zscore(df):
-    """Z-score normalize a DataFrame(date x stock) cross-sectionally"""
-    mean = df.mean(axis=1)
-    std = df.std(axis=1).replace(0, np.nan)
-    return df.subtract(mean, axis=0).div(std, axis=0).fillna(0)
-
-composites = {}
-# Equal-weight z-score
 z_sum = None
-for name in selected:
-    fp = factors[name]
-    if isinstance(fp, pd.DataFrame):
-        z = cross_sectional_zscore(fp)
-    else:
-        fp = fp.to_frame()
-        z = cross_sectional_zscore(fp)
-    if z_sum is None:
-        z_sum = z.copy()
-    else:
-        common_dates = z_sum.index.intersection(z.index)
-        common_cols = z_sum.columns.intersection(z.columns)
-        if len(common_dates) < 10 or len(common_cols) < 10:
-            continue
-        z_sum = z_sum.loc[common_dates, common_cols]
-        z = z.loc[common_dates, common_cols]
-        z_sum += z
-z_ew = z_sum / len(selected)
-composites['ew_zscore'] = z_ew
+for n in sel:
+    fp = factors[n] if isinstance(factors[n], pd.DataFrame) else factors[n].to_frame()
+    z = xz(fp).reindex(index=c.index, columns=c.columns).fillna(0) * _dir(n)
+    z_sum = z.copy() if z_sum is None else z_sum.loc[z.index.intersection(z_sum.index), z.columns.intersection(z_sum.columns)] + z.loc[z.index.intersection(z_sum.index), z.columns.intersection(z_sum.columns)]
+composites = {}
+composites['ew_zscore'] = z_sum / len(sel)
 
-# ICIR-weight z-score
-z_weighted = None
-total_w = 0
-ir_weights = {}
-for name in selected:
-    if name in results:
-        ir = abs(results[name].ic_analysis.ic_ir)
-        if not np.isnan(ir) and ir > 0:
-            ir_weights[name] = ir
-            total_w += ir
-if total_w > 0:
-    for name, w in ir_weights.items():
-        fp = factors[name]
-        z = cross_sectional_zscore(fp if isinstance(fp, pd.DataFrame) else fp.to_frame())
-        z *= w
-        if z_weighted is None:
-            z_weighted = z
-        else:
-            cd = z_weighted.index.intersection(z.index)
-            cc = z_weighted.columns.intersection(z.columns)
-            if len(cd) < 10 or len(cc) < 10: continue
-            z_weighted = z_weighted.loc[cd, cc]
-            z = z.loc[cd, cc]
-            z_weighted += z
-    composites['icir_zscore'] = z_weighted / total_w
+top3 = sorted(sel, key=lambda n: abs(results[n].ic_analysis.ic_mean), reverse=True)[:3]
+logger.info(f"Top3: {top3}")
+z3 = None
+for n in top3:
+    fp = factors[n] if isinstance(factors[n], pd.DataFrame) else factors[n].to_frame()
+    z = xz(fp).reindex(index=c.index, columns=c.columns).fillna(0) * _dir(n)
+    z3 = z.copy() if z3 is None else z3.loc[z.index.intersection(z3.index), z.columns.intersection(z3.columns)] + z.loc[z.index.intersection(z3.index), z.columns.intersection(z3.columns)]
+composites['top3_zscore'] = z3 / len(top3)
 
-# Top3 only (pick 3 with highest IC)
-top3 = sorted(selected, key=lambda n: abs(results[n].ic_analysis.ic_mean) if n in results else 0, reverse=True)[:3]
-logger.info(f"Top 3 factors: {top3}")
-z_t3 = None
-for name in top3:
-    fp = factors[name]
-    z = cross_sectional_zscore(fp if isinstance(fp, pd.DataFrame) else fp.to_frame())
-    if z_t3 is None:
-        z_t3 = z
-    else:
-        cd = z_t3.index.intersection(z.index)
-        cc = z_t3.columns.intersection(z.columns)
-        if len(cd) < 10 or len(cc) < 10: continue
-        z_t3 = z_t3.loc[cd, cc]
-        z = z.loc[cd, cc]
-        z_t3 += z
-composites['top3_zscore'] = z_t3 / len(top3)
+ir_w = {}
+for n in sel:
+    ir = abs(results[n].ic_analysis.ic_ir)
+    if not np.isnan(ir) and ir > 0: ir_w[n] = ir
+total = sum(ir_w.values())
+if total > 0:
+    zw = None
+    for n, w in ir_w.items():
+        fp = factors[n] if isinstance(factors[n], pd.DataFrame) else factors[n].to_frame()
+        z = (xz(fp).reindex(index=c.index, columns=c.columns).fillna(0) * _dir(n)) * w
+        zw = z.copy() if zw is None else zw.loc[z.index.intersection(zw.index), z.columns.intersection(zw.columns)] + z.loc[z.index.intersection(zw.index), z.columns.intersection(zw.columns)]
+    composites['icir_zscore'] = zw / total
 
-# Evaluate composites
-for comp_name, comp_df in composites.items():
-    fpc = comp_df.iloc[10:].dropna(axis=1, thresh=len(comp_df)//3)
-    if fpc.shape[1] < 50 or len(fpc) < 20:
-        logger.warning(f'{comp_name}: too few stocks ({fpc.shape[1]})')
-        continue
-    rpa = {1: rp[1].reindex(index=fpc.index, columns=fpc.columns)}
+rp = build_returns_panel(c, periods=[1])
+qg = QualityGate({'min_periods': 10, 'groups': 5})
+for cn, cd in composites.items():
+    fc = cd.iloc[10:].dropna(axis=1, thresh=len(cd)//3)
+    if fc.shape[1] < 50 or len(fc) < 20: continue
     try:
-        r = qg.validate_factor(fpc, rpa, factor_name=comp_name)
-        results[comp_name] = r
+        results[cn] = qg.validate_factor(fc, {1: rp[1].reindex(index=fc.index, columns=fc.columns)}, factor_name=cn)
     except Exception as e:
-        logger.warning(f'Composite {comp_name}: {e}')
+        logger.warning(f'{cn}: {e}')
 
-# ── 3. Print final ranking ──
-print('\n' + '=' * 60)
-print('FINAL RANKING (Individual + Composite)')
-print('=' * 60)
-all_scores = FactorScorer().score_batch({k: v for k, v in results.items()})
+# ── 3. Final ranking ──
+print('\n' + '='*60)
+print('FINAL RANKING')
+print('='*60)
+all_n = [n for n in list(composites.keys()) + names if n in results]
+scores = FactorScorer().score_batch({k: results[k] for k in all_n})
 cols = ['factor_name','total_score','grade','ic','ir','spread','stability','capacity']
-avail = [c for c in cols if c in all_scores.columns]
-print(all_scores[avail].to_string())
+print(scores[[c for c in cols if c in scores.columns]].to_string())
 
-# ── 4. Walk-Forward stability ──
-print('\n' + '=' * 60)
-print('WALK-FORWARD IC STABILITY (60-day windows)')
-print('=' * 60)
+# ── 4. Walk-Forward ──
+print('\n' + '='*60)
+print('WALK-FORWARD MULTI-WINDOW IC')
+print('='*60)
+wf = {}
+for n in all_n:
+    ic = results[n].ic_analysis.rolling_ic
+    if len(ic) < max(WF_WINDOWS): continue
+    stats = {'mean': ic.mean()}
+    for win in WF_WINDOWS:
+        w = [ic.iloc[i:i+win].mean() for i in range(0, len(ic)-win, WF_STEP)]
+        if not w: continue
+        s = pd.Series(w)
+        stats.update({
+            f'wf{win}_mean': s.mean(),
+            f'wf{win}_std': s.std(),
+            f'wf{win}_pos': (s>0).mean(),
+            f'wf{win}_stab': 1 - s.std() / max(abs(s.mean()), 0.001),
+        })
+    wf[n] = stats
 
-# For each factor, compute rolling IC across 60-day windows
-wf_results = {}
-for name, r in results.items():
-    ic_s = r.ic_analysis.rolling_ic
-    if len(ic_s) < 120: continue
-    windows = []
-    window_size = 60
-    step = 20
-    for i in range(0, len(ic_s) - window_size, step):
-        w = ic_s.iloc[i:i+window_size]
-        windows.append(w.mean())
-    if windows:
-        wf_ic = pd.Series(windows)
-        wf_results[name] = {
-            'mean_ic': ic_s.mean(),
-            'wf_mean': wf_ic.mean(),
-            'wf_std': wf_ic.std(),
-            'wf_min': wf_ic.min(),
-            'wf_max': wf_ic.max(),
-            'wf_positive_ratio': (wf_ic > 0).mean(),
-            'stability': 1 - wf_ic.std() / max(abs(wf_ic.mean()), 0.001),
-        }
+wf_df = pd.DataFrame(wf).T
+agg = pd.DataFrame(index=wf_df.index)
+agg['mean'] = wf_df['mean']
+for win in WF_WINDOWS:
+    col = f'wf{win}_mean'
+    if col in wf_df.columns:
+        agg[f'm{win}'] = wf_df[col]
+agg['wf_mean'] = agg[[c for c in agg.columns if c.startswith('m')]].mean(axis=1)
+agg['wf_stab'] = wf_df[[f'wf{w}_stab' for w in WF_WINDOWS if f'wf{w}_stab' in wf_df.columns]].mean(axis=1)
+agg['wf_pos'] = wf_df[[f'wf{w}_pos' for w in WF_WINDOWS if f'wf{w}_pos' in wf_df.columns]].mean(axis=1)
+agg = agg.sort_values('wf_mean', ascending=False)
+agg.to_csv(f'{OUT}/walk_forward.csv')
 
-wf_df = pd.DataFrame(wf_results).T
-wf_df = wf_df.sort_values('wf_mean', ascending=False)
-wf_df.to_csv(f'{out}/walk_forward_stability.csv')
-print(f"{'Factor':15s} {'Mean IC':>7s} {'WF_mean':>7s} {'WF_std':>6s} {'WF_min':>6s} {'WF_max':>6s} {'pos%':>5s} {'Stability':>9s}")
-print('-' * 65)
-for name, row in wf_df.head(20).iterrows():
-    print(f"{name:15s} {row['mean_ic']:7.4f} {row['wf_mean']:7.4f} {row['wf_std']:6.4f} {row['wf_min']:6.4f} {row['wf_max']:6.4f} {row['wf_positive_ratio']:4.0%} {row['stability']:9.2f}")
+print(f"{'Factor':15s} {'Mean':>7s} {'WMean':>7s} {'Stab':>7s} {'pos%':>5s}", end='')
+for win in WF_WINDOWS:
+    print(f" {'m'+str(win):>7s}", end='')
+print()
+for n, r in agg.head(20).iterrows():
+    print(f"{n:15s} {r['mean']:7.4f} {r['wf_mean']:7.4f} {r['wf_stab']:7.2f} {r['wf_pos']:5.0%}", end='')
+    for win in WF_WINDOWS:
+        col = f'm{win}'
+        print(f" {r.get(col,0):7.4f}", end='') if col in r else None
+    print()
 
-# Plot stability for top factors
 fig, ax = plt.subplots(figsize=(14, 6))
-top5 = wf_df.head(5).index
-alpha = 0.7
-for name in top5:
-    ic_s = results[name].ic_analysis.rolling_ic
-    if len(ic_s) < 120: continue
-    roll = ic_s.rolling(60).mean().dropna()
-    ax.plot(roll.index, roll.values, label=name, alpha=alpha)
+for n in agg.head(5).index:
+    s = results[n].ic_analysis.rolling_ic.rolling(60).mean().dropna()
+    ax.plot(s.index, s.values, label=n, alpha=0.7)
 ax.axhline(0, color='black', lw=0.5)
-ax.set_title('Rolling 60d IC (Top 5 Factors)')
-ax.set_ylabel('IC')
-ax.legend()
-fig.tight_layout()
-fig.savefig(f'{out}/walk_forward_ic.png', dpi=150)
-plt.close(fig)
+ax.set_title('Rolling 60d IC (Top 5)'); ax.set_ylabel('IC'); ax.legend()
+fig.tight_layout(); fig.savefig(f'{OUT}/wf_ic.png', dpi=150); plt.close(fig)
 
-# Composite walk-forward
-print('\n' + '=' * 60)
-print('COMPOSITE FACTOR WALK-FORWARD')
-print('=' * 60)
-for comp_name in ['ew_zscore', 'icir_zscore', 'top3_zscore']:
-    if comp_name in wf_results:
-        r = wf_results[comp_name]
-        print(f"{comp_name:15s} mean_IC={r['mean_ic']:.4f}  WF_std={r['wf_std']:.4f}  stability={r['stability']:.2f}")
-
-print(f'\nResults saved to {out}/')
+print(f'\nResults in {OUT}/')

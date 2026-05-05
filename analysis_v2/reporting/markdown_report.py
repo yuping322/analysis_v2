@@ -94,6 +94,19 @@ class MarkdownReportGenerator:
 """)
         return self
 
+    def add_var_metrics(self, var_95: float = 0.0, cvar_95: float = 0.0,
+                         skewness: float = 0.0, kurtosis: float = 0.0) -> MarkdownReportGenerator:
+        self._sections.append(f"""## Value-at-Risk Metrics
+
+| Metric | Value |
+|--------|-------|
+| VaR (95%) | {var_95:.2%}
+| CVaR (95%) | {cvar_95:.2%}
+| Skewness | {skewness:.3f}
+| Kurtosis | {kurtosis:.3f}
+""")
+        return self
+
     def generate(self) -> str:
         header = f"# Backtest Report\n\n**Backtest ID:** {self._r.backtest_id}  \n**Timestamp:** {self._r.timestamp}\n"
         return header + "\n".join(self._sections)

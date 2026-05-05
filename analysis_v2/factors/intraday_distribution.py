@@ -10,6 +10,7 @@ import pandas as pd
 from scipy import stats
 
 from .base import FactorBase, FactorRegistry
+from .intraday_utils import ensure_numeric
 
 
 @FactorRegistry.register("intraday_kurtosis", aliases=["intraday_kurt", "日内峰度"])
@@ -31,6 +32,7 @@ class IntradayKurtosisFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 4:
@@ -63,6 +65,7 @@ class ReturnRangeRatioFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         has_close = "close" in df.columns
         has_high_low = "high" in df.columns and "low" in df.columns
 
@@ -103,6 +106,7 @@ class UpDownRatioFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 2:
@@ -143,6 +147,7 @@ class TailRatioFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 20:

@@ -1,0 +1,39 @@
+  progress: 10/44 days, 1620 events (53.0s)
+  progress: 20/44 days, 3396 events (95.7s)
+  progress: 30/44 days, 5364 events (208.5s)
+  progress: 40/44 days, 7259 events (307.2s)
+Collected: 42 days, 285967 raw events, 7604 deduped events (315.9s)
+  Direction distribution: {'sell': 3567, 'buy': 4037}
+  Directional signals: 15, total directional events: 7604
+    intraday_breakout: 2409
+    intraday_mtf: 1237
+    intraday_time_pattern: 696
+    minute_rsi: 663
+    vwap: 529
+    minute_bollinger_breakout: 384
+    intraday_momentum: 382
+    intraday_pullback: 339
+    minute_macd: 308
+    minute_volume_breakout: 225
+
+Calibrating with percentiles=[0.5, 0.7, 0.9], min_events=10, include_hold=False ...
+Calibration done in 9.9s
+
+Signal                           Pct      H1     N   Result
+------------------------------ ----- ------- ----- --------
+  intraday_breakout               50%  30.5% 2327     ANTI
+  intraday_momentum               50%  26.5%  298     ANTI
+  intraday_mtf                    70%  31.4%  440     ANTI
+  intraday_pullback               50%  28.5%  298     ANTI
+  intraday_time_pattern           50%  31.7%  550     ANTI
+  intraday_volume_spike           50%  27.1%   48     ANTI
+  minute_bollinger_breakout       50%  42.6%  202     ANTI
+  minute_ma_cross                 50%  33.0%  103     ANTI
+  minute_macd                     90%  19.2%   52     ANTI
+  minute_rsi                      90%  40.3%   77     ANTI
+  minute_volume_breakout          90%  40.0%   15     ANTI
+  vwap                            70%  42.8%  208     ANTI
+
+  Summary: 0 predictive, 12 anti, 0 noise
+  Total time: 325.8s
+  Saved to data/calibration_30d.json

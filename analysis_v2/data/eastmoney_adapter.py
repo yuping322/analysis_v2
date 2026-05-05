@@ -199,6 +199,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = df.rename(columns={"day": "date", "open": "open", "close": "close", "high": "high", "low": "low", "volume": "volume", "amount": "amount"})
             df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
             return df
         except Exception as e:
             _log_api_error(f"get_stock_minute for {symbol}", e)
@@ -345,7 +346,8 @@ class EastMoneyDataSource(AbstractDataSource):
             if sina_table is None:
                 logger.error(f"未知的财务报表类型: {table}")
                 return pd.DataFrame()
-            df = ak.stock_financial_report_sina(stock=sina_symbol, symbol=sina_table)
+            with bypass_proxy():
+                df = ak.stock_financial_report_sina(stock=sina_symbol, symbol=sina_table)
             if df is None or df.empty:
                 return pd.DataFrame()
             if "报告日" in df.columns:
@@ -362,7 +364,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 if col not in exclude_cols:
                     df[col] = pd.to_numeric(df[col], errors="coerce")
             if table == "income":
-                field_map = {"净利润": "net_profit", "归属于母公司股东的净利润": "net_profit_parent", "归母净利润": "net_profit_parent", "营业总收入": "total_revenue", "营业收入": "operating_revenue", "利润总额": "total_profit", "营业利润": "operating_profit", "营业成本": "operating_cost", "销售费用": "sale_expense", "管理费用": "admin_expense", "财务费用": "financial_expense", "每股收益": "eps", "稀释每股收益": "diluted_eps", "所得税费用": "income_tax_expense", "扣除非经常性损益后的净利润": "adjusted_net_profit", "利息支出": "interest_expense", "利息收入": "interest_income", "营业外收入": "non_operating_income", "营业外支出": "non_operating_expense", "公允价值变动收益": "fair_value_change_income", "投资收益": "invest_income", "经营活动净收益": "operate_net_income", "总股本": "total_shares", "资产减值损失": "asset_impairment_loss"}
+                field_map = {"净利润": "net_profit", "归属于母公司股东的净利润": "net_profit_parent", "归母净利润": "net_profit_parent", "营业总收入": "total_revenue", "营业收入": "operating_revenue", "利润总额": "total_profit", "营业利润": "operating_profit", "营业成本": "operating_cost", "销售费用": "sale_expense", "管理费用": "admin_expense", "财务费用": "financial_expense", "基本每股收益": "eps", "稀释每股收益": "diluted_eps", "所得税费用": "income_tax_expense", "扣除非经常性损益后的净利润": "adjusted_net_profit", "利息支出": "interest_expense", "利息收入": "interest_income", "营业外收入": "non_operating_income", "营业外支出": "non_operating_expense", "公允价值变动收益": "fair_value_change_income", "投资收益": "invest_income", "经营活动净收益": "operate_net_income", "总股本": "total_shares", "资产减值损失": "asset_impairment_loss"}
                 for old, new in field_map.items():
                     if old in df.columns:
                         df[new] = df[old]
@@ -396,7 +398,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_financial_analysis_indicator(symbol=ak_symbol, start_year=start_year)
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"日期": "date", "净资产收益率(%)": "roe", "总资产利润率(%)": "roa", "销售毛利率(%)": "gross_profit_margin", "销售净利率(%)": "net_profit_margin", "资产负债率(%)": "debt_to_asset", "流动比率": "current_ratio", "速动比率": "quick_ratio", "总资产周转率(次)": "asset_turnover", "存货周转率(次)": "inventory_turnover", "应收账款周转率(次)": "receivables_turnover", "基本每股收益(元)": "eps", "基本每股收益": "eps", "每股净资产(元)": "bps", "每股净资产": "bps", "营业总收入(元)": "revenue", "营业总收入": "revenue", "净利润(元)": "net_profit", "净利润": "net_profit"}
+            col_map = {"日期": "date", "净资产收益率(%)": "roe", "总资产利润率(%)": "roa", "销售毛利率(%)": "gross_profit_margin", "销售净利率(%)": "net_profit_margin", "资产负债率(%)": "debt_to_asset", "流动比率": "current_ratio", "速动比率": "quick_ratio", "总资产周转率(次)": "asset_turnover", "存货周转率(次)": "inventory_turnover", "应收账款周转率(次)": "receivables_turnover", "摊薄每股收益(元)": "eps", "加权每股收益(元)": "eps_weighted", "每股收益_调整后(元)": "eps_adjusted", "扣除非经常性损益后的每股收益(元)": "eps_deducted", "基本每股收益(元)": "eps", "基本每股收益": "eps", "每股净资产(元)": "bps", "每股净资产": "bps", "营业总收入(元)": "revenue", "营业总收入": "revenue", "净利润(元)": "net_profit", "净利润": "net_profit"}
             df = self._normalize_df_columns(df, col_map)
             keep_cols = list(dict.fromkeys(c for c in col_map.values() if c in df.columns))
             if "date" not in keep_cols:
@@ -407,7 +409,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = df[keep_cols]
             df = self._set_datetime_index(df, "date")
             pct_cols = ["roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset"]
-            df = self._to_numeric_cols(df, pct_cols + ["current_ratio", "quick_ratio", "asset_turnover", "inventory_turnover", "receivables_turnover"])
+            df = self._to_numeric_cols(df, pct_cols + ["current_ratio", "quick_ratio", "asset_turnover", "inventory_turnover", "receivables_turnover", "eps", "eps_weighted", "eps_adjusted", "eps_deducted", "bps", "revenue", "net_profit"])
 
             # Convert percentage values from % to decimal
             for col in pct_cols:
@@ -669,10 +671,10 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = ak.stock_individual_fund_flow(stock=ak_symbol, market=market)
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"日期": "date", "主力净流入-净额": "net_inflow", "主力净流入-净占比": "net_inflow_ratio", "小单净流入-净额": "net_inflow_small", "小单净流入-净占比": "net_inflow_small_ratio", "中单净流入-净额": "net_inflow_medium", "中单净流入-净占比": "net_inflow_medium_ratio", "大单净流入-净额": "net_inflow_large", "大单净流入-净占比": "net_inflow_large_ratio", "超大单净流入-净额": "net_inflow_super", "超大单净流入-净占比": "net_inflow_super_ratio"}
+            col_map = {"日期": "date", "主力净流入-净额": "net_inflow", "主力净流入-净占比": "net_inflow_ratio", "小单净流入-净额": "small_net_inflow", "小单净流入-净占比": "small_net_inflow_ratio", "中单净流入-净额": "medium_net_inflow", "中单净流入-净占比": "medium_net_inflow_ratio", "大单净流入-净额": "large_net_inflow", "大单净流入-净占比": "large_net_inflow_ratio", "超大单净流入-净额": "super_large_net_inflow", "超大单净流入-净占比": "super_large_net_inflow_ratio"}
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["net_inflow", "net_inflow_ratio", "net_inflow_small", "net_inflow_small_ratio", "net_inflow_medium", "net_inflow_medium_ratio", "net_inflow_large", "net_inflow_large_ratio", "net_inflow_super", "net_inflow_super_ratio"])
+            df = self._to_numeric_cols(df, ["net_inflow", "net_inflow_ratio", "small_net_inflow", "small_net_inflow_ratio", "medium_net_inflow", "medium_net_inflow_ratio", "large_net_inflow", "large_net_inflow_ratio", "super_large_net_inflow", "super_large_net_inflow_ratio"])
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:

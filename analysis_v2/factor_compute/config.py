@@ -18,7 +18,9 @@ def _load_all_registered_factors():
     return result
 
 
-ALL_FACTORS = _load_all_registered_factors()
+ALL_FACTORS = [f for f in _load_all_registered_factors()
+               if not f.startswith('qlib_alpha')
+               and not f.startswith('ai_')]
 
 
 POSTPROCESS = {

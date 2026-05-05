@@ -103,7 +103,7 @@ class FactorPipeline:
             {factor_name: DataFrame(index=Date, columns=Symbols)}
         """
         # 1. 批量计算因子（时序）
-        results = self._compute_factors(factors, symbols, end_date)
+        results = self._compute_factors(factors, symbols, end_date, start_date)
 
         # 2. 应用后处理（截面）
         if postprocess:
@@ -153,6 +153,7 @@ class FactorPipeline:
         factors: List[str],
         symbols: List[str],
         end_date: Optional[str] = None,
+        start_date: Optional[str] = None,
     ) -> Dict[str, pd.DataFrame]:
         """批量计算因子 — 唯一计算入口"""
         results = {}
@@ -160,7 +161,7 @@ class FactorPipeline:
             factor = FactorRegistry.get(name)
             if factor is None:
                 raise ValueError(f"Unknown factor: {name}")
-            results[name] = factor.compute_batch(symbols, end_date=end_date)
+            results[name] = factor.compute_batch(symbols, end_date=end_date, start_date=start_date)
         return results
 
     # ── 后处理层 ────────────────────────────────────────────────────

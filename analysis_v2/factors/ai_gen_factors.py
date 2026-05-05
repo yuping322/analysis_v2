@@ -151,6 +151,8 @@ class AiGenFactor(FactorBase):
         if not base_dir:
             logger.warning("AI_GEN_OUTPUT_DIR is not set")
             return None
+        if end_date is None:
+            return None
         date_str = pd.Timestamp(end_date).strftime("%Y-%m-%d")
         cache_key = (date_str, self._csv_basename)
         if cache_key in self._csv_cache:
@@ -162,6 +164,9 @@ class AiGenFactor(FactorBase):
             return None
         try:
             df = pd.read_csv(csv_path, dtype={"symbol": str})
+            if "symbol" not in df.columns:
+                logger.warning("CSV %s missing 'symbol' column (has: %s)", csv_path, list(df.columns))
+                return None
             df = df.set_index("symbol")
             self._csv_cache[cache_key] = df
             self._csv_cache.move_to_end(cache_key)
@@ -180,7 +185,15 @@ class AiGenFactor(FactorBase):
         return result[symbol]
 
     def compute_batch(self, symbols: List[str], end_date=None, **kwargs) -> pd.DataFrame:
+        if end_date is None:
+            start_date = kwargs.get("start_date")
+            if start_date is not None:
+                return self._compute_batch_range(symbols, start_date, start_date)
+            return pd.DataFrame(index=pd.DatetimeIndex([]), columns=symbols)
         date = pd.Timestamp(end_date)
+        start_date = kwargs.get("start_date")
+        if start_date is not None and pd.Timestamp(start_date) < date:
+            return self._compute_batch_range(symbols, start_date, end_date)
         df = self._read_csv(end_date)
         values: Dict[str, float] = {}
         for sym in symbols:
@@ -196,6 +209,28 @@ class AiGenFactor(FactorBase):
             if sym not in result.columns:
                 result[sym] = float("nan")
         return result[symbols]
+
+    def _compute_batch_range(self, symbols, start_date, end_date):
+        dates = pd.date_range(start_date, end_date, freq="B")
+        dfs = []
+        for d in dates:
+            df = self._read_csv(d)
+            values: Dict[str, float] = {}
+            for sym in symbols:
+                if df is not None and sym in df.index:
+                    val = df.loc[sym, self._csv_column]
+                    if isinstance(val, pd.Series):
+                        val = val.iloc[0]
+                    values[sym] = float(val)
+            if values:
+                row = pd.DataFrame(values, index=[pd.Timestamp(d)])
+                for sym in symbols:
+                    if sym not in row.columns:
+                        row[sym] = float("nan")
+                dfs.append(row[symbols])
+        if not dfs:
+            return pd.DataFrame(index=pd.DatetimeIndex([]), columns=symbols)
+        return pd.concat(dfs)
 
     @classmethod
     def clear_cache(cls):

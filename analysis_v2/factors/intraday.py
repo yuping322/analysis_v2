@@ -7,6 +7,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
+from .intraday_utils import ensure_numeric
 
 
 @FactorRegistry.register("realized_volatility", aliases=["realized_vol", "已实现波动率"])
@@ -30,7 +31,8 @@ class RealizedVolatilityFactor(FactorBase):
         df = self.data_source.get_stock_minute(symbol, date=date_str, freq="5min")
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
-        
+
+        df = ensure_numeric(df)
         # 计算日内收益率
         df = df.sort_index()
         intraday_returns = df["close"].pct_change(fill_method=None).dropna()
@@ -64,6 +66,7 @@ class IntradaySkewnessFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         intraday_returns = df["close"].pct_change(fill_method=None).dropna()
         if len(intraday_returns) < 10:
             return pd.Series(dtype=float)

@@ -186,14 +186,19 @@ class SignalValidator:
         min_directional: int = 10,
         dedup_per_bar: bool = True,
         strength_percentile: float = 0.0,
+        include_hold: bool = False,
+        hold_flat_threshold: float = 0.005,
     ) -> ValidationReport:
         grouped: Dict[str, List[dict]] = defaultdict(list)
         bar_count = len(bars)
         directional_total = 0
 
         for ev in self._events:
-            if not ev.is_directional:
+            is_dir = ev.is_directional
+            if not is_dir and not include_hold:
                 continue
+            if is_dir:
+                directional_total += 1
             directional_total += 1
             rets = compute_forward_returns(bars, ev, lookaheads)
             trigger_idx = None
@@ -243,34 +248,31 @@ class SignalValidator:
 
             buy_count = sum(1 for e in entries if e["direction"] == "buy")
             sell_count = sum(1 for e in entries if e["direction"] == "sell")
+            hold_count = sum(1 for e in entries if e["direction"] == "hold")
 
-            # Hit rate: for buy signals, positive return = hit; for sell, negative return = hit
+            def _is_hit(dir_: str, ret: float, threshold: float) -> bool:
+                if dir_ == "hold":
+                    return abs(ret) < threshold
+                if dir_ == "buy":
+                    return ret > 0
+                if dir_ == "sell":
+                    return ret < 0
+                return False
+
             hits_1 = sum(
                 1 for e in entries
-                if e["forward_returns"].get(1, np.nan) is not None
-                and not np.isnan(e["forward_returns"].get(1, np.nan))
-                and (
-                    (e["direction"] == "buy" and e["forward_returns"][1] > 0)
-                    or (e["direction"] == "sell" and e["forward_returns"][1] < 0)
-                )
+                if not np.isnan(e["forward_returns"].get(1, np.nan))
+                and _is_hit(e["direction"], e["forward_returns"][1], hold_flat_threshold)
             )
             hits_3 = sum(
                 1 for e in entries
-                if e["forward_returns"].get(3, np.nan) is not None
-                and not np.isnan(e["forward_returns"].get(3, np.nan))
-                and (
-                    (e["direction"] == "buy" and e["forward_returns"][3] > 0)
-                    or (e["direction"] == "sell" and e["forward_returns"][3] < 0)
-                )
+                if not np.isnan(e["forward_returns"].get(3, np.nan))
+                and _is_hit(e["direction"], e["forward_returns"][3], hold_flat_threshold)
             )
             hits_5 = sum(
                 1 for e in entries
-                if e["forward_returns"].get(5, np.nan) is not None
-                and not np.isnan(e["forward_returns"].get(5, np.nan))
-                and (
-                    (e["direction"] == "buy" and e["forward_returns"][5] > 0)
-                    or (e["direction"] == "sell" and e["forward_returns"][5] < 0)
-                )
+                if not np.isnan(e["forward_returns"].get(5, np.nan))
+                and _is_hit(e["direction"], e["forward_returns"][5], hold_flat_threshold)
             )
 
             avg_r1 = float(np.mean(rets_1)) if rets_1 else 0.0
@@ -400,6 +402,7 @@ class SignalValidator:
         lookaheads: List[int] = (1, 3, 5),
         min_events: int = 3,
         percentiles: List[float] = None,
+        include_hold: bool = False,
     ) -> Dict[str, CalibrationEntry]:
         """Grid search over strength percentiles to find optimal threshold.
 
@@ -430,7 +433,8 @@ class SignalValidator:
                 for e in entries:
                     validator.add_event(e.signal_name, e.direction, e.strength, e.bar_time, e.bar_close)
                 report = validator.validate(bars, lookaheads=lookaheads, min_directional=1,
-                                            dedup_per_bar=True, strength_percentile=pct)
+                                            dedup_per_bar=True, strength_percentile=pct,
+                                            include_hold=include_hold)
                 sig = report.per_signal.get(name)
                 if sig is None:
                     pct_results[str(pct)] = {"hit_rate_1": 0.0, "n": 0, "sharpe_1": 0.0, "avg_ret_1": 0.0}

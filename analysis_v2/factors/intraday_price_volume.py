@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
+from .intraday_utils import ensure_numeric
 
 
 @FactorRegistry.register("vwap_deviation", aliases=["vwap_dev", "量价偏离"])
@@ -31,6 +32,7 @@ class VWAPDeviationFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         required_cols = {"close", "volume"}
         if not required_cols.issubset(df.columns):
             return pd.Series(dtype=float)
@@ -106,6 +108,7 @@ class AmihudIlliquidityFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         required_cols = {"close", "volume"}
         if not required_cols.issubset(df.columns):
             return pd.Series(dtype=float)
@@ -143,6 +146,7 @@ class IntradayTurnoverFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         if "volume" not in df.columns:
             return pd.Series(dtype=float)
 
@@ -176,6 +180,7 @@ class VolumeSkewnessFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         if "volume" not in df.columns:
             return pd.Series(dtype=float)
 
@@ -209,6 +214,7 @@ class VolumeKurtosisFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         if "volume" not in df.columns:
             return pd.Series(dtype=float)
 

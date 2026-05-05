@@ -10,6 +10,7 @@ import pandas as pd
 import numpy as np
 
 from .base import FactorBase, FactorRegistry
+from .intraday_utils import ensure_numeric
 
 
 @FactorRegistry.register("return_autocorr", aliases=["ret_ac1", "收益率自相关"])
@@ -31,6 +32,7 @@ class ReturnAutocorrFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
@@ -62,6 +64,7 @@ class AbsReturnAutocorrFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         abs_returns = returns.abs()
@@ -94,6 +97,7 @@ class VolatilityClusteringFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         squared_returns = returns ** 2
@@ -126,6 +130,7 @@ class HalfLifeFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
         if len(returns) < 3:
@@ -173,6 +178,7 @@ class HighLowRatioFactor(FactorBase):
         if df.empty or "high" not in df.columns or "low" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         max_high = df["high"].max()
         min_low = df["low"].min()
 
@@ -203,6 +209,7 @@ class OpenToHighLowFactor(FactorBase):
         if df.empty or "open" not in df.columns or "high" not in df.columns or "low" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         open_price = df["open"].iloc[0]
         max_high = df["high"].max()

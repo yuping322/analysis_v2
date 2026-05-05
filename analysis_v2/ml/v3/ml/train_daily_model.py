@@ -85,13 +85,11 @@ def preprocess(df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
     df = df[mask].copy()
 
     # 截面 rank 标准化（每个交易日独立）
-    def rank_cs(s: pd.Series) -> pd.Series:
-        return s.rank(pct=True) - 0.5  # 范围 (-0.5, 0.5)
-
+    # NaN 保留不填充: 对树模型来说 NaN 可自然分裂，对线性模型后续 fillna(0) 等效于中性信号
     for col in factor_cols:
         if col in df.columns:
             df[col] = df.groupby("trade_date")[col].transform(
-                lambda s: s.fillna(s.median()).rank(pct=True) - 0.5
+                lambda s: s.rank(pct=True) - 0.5
             )
 
     # 标签：截面 rank 标准化（减少异常值影响）
@@ -129,9 +127,15 @@ def walk_forward_cv(
         train_df = df[df["trade_date"].isin(train_dates)]
         val_df   = df[df["trade_date"].isin(val_dates)]
 
-        X_train = train_df[factor_cols].fillna(0).values
+        # Tree models (GBM/XGBoost) handle NaN natively — don't fill
+        # Linear models (Ridge) need imputation — use 0 (= neutral in rank space)
+        if model_fn.__name__ in ("Ridge", "RidgeCV"):
+            X_train = train_df[factor_cols].fillna(0).values
+            X_val   = val_df[factor_cols].fillna(0).values
+        else:
+            X_train = train_df[factor_cols].values
+            X_val   = val_df[factor_cols].values
         y_train = train_df["label"].values
-        X_val   = val_df[factor_cols].fillna(0).values
         y_val   = val_df["label"].values
 
         if len(X_train) < 500 or len(X_val) < 100:
@@ -245,7 +249,10 @@ def main():
 
     # 全量训练
     print(f"\n[4/4] 全量训练（{args.train_start} ~ {args.train_end}）...")
-    X_all = df[available_factors].fillna(0).values
+    if args.model == "ridge":
+        X_all = df[available_factors].fillna(0).values
+    else:
+        X_all = df[available_factors].values  # 树模型原生支持 NaN
     y_all = df["label"].values
 
     final_model = model_fn()

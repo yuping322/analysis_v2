@@ -162,8 +162,9 @@ def score_accuracy(
     def _has_token(s):
         env_var = _TOKEN_SOURCES.get(s)
         return env_var is None or bool(os.environ.get(env_var))
+    # Exclude baostock — its login often hangs
     sources = [s for s in available_sources()
-               if s in ("eastmoney", "baostock", "akshare") and _has_token(s)]
+               if s in ("eastmoney", "akshare") and _has_token(s)]
     if len(sources) < 2:
         return {"score": 0.5, "weight": 0.35, "error": "数据源不足，无法交叉比对"}
 
@@ -191,6 +192,7 @@ def score_accuracy(
         "total_passed": total_passed,
         "samples": len(symbols),
         "sources_used": sources,
+        "note": "无可用数据源对(需要至少2个源同时返回有效数据)" if total_checks == 0 else "",
     }
 
 
@@ -302,8 +304,12 @@ def score_availability() -> Dict[str, Any]:
         "lixinger": "ANALYSIS_LIXINGER_TOKEN",
     }
 
+    # baostock login hangs, exclude from availability test
+    _HANGING_SOURCES = {"baostock"}
+
     sources = [s for s in available_sources()
-               if s not in _TOKEN_SOURCES or os.environ.get(_TOKEN_SOURCES[s])]
+               if s not in _HANGING_SOURCES
+               and (s not in _TOKEN_SOURCES or os.environ.get(_TOKEN_SOURCES[s]))]
     if not sources:
         return {"score": 0.0, "weight": 0.10, "error": "无可用数据源"}
 
@@ -480,6 +486,8 @@ def main():
             lines.append(f"- 检查项: {r.get('total_checks', 0)}")
             lines.append(f"- 通过: {r.get('total_passed', 0)}")
             lines.append(f"- 数据源: {', '.join(r.get('sources_used', []))}")
+            if r.get("note"):
+                lines.append(f"\n⚠️  {r['note']}")
 
         elif key == "freshness":
             lines.append(f"\n| 表名 | 最新数据 | 距今天数 |")

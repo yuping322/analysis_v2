@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
+from .intraday_utils import ensure_numeric
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ class OpeningReturnFactor(FactorBase):
         if df.empty or "open" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         first_open = float(df["open"].iloc[0])
 
@@ -86,6 +88,7 @@ class ClosingReturnFactor(FactorBase):
         if df.empty or "open" not in df.columns or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         first_open = float(df["open"].iloc[0])
         last_close = float(df["close"].iloc[-1])
@@ -120,6 +123,7 @@ class IntradayReversalFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
         last_close = float(df["close"].iloc[-1])
 
@@ -154,6 +158,7 @@ class MiddayReturnFactor(FactorBase):
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
 
+        df = ensure_numeric(df)
         df = df.sort_index()
 
         morning_cutoff = pd.Timestamp(date_str).replace(hour=11, minute=30, second=0)

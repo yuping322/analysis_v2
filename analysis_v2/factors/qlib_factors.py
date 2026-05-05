@@ -95,13 +95,12 @@ class QlibAlphaFactor(FactorBase):
     def compute_batch(
         self, symbols: List[str], end_date: Optional[str] = None, **kwargs
     ) -> pd.DataFrame:
-        """Override: 所有股票合并后一次 extract_all，避免每只股票重复初始化 Qlib"""
+        """Override: 先尝试一次 extract_all 批量提取，失败则回退到逐只股票"""
         count = kwargs.get('count', FACTOR_FALLBACK_COUNT)
         raw_name = self._extract_raw_name(self.name)
         prefix = qlib_ind.QlibFactorExtractor.SUPPORTED_SETS.get(self.factor_set, '')
         col_name = f"{prefix}{raw_name}"
 
-        # Check per-symbol cache first
         cached = {}
         uncached = []
         for sym in symbols:
@@ -111,42 +110,46 @@ class QlibAlphaFactor(FactorBase):
             else:
                 uncached.append(sym)
 
-        # Batch-extract for ALL uncached symbols at once (single qlib.init)
         if uncached:
             dfs = []
             for sym in uncached:
                 df = self.data_source.get_stock_daily(sym, end_date=end_date, count=count + 60)
                 if not df.empty:
                     df = df.copy()
-                    code = sym.replace('.XSHE', '').replace('.XSHG', '').replace('.SZ', '').replace('.SH', '').zfill(6)
+                    code = sym.replace('.XSHE','').replace('.XSHG','').replace('.SZ','').replace('.SH','').zfill(6)
                     df['code'] = code
                     dfs.append(df)
-            if dfs:
-                ohlcv = pd.concat(dfs)
+            if dfs and len(dfs) > 1:
                 try:
+                    ohlcv = pd.concat(dfs)
                     batch = qlib_ind.QlibFactorExtractor.extract_all(ohlcv=ohlcv, factor_set=self.factor_set)
-                except Exception:
-                    batch = pd.DataFrame()
-                if not batch.empty:
-                    # Populate cache per-symbol from batch result
-                    if isinstance(batch.index, pd.MultiIndex):
+                    if not batch.empty and isinstance(batch.index, pd.MultiIndex):
                         codes_in_result = batch.index.get_level_values('code').unique()
                         for sym in uncached:
-                            code = sym.replace('.XSHE', '').replace('.XSHG', '').replace('.SZ', '').replace('.SH', '').zfill(6)
+                            code = sym.replace('.XSHE','').replace('.XSHG','').replace('.SZ','').replace('.SH','').zfill(6)
                             if code in codes_in_result:
                                 sym_df = batch.xs(code, level='code', drop_level=True)
                                 _QLIB_FACTOR_CACHE[(sym, end_date, count, self.factor_set)] = sym_df
                                 cached[sym] = sym_df
+                except Exception:
+                    pass
 
-        # Assemble result: one column per symbol
+            for sym in uncached:
+                if sym in cached:
+                    continue
+                try:
+                    s = self.compute(sym, end_date=end_date, count=count)
+                    if not s.empty:
+                        cached[sym] = _QLIB_FACTOR_CACHE.get((sym, end_date, count, self.factor_set), pd.DataFrame())
+                except Exception:
+                    pass
+
         result = {}
         for sym in symbols:
             data = cached.get(sym)
             if data is not None and col_name in data.columns:
                 result[sym] = data[col_name]
-        if not result:
-            return pd.DataFrame()
-        return pd.DataFrame(result)
+        return pd.DataFrame(result) if result else pd.DataFrame()
 
     @staticmethod
     def _extract_raw_name(full_name: str) -> str:

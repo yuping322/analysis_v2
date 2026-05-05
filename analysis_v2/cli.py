@@ -71,13 +71,8 @@ logger = logging.getLogger("cli")
 
 
 def _init() -> None:
-    """初始化数据源"""
-    try:
-        from analysis_v2.data import init_data_source
-        init_data_source()
-        logger.info("Data source initialized")
-    except Exception as e:
-        logger.warning("Failed to init data source: %s", e)
+    """初始化数据源（数据源在 data 模块 import 时自动初始化）"""
+    pass
 
 
 def list_available_factors(category: Optional[str] = None) -> pd.DataFrame:
@@ -270,7 +265,8 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     """Run backtest for a factor and generate report."""
     from pathlib import Path
     from analysis_v2.factors import FactorAPI
-    from analysis_v2.data import init_data_source
+    from analysis_v2.data import get_stock_daily, get_index_daily
+    from analysis_v2.backtesting import single_factor_backtest
 
     _init()
 
@@ -287,24 +283,39 @@ def cmd_backtest(args: argparse.Namespace) -> int:
         end = args.end or "2025-12-31"
 
         logger.info("Loading factor '%s' from %s to %s", factor_name, start, end)
-        factor_data = api.get_factors(
+        factor_result = api.get_factors(
             securities=symbols_list,
             factors=[factor_name],
             start_date=start,
             end_date=end,
         )
+        factor_data = factor_result.get(factor_name)
 
         logger.info("Loading OHLCV data")
-        from analysis_v2.data import get_ohlcv
+        import pandas as pd
         symbols = symbols_list or []
-        ohlcv = get_ohlcv(symbols, start, end)
+        close_dfs = []
+        for sym in symbols:
+            df = get_stock_daily(sym, start_date=start, end_date=end)
+            if df is not None and not df.empty and "close" in df.columns:
+                close_dfs.append(df[["close"]].rename(columns={"close": sym}))
+        ohlcv = pd.concat(close_dfs, axis=1).dropna(how="all") if close_dfs else pd.DataFrame()
 
         benchmark = None
-        if args.benchmark:
+        if args.benchmark and args.benchmark.lower() != "none":
             try:
                 from analysis_v2.data import get_index_daily
-                bm = get_index_daily(args.benchmark, start, end)
-                if bm is not None and not bm.empty:
+                import threading
+                bm_container = []
+                def _fetch():
+                    bm_container.append(get_index_daily(args.benchmark, start, end))
+                t = threading.Thread(target=_fetch, daemon=True)
+                t.start()
+                t.join(timeout=15)
+                if t.is_alive():
+                    logger.warning("Benchmark fetch timed out, skipping benchmark")
+                elif bm_container and bm_container[0] is not None and not bm_container[0].empty:
+                    bm = bm_container[0]
                     benchmark = bm["close"].pct_change().dropna() if "close" in bm.columns else None
             except Exception as e:
                 logger.warning("Failed to load benchmark %s: %s", args.benchmark, e)
@@ -499,31 +510,6 @@ def cmd_series(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_ml_train(args: argparse.Namespace) -> int:
-    if args.json:
-        print(json.dumps({"command": "ml-train", "model_type": args.model_type, "start": args.start, "end": args.end}))
-    else:
-        print(f"ML Train: model={args.model_type} from {args.start} to {args.end}")
-        print("  Use analysis_v2.ml.bridge.export_factors_to_csv() for data preparation")
-    return 0
-
-
-def cmd_ml_backtest(args: argparse.Namespace) -> int:
-    if args.json:
-        print(json.dumps({"command": "ml-backtest", "model_type": args.model_type, "start": args.start, "end": args.end}))
-    else:
-        print(f"ML Backtest: model={args.model_type} from {args.start} to {args.end}, top_k={args.top_k}")
-    return 0
-
-
-def cmd_ml_predict(args: argparse.Namespace) -> int:
-    if args.json:
-        print(json.dumps({"command": "ml-predict", "date": args.date, "model": args.model}))
-    else:
-        print(f"ML Predict: date={args.date}, model={args.model}")
-    return 0
-
-
 def main() -> int:
     logging.basicConfig(
         level=logging.DEBUG if LOG_LEVEL == "DEBUG" else logging.INFO,
@@ -573,27 +559,6 @@ def main() -> int:
     p_series.add_argument("--count", type=int, default=DEFAULT_COUNT, help="回溯天数")
     p_series.add_argument("--json", action="store_true", help="输出 JSON 格式")
 
-    # ml-train
-    p_ml_train = sub.add_parser("ml-train", help="ML 模型训练")
-    p_ml_train.add_argument("--model-type", default="ridge", choices=["ridge", "gbm"], help="模型类型")
-    p_ml_train.add_argument("--start", default="2024-01-01", help="训练起始日期")
-    p_ml_train.add_argument("--end", default="2025-12-31", help="训练截止日期")
-    p_ml_train.add_argument("--json", action="store_true", help="输出 JSON 格式")
-
-    # ml-backtest
-    p_ml_bt = sub.add_parser("ml-backtest", help="ML 滚动回测")
-    p_ml_bt.add_argument("--model-type", default="ridge", choices=["ridge", "gbm"], help="模型类型")
-    p_ml_bt.add_argument("--start", default="2024-01-01", help="回测起始日期")
-    p_ml_bt.add_argument("--end", default="2025-12-31", help="回测截止日期")
-    p_ml_bt.add_argument("--top-k", type=int, default=50, help="选股数量")
-    p_ml_bt.add_argument("--json", action="store_true", help="输出 JSON 格式")
-
-    # ml-predict
-    p_ml_pred = sub.add_parser("ml-predict", help="ML 实时预测")
-    p_ml_pred.add_argument("--date", type=str, help="预测日期 YYYY-MM-DD")
-    p_ml_pred.add_argument("--model", default="best", help="模型名称")
-    p_ml_pred.add_argument("--json", action="store_true", help="输出 JSON 格式")
-
     # backtest
     p_bt = sub.add_parser("backtest", help="因子回测")
     p_bt.add_argument("--factor", type=str, required=True, help="因子名称")
@@ -626,7 +591,6 @@ def main() -> int:
         logging.getLogger().setLevel(logging.DEBUG)
 
     dispatch = {"list": cmd_list, "cache": cmd_cache, "api": cmd_api, "series": cmd_series,
-                 "ml-train": cmd_ml_train, "ml-backtest": cmd_ml_backtest, "ml-predict": cmd_ml_predict,
                  "backtest": cmd_backtest}
 
     # evaluate: 预处理逗号分隔参数

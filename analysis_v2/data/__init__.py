@@ -8,9 +8,21 @@ Data 模块 - 数据适配层与便捷获取函数
     df = get_stock_daily("000001.SZ", count=100)
 """
 
-# py_mini_racer Python 3.12 兼容性修复：__del__ 在 ext=None 时崩溃
+# py_mini_racer Python 3.12+ ARM macOS 兼容性修复
+# 上游 issue: dlsym mr_eval_context symbol not found
 try:
     import py_mini_racer
+
+    _orig_eval = py_mini_racer.MiniRacer.eval
+
+    def _safe_eval(self, *args, **kwargs):
+        try:
+            return _orig_eval(self, *args, **kwargs)
+        except AttributeError:
+            return None
+
+    py_mini_racer.MiniRacer.eval = _safe_eval
+
     orig_del = py_mini_racer.MiniRacer.__del__
     def _safe_mini_racer_del(self):
         if getattr(self, 'ext', None) is not None:
@@ -110,45 +122,52 @@ except ImportError:
 # RiceQuant 适配器（通过 JS CLI 调用 Notebook）
 # from .ricequant_adapter import RiceQuantDataSource
 
-# 自动初始化数据源
+# 自动初始化数据源（延迟到首次调用 API 时执行）
 from ..core.config import DEFAULT_DATA_SOURCE
 
-if DEFAULT_DATA_SOURCE == "akshare":
-    from .akshare_adapter import AKShareDataSource
-    DataSourceContext.set_data_source(AKShareDataSource())
-elif DEFAULT_DATA_SOURCE == "eastmoney":
-    from .eastmoney_adapter import EastMoneyDataSource
-    DataSourceContext.set_data_source(EastMoneyDataSource())
-elif DEFAULT_DATA_SOURCE == "baostock":
-    from .baostock_adapter import BaoStockDataSource
-    DataSourceContext.set_data_source(BaoStockDataSource())
-elif DEFAULT_DATA_SOURCE == "tushare":
-    from .tushare_adapter import TushareDataSource
-    DataSourceContext.set_data_source(TushareDataSource())
-elif DEFAULT_DATA_SOURCE == "efinance":
-    from .efinance_adapter import EFinanceDataSource
-    DataSourceContext.set_data_source(EFinanceDataSource())
-elif DEFAULT_DATA_SOURCE == "lixinger" and LixingerDataSource is not None:
-    DataSourceContext.set_data_source(LixingerDataSource())
-elif DEFAULT_DATA_SOURCE == "jk2bt":
-    from .jk2bt_data_adapter import Jk2btDataAdapter
-    DataSourceContext.set_data_source(Jk2btDataAdapter())
-elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
-    DataSourceContext.set_data_source(JoinQuantDataSource())
-elif DEFAULT_DATA_SOURCE == "joinquant_cli" and JoinQuantCLIAdapter is not None:
-    DataSourceContext.set_data_source(JoinQuantCLIAdapter())
-elif DEFAULT_DATA_SOURCE == "bigquant" and BigQuantDataSource is not None:
-    DataSourceContext.set_data_source(BigQuantDataSource())
-elif DEFAULT_DATA_SOURCE == "thsquant" and THSQuantDataSource is not None:
-    DataSourceContext.set_data_source(THSQuantDataSource())
-elif DEFAULT_DATA_SOURCE == "mootdx" and MootdxDataSource is not None:
-    from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
-    DataSourceContext.set_data_source(MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT))
-elif DEFAULT_DATA_SOURCE == "newsnow":
-    DataSourceContext.set_data_source(NewsNowDataSource())
-elif DEFAULT_DATA_SOURCE == "auto":
-    from .router import AutoDataSource
-    DataSourceContext.set_data_source(AutoDataSource())
+_initialized = False
+
+def _ensure_initialized() -> None:
+    global _initialized
+    if _initialized:
+        return
+    _initialized = True
+    if DEFAULT_DATA_SOURCE == "akshare":
+        from .akshare_adapter import AKShareDataSource
+        DataSourceContext.set_data_source(AKShareDataSource())
+    elif DEFAULT_DATA_SOURCE == "eastmoney":
+        from .eastmoney_adapter import EastMoneyDataSource
+        DataSourceContext.set_data_source(EastMoneyDataSource())
+    elif DEFAULT_DATA_SOURCE == "baostock":
+        from .baostock_adapter import BaoStockDataSource
+        DataSourceContext.set_data_source(BaoStockDataSource())
+    elif DEFAULT_DATA_SOURCE == "tushare":
+        from .tushare_adapter import TushareDataSource
+        DataSourceContext.set_data_source(TushareDataSource())
+    elif DEFAULT_DATA_SOURCE == "efinance":
+        from .efinance_adapter import EFinanceDataSource
+        DataSourceContext.set_data_source(EFinanceDataSource())
+    elif DEFAULT_DATA_SOURCE == "lixinger" and LixingerDataSource is not None:
+        DataSourceContext.set_data_source(LixingerDataSource())
+    elif DEFAULT_DATA_SOURCE == "jk2bt":
+        from .jk2bt_data_adapter import Jk2btDataAdapter
+        DataSourceContext.set_data_source(Jk2btDataAdapter())
+    elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
+        DataSourceContext.set_data_source(JoinQuantDataSource())
+    elif DEFAULT_DATA_SOURCE == "joinquant_cli" and JoinQuantCLIAdapter is not None:
+        DataSourceContext.set_data_source(JoinQuantCLIAdapter())
+    elif DEFAULT_DATA_SOURCE == "bigquant" and BigQuantDataSource is not None:
+        DataSourceContext.set_data_source(BigQuantDataSource())
+    elif DEFAULT_DATA_SOURCE == "thsquant" and THSQuantDataSource is not None:
+        DataSourceContext.set_data_source(THSQuantDataSource())
+    elif DEFAULT_DATA_SOURCE == "mootdx" and MootdxDataSource is not None:
+        from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
+        DataSourceContext.set_data_source(MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT))
+    elif DEFAULT_DATA_SOURCE == "newsnow":
+        DataSourceContext.set_data_source(NewsNowDataSource())
+    elif DEFAULT_DATA_SOURCE == "auto":
+        from .router import AutoDataSource
+        DataSourceContext.set_data_source(AutoDataSource())
 
 # 暴露的便捷 API 方法（懒加载绑定到当前数据源）
 _API_METHODS = [
@@ -186,8 +205,9 @@ _API_METHODS = [
 def __getattr__(name: str):
     """Lazy binding: route API calls to current data source."""
     if name in _API_METHODS:
+        _ensure_initialized()
         ds = DataSourceContext.get_data_source()
-        if hasattr(ds, name):
+        if ds is not None and hasattr(ds, name):
             return getattr(ds, name)
     raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 

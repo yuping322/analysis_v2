@@ -1466,6 +1466,118 @@ class NetFinanceCashFlowTTMFactor(FactorBase):
 
         return series
 
+@FactorRegistry.register("short_term_predicted_earnings_growth", aliases=["短期预测盈利增长率", "short_term_eps_growth"])
+class ShortTermPredictedEarningsGrowthFactor(FactorBase):
+    name = "short_term_predicted_earnings_growth"
+    category = "financial"
+    description = "短期预测盈利增长率 = (当年预测EPS - 上年实际EPS) / |上年实际EPS|"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        af = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
+        if af is None or af.empty:
+            return pd.Series(dtype=float)
+
+        actual = self.data_source.get_finance_indicators(symbol, end_date=end_date)
+        if actual.empty or "eps" not in actual.columns:
+            return pd.Series(dtype=float)
+
+        actual_eps = actual["eps"].dropna()
+        if actual_eps.empty:
+            return pd.Series(dtype=float)
+
+        last_actual = actual_eps.iloc[-1] if not actual_eps.empty else np.nan
+        if pd.isna(last_actual) or abs(last_actual) < 1e-10:
+            return pd.Series(dtype=float)
+
+        forecast = af.sort_index()
+        forecast_cols = [c for c in forecast.columns if "eps" in c.lower() and "mean" in c.lower()]
+        if not forecast_cols:
+            # try first numeric column
+            numeric_cols = forecast.select_dtypes(include="number").columns
+            if len(numeric_cols) >= 2:
+                forecast_cols = [numeric_cols[0]]
+            else:
+                return pd.Series(dtype=float)
+
+        forecast_eps = forecast[forecast_cols[0]].dropna()
+        if forecast_eps.empty:
+            return pd.Series(dtype=float)
+
+        forecast_val = forecast_eps.iloc[-1]
+        growth = safe_divide(forecast_val - last_actual, abs(last_actual))
+        idx = pd.DatetimeIndex([pd.Timestamp(end_date)]) if end_date else pd.DatetimeIndex([pd.Timestamp.now()])
+        return pd.Series(growth, index=idx)
+
+
+@FactorRegistry.register("long_term_predicted_earnings_growth", aliases=["长期预测盈利增长率", "long_term_eps_growth"])
+class LongTermPredictedEarningsGrowthFactor(FactorBase):
+    name = "long_term_predicted_earnings_growth"
+    category = "financial"
+    description = "长期预测盈利增长率 = (下年预测EPS - 当年预测EPS) / |当年预测EPS|"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        af = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
+        if af is None or af.empty:
+            return pd.Series(dtype=float)
+
+        forecast = af.sort_index()
+        numeric_cols = forecast.select_dtypes(include="number").columns.tolist()
+        eps_cols = [c for c in numeric_cols if "eps" in c.lower() or "mean" in c.lower()]
+        if not eps_cols:
+            eps_cols = numeric_cols
+        if len(eps_cols) < 2:
+            return pd.Series(dtype=float)
+
+        forecast_vals = forecast[eps_cols].dropna(how="all").iloc[-1]
+        if len(forecast_vals) < 2:
+            return pd.Series(dtype=float)
+
+        vals = forecast_vals.values[:2]
+        if pd.isna(vals[0]) or abs(vals[0]) < 1e-10:
+            return pd.Series(dtype=float)
+
+        growth = safe_divide(vals[1] - vals[0], abs(vals[0]))
+        idx = pd.DatetimeIndex([pd.Timestamp(end_date)]) if end_date else pd.DatetimeIndex([pd.Timestamp.now()])
+        return pd.Series(growth, index=idx)
+
+
+@FactorRegistry.register("predicted_earnings_to_price_ratio", aliases=["预测市盈率倒数", "forward_earnings_yield"])
+class PredictedEarningsToPriceRatioFactor(FactorBase):
+    name = "predicted_earnings_to_price_ratio"
+    category = "financial"
+    description = "预测市盈率倒数 = 当年预测EPS / 最新收盘价"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        af = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
+        if af is None or af.empty:
+            return pd.Series(dtype=float)
+
+        forecast = af.sort_index()
+        numeric_cols = forecast.select_dtypes(include="number").columns.tolist()
+        eps_cols = [c for c in numeric_cols if "eps" in c.lower() or "mean" in c.lower()]
+        if not eps_cols:
+            eps_cols = numeric_cols
+        if not eps_cols:
+            return pd.Series(dtype=float)
+
+        forecast_eps = forecast[eps_cols[0]].dropna()
+        if forecast_eps.empty:
+            return pd.Series(dtype=float)
+
+        eps_val = forecast_eps.iloc[-1]
+
+        daily = self.data_source.get_stock_daily(symbol, end_date=end_date, count=1)
+        if daily is None or daily.empty or "close" not in daily.columns:
+            return pd.Series(dtype=float)
+        close = daily["close"].iloc[-1]
+        if pd.isna(close) or close < 1e-10:
+            return pd.Series(dtype=float)
+
+        ep = eps_val / close
+        idx = pd.DatetimeIndex([pd.Timestamp(end_date)]) if end_date else pd.DatetimeIndex([pd.Timestamp.now()])
+        return pd.Series(ep, index=idx)
+
+
 @FactorRegistry.register("net_interest_expense", aliases=["净利息费用"])
 class NetInterestExpenseFactor(FactorBase):
     name = "net_interest_expense"
@@ -3263,5 +3375,9 @@ __all__ = [
     "OCFTORevenueFactor",
     # EPS
     "EPSFactor",
+    # 预测类
+    "ShortTermPredictedEarningsGrowthFactor",
+    "LongTermPredictedEarningsGrowthFactor",
+    "PredictedEarningsToPriceRatioFactor",
 ]
 

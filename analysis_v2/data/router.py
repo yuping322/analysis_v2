@@ -134,9 +134,9 @@ _DEFAULT_PRIORITY = {
 
 
 _METHOD_PRIORITY = {
-    "get_stock_daily": ["eastmoney", "baostock"],
+    "get_stock_daily": ["eastmoney", "akshare", "baostock"],
     "get_stock_minute": ["eastmoney", "baostock"],
-    "get_index_daily": ["eastmoney", "baostock"],
+    "get_index_daily": ["eastmoney", "akshare", "baostock"],
 
     "get_valuation": ["eastmoney"],
     "get_financial": ["eastmoney"],
