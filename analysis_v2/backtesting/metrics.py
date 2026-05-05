@@ -30,10 +30,16 @@ def calculate_metrics(
     returns: pd.Series,
     annual_trading_days: int = 252,
     risk_free_rate: float = 0.03,
+    weights_history: pd.DataFrame | None = None,
+    portfolio_weights: pd.Series | None = None,
+    benchmark_weights: pd.Series | None = None,
+    trades: list | None = None,
 ) -> BacktestMetrics:
     returns = returns.dropna()
     if len(returns) == 0:
-        return BacktestMetrics()
+        m = BacktestMetrics()
+        _populate_position_fields(m, weights_history, portfolio_weights, benchmark_weights, trades)
+        return m
 
     total_return = float((1 + returns).prod() - 1)
     n_days = len(returns)
@@ -62,7 +68,7 @@ def calculate_metrics(
     var_95 = float(returns.quantile(0.05))
     cvar_95 = float(returns[returns <= var_95].mean()) if len(returns[returns <= var_95]) > 0 else 0.0
 
-    return BacktestMetrics(
+    m = BacktestMetrics(
         total_return=total_return,
         annual_return=annual_return,
         volatility=volatility,
@@ -74,6 +80,25 @@ def calculate_metrics(
         var_95=var_95,
         cvar_95=cvar_95,
     )
+    _populate_position_fields(m, weights_history, portfolio_weights, benchmark_weights, trades)
+    return m
+
+
+def _populate_position_fields(
+    m: BacktestMetrics,
+    weights_history: pd.DataFrame | None,
+    portfolio_weights: pd.Series | None,
+    benchmark_weights: pd.Series | None,
+    trades: list | None,
+) -> None:
+    if weights_history is not None and not weights_history.empty:
+        m.turnover_ratio = calculate_turnover(weights_history)
+    if portfolio_weights is not None and not portfolio_weights.empty:
+        m.avg_concentration = calculate_concentration(portfolio_weights)
+        if benchmark_weights is not None and not benchmark_weights.empty:
+            m.avg_active_share = calculate_active_share(portfolio_weights, benchmark_weights)
+    if trades is not None:
+        m.avg_holding_period = calculate_holding_period(trades)
 
 
 def calculate_turnover(weights_history: pd.DataFrame) -> float:

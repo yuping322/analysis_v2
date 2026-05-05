@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 class ValidationError(Exception):
@@ -119,8 +123,8 @@ class BacktestValidator:
                             f"Possible survivorship bias: stock count increased "
                             f"from {earliest} to {latest} over period"
                         )
-            except (KeyError, AttributeError):
-                pass
+            except (KeyError, AttributeError) as exc:
+                logger.debug("Survivorship bias check skipped: %s", exc)
 
     def validate_all(
         self,

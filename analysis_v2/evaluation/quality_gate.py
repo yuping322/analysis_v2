@@ -248,8 +248,8 @@ class QualityGate:
                 monthly_ic = ic_df.pivot_table(
                     values="ic", index="year", columns="month", aggfunc="mean"
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Monthly IC pivot table failed: %s", exc)
 
         return ICResult(
             ic_mean=ic_mean,

@@ -58,8 +58,8 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     try:
         cat_summary = discovery.summary()
         logger.info("Factor categories:\n%s", cat_summary.to_string(index=False))
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Factor category summary unavailable: %s", exc)
 
     # 3. 执行评估
     engine = EvaluationEngine(config)

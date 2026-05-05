@@ -502,10 +502,10 @@ def log_alert_handler(alert: MonitoringAlert):
 
 
 def email_alert_handler(alert: MonitoringAlert):
-    """Email alert handler (placeholder)"""
-    # In production, would integrate with email service
+    """Email alert handler — not implemented in open-source version."""
+    raise NotImplementedError("email_alert_handler requires integration with an email service")
 
 
 def slack_alert_handler(alert: MonitoringAlert):
-    """Slack alert handler (placeholder)"""
-    # In production, would integrate with Slack API
+    """Slack alert handler — not implemented in open-source version."""
+    raise NotImplementedError("slack_alert_handler requires integration with a Slack API client")

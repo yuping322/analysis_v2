@@ -1,6 +1,7 @@
 """Backtesting engine — single factor backtesting using vectorbt."""
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -17,6 +18,8 @@ from analysis_v2.backtesting.trade_analyzer import analyze_trades, rebuild_round
 from analysis_v2.backtesting.validation import BacktestValidator
 from analysis_v2.risk.benchmark import calculate_benchmark_comparison
 from analysis_v2.types_integration import BacktestResult
+
+logger = logging.getLogger(__name__)
 
 try:
     import vectorbt as vbt
@@ -178,7 +181,7 @@ def single_factor_backtest(
                 total_return=total_return,
             )
     except Exception:
-        pass
+        logger.exception("Trade analysis failed during backtest")
 
     # Statistical tests
     sig = None

@@ -34,6 +34,7 @@ def _mvo_solve(
     assets: list[str],
     constraints: OptimizationConstraints,
     risk_aversion: float = 1.0,
+    prev_weights: np.ndarray | None = None,
 ) -> OptimizationResult:
     n = len(assets)
 
@@ -44,6 +45,11 @@ def _mvo_solve(
 
     bounds = [constraints.weight_bounds] * n
     constraints_list: list[dict[str, Any]] = [{"type": "eq", "fun": lambda w: w.sum() - 1.0}]
+
+    if constraints.turnover_limit is not None and prev_weights is not None:
+        def turnover_constraint(w: np.ndarray) -> float:
+            return constraints.turnover_limit - 0.5 * float(np.sum(np.abs(w - prev_weights)))
+        constraints_list.append({"type": "ineq", "fun": turnover_constraint})
 
     x0 = np.ones(n) / n
     result = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=constraints_list, options={"maxiter": 1000})
@@ -67,6 +73,7 @@ def mean_variance_optimization(
     returns: pd.DataFrame,
     constraints: OptimizationConstraints | None = None,
     risk_aversion: float = 1.0,
+    prev_weights: pd.Series | None = None,
 ) -> OptimizationResult:
     """Mean-variance optimization — maximize risk-adjusted return.
 
@@ -76,6 +83,7 @@ def mean_variance_optimization(
         returns: DataFrame of asset returns (columns=assets)
         constraints: Optional constraints
         risk_aversion: Risk aversion coefficient lambda
+        prev_weights: Previous period weights for turnover constraint
 
     Returns:
         OptimizationResult with optimal weights and portfolio stats
@@ -85,12 +93,14 @@ def mean_variance_optimization(
     assets = list(returns.columns)
     mu = returns.mean().values
     Sigma = returns.cov().values
-    return _mvo_solve(mu, Sigma, assets, constraints, risk_aversion)
+    prev = prev_weights.reindex(assets, fill_value=0.0).values if prev_weights is not None else None
+    return _mvo_solve(mu, Sigma, assets, constraints, risk_aversion, prev_weights=prev)
 
 
 def risk_parity_optimization(
     returns: pd.DataFrame,
     constraints: OptimizationConstraints | None = None,
+    prev_weights: pd.Series | None = None,
 ) -> OptimizationResult:
     """Risk parity optimization — equal risk contribution portfolio.
 
@@ -99,6 +109,7 @@ def risk_parity_optimization(
     Args:
         returns: DataFrame of asset returns (columns=assets)
         constraints: Optional constraints
+        prev_weights: Previous period weights for turnover constraint
 
     Returns:
         OptimizationResult with risk parity weights
@@ -109,6 +120,7 @@ def risk_parity_optimization(
     assets = list(returns.columns)
     n = len(assets)
     Sigma = returns.cov().values
+    prev = prev_weights.reindex(assets, fill_value=0.0).values if prev_weights is not None else None
 
     def objective(w: np.ndarray) -> float:
         port_var = float(w @ Sigma @ w)
@@ -122,6 +134,11 @@ def risk_parity_optimization(
 
     bounds = [constraints.weight_bounds] * n
     constraints_list: list[dict[str, Any]] = [{"type": "eq", "fun": lambda w: w.sum() - 1.0}]
+
+    if constraints.turnover_limit is not None and prev is not None:
+        def turnover_constraint(w: np.ndarray) -> float:
+            return constraints.turnover_limit - 0.5 * float(np.sum(np.abs(w - prev)))
+        constraints_list.append({"type": "ineq", "fun": turnover_constraint})
 
     vols = returns.std().values
     inv_vols = np.where(vols > 0, 1.0 / vols, 1.0)
@@ -151,6 +168,7 @@ def black_litterman_optimization(
     view_confidences: dict[str, float],
     market_caps: dict[str, float] | None = None,
     constraints: OptimizationConstraints | None = None,
+    prev_weights: pd.Series | None = None,
 ) -> OptimizationResult:
     """Black-Litterman optimization — blend market equilibrium with investor views.
 
@@ -164,6 +182,7 @@ def black_litterman_optimization(
         view_confidences: Dict of asset -> confidence (0 to 1)
         market_caps: Dict of asset -> market capitalization. Uses equal weights if None.
         constraints: Optional constraints
+        prev_weights: Previous period weights for turnover constraint
 
     Returns:
         OptimizationResult with Black-Litterman optimal weights
@@ -211,7 +230,8 @@ def black_litterman_optimization(
         posterior_cov = np.linalg.inv(inv_tau_Sigma + P_Omega)
         mu_bl = posterior_cov @ (inv_tau_Sigma @ implied_returns + P.T @ np.linalg.solve(Omega, Q))
 
-    return _mvo_solve(mu_bl, Sigma, assets, constraints)
+    prev = prev_weights.reindex(assets, fill_value=0.0).values if prev_weights is not None else None
+    return _mvo_solve(mu_bl, Sigma, assets, constraints, prev_weights=prev)
 
 
 def compute_efficient_frontier(

@@ -291,19 +291,16 @@ def search_and_promote(config: dict[str, Any]) -> dict[str, Any]:
 
     for champ_data in new_champions_data:
         name = champ_data["name"]
-        new_champ = registry.get(name)
-
-        if new_champ is None:
+        champion = registry.get(name)
+        if champion is None:
             continue
 
-        # Check if this is a brand-new champion
-        existing = registry.get(name)
-        if existing and existing.version == 1 and existing.status == "active":
+        if champion.version == 1 and champion.status == "active":
             new_registrations.append(name)
             continue
 
         # Compare with existing champions by metric dominance
-        best_match = _find_best_match(new_champ, existing_champions)
+        best_match = _find_best_match(champion, existing_champions)
         if best_match is not None:
             comparison = registry.compare(name, best_match.name)
             winner = comparison["summary"]["winner"]

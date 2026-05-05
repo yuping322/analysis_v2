@@ -88,7 +88,7 @@ class IntradayMomentumSignal(SignalBase):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         df = df.sort_index()
         close = df["close"]
-        roc = close.pct_change(periods=self.window)
+        roc = close.pct_change(periods=self.window, fill_method=None)
         prev_roc = roc.shift(1)
         cross_up_from_neg = (prev_roc < 0) & (roc >= 0)
         cross_down_from_pos = (prev_roc > 0) & (roc <= 0)
@@ -98,10 +98,12 @@ class IntradayMomentumSignal(SignalBase):
             if pd.isna(r):
                 continue
             if r <= self.oversold:
-                s = min(abs(r) / abs(self.oversold), 1.0)
+                denom = max(abs(self.oversold), 1e-10)
+                s = min(abs(r) / denom, 1.0)
                 signals.append({"date": df.index[i], "type": "momentum_oversold", "direction": "buy", "strength": max(s, 0.3), "metadata": {"roc": float(r)}})
             elif r >= self.overbought:
-                s = min(r / self.overbought, 1.0)
+                denom = max(self.overbought, 1e-10)
+                s = min(r / denom, 1.0)
                 signals.append({"date": df.index[i], "type": "momentum_overbought", "direction": "sell", "strength": max(s, 0.3), "metadata": {"roc": float(r)}})
             if cross_up_from_neg.iloc[i]:
                 signals.append({"date": df.index[i], "type": "momentum_zero_cross", "direction": "buy", "strength": 0.5, "metadata": {"roc": float(r)}})
@@ -314,7 +316,7 @@ class IntradayOpeningGapSignal(SignalBase):
                 return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
             if direction == "sell" and df["high"].iloc[i] >= prev_close:
                 return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
-        strength = min(abs(gap_pct) / self.gap_threshold, 1.0)
+        strength = min(abs(gap_pct) / max(self.gap_threshold, 1e-10), 1.0)
         signals = [{"date": df.index[0], "type": "opening_gap", "direction": direction, "strength": max(strength, 0.3), "metadata": {"gap_pct": float(gap_pct), "first_open": float(first_open), "prev_close": float(prev_close), "confirmed": True}}]
         return pd.DataFrame(signals)
 
@@ -357,7 +359,7 @@ class IntradayVolumeSpikeSignal(SignalBase):
             price_up = df["close"].iloc[i] > df["close"].iloc[i - 1]
             spike_type = "volume_spike_up" if price_up else "volume_spike_down"
             direction = "buy" if price_up else "sell"
-            s = min((r - self.multiplier) / self.multiplier, 1.0)
+            s = min((r - self.multiplier) / max(self.multiplier, 1e-10), 1.0)
             signals.append({"date": df.index[i], "type": spike_type, "direction": direction, "strength": max(s, 0.3), "metadata": {"ratio": float(r), "volume": float(vol.iloc[i]), "avg_vol": float(avg_vol.iloc[i])}})
         return pd.DataFrame(signals)
 
@@ -433,8 +435,8 @@ class IntradayPullbackSignal(SignalBase):
         df = df.sort_index()
         close = df["close"].values
         session_high = np.maximum.accumulate(close)
-        rise_pct = (session_high - close[0]) / close[0]
-        pullback = (session_high - close) / session_high
+        rise_pct = (session_high - close[0]) / max(abs(close[0]), 1e-10)
+        pullback = (session_high - close) / np.maximum(np.abs(session_high), 1e-10)
         signals = []
         triggered = False
         for i in range(self.min_bars, len(df)):

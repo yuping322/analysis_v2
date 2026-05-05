@@ -69,10 +69,12 @@ class MinuteRSISignal(SignalBase):
             if pd.isna(r):
                 continue
             if r <= self.oversold:
-                s = min((self.oversold - r) / self.oversold * 2, 1.0)
+                denom = max(self.oversold, 1e-10)
+                s = min((self.oversold - r) / denom * 2, 1.0)
                 signals.append({"date": df.index[i], "type": "minute_rsi_oversold", "direction": "buy", "strength": max(s, 0.3), "metadata": {"rsi": float(r), "window": self.window}})
             elif r >= self.overbought:
-                s = min((r - self.overbought) / (100 - self.overbought) * 2, 1.0)
+                denom = max(100 - self.overbought, 1e-10)
+                s = min((r - self.overbought) / denom * 2, 1.0)
                 signals.append({"date": df.index[i], "type": "minute_rsi_overbought", "direction": "sell", "strength": max(s, 0.3), "metadata": {"rsi": float(r), "window": self.window}})
             if prev_rsi.iloc[i] <= self.oversold and r > self.oversold:
                 signals.append({"date": df.index[i], "type": "minute_rsi_exit_oversold", "direction": "buy", "strength": 0.5, "metadata": {"rsi": float(r)}})
@@ -176,11 +178,12 @@ class MinuteVolumeBreakoutSignal(SignalBase):
             r = ratio.iloc[i]
             if pd.isna(r) or r < self.multiplier:
                 continue
+            denom = max(self.multiplier, 1e-10)
             if df["close"].iloc[i] > prev_close.iloc[i]:
-                s = min((r - self.multiplier) / self.multiplier, 1.0)
+                s = min((r - self.multiplier) / denom, 1.0)
                 signals.append({"date": df.index[i], "type": "minute_volume_surge_bullish", "direction": "buy", "strength": max(s, 0.3), "metadata": {"ratio": float(r), "volume": float(vol.iloc[i]), "avg_vol": float(avg_vol.iloc[i])}})
             else:
-                s = min((r - self.multiplier) / self.multiplier, 1.0)
+                s = min((r - self.multiplier) / denom, 1.0)
                 signals.append({"date": df.index[i], "type": "minute_volume_surge_bearish", "direction": "sell", "strength": max(s, 0.3), "metadata": {"ratio": float(r), "volume": float(vol.iloc[i]), "avg_vol": float(avg_vol.iloc[i])}})
         return pd.DataFrame(signals)
 
