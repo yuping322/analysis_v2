@@ -1,0 +1,800 @@
+"""
+市场情绪指标模块
+
+功能:
+- 拥挤率指标（资金集中度）
+- GSISI 投资者情绪指数
+- FED 模型（股债性价比）
+- 格雷厄姆指数
+- 破净占比
+- 创新高/新低比例
+"""
+
+from typing import Optional, Dict
+from datetime import datetime
+import logging
+
+import pandas as pd
+import numpy as np
+from scipy import stats
+
+logger = logging.getLogger(__name__)
+
+from .base import SignalBase
+from ..core.utils import safe_divide
+
+
+def _normalize_date(date: Optional[str]) -> str:
+    """统一日期格式为 YYYY-MM-DD"""
+    if date is None:
+        return datetime.now().strftime("%Y-%m-%d")
+    if "-" not in date:
+        return f"{date[:4]}-{date[4:6]}-{date[6:8]}"
+    return date
+
+
+def compute_crowding_ratio(
+    data_source,
+    date: Optional[str] = None,
+    threshold_pct: float = 0.05,
+) -> Dict[str, float]:
+    """
+    计算拥挤率指标（成交额前5%股票的成交额占比）。
+
+    参数
+    ----
+    data_source : AbstractDataSource
+        数据源实例
+    date : str, optional
+        查询日期
+    threshold_pct : float
+        阈值百分比（默认前5%）
+
+    返回
+    ----
+    Dict[str, float]
+        {'crowding_ratio': 拥挤率百分比, 'description': 描述}
+    """
+    date = _normalize_date(date)
+
+    try:
+        df = data_source.get_market_spot(date)
+
+        if df is not None and not df.empty:
+            if "amount" not in df.columns:
+                return {"crowding_ratio": 0.0, "description": "无成交额数据"}
+
+            total_amount = df["amount"].sum()
+
+            if df["amount"].isna().all():
+                return {"crowding_ratio": 0.0, "description": "成交额全为NaN"}
+
+            df_sorted = df.sort_values("amount", ascending=False)
+            top_n = max(1, int(len(df) * threshold_pct))
+            top_amount = df_sorted["amount"].head(top_n).sum()
+
+            crowding_ratio = safe_divide(top_amount, total_amount) * 100
+
+            if crowding_ratio > 60:
+                desc = f"拥挤率={crowding_ratio:.2f}%，资金过度集中，注意轮动"
+            elif crowding_ratio < 40:
+                desc = f"拥挤率={crowding_ratio:.2f}%，资金分散，可能见底"
+            else:
+                desc = f"拥挤率={crowding_ratio:.2f}%，资金分布正常"
+
+            return {
+                "crowding_ratio": crowding_ratio,
+                "total_amount": total_amount,
+                "description": desc,
+            }
+    except Exception as e:
+        logger.debug("compute_crowding_ratio failed: %s", e)
+        pass
+
+    return {"crowding_ratio": 0.0, "description": "计算失败"}
+
+
+def compute_gisi(
+    data_source,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    window: int = 35,
+    pct_window: int = 15,
+    index_code: str = "000300",
+) -> pd.DataFrame:
+    """
+    计算 GSISI（投资者情绪指数）。
+
+    核心: 行业收益率与Beta系数的Spearman秩相关系数
+
+    参数
+    ----
+    data_source : AbstractDataSource
+        数据源实例
+    window : int
+        Beta计算窗口（默认35日）
+    pct_window : int
+        收益率计算窗口（默认15日）
+
+    返回
+    ----
+    pd.DataFrame
+        包含 GSISI 指标和择时信号
+    """
+    end_date = _normalize_date(end_date)
+
+    if start_date is None:
+        need_days = window + pct_window + 50
+        start_dt = datetime.strptime(end_date, "%Y-%m-%d")
+        start_date = (start_dt - pd.Timedelta(days=need_days * 1.5)).strftime(
+            "%Y-%m-%d"
+        )
+    else:
+        start_date = _normalize_date(start_date)
+
+    try:
+        index_df = data_source.get_index_daily(
+            symbol=index_code,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if index_df is None or index_df.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+        index_df = index_df.sort_index()
+        index_df["return"] = index_df["close"].pct_change(fill_method=None)
+
+        industries = data_source.get_industry_list(level="sw_l1")
+        if not industries:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+        industry_returns = {}
+        for industry_name in industries[:10]:
+            try:
+                ind_df = data_source.get_industry_daily(
+                    industry_name=industry_name,
+                    start_date=start_date,
+                    end_date=end_date,
+                )
+                if ind_df is not None and len(ind_df) >= pct_window:
+                    ind_df = ind_df.sort_index()
+                    ind_df["return"] = ind_df["close"].pct_change(pct_window)
+                    industry_returns[industry_name] = ind_df["return"]
+            except Exception as e:
+                logger.debug("compute_gisi: industry data fetch failed for %s: %s", industry_name, e)
+                continue
+
+        if len(industry_returns) < 5:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+        returns_df = pd.DataFrame(industry_returns)
+        returns_df = returns_df.dropna()
+
+        dates = returns_df.index
+
+        gisi_values = pd.Series(index=dates, data=np.nan)
+
+        for i in range(window, len(dates)):
+            window_returns = returns_df.iloc[i - window : i]
+            window_index_returns = index_df["return"].iloc[i - window : i]
+
+            betas = []
+            recent_returns = []
+
+            for col in window_returns.columns:
+                try:
+                    cov = np.cov(window_returns[col], window_index_returns)[0, 1]
+                    var_index = window_index_returns.var()
+                    beta = safe_divide(cov, var_index, fill_value=0.0)
+
+                    recent_return = window_returns[col].iloc[-1]
+
+                    betas.append(beta)
+                    recent_returns.append(recent_return)
+                except Exception as e:
+                    logger.debug("compute_gisi: beta calculation failed for %s: %s", col, e)
+                    continue
+
+            if len(betas) >= 5:
+                corr, _ = stats.spearmanr(betas, recent_returns)
+                gisi_values.iloc[i] = corr
+
+        result = pd.DataFrame({"date": dates, "gisi": gisi_values})
+
+        result["signal"] = 0
+        result.loc[result["gisi"] >= 0.301, "signal"] = 1
+        result.loc[result["gisi"] <= -0.301, "signal"] = -1
+
+        return result[["date", "gisi", "signal"]]
+
+    except Exception as e:
+        logger.debug("compute_gisi: main calculation failed: %s", e)
+        pass
+
+    return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+
+def compute_fed_model(
+    data_source,
+    date: Optional[str] = None,
+    index_code: str = "000300",
+    bond_rate: Optional[float] = None,
+) -> Dict[str, float]:
+    """
+    计算 FED 模型（股债性价比）。
+
+    公式: FED = 1/PE - 国债收益率
+
+    参数
+    ----
+    data_source : AbstractDataSource
+        数据源实例
+    date : str, optional
+        查询日期
+    bond_rate : float, optional
+        国债收益率（默认取当前10年期国债收益率）
+
+    返回
+    ----
+    Dict[str, float]
+        {'fed_value': FED值, 'pe': PE值, 'bond_rate': 国债收益率, 'description': 描述}
+    """
+    date = _normalize_date(date)
+
+    try:
+        val_df = data_source.get_index_valuation(
+            index_symbol=index_code,
+            end_date=date,
+        )
+
+        if val_df is None or val_df.empty:
+            return {"fed_value": 0.0, "description": "无PE数据"}
+
+        if hasattr(val_df, "index") and hasattr(val_df.index, "tz_localize"):
+            pass
+
+        val_df = val_df.sort_index()
+        latest_pe = val_df["pe"].iloc[-1]
+
+        if bond_rate is None:
+            try:
+                bond_df = data_source.get_bond_yield(
+                    start_date=date,
+                    end_date=date,
+                )
+                if bond_df is not None and not bond_df.empty:
+                    bond_rate = float(bond_df["yield_10y"].iloc[-1]) / 100
+                else:
+                    bond_rate = 0.025
+            except Exception as e:
+                logger.debug("compute_fed_model: bond rate fetch failed: %s", e)
+                bond_rate = 0.025
+
+        fed_value = safe_divide(1.0, latest_pe) - bond_rate
+
+        if fed_value > 0.05:
+            desc = f"FED={fed_value:.2f}，股票极具吸引力"
+        elif fed_value > 0:
+            desc = f"FED={fed_value:.2f}，股票优于债券"
+        else:
+            desc = f"FED={fed_value:.2f}，债券优于股票"
+
+        return {
+            "fed_value": fed_value,
+            "pe": latest_pe,
+            "bond_rate": bond_rate,
+            "description": desc,
+        }
+    except Exception as e:
+        logger.debug("compute_fed_model failed: %s", e)
+        pass
+
+    return {"fed_value": 0.0, "description": "计算失败"}
+
+
+def compute_graham_index(
+    data_source,
+    date: Optional[str] = None,
+    index_code: str = "000300",
+    bond_rate: Optional[float] = None,
+) -> Dict[str, float]:
+    """
+    计算格雷厄姆指数。
+
+    公式: 格雷厄姆指数 = (1/PE) / 国债收益率
+
+    返回
+    ----
+    Dict[str, float]
+        {'graham_index': 格雷厄姆指数, 'description': 描述}
+    """
+    fed_result = compute_fed_model(data_source, date, index_code, bond_rate)
+
+    if "计算失败" in fed_result.get("description", ""):
+        return {"graham_index": 0.0, "description": "计算失败"}
+
+    pe = fed_result.get("pe", 15)
+    bond_rate = fed_result.get("bond_rate", 0.025)
+
+    # 处理 pe 为 NaN、None 或近零的情况
+    if pe is None or np.isnan(pe) or np.abs(pe) < 1e-12:
+        return {"graham_index": 0.0, "pe": pe, "bond_rate": bond_rate, "description": "PE数据无效，无法计算"}
+    if bond_rate == 0:
+        return {"graham_index": 0.0, "pe": pe, "bond_rate": 0.0, "description": "国债收益率为0，无法计算"}
+
+    inv_pe = safe_divide(1.0, pe, fill_value=0.0)
+    graham_index = safe_divide(inv_pe, bond_rate, fill_value=0.0)
+
+    if graham_index > 1.5:
+        desc = f"格雷厄姆指数={graham_index:.2f}，股票低估"
+    elif graham_index > 1:
+        desc = f"格雷厄姆指数={graham_index:.2f}，股票合理"
+    else:
+        desc = f"格雷厄姆指数={graham_index:.2f}，股票高估"
+
+    return {
+        "graham_index": graham_index,
+        "pe": pe,
+        "bond_rate": bond_rate,
+        "description": desc,
+    }
+
+
+def compute_below_net_ratio(
+    data_source,
+    date: Optional[str] = None,
+) -> Dict[str, float]:
+    """
+    计算破净股占比（股价低于净资产的股票比例）。
+
+    返回
+    ----
+    Dict[str, float]
+        {'below_net_ratio': 破净占比, 'below_net_count': 破净股数量, 'description': 描述}
+    """
+    date = _normalize_date(date)
+
+    try:
+        df = data_source.get_market_spot(date)
+
+        if df is not None and not df.empty:
+            if "pb_ratio" not in df.columns:
+                return {"below_net_ratio": 0.0, "description": "无PB数据"}
+
+            below_net = df[df["pb_ratio"] < 1.0]
+
+            below_net_count = len(below_net)
+            total_count = len(df)
+            below_net_ratio = safe_divide(below_net_count, total_count) * 100
+
+            if below_net_ratio > 10:
+                desc = f"破净占比={below_net_ratio:.2f}%，市场极度悲观"
+            elif below_net_ratio > 5:
+                desc = f"破净占比={below_net_ratio:.2f}%，市场偏悲观"
+            else:
+                desc = f"破净占比={below_net_ratio:.2f}%，市场正常"
+
+            return {
+                "below_net_ratio": below_net_ratio,
+                "below_net_count": below_net_count,
+                "total_count": total_count,
+                "description": desc,
+            }
+    except Exception as e:
+        logger.debug("compute_below_net_ratio failed: %s", e)
+        pass
+
+    return {"below_net_ratio": 0.0, "description": "计算失败"}
+
+
+def compute_new_high_ratio(
+    data_source,
+    date: Optional[str] = None,
+    window: int = 60,
+) -> Dict[str, float]:
+    """
+    计算创新高股票占比。
+
+    参数
+    ----
+    data_source : AbstractDataSource
+        数据源实例
+    window : int
+        创新高周期（默认60日）
+
+    返回
+    ----
+    Dict[str, float]
+        {'new_high_ratio': 创新高占比, 'description': 描述}
+    """
+    date = _normalize_date(date)
+
+    try:
+        df = data_source.get_market_spot(date)
+
+        if df is None or df.empty:
+            return {"new_high_ratio": 0.0, "description": "计算失败"}
+
+        symbols = list(df.index)
+        if not symbols:
+            return {"new_high_ratio": 0.0, "description": "无股票数据"}
+
+        new_high_count = 0
+        total_count = 0
+
+        for symbol in symbols:  # NOTE: May be slow for large markets
+            try:
+                hist_df = data_source.get_stock_daily(
+                    symbol=symbol,
+                    end_date=date,
+                    count=window + 5,
+                )
+
+                if hist_df is not None and len(hist_df) >= window:
+                    latest_close = hist_df["close"].iloc[-1]
+                    max_close = hist_df["close"].iloc[:-1].max()
+
+                    if latest_close >= max_close:
+                        new_high_count += 1
+                    total_count += 1
+            except Exception as e:
+                logger.debug("compute_new_high_ratio: history fetch failed for %s: %s", symbol, e)
+                continue
+
+        if total_count > 0:
+            new_high_ratio = safe_divide(new_high_count, total_count) * 100
+
+            if new_high_ratio > 5:
+                desc = f"创新高占比={new_high_ratio:.2f}%，市场强势"
+            elif new_high_ratio < 1:
+                desc = f"创新高占比={new_high_ratio:.2f}%，市场弱势"
+            else:
+                desc = f"创新高占比={new_high_ratio:.2f}%，市场中性"
+
+            return {
+                "new_high_ratio": new_high_ratio,
+                "new_high_count": new_high_count,
+                "total_count": total_count,
+                "description": desc,
+            }
+    except Exception as e:
+        logger.debug("compute_new_high_ratio: main calculation failed: %s", e)
+        pass
+
+    return {"new_high_ratio": 0.0, "description": "计算失败"}
+
+
+def get_all_sentiment_indicators(
+    data_source,
+    date: Optional[str] = None,
+) -> Dict[str, Dict[str, float]]:
+    """
+    获取所有市场情绪指标。
+
+    返回
+    ----
+    Dict[str, Dict]
+        各情绪指标的完整数据
+    """
+    return {
+        "crowding_ratio": compute_crowding_ratio(data_source, date),
+        "fed_model": compute_fed_model(data_source, date),
+        "graham_index": compute_graham_index(data_source, date),
+        "below_net_ratio": compute_below_net_ratio(data_source, date),
+        "new_high_ratio": compute_new_high_ratio(data_source, date),
+    }
+
+
+# =============================================================================
+# SignalBase 信号类
+# =============================================================================
+
+
+class CrowdingRatioSignal(SignalBase):
+    """拥挤率信号"""
+
+    name = "crowding_ratio"
+    signal_type = "sentiment"
+    description = "市场拥挤度指标"
+
+    def __init__(
+        self,
+        threshold_pct: float = 0.05,
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        self.threshold_pct = threshold_pct
+
+    def detect(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """检测拥挤率信号"""
+        date = _normalize_date(end_date)
+        result = compute_crowding_ratio(self.data_source, date, self.threshold_pct)
+
+        crowding = result.get("crowding_ratio", 0.0)
+        signals = []
+
+        if crowding > 60:
+            signals.append({
+                "date": date,
+                "type": "crowded",
+                "direction": "sell",
+                "strength": safe_divide(crowding - 60, 40),
+                "metadata": {"crowding_ratio": crowding},
+            })
+        elif crowding < 40:
+            signals.append({
+                "date": date,
+                "type": "dispersed",
+                "direction": "buy",
+                "strength": safe_divide(40 - crowding, 40),
+                "metadata": {"crowding_ratio": crowding},
+            })
+
+        return pd.DataFrame(signals)
+
+
+class GISISignal(SignalBase):
+    """GSISI 投资者情绪信号"""
+
+    name = "gisi"
+    signal_type = "sentiment"
+    description = "GSISI投资者情绪指数"
+
+    def __init__(
+        self,
+        window: int = 35,
+        pct_window: int = 15,
+        index_code: str = "000300",
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        self.window = window
+        self.pct_window = pct_window
+        self.index_code = index_code
+
+    def detect(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """检测GSISI信号"""
+        result = compute_gisi(
+            self.data_source,
+            end_date=end_date,
+            window=self.window,
+            pct_window=self.pct_window,
+            index_code=self.index_code,
+        )
+
+        if result.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+        signals = []
+        for _, row in result.iterrows():
+            if row["signal"] != 0:
+                signals.append({
+                    "date": row["date"],
+                    "type": "gisi_signal",
+                    "direction": "buy" if row["signal"] > 0 else "sell",
+                    "strength": abs(row["gisi"]),
+                    "metadata": {"gisi": row["gisi"]},
+                })
+
+        return pd.DataFrame(signals)
+
+
+class FedModelSignal(SignalBase):
+    """FED模型信号"""
+
+    name = "fed_model"
+    signal_type = "sentiment"
+    description = "FED模型股债性价比"
+
+    def __init__(
+        self,
+        index_code: str = "000300",
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        self.index_code = index_code
+
+    def detect(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """检测FED模型信号"""
+        date = _normalize_date(end_date)
+        result = compute_fed_model(self.data_source, date, self.index_code)
+
+        fed_value = result.get("fed_value", 0.0)
+        signals = []
+
+        if fed_value > 0.05:
+            signals.append({
+                "date": date,
+                "type": "very_attractive",
+                "direction": "buy",
+                "strength": min(1.0, safe_divide(fed_value, 0.1)),
+                "metadata": {"fed_value": fed_value, "pe": result.get("pe"), "bond_rate": result.get("bond_rate")},
+            })
+        elif fed_value > 0:
+            signals.append({
+                "date": date,
+                "type": "stocks_better",
+                "direction": "buy",
+                "strength": safe_divide(fed_value, 0.05),
+                "metadata": {"fed_value": fed_value, "pe": result.get("pe"), "bond_rate": result.get("bond_rate")},
+            })
+        else:
+            signals.append({
+                "date": date,
+                "type": "bonds_better",
+                "direction": "sell",
+                "strength": min(1.0, safe_divide(-fed_value, 0.05)),
+                "metadata": {"fed_value": fed_value, "pe": result.get("pe"), "bond_rate": result.get("bond_rate")},
+            })
+
+        return pd.DataFrame(signals)
+
+
+class GrahamIndexSignal(SignalBase):
+    """格雷厄姆指数信号"""
+
+    name = "graham_index"
+    signal_type = "sentiment"
+    description = "格雷厄姆指数"
+
+    def __init__(
+        self,
+        index_code: str = "000300",
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        self.index_code = index_code
+
+    def detect(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """检测格雷厄姆指数信号"""
+        date = _normalize_date(end_date)
+        result = compute_graham_index(self.data_source, date, self.index_code)
+
+        graham = result.get("graham_index", 0.0)
+        signals = []
+
+        if graham > 1.5:
+            signals.append({
+                "date": date,
+                "type": "undervalued",
+                "direction": "buy",
+                "strength": min(1.0, safe_divide(graham - 1.5, 1.0)),
+                "metadata": {"graham_index": graham},
+            })
+        elif graham > 1:
+            signals.append({
+                "date": date,
+                "type": "fair",
+                "direction": "hold",
+                "strength": 0.5,
+                "metadata": {"graham_index": graham},
+            })
+        elif graham > 0:
+            signals.append({
+                "date": date,
+                "type": "overvalued",
+                "direction": "sell",
+                "strength": min(1.0, safe_divide(1 - graham, 1.0)),
+                "metadata": {"graham_index": graham},
+            })
+
+        return pd.DataFrame(signals)
+
+
+class BelowNetRatioSignal(SignalBase):
+    """破净占比信号"""
+
+    name = "below_net_ratio"
+    signal_type = "sentiment"
+    description = "破净股占比"
+
+    def detect(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """检测破净占比信号"""
+        date = _normalize_date(end_date)
+        result = compute_below_net_ratio(self.data_source, date)
+
+        ratio = result.get("below_net_ratio", 0.0)
+        signals = []
+
+        if ratio > 10:
+            signals.append({
+                "date": date,
+                "type": "extremely_pessimistic",
+                "direction": "buy",
+                "strength": min(1.0, safe_divide(ratio - 10, 20)),
+                "metadata": {"below_net_ratio": ratio, "below_net_count": result.get("below_net_count")},
+            })
+        elif ratio > 5:
+            signals.append({
+                "date": date,
+                "type": "pessimistic",
+                "direction": "buy",
+                "strength": safe_divide(ratio - 5, 5),
+                "metadata": {"below_net_ratio": ratio, "below_net_count": result.get("below_net_count")},
+            })
+
+        return pd.DataFrame(signals)
+
+
+class NewHighRatioSignal(SignalBase):
+    """创新高占比信号"""
+
+    name = "new_high_ratio"
+    signal_type = "sentiment"
+    description = "创新高股票占比"
+
+    def __init__(
+        self,
+        window: int = 60,
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        self.window = window
+
+    def detect(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """检测创新高占比信号"""
+        date = _normalize_date(end_date)
+        result = compute_new_high_ratio(self.data_source, date, self.window)
+
+        ratio = result.get("new_high_ratio", 0.0)
+        signals = []
+
+        if ratio > 5:
+            signals.append({
+                "date": date,
+                "type": "strong_market",
+                "direction": "buy",
+                "strength": min(1.0, safe_divide(ratio - 5, 10)),
+                "metadata": {"new_high_ratio": ratio, "new_high_count": result.get("new_high_count")},
+            })
+        elif ratio < 1:
+            signals.append({
+                "date": date,
+                "type": "weak_market",
+                "direction": "sell",
+                "strength": safe_divide(1 - ratio, 1),
+                "metadata": {"new_high_ratio": ratio, "new_high_count": result.get("new_high_count")},
+            })
+
+        return pd.DataFrame(signals)
+
+
+__all__ = [
+    "compute_crowding_ratio",
+    "compute_gisi",
+    "compute_fed_model",
+    "compute_graham_index",
+    "compute_below_net_ratio",
+    "compute_new_high_ratio",
+    "get_all_sentiment_indicators",
+    "CrowdingRatioSignal",
+    "GISISignal",
+    "FedModelSignal",
+    "GrahamIndexSignal",
+    "BelowNetRatioSignal",
+    "NewHighRatioSignal",
+]

@@ -1,0 +1,66 @@
+{
+  "timestamp": "2026-05-04_15-09-52",
+  "summary": {
+    "total_audits": 8,
+    "passed": 5,
+    "warnings": 3,
+    "status": "warning"
+  },
+  "results": [
+    {
+      "function": "audit_safe_divide",
+      "status": "failed",
+      "error": "No module named 'pyarrow'"
+    },
+    {
+      "function": "log_operations",
+      "tested_values": [
+        0,
+        -1,
+        1e-300,
+        1,
+        10,
+        Infinity,
+        NaN
+      ],
+      "issues": [],
+      "status": "passed"
+    },
+    {
+      "function": "variance_std",
+      "issues": [],
+      "status": "passed"
+    },
+    {
+      "function": "rolling_window",
+      "issues": [],
+      "status": "passed"
+    },
+    {
+      "function": "audit_momentum_factors",
+      "status": "failed",
+      "error": "No module named 'pyarrow'"
+    },
+    {
+      "function": "covariance_calculations",
+      "issues": [
+        {
+          "test": "single_asset",
+          "type": "covariance_exception",
+          "error": "Input must be 1- or 2-d.\nTraceback (most recent call last):\n  File \"/sessions/awesome-eloquent-thompson/mnt/analysis_v2/numerical_stability_audit.py\", line 324, in audit_risk_factors\n    diag_vals = np.diag(cov)\n  File \"/usr/local/lib/python3.10/dist-packages/numpy/lib/_twodim_base_impl.py\", line 315, in diag\n    raise ValueError(\"Input must be 1- or 2-d.\")\nValueError: Input must be 1- or 2-d.\n"
+        }
+      ],
+      "status": "warning"
+    },
+    {
+      "function": "comparison_operators",
+      "issues": [],
+      "status": "passed"
+    },
+    {
+      "function": "overflow_underflow",
+      "issues": [],
+      "status": "passed"
+    }
+  ]
+}

@@ -1,0 +1,296 @@
+"""
+因子评估模块类型定义
+
+合并自:
+- quality_gate: ICResult, GroupReturnResult, StabilityResult, CapacityResult, QualityGateResult, ICType
+- fdr: FDRResult, DataMiningResult, OutOfSampleResult, CorrectionMethod
+- overfitting: PerformanceComparison, FeatureStability, EconomicRobustness, OverfittingResult, OverfittingTest
+- monitoring: MonitoringAlert, AlertSeverity
+- registry: FactorMetadata
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import TYPE_CHECKING, Any
+
+import pandas as pd
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+# ── Enums ──────────────────────────────────────────────────────────────
+
+class ICType(Enum):
+    RANK = "rank"
+    PEARSON = "pearson"
+    PARTIAL = "partial"
+
+
+class CorrectionMethod(Enum):
+    BONFERRONI = "bonferroni"
+    HOLM = "holm"
+    BENJAMINI_HOCHBERG = "benjamini_hochberg"
+    BENJAMINI_YEKUTIELI = "benjamini_yekutieli"
+
+
+class OverfittingTest(Enum):
+    WALK_FORWARD = "walk_forward"
+    TIME_SERIES_SPLIT = "time_series_split"
+    BOOTSTRAP = "bootstrap"
+    ECONOMIC_CYCLE = "economic_cycle"
+
+
+class AlertSeverity(Enum):
+    INFO = "info"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+# ── Quality Gate Dataclasses ──────────────────────────────────────────
+
+@dataclass
+class ICResult:
+    ic_mean: float
+    ic_std: float
+    ic_ir: float
+    ic_positive_ratio: float
+    ic_significance: float
+    rolling_ic: pd.Series
+    ic_decay: float
+    ic_by_period: dict[int, float] = field(default_factory=dict)
+    ic_half_life: float = 0.0
+    monthly_ic: pd.DataFrame | None = None
+
+
+@dataclass
+class GroupReturnResult:
+    q1_return: float
+    q5_return: float
+    spread_return: float
+    spread_t_stat: float
+    annualized_spread: float
+    max_drawdown: float
+    q_returns: dict[str, float] = field(default_factory=dict)
+    cumulative_returns: pd.Series | None = None
+    monotonicity: float = 0.0
+
+
+@dataclass
+class StabilityResult:
+    rolling_ic_mean: float
+    rolling_ic_std: float
+    seasonality_score: float
+    turnover_ratio: float
+    rolling_ic_ts: pd.Series | None = None
+    market_regime_ic: dict[str, float] = field(default_factory=dict)
+    distribution_stability: float = 0.0
+    adf_pvalue: float = 0.0
+    is_stationary: bool = False
+
+
+@dataclass
+class CapacityResult:
+    adv_based_capacity: float
+    dollar_capacity: float
+    position_limit: float
+    turnover_capacity: float
+    coverage_ratio: float = 0.0
+    avg_effective_stocks: float = 0.0
+    value_distribution: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class QualityGateResult:
+    status: str
+    score: float
+    ic_analysis: ICResult
+    group_analysis: GroupReturnResult
+    stability_analysis: StabilityResult
+    capacity_analysis: CapacityResult
+    warnings: list[str] = field(default_factory=list)
+    recommendations: list[str] = field(default_factory=list)
+
+
+# ── FDR Dataclasses ──────────────────────────────────────────────────
+
+@dataclass
+class FDRResult:
+    original_pvalues: Any  # np.ndarray
+    corrected_pvalues: Any
+    rejected: Any
+    method: str
+    alpha: float
+    num_rejected: int
+
+
+@dataclass
+class DataMiningResult:
+    overfitting_score: float
+    multiple_testing_bias: float
+    selection_bias_score: float
+    p_hacking_probability: float
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class OutOfSampleResult:
+    is_significant: bool
+    oos_performance: float
+    degradation_ratio: float
+    stability_score: float
+
+
+# ── Overfitting Dataclasses ──────────────────────────────────────────
+
+@dataclass
+class PerformanceComparison:
+    is_performance: float
+    oos_performance: float
+    performance_ratio: float
+    degradation: float
+    significance: float
+
+
+@dataclass
+class FeatureStability:
+    importance_stability: float
+    feature_correlation: float
+    rank_stability: float
+    time_variation: float
+
+
+@dataclass
+class EconomicRobustness:
+    expansion_performance: float
+    recession_performance: float
+    robustness_score: float
+    cycle_sensitivity: float
+
+
+@dataclass
+class OverfittingResult:
+    is_overfitted: bool
+    confidence_level: float
+    performance_comparison: PerformanceComparison
+    feature_stability: FeatureStability
+    economic_robustness: EconomicRobustness
+    test_results: dict[str, Any] = field(default_factory=dict)
+    recommendations: list[str] = field(default_factory=list)
+
+
+# ── Monitoring Dataclasses ────────────────────────────────────────────
+
+@dataclass
+class MonitoringAlert:
+    factor_id: str
+    severity: AlertSeverity
+    message: str
+    metric_name: str
+    current_value: float
+    threshold_value: float
+    timestamp: datetime
+    action_required: str
+
+
+# ── Registry Dataclasses ──────────────────────────────────────────────
+
+@dataclass
+class FactorMetadata:
+    factor_id: str
+    display_name: str
+    data_source: str
+    version: str
+    created_at: str
+    author: str
+    construction: dict[str, Any]
+    publication_lag_days: int
+    effective_from: str
+    coverage_universe: str
+    validation_results: dict[str, Any]
+    status: str
+    decay_threshold_ic: float
+    review_frequency_days: int
+    code_version: str | None = None
+    pipeline_run_id: str | None = None
+    last_updated: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        from dataclasses import asdict
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> FactorMetadata:
+        return cls(**data)
+
+
+# ── Scoring Dataclasses ──────────────────────────────────────────────
+
+@dataclass
+class RollingMonitorResult:
+    roll_ic: float = 0.0
+    roll_ir: float = 0.0
+    roll_t: float = 0.0
+    top_std: float = 0.0
+    neg_day: float = 0.0
+    win_rate: float = 0.0
+    net_ir: float = 0.0
+
+
+@dataclass
+class FactorScore:
+    factor_name: str
+    total_score: float
+    grade: str
+    dimension_scores: dict[str, float]
+    ranking: int = 0
+
+
+# ── Core Evaluation Result ────────────────────────────────────────────
+
+@dataclass
+class EvaluationResult:
+    factor_name: str
+    factor_id: str = ""
+    quality_gate: QualityGateResult | None = None
+    fdr: FDRResult | None = None
+    overfitting: OverfittingResult | None = None
+    alerts: list[MonitoringAlert] = field(default_factory=list)
+    score: FactorScore | None = None
+    rolling_monitor: RollingMonitorResult | None = None
+
+    def summary(self) -> pd.DataFrame:
+        """一行摘要"""
+        data = {
+            "factor_name": self.factor_name,
+            "factor_id": self.factor_id,
+        }
+        if self.quality_gate:
+            ic = self.quality_gate.ic_analysis
+            grp = self.quality_gate.group_analysis
+            stb = self.quality_gate.stability_analysis
+            cap = self.quality_gate.capacity_analysis
+            data.update({
+                "ic_mean": ic.ic_mean,
+                "ic_ir": ic.ic_ir,
+                "ic_positive_ratio": ic.ic_positive_ratio,
+                "ic_half_life": ic.ic_half_life,
+                "spread_return": grp.spread_return,
+                "annualized_spread": grp.annualized_spread,
+                "monotonicity": grp.monotonicity,
+                "max_drawdown": grp.max_drawdown,
+                "rolling_ic_mean": stb.rolling_ic_mean,
+                "turnover_ratio": stb.turnover_ratio,
+                "coverage_ratio": cap.coverage_ratio,
+                "score": self.quality_gate.score,
+                "status": self.quality_gate.status,
+            })
+        if self.score:
+            data["total_score"] = self.score.total_score
+            data["grade"] = self.score.grade
+        return pd.DataFrame([data])
+
+    def to_dict(self) -> dict[str, Any]:
+        from dataclasses import asdict
+        return asdict(self)

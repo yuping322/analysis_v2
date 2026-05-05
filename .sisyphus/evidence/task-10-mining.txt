@@ -1,0 +1,3 @@
+Best factors: 10
+Generations: {'n_generations': 5, 'population_size': 10, 'n_base_factors': 2}
+PASS: GeneticMiner.run() works

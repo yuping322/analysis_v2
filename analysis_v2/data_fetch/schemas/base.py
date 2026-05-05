@@ -1,0 +1,40 @@
+from __future__ import annotations
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class CacheTable:
+    name: str
+    partition_by: str | None
+    ttl_hours: int
+    schema: dict[str, str]
+    primary_key: list[str]
+    aggregation_enabled: bool = True
+    compaction_threshold: int = 20
+    priority: str = "P0"
+    storage_layer: str = "daily"
+    frequency: str = "daily"
+    provider_method: str | None = None
+
+
+class TableRegistry:
+    def __init__(self):
+        self._tables: dict[str, CacheTable] = {}
+
+    def register(self, table: CacheTable):
+        self._tables[table.name] = table
+
+    def get(self, name: str) -> CacheTable:
+        return self._tables[name]
+
+    def get_or_none(self, name: str) -> CacheTable | None:
+        return self._tables.get(name)
+
+    def list_all(self) -> dict[str, CacheTable]:
+        return dict(self._tables)
+
+    def has(self, name: str) -> bool:
+        return name in self._tables
+
+
+TABLES = TableRegistry()

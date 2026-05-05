@@ -1,0 +1,237 @@
+"""
+DataLoader — 因子面板和大盘数据加载
+
+从 data_cache 读取 parquet 文件，构建评估所需的 date×symbol 面板格式。
+"""
+
+from __future__ import annotations
+
+import glob
+import logging
+import os
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+META_COLUMNS = frozenset({"date", "symbol"})
+
+
+class DataLoader:
+    """
+    数据加载器。
+
+    从 data_cache 加载因子面板和收盘价面板，
+    统一输出为 date×symbol 格式的 DataFrame。
+    """
+
+    def __init__(self, factor_dir: str | Path, market_dir: str | Path):
+        self.factor_dir = Path(factor_dir)
+        self.market_dir = Path(market_dir)
+
+    # ── 收盘价面板 ─────────────────────────────────────────────
+
+    def load_close_panel(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """
+        加载收盘价面板 (date × symbol)。
+
+        从 market_data/daily/stock_daily/date=YYYY-MM-DD/data.parquet 读取。
+
+        Args:
+            start_date: 起始日期 (含)，格式 YYYY-MM-DD
+            end_date: 截止日期 (含)，格式 YYYY-MM-DD
+
+        Returns:
+            pd.DataFrame: index=date, columns=symbols, values=close
+        """
+        pattern = str(self.market_dir / "date=*" / "data.parquet")
+        date_dirs = sorted(glob.glob(pattern))
+
+        close_series: dict[str, pd.Series] = {}
+        for fp in date_dirs:
+            date_str = self._extract_hive_date(fp)
+            if start_date and date_str < start_date:
+                continue
+            if end_date and date_str > end_date:
+                continue
+
+            try:
+                df = pd.read_parquet(fp)
+                if "close" not in df.columns or df.empty:
+                    continue
+                close_series[date_str] = df.set_index("symbol")["close"]
+            except Exception as e:
+                logger.debug("Failed to read %s: %s", fp, e)
+                continue
+
+        if not close_series:
+            logger.warning("No close data loaded from %s", self.market_dir)
+            return pd.DataFrame()
+
+        panel = pd.DataFrame(close_series).T
+        panel.index = pd.to_datetime(panel.index)
+        panel.index.name = "date"
+        panel.columns = panel.columns.astype(str)
+        panel = panel.sort_index().sort_index(axis=1)
+        logger.info("Close panel loaded: %s (dates=%d, stocks=%d)",
+                     panel.shape, panel.shape[0], panel.shape[1])
+        return panel
+
+    # ── 因子面板 ───────────────────────────────────────────────
+
+    def load_factor_panels(
+        self,
+        factor_names: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> dict[str, pd.DataFrame]:
+        """
+        加载指定因子的面板数据。
+
+        Args:
+            factor_names: 要加载的因子名列表
+            start_date: 起始日期 (含)
+            end_date: 截止日期 (含)
+
+        Returns:
+            {factor_name: pd.DataFrame(date × symbol)}
+        """
+        if not factor_names:
+            return {}
+
+        # 收集需要读取的 parquet 文件
+        parquet_files = sorted(glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet")))
+
+        # 按日期过滤
+        filtered_files = self._filter_by_date(parquet_files, start_date, end_date)
+
+        # 分批读取，每批只读需要的列
+        raw: dict[str, dict[str, pd.Series]] = {}
+
+        for fp in filtered_files:
+            try:
+                date_str = self._extract_date_from_path(fp)
+                import pyarrow.parquet as pq
+                existing = set(pq.read_schema(fp).names)
+                cols_to_read = ["date", "symbol"] + [f for f in factor_names if f in existing]
+
+                if len(cols_to_read) <= 2:
+                    continue  # 没有任何需要的因子在这个文件中
+
+                df = pd.read_parquet(fp, columns=cols_to_read)
+                if df.empty:
+                    continue
+
+                idx = df.set_index("symbol")
+                raw[date_str] = {f: idx[f].dropna() for f in factor_names if f in idx.columns}
+            except Exception as e:
+                logger.debug("Failed to read %s: %s", fp, e)
+                continue
+
+        # 转置为 date×symbol 面板
+        panels: dict[str, pd.DataFrame] = {}
+        for fname in factor_names:
+            data = {d: ser for d, ser_dict in raw.items() for ser in [ser_dict.get(fname)] if ser is not None}
+            if not data:
+                continue
+            panel = pd.DataFrame(data).T
+            panel.index = pd.to_datetime(panel.index)
+            panel.index.name = "date"
+            panel = panel.sort_index().sort_index(axis=1)
+            panels[fname] = panel
+
+        logger.info("Loaded %d factor panels (%d requested)", len(panels), len(factor_names))
+        return panels
+
+    # ── 对齐 ───────────────────────────────────────────────────
+
+    @staticmethod
+    def align_panels(
+        factor_panel: pd.DataFrame,
+        close_panel: pd.DataFrame,
+        min_dates: int = 30,
+        min_stocks: int = 10,
+    ) -> tuple[pd.DataFrame, pd.DataFrame] | tuple[None, None]:
+        """
+        对齐因子面板和收益面板，只保留共有的日期和股票。
+
+        Args:
+            factor_panel: 因子面板
+            close_panel: 收盘价面板（从中计算收益率）
+            min_dates: 最少交易日数
+            min_stocks: 最少股票数
+
+        Returns:
+            (aligned_factor, aligned_close) 或 (None, None) 如果数据不足
+        """
+        if factor_panel.empty or close_panel.empty:
+            return None, None
+
+        common_dates = factor_panel.index.intersection(close_panel.index)
+        common_stocks = factor_panel.columns.intersection(close_panel.columns)
+
+        if len(common_dates) < min_dates or len(common_stocks) < min_stocks:
+            logger.debug("Data insufficient: %d dates, %d stocks (min %d dates, %d stocks)",
+                         len(common_dates), len(common_stocks), min_dates, min_stocks)
+            return None, None
+
+        fp = factor_panel.loc[common_dates, common_stocks]
+        cp = close_panel.loc[common_dates, common_stocks]
+
+        # 过滤掉因子值过少的日期
+        valid_dates = fp.notna().sum(axis=1) >= min_stocks
+        if valid_dates.sum() < min_dates:
+            return None, None
+
+        fp = fp.loc[valid_dates]
+        cp = cp.loc[valid_dates]
+
+        return fp, cp
+
+    # ── 辅助 ───────────────────────────────────────────────────
+
+    @staticmethod
+    def _extract_hive_date(filepath: str) -> str:
+        """从 Hive 分区路径提取日期: .../date=YYYY-MM-DD/..."""
+        parts = filepath.split("date=")
+        if len(parts) >= 2:
+            return parts[1].split("/")[0]
+        raise ValueError(f"Cannot extract Hive date from: {filepath}")
+
+    @staticmethod
+    def _extract_date_from_path(filepath: str) -> str:
+        """从 parquet 路径提取日期: .../YYYY/YYYY-MM-DD/factors.parquet"""
+        parts = Path(filepath).parts
+        for p in parts:
+            if len(p) == 10 and p[4] == "-" and p[7] == "-":
+                return p
+        raise ValueError(f"Cannot extract date from: {filepath}")
+
+    @staticmethod
+    def _filter_by_date(
+        files: list[str],
+        start_date: str | None,
+        end_date: str | None,
+    ) -> list[str]:
+        """按日期范围过滤文件列表"""
+        if not start_date and not end_date:
+            return files
+
+        result = []
+        for fp in files:
+            try:
+                date_str = DataLoader._extract_date_from_path(fp)
+            except ValueError:
+                continue
+            if start_date and date_str < start_date:
+                continue
+            if end_date and date_str > end_date:
+                continue
+            result.append(fp)
+        return result

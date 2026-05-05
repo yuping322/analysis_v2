@@ -1,0 +1,15 @@
+"""
+analysis_v2.ml — ML 模型层
+
+整合自 autoresearch_ml_joinquant_factor_v2
+- V2: 周度因子组合策略（因子家族、合成、规则、实时预测）
+- V3: 日度 ML 策略（模型训练、滚动回测、组合优化）
+
+入口点:
+    bridge.export_factors_to_csv()  — FactorAPI → ML 数据格式
+    ml_config.MLConfig              — 统一配置
+"""
+
+from analysis_v2.ml.ml_config import MLConfig
+
+__all__ = ["MLConfig"]

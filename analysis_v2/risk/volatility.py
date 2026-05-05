@@ -1,0 +1,200 @@
+"""
+波动率风控模块
+"""
+from typing import Optional
+import numpy as np
+import pandas as pd
+
+from ..indicators import atr
+from ..data import get_stock_daily
+
+
+def compute_volatility_from_prices(prices: pd.Series, high: pd.Series = None, low: pd.Series = None,
+                                    window: int = 20, annualize: bool = True) -> dict:
+    """
+    Pure computation: calculate volatility metrics from price series.
+
+    Args:
+        prices: Close price series.
+        high: High price series (for ATR). Can be None.
+        low: Low price series (for ATR). Can be None.
+        window: Window size for volatility calculation.
+        annualize: Whether to annualize volatility.
+
+    Returns:
+        Dict with volatility, atr, atr_ratio.
+    """
+    if prices.empty or len(prices) < window:
+        return {
+            'volatility': np.nan,
+            'atr': np.nan,
+            'atr_ratio': np.nan
+        }
+
+    returns = prices.pct_change(fill_method=None)
+    volatility = returns.rolling(window=window).std().iloc[-1]
+    if annualize:
+        volatility = volatility * np.sqrt(252)
+
+    atr_value = np.nan
+    atr_ratio = np.nan
+    if high is not None and low is not None and len(high) >= window:
+        atr_value = atr(high, low, prices, window).iloc[-1]
+        atr_ratio = atr_value / prices.iloc[-1] if prices.iloc[-1] > 0 else np.nan
+
+    return {
+        'volatility': volatility,
+        'atr': atr_value,
+        'atr_ratio': atr_ratio
+    }
+
+
+def compute_volatility(
+    symbol: str,
+    window: int = 20,
+    end_date: Optional[str] = None,
+    annualize: bool = True
+) -> dict:
+    """
+    Calculate volatility metrics by fetching data and delegating to pure function.
+
+    Args:
+        symbol: Stock code.
+        window: Window size.
+        end_date: End date.
+        annualize: Whether to annualize.
+
+    Returns:
+        Dict with volatility, atr, atr_ratio.
+    """
+    df = get_stock_daily(symbol, end_date=end_date, count=window + 10)
+
+    if df.empty or len(df) < window:
+        return {
+            'volatility': np.nan,
+            'atr': np.nan,
+            'atr_ratio': np.nan
+        }
+
+    return compute_volatility_from_prices(
+        prices=df['close'],
+        high=df['high'],
+        low=df['low'],
+        window=window,
+        annualize=annualize
+    )
+
+
+def compute_volatility_summary(symbol: str, window: int = 20, end_date: Optional[str] = None) -> dict:
+    """
+    计算波动率汇总信息（兼容接口）
+
+    Args:
+        symbol: 股票代码
+        window: 窗口大小
+        end_date: 结束日期
+
+    Returns:
+        包含 volatility, atr, atr_ratio 的字典
+    """
+    return compute_volatility(symbol=symbol, window=window, end_date=end_date, annualize=True)
+
+
+def compute_volatility_adjusted_position(
+    symbol: str,
+    target_volatility: float = 0.15,
+    end_date: Optional[str] = None
+) -> float:
+    """
+    根据波动率计算建议仓位
+
+    Args:
+        symbol: 股票代码
+        target_volatility: 目标年化波动率
+        end_date: 结束日期
+
+    Returns:
+        建议仓位比例 (0-1)
+    """
+    vol_data = compute_volatility(symbol, end_date=end_date)
+    current_vol = vol_data['volatility']
+
+    if np.isnan(current_vol) or current_vol == 0:
+        return 0.0
+
+    position = target_volatility / current_vol
+    return min(max(position, 0.0), 1.0)
+
+
+def compute_atr_stop_loss_from_prices(
+    close: pd.Series,
+    high: pd.Series,
+    low: pd.Series,
+    multiplier: float = 2.0,
+    window: int = 14,
+) -> dict:
+    """
+    Pure computation: calculate ATR-based stop loss from price series.
+
+    Args:
+        close: Close price series.
+        high: High price series.
+        low: Low price series.
+        multiplier: ATR multiplier.
+        window: ATR window.
+
+    Returns:
+        Dict with stop_loss_price, current_price, atr.
+    """
+    if close.empty:
+        return {
+            'stop_loss_price': np.nan,
+            'current_price': np.nan,
+            'atr': np.nan
+        }
+
+    current_price = close.iloc[-1]
+    atr_value = atr(high, low, close, window).iloc[-1]
+    stop_loss_price = current_price - multiplier * atr_value
+
+    return {
+        'stop_loss_price': stop_loss_price,
+        'current_price': current_price,
+        'atr': atr_value
+    }
+
+
+def compute_atr_stop_loss(
+    symbol: str,
+    multiplier: float = 2.0,
+    window: int = 14,
+    end_date: Optional[str] = None
+) -> dict:
+    """
+    Calculate ATR-based stop loss by fetching data and delegating to pure function.
+
+    Args:
+        symbol: Stock code.
+        multiplier: ATR multiplier.
+        window: ATR window.
+        end_date: End date.
+
+    Returns:
+        Dict with stop_loss_price, current_price, atr.
+    """
+    df = get_stock_daily(symbol, end_date=end_date, count=window + 10)
+
+    if df.empty:
+        return {
+            'stop_loss_price': np.nan,
+            'current_price': np.nan,
+            'atr': np.nan
+        }
+
+    return compute_atr_stop_loss_from_prices(
+        close=df['close'],
+        high=df['high'],
+        low=df['low'],
+        multiplier=multiplier,
+        window=window,
+    )

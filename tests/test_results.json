@@ -1,0 +1,14 @@
+{
+  "passed": 18,
+  "failed": 2,
+  "errors": [
+    [
+      "rsi_extrema_constant_prices",
+      "Found 50 price highs, 0 RSI highs"
+    ],
+    [
+      "empty_schema_consistency",
+      "VolumeBreakoutSignal: missing {'direction', 'metadata', 'strength', 'type', 'date'}; BreakoutSignal: missing {'direction', 'metadata', 'strength', 'type', 'date'}; RSIDivergenceSignal: missing {'direction', 'metadata', 'strength', 'type', 'date'}; GapUpSignal: missing {'direction', 'metadata', 'strength', 'type', 'date'}"
+    ]
+  ]
+}

@@ -1,0 +1,2 @@
+valid=True, issues=[]
+PASS: adapter data validation works

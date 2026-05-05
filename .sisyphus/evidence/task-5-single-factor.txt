@@ -1,0 +1,5 @@
+total_return=0.0000
+sharpe_ratio=0.8660
+max_drawdown=-0.0000
+equity_curve_len=3
+PASS: QA scenario 1 - basic single factor backtest

@@ -1,0 +1,2 @@
+total_return=0.0
+PASS: QA scenario 2 - empty data returns graceful result

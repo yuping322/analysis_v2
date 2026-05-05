@@ -1,0 +1,778 @@
+{
+  "summary": {
+    "total": 47,
+    "passed": 45,
+    "failed": 2
+  },
+  "tests": [
+    {
+      "name": "RSI_normal",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "RSI_all_zeros",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        50.0,
+        50.0,
+        50.0,
+        50.0,
+        50.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "RSI_constant",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        50.0,
+        50.0,
+        50.0,
+        50.0,
+        50.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "RSI_near_zero",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        50.0,
+        50.0,
+        50.0,
+        50.0,
+        50.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "RSI_nan_input",
+      "passed": false,
+      "error": null,
+      "result_sample": [
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "RSI_inf_input",
+      "passed": false,
+      "error": null,
+      "result_sample": [
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "RSI_large_overflow",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        50.0,
+        50.0,
+        50.0,
+        50.0,
+        50.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "RSI_small_diff_precision",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        100.0,
+        100.0,
+        100.0,
+        100.0,
+        100.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "Volatility_normal",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0003414745433093322,
+        0.0003401758195594756,
+        0.0003388844915088228,
+        0.00033760050310535926,
+        0.0003363237988262099
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 20,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "Volatility_all_zeros",
+      "passed": true,
+      "error": null,
+      "result_sample": [],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 50,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "Volatility_constant",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 20,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "Volatility_nan_input",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.006087551722476049,
+        0.0059904759618222775,
+        0.005895707342560321,
+        0.005803173222283989,
+        0.005712803799377351
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 30,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "Volatility_inf_input",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.006087551722495954,
+        0.005990475961842477,
+        0.005895707342580818,
+        0.005803173222304786,
+        0.005712803799398446
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 29,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "Volatility_large_overflow",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 20,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "Volatility_negative",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.023720383739464293,
+        0.02450011198461784,
+        0.025319186858326584,
+        0.02618031913559763,
+        0.027086458755493547
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 20,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "ATR_normal",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        8.653061224489795,
+        8.857142857142858,
+        9.061224489795919,
+        9.26530612244898,
+        9.469387755102042
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 13,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "ATR_flat",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 13,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "ATR_zeros",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 13,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "ATR_nan_input",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        28.5,
+        29.5,
+        30.5,
+        31.5,
+        32.5
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 23,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "ATR_inf_input",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        28.5,
+        29.5,
+        30.5,
+        31.5,
+        32.5
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 24,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "ATR_large_overflow",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        1e+308,
+        1e+308,
+        1e+308,
+        1e+308,
+        1e+308
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 13,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "Parkinson_normal",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.19067862739149508,
+        0.19067862739149508,
+        0.19067862739149508,
+        0.19067862739149508,
+        0.19067862739149508
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 19,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "Parkinson_flat",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 19,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "Parkinson_zeros",
+      "passed": true,
+      "error": null,
+      "result_sample": [],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 100,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "Parkinson_tiny_values",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        21.951956473421735,
+        21.951956473421735,
+        21.951956473421735,
+        21.951956473421735,
+        21.951956473421735
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 19,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "Parkinson_large_overflow",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        4566.006946471721,
+        4566.006946471721,
+        4566.006946471721,
+        4566.006946471721,
+        4566.006946471721
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 19,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "GarmanKlass_normal",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 19,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "GarmanKlass_flat",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.22450692697024,
+        0.22450692697024,
+        0.22450692697024,
+        0.22450692697024,
+        0.22450692697024
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 19,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "GarmanKlass_zeros",
+      "passed": true,
+      "error": null,
+      "result_sample": [],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 100,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "GarmanKlass_large_overflow",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        5254.688144412912,
+        5254.688144412912,
+        5254.688144412912,
+        5254.688144412912,
+        5254.688144412912
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 19,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "GarmanKlass_neg_ratio",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 19,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "MACD_normal",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.7062274084565558,
+        0.7062898693416457,
+        0.7063477043681985,
+        0.7064012560579727,
+        0.7064508415814572
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "MACD_zeros",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "MACD_constant",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "MACD_nan_input",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        6.981978101609286,
+        6.983312758227527,
+        6.984548597364608,
+        6.985692931761292,
+        6.986752533561997
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 10,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "MACD_inf_input",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        6.981978101609286,
+        6.983312758227527,
+        6.984548597364608,
+        6.985692931761292,
+        6.986752533561997
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 10,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "MACD_large_overflow",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "MACD_small_diff_precision",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        6.991882628426538e-10,
+        6.992593171162298e-10,
+        6.993161605350906e-10,
+        6.993730039539514e-10,
+        6.994298473728122e-10
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "MACD_negative",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        -10.593411126848341,
+        -10.59434804012485,
+        -10.595215565523091,
+        -10.596018840869721,
+        -10.596762623721823
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 0,
+      "inf_count": 0,
+      "total_count": 100
+    },
+    {
+      "name": "DownsideRisk_normal",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 20,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "DownsideRisk_constant",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 20,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "DownsideRisk_zeros",
+      "passed": true,
+      "error": null,
+      "result_sample": [],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 50,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "DownsideRisk_nan",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 30,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "VaR_normal",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0018742394514234145,
+        0.0018707332477607955,
+        0.0018672401379588258,
+        0.0018637600488055797,
+        0.0018602929076343216
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 20,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "VaR_constant",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 20,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "VaR_zeros",
+      "passed": true,
+      "error": null,
+      "result_sample": [],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 50,
+      "inf_count": 0,
+      "total_count": 50
+    },
+    {
+      "name": "VaR_nan",
+      "passed": true,
+      "error": null,
+      "result_sample": [
+        0.007487887067075675,
+        0.007432234928023214,
+        0.007377403937344981,
+        0.007323376053923231,
+        0.007270133761300239
+      ],
+      "has_nan_in_tail": false,
+      "has_inf_in_tail": false,
+      "nan_count": 30,
+      "inf_count": 0,
+      "total_count": 50
+    }
+  ]
+}

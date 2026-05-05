@@ -1,0 +1,344 @@
+"""统一表达式函数实现 — 所有表达式引擎共享的单一函数库。"""
+
+from typing import Any, Tuple, Union
+
+import numpy as np
+import pandas as pd
+
+from ..indicators import (
+    adx as _ind_adx,
+    atr as _ind_atr,
+    boll as _ind_boll,
+    cci as _ind_cci,
+    kdj as _ind_kdj,
+    macd as _ind_macd,
+    obv as _ind_obv,
+    rsi as _ind_rsi,
+    wr as _ind_wr,
+)
+
+
+def _to_scalar(v: Any) -> Any:
+    """从 Series 中解包标量（兼容多引擎调用约定）。"""
+    if isinstance(v, pd.Series):
+        return v.iloc[0] if len(v) > 0 else v
+    return v
+
+
+def _ensure_series(v: Any) -> pd.Series:
+    """确保输入为 pd.Series。"""
+    if isinstance(v, pd.Series):
+        return v
+    return pd.Series(v)
+
+
+# ── 移动平均 ──
+
+def SMA(series: pd.Series, timeperiod: int = 30) -> pd.Series:
+    timeperiod = int(_to_scalar(timeperiod))
+    return series.rolling(window=timeperiod, min_periods=1).mean()
+
+
+def MA(series: pd.Series, timeperiod: int = 30) -> pd.Series:
+    return SMA(series, timeperiod)
+
+
+def EMA(series: pd.Series, span: int = 30) -> pd.Series:
+    span = int(_to_scalar(span))
+    return series.ewm(span=span, adjust=False).mean()
+
+
+def DMA(series: pd.Series, alpha: Union[float, pd.Series]) -> pd.Series:
+    if isinstance(alpha, (int, float)):
+        return series.ewm(alpha=alpha, adjust=False).mean()
+    alpha_array = np.array(alpha)
+    alpha_array[np.isnan(alpha_array)] = 1.0
+    result = np.zeros(len(series))
+    series_array = series.values if isinstance(series, pd.Series) else series
+    result[0] = series_array[0]
+    for i in range(1, len(series_array)):
+        result[i] = alpha_array[i] * series_array[i] + (1 - alpha_array[i]) * result[i - 1]
+    if isinstance(series, pd.Series):
+        return pd.Series(result, index=series.index)
+    return result
+
+
+# ── 滚动聚合 ──
+
+def SUM(series: pd.Series, n: int = 5) -> pd.Series:
+    n = int(_to_scalar(n))
+    return series.rolling(window=n, min_periods=1).sum()
+
+
+def STD(series: pd.Series, n: int = 5) -> pd.Series:
+    n = int(_to_scalar(n))
+    return series.rolling(window=n, min_periods=1).std()
+
+
+def AVE(series: pd.Series, n: int = 5) -> pd.Series:
+    n = int(_to_scalar(n))
+    return series.rolling(window=n, min_periods=1).mean()
+
+
+def HHV(series: pd.Series, n: int = 5) -> pd.Series:
+    n = int(_to_scalar(n))
+    return series.rolling(window=n, min_periods=1).max()
+
+
+def LLV(series: pd.Series, n: int = 5) -> pd.Series:
+    n = int(_to_scalar(n))
+    return series.rolling(window=n, min_periods=1).min()
+
+
+# ── 引用 / 移位 / 差分 ──
+
+def REF(series: pd.Series, n: int = 1) -> pd.Series:
+    n = int(_to_scalar(n))
+    return series.shift(n)
+
+
+def DIFF(series: pd.Series, n: int = 1) -> pd.Series:
+    n = int(_to_scalar(n))
+    series = _ensure_series(series)
+    return series.diff(n)
+
+
+def SLOPE(series: pd.Series, n: int) -> pd.Series:
+    n = int(_to_scalar(n))
+    series = _ensure_series(series)
+
+    def _slope(x):
+        if len(x) < 2:
+            return 0.0
+        return np.polyfit(range(len(x)), x, deg=1)[0]
+
+    return series.rolling(window=n).apply(_slope, raw=True)
+
+
+# ── 条件 / 计数 ──
+
+def COUNT(condition, n: int = 5):
+    n = int(_to_scalar(n))
+    condition = _ensure_series(condition)
+    return condition.rolling(window=n, min_periods=1).sum()
+
+
+def EVERY(condition, n: int = 5):
+    n = int(_to_scalar(n))
+    condition = _ensure_series(condition)
+    return condition.rolling(window=n, min_periods=1).apply(lambda x: np.all(x), raw=True)
+
+
+def EXIST(condition, n: int = 5):
+    n = int(_to_scalar(n))
+    condition = _ensure_series(condition)
+    return condition.rolling(window=n, min_periods=1).apply(lambda x: np.any(x), raw=True)
+
+
+def BARSLAST(condition):
+    condition = _ensure_series(condition)
+    idx = np.arange(len(condition))
+    true_idx = np.where(condition.values, idx, -1)
+    last_true = np.maximum.accumulate(true_idx)
+    result = np.where(last_true >= 0, idx - last_true, len(condition))
+    return pd.Series(result, index=condition.index)
+
+
+def BARSLASTCOUNT(condition):
+    condition = _ensure_series(condition)
+    result = np.zeros(len(condition), dtype=int)
+    count = 0
+    for i in range(len(condition)):
+        if condition.iloc[i]:
+            count += 1
+            result[i] = count
+        else:
+            count = 0
+            result[i] = 0
+    return pd.Series(result, index=condition.index)
+
+
+# ── 交叉 / 方向 ──
+
+def CROSS(x, y):
+    x, y = _ensure_series(x), _ensure_series(y)
+    return (x > y) & (x.shift(1) <= y.shift(1))
+
+
+def UP(series, n: int = 1):
+    n = int(_to_scalar(n))
+    series = _ensure_series(series)
+    return series > series.shift(n)
+
+
+def DOWN(series, n: int = 1):
+    n = int(_to_scalar(n))
+    series = _ensure_series(series)
+    return series < series.shift(n)
+
+
+# ── 条件选择 ──
+
+def IF(condition, true_value, false_value=0):
+    condition = _ensure_series(condition)
+    return pd.Series(
+        np.where(condition, true_value, false_value), index=condition.index
+    )
+
+
+def BETWEEN(series, lower, upper):
+    series = _ensure_series(series)
+    return (series >= lower) & (series <= upper)
+
+
+# ── 元素级数学 ──
+
+def MAX(series1, series2):
+    if isinstance(series1, pd.Series) and isinstance(series2, pd.Series):
+        return series1.combine(series2, max)
+    return np.maximum(series1, series2)
+
+
+def MIN(series1, series2):
+    if isinstance(series1, pd.Series) and isinstance(series2, pd.Series):
+        return series1.combine(series2, min)
+    return np.minimum(series1, series2)
+
+
+def ABS(series):
+    series = _ensure_series(series)
+    return series.abs()
+
+
+def SQRT(series):
+    series = _ensure_series(series)
+    return np.sqrt(series)
+
+
+def LN(series):
+    series = _ensure_series(series)
+    return np.log(series)
+
+
+def POW(series, n):
+    series = _ensure_series(series)
+    return np.power(series, n)
+
+
+# ── 技术指标（委托 indicators/ 包） ──
+
+def RSI(series: pd.Series, timeperiod: int = 14) -> pd.Series:
+    timeperiod = int(_to_scalar(timeperiod))
+    return _ind_rsi(series, window=timeperiod)
+
+
+def MACD(
+    series: pd.Series,
+    fastperiod: int = 12,
+    slowperiod: int = 26,
+    signalperiod: int = 9,
+) -> Tuple[pd.Series, pd.Series, pd.Series]:
+    fastperiod = int(_to_scalar(fastperiod))
+    slowperiod = int(_to_scalar(slowperiod))
+    signalperiod = int(_to_scalar(signalperiod))
+    return _ind_macd(series, fast=fastperiod, slow=slowperiod, signal=signalperiod)
+
+
+def ATR(
+    high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14
+) -> pd.Series:
+    timeperiod = int(_to_scalar(timeperiod))
+    return _ind_atr(high, low, close, window=timeperiod)
+
+
+def OBV(close: pd.Series, volume: pd.Series) -> pd.Series:
+    return _ind_obv(close, volume)
+
+
+def BBANDS(
+    series: pd.Series,
+    timeperiod: int = 20,
+    nbdevup: float = 2,
+    nbdevdn: float = 2,
+) -> Tuple[pd.Series, pd.Series, pd.Series]:
+    timeperiod = int(_to_scalar(timeperiod))
+    nbdevup = float(_to_scalar(nbdevup))
+    return _ind_boll(series, window=timeperiod, num_std=nbdevup)
+
+
+def CCI(
+    high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14
+) -> pd.Series:
+    timeperiod = int(_to_scalar(timeperiod))
+    return _ind_cci(high, low, close, window=timeperiod)
+
+
+def ADX(
+    high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14
+) -> pd.Series:
+    timeperiod = int(_to_scalar(timeperiod))
+    return _ind_adx(high, low, close, window=timeperiod)
+
+
+def KDJ(
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    n: int = 9,
+    m1: int = 3,
+    m2: int = 3,
+) -> Tuple[pd.Series, pd.Series, pd.Series]:
+    n = int(_to_scalar(n))
+    m1 = int(_to_scalar(m1))
+    m2 = int(_to_scalar(m2))
+    return _ind_kdj(high, low, close, n=n, m1=m1, m2=m2)
+
+
+def WR(
+    high: pd.Series, low: pd.Series, close: pd.Series, timeperiod: int = 14
+) -> pd.Series:
+    timeperiod = int(_to_scalar(timeperiod))
+    return _ind_wr(high, low, close, window=timeperiod)
+
+
+# ── 函数注册表（供 ExpressionFactor 和 formula/ 使用） ──
+
+EXPRESSION_FUNCS = {
+    "SMA": SMA,
+    "MA": MA,
+    "EMA": EMA,
+    "REF": REF,
+    "HHV": HHV,
+    "LLV": LLV,
+    "SUM": SUM,
+    "AVE": AVE,
+    "STD": STD,
+    "COUNT": COUNT,
+    "EVERY": EVERY,
+    "EXIST": EXIST,
+    "CROSS": CROSS,
+    "UP": UP,
+    "DOWN": DOWN,
+    "IF": IF,
+    "BETWEEN": BETWEEN,
+    "MAX": MAX,
+    "MIN": MIN,
+    "BARSLAST": BARSLAST,
+    "BARSLASTCOUNT": BARSLASTCOUNT,
+    "DIFF": DIFF,
+    "SLOPE": SLOPE,
+    "ABS": ABS,
+    "SQRT": SQRT,
+    "LN": LN,
+    "POW": POW,
+    "DMA": DMA,
+    "RSI": RSI,
+    "MACD": MACD,
+    "ATR": ATR,
+    "OBV": OBV,
+    "BBANDS": BBANDS,
+    "CCI": CCI,
+    "ADX": ADX,
+    "KDJ": KDJ,
+    "WR": WR,
+}

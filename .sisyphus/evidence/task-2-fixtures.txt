@@ -1,0 +1,1 @@
+PASS: all fixtures generate valid data

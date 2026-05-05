@@ -1,0 +1,95 @@
+"""数据标准化管道 — 将 adapter 返回的 DataFrame 转为存储格式
+
+用法:
+    normalizer = DataNormalizer()
+    df = normalizer.normalize(table_name, raw_df, context={"symbol": "000001"})
+"""
+
+from __future__ import annotations
+
+import logging
+
+import pandas as pd
+
+from .schemas import get_table_schema
+
+logger = logging.getLogger(__name__)
+
+
+class DataNormalizer:
+    """标准化从 adapter 获取的数据，匹配目标表 schema。"""
+
+    @staticmethod
+    def normalize(
+        table_name: str,
+        df: pd.DataFrame,
+        context: dict[str, str] | None = None,
+    ) -> pd.DataFrame:
+        """将 DataFrame 标准化为存储格式。
+
+        Args:
+            table_name: 目标表名
+            df: 原始 DataFrame（来自 adapter）
+            context: 补充的上下文信息 {"symbol": ..., "date": ..., "index_code": ...}
+
+        Returns:
+            标准化后的 DataFrame，列和类型匹配目标 schema
+        """
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        schema_def = get_table_schema(table_name)
+        if schema_def is None:
+            raise ValueError(f"Unknown table: {table_name}")
+
+        context = context or {}
+        result = df.copy()
+
+        # 1. DatetimeIndex → date 列
+        if isinstance(result.index, pd.DatetimeIndex):
+            result = result.reset_index()
+            if "date" in result.columns:
+                result["date"] = result["date"].dt.date
+
+        # 1b. 如果 schema 有 report_date 但源数据只有 date，自动重命名
+        if "report_date" in schema_def.schema and "date" in result.columns and "report_date" not in result.columns:
+            result = result.rename(columns={"date": "report_date"})
+
+        # 2. 从上下文补全缺失的 PK 列
+        for pk_col in schema_def.primary_key:
+            if pk_col not in result.columns and pk_col in context:
+                result[pk_col] = context[pk_col]
+
+        # 3. 补全缺失的其它列（用 pd.NA 填充）
+        for col in schema_def.schema:
+            if col not in result.columns:
+                result[col] = pd.NA
+
+        # 4. 只保留 schema 中定义的列
+        valid_cols = list(schema_def.schema.keys())
+        result = result[[c for c in valid_cols if c in result.columns]]
+
+        # 5. 日期列类型转换
+        for col in result.columns:
+            target = schema_def.schema[col]
+            if target in ("date", "timestamp", "datetime"):
+                try:
+                    result[col] = pd.to_datetime(result[col], errors="coerce")
+                except Exception:
+                    pass
+            elif target in ("float64", "float32"):
+                result[col] = pd.to_numeric(result[col], errors="coerce").astype("float64")
+            elif target in ("int64", "int32"):
+                result[col] = pd.to_numeric(result[col], errors="coerce").astype("Int64")
+            elif target == "bool":
+                result[col] = result[col].astype(bool)
+            elif target == "string":
+                # 先保留原始 NA 再转换为字符串，避免把 NA 变成 "nan"
+                result[col] = result[col].where(result[col].notna(), pd.NA).astype("string")
+
+        # 6. 去重
+        pk_cols = [c for c in schema_def.primary_key if c in result.columns]
+        if pk_cols:
+            result = result.drop_duplicates(subset=pk_cols, keep="last")
+
+        return result.reset_index(drop=True)

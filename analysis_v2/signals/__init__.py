@@ -1,0 +1,290 @@
+"""
+Signals 模块 - 信号检测
+
+信号是择时用的离散值，如金叉、死叉、突破、背离等。
+"""
+
+from .base import SignalBase, SignalDetector
+
+from .cross import MACrossSignal, MACDSignal, RSISignal, EMACrossSignal, VMACDCrossSignal
+from .breakthrough import (
+    BreakoutSignal, BollingerBreakoutSignal, VolumeBreakoutSignal,
+    HighLowSignal,
+)
+from .divergence import RSIDivergenceSignal, MACDDivergenceSignal
+from .extreme import BIASExtremeSignal, KDJSignal, WRSignal, CCISignal
+from .rsrs import RSSRSSignal, RSSRSIndexSignal
+from .sentiment import (
+    CrowdingRatioSignal,
+    GISISignal,
+    FedModelSignal,
+    GrahamIndexSignal,
+    BelowNetRatioSignal,
+    NewHighRatioSignal,
+    compute_crowding_ratio,
+    compute_gisi,
+    compute_fed_model,
+    compute_graham_index,
+    compute_below_net_ratio,
+    compute_new_high_ratio,
+    get_all_sentiment_indicators,
+)
+from .patterns import (
+    GoldenCrossSignal,
+    DeathCrossSignal,
+    GapUpSignal,
+    GapDownSignal,
+    ThreeRisingCandlesSignal,
+    ThreeFallingCandlesSignal,
+    BullishCandleSignal,
+)
+from .regime import RegimeVolatilitySignal, RegimeTrendSignal
+from .candlestick import (
+    DojiSignal, HammerSignal, HangingManSignal, ShootingStarSignal,
+    InvertedHammerSignal, EngulfingSignal, HaramiSignal,
+    MorningStarSignal, EveningStarSignal, PiercingLineSignal,
+    DarkCloudCoverSignal, ThreeWhiteBlackSignal,
+)
+from .trend_signals import (
+    ADXTrendSignal, DMICrossSignal, SARReversalSignal, TRIXSignal,
+    AroonSignal, SuperTrendSignal, IchimokuSignal, DonchianChannelSignal,
+)
+from .volume_signals import (
+    OBVDivergenceSignal, MFIExtremeSignal, CMFSignal,
+    VolumePriceTrendSignal, AccumDistSignal, VolumeClimaxSignal,
+    VolumeRatioSignal, TurnoverAnomalySignal,
+)
+from .support_resistance import (
+    SupportBounceSignal, ResistanceBreakSignal,
+    PivotPointSignal, FibonacciRetraceSignal, RoundNumberSignal,
+)
+from .multi_timeframe import (
+    MTFCrossSignal, MTFRSISignal, MTFMACDSignal, MTFBollingerSignal,
+)
+from .fundamental import (
+    PEGSignal, PERatioSignal, PBRatioSignal, ROEExtremeSignal,
+    EarningsSurpriseSignal, CashFlowQualitySignal, FinancialHealthSignal,
+)
+from .events import (
+    EarningsCalendarSignal, DividendExDateSignal, RestrictedUnlockSignal,
+    ShareRepurchaseSignal, EquityPledgeSignal, CorpActionSignal,
+)
+from .cross_sectional import (
+    IndustryMomentumSignal, SectorRelativeSignal, LimitUpDownSignal,
+    NorthFlowSignal, InstitutionalFlowSignal,
+)
+from .smart_money import (
+    DragonTigerSignal, BlockDealSignal, MarginBalanceSignal,
+    NorthFlowStockSignal, InstitutionalHoldingSignal, InsiderTradeSignal,
+)
+from .market_breadth import (
+    AdvanceDeclineSignal, McClellanOscSignal, StocksAboveMASignal,
+    NewHighLowRatioSignal, MarketBreadthThrust, TRINSignal,
+)
+from .volatility_signals import (
+    VolatilityRegimeSignal, VIXStyleSignal, VolatilityTermSignal,
+    RVOLSignal, VolatilityBreakoutSignal, TailRiskSignal,
+)
+from .calendar import (
+    MonthEffectSignal, WeekdayEffectSignal, PreHolidaySignal,
+    ExpirationDaySignal, SeasonalPatternSignal,
+)
+from .hedging import (
+    PairsCointegrationSignal, SpreadMeanReversionSignal, RatioSpreadSignal,
+    SectorHedgeSignal, BetaHedgeSignal,
+)
+from .composite import (
+    MultiSignalConfirmSignal, FactorScoreSignal, RegimeConditionalSignal,
+    RiskBudgetSignal, EnsembleSignal,
+)
+
+# 分钟/日内信号
+from .intraday_signals import (
+    IntradayVWAPSignal,
+    IntradayMomentumSignal,
+    VolumeProfileSignal,
+    IntradayBreakoutSignal,
+    IntradayMTFSignal,
+    IntradayOpeningGapSignal,
+    IntradayVolumeSpikeSignal,
+    IntradayTimePatternSignal,
+    IntradayPullbackSignal,
+    IntradayAmihudLiquiditySignal,
+)
+from .minute_signals import (
+    MinuteMACrossSignal,
+    MinuteRSISignal,
+    MinuteMACDSignal,
+    MinuteBollingerBreakoutSignal,
+    MinuteVolumeBreakoutSignal,
+)
+
+__all__ = [
+    "SignalBase",
+    "SignalDetector",
+    # Cross 信号
+    "MACrossSignal",
+    "MACDSignal",
+    "RSISignal",
+    "EMACrossSignal",
+    "VMACDCrossSignal",
+    # Breakthrough 信号
+    "BreakoutSignal",
+    "BollingerBreakoutSignal",
+    "VolumeBreakoutSignal",
+    "HighLowSignal",
+    # Divergence 信号
+    "RSIDivergenceSignal",
+    "MACDDivergenceSignal",
+    # Extreme 信号
+    "BIASExtremeSignal",
+    "KDJSignal",
+    "WRSignal",
+    "CCISignal",
+    # RSRS 信号
+    "RSSRSSignal",
+    "RSSRSIndexSignal",
+    # 市场情绪信号
+    "CrowdingRatioSignal",
+    "GISISignal",
+    "FedModelSignal",
+    "GrahamIndexSignal",
+    "BelowNetRatioSignal",
+    "NewHighRatioSignal",
+    "compute_crowding_ratio",
+    "compute_gisi",
+    "compute_fed_model",
+    "compute_graham_index",
+    "compute_below_net_ratio",
+    "compute_new_high_ratio",
+    "get_all_sentiment_indicators",
+    # K线形态信号 (基础)
+    "GoldenCrossSignal",
+    "DeathCrossSignal",
+    "GapUpSignal",
+    "GapDownSignal",
+    "ThreeRisingCandlesSignal",
+    "ThreeFallingCandlesSignal",
+    "BullishCandleSignal",
+    # Regime 信号
+    "RegimeVolatilitySignal",
+    "RegimeTrendSignal",
+    # K线形态信号 (高级)
+    "DojiSignal",
+    "HammerSignal",
+    "HangingManSignal",
+    "ShootingStarSignal",
+    "InvertedHammerSignal",
+    "EngulfingSignal",
+    "HaramiSignal",
+    "MorningStarSignal",
+    "EveningStarSignal",
+    "PiercingLineSignal",
+    "DarkCloudCoverSignal",
+    "ThreeWhiteBlackSignal",
+    # 趋势信号
+    "ADXTrendSignal",
+    "DMICrossSignal",
+    "SARReversalSignal",
+    "TRIXSignal",
+    "AroonSignal",
+    "SuperTrendSignal",
+    "IchimokuSignal",
+    "DonchianChannelSignal",
+    # 成交量/资金流信号
+    "OBVDivergenceSignal",
+    "MFIExtremeSignal",
+    "CMFSignal",
+    "VolumePriceTrendSignal",
+    "AccumDistSignal",
+    "VolumeClimaxSignal",
+    "VolumeRatioSignal",
+    "TurnoverAnomalySignal",
+    # 支撑阻力信号
+    "SupportBounceSignal",
+    "ResistanceBreakSignal",
+    "PivotPointSignal",
+    "FibonacciRetraceSignal",
+    "RoundNumberSignal",
+    # 多周期信号
+    "MTFCrossSignal",
+    "MTFRSISignal",
+    "MTFMACDSignal",
+    "MTFBollingerSignal",
+    # 基本面信号
+    "PEGSignal",
+    "PERatioSignal",
+    "PBRatioSignal",
+    "ROEExtremeSignal",
+    "EarningsSurpriseSignal",
+    "CashFlowQualitySignal",
+    "FinancialHealthSignal",
+    # 事件信号
+    "EarningsCalendarSignal",
+    "DividendExDateSignal",
+    "RestrictedUnlockSignal",
+    "ShareRepurchaseSignal",
+    "EquityPledgeSignal",
+    "CorpActionSignal",
+    # 截面信号
+    "IndustryMomentumSignal",
+    "SectorRelativeSignal",
+    "LimitUpDownSignal",
+    "NorthFlowSignal",
+    "InstitutionalFlowSignal",
+    # 聪明钱信号
+    "DragonTigerSignal",
+    "BlockDealSignal",
+    "MarginBalanceSignal",
+    "NorthFlowStockSignal",
+    "InstitutionalHoldingSignal",
+    "InsiderTradeSignal",
+    # 市场广度信号
+    "AdvanceDeclineSignal",
+    "McClellanOscSignal",
+    "StocksAboveMASignal",
+    "NewHighLowRatioSignal",
+    "MarketBreadthThrust",
+    "TRINSignal",
+    # 波动率信号
+    "VolatilityRegimeSignal",
+    "VIXStyleSignal",
+    "VolatilityTermSignal",
+    "RVOLSignal",
+    "VolatilityBreakoutSignal",
+    "TailRiskSignal",
+    # 日历信号
+    "MonthEffectSignal",
+    "WeekdayEffectSignal",
+    "PreHolidaySignal",
+    "ExpirationDaySignal",
+    "SeasonalPatternSignal",
+    # 对冲/配对信号
+    "PairsCointegrationSignal",
+    "SpreadMeanReversionSignal",
+    "RatioSpreadSignal",
+    "SectorHedgeSignal",
+    "BetaHedgeSignal",
+    # 复合/集成信号
+    "MultiSignalConfirmSignal",
+    "FactorScoreSignal",
+    "RegimeConditionalSignal",
+    "RiskBudgetSignal",
+    "EnsembleSignal",
+    # 分钟/日内信号
+    "IntradayVWAPSignal",
+    "IntradayMomentumSignal",
+    "VolumeProfileSignal",
+    "IntradayBreakoutSignal",
+    "IntradayMTFSignal",
+    "IntradayOpeningGapSignal",
+    "IntradayVolumeSpikeSignal",
+    "IntradayTimePatternSignal",
+    "IntradayPullbackSignal",
+    "IntradayAmihudLiquiditySignal",
+    "MinuteMACrossSignal",
+    "MinuteRSISignal",
+    "MinuteMACDSignal",
+    "MinuteBollingerBreakoutSignal",
+    "MinuteVolumeBreakoutSignal",
+]

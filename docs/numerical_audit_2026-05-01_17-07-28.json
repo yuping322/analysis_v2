@@ -1,0 +1,88 @@
+{
+  "timestamp": "2026-05-01_17-07-28",
+  "summary": {
+    "total_audits": 8,
+    "passed": 5,
+    "warnings": 3,
+    "status": "warning"
+  },
+  "results": [
+    {
+      "function": "safe_divide_pattern",
+      "passed": 9,
+      "failed": 2,
+      "total": 11,
+      "issues": [
+        {
+          "test": "divide by zero",
+          "error": "Exception: division by zero"
+        },
+        {
+          "test": "inf in numerator",
+          "error": "Expected Inf but got nan"
+        }
+      ],
+      "status": "warning"
+    },
+    {
+      "function": "log_operations",
+      "tested_values": [
+        0,
+        -1,
+        1e-300,
+        1,
+        10,
+        Infinity,
+        NaN
+      ],
+      "issues": [],
+      "status": "passed"
+    },
+    {
+      "function": "variance_std",
+      "issues": [],
+      "status": "passed"
+    },
+    {
+      "function": "rolling_window",
+      "issues": [],
+      "status": "passed"
+    },
+    {
+      "function": "momentum_safe_divide_pattern",
+      "issues": [
+        {
+          "type": "safe_divide_failure",
+          "input": [
+            Infinity,
+            10
+          ],
+          "expected": Infinity,
+          "got": NaN
+        }
+      ],
+      "status": "warning"
+    },
+    {
+      "function": "covariance_calculations",
+      "issues": [
+        {
+          "test": "single_asset",
+          "type": "covariance_exception",
+          "error": "Input must be 1- or 2-d."
+        }
+      ],
+      "status": "warning"
+    },
+    {
+      "function": "comparison_operators",
+      "issues": [],
+      "status": "passed"
+    },
+    {
+      "function": "overflow_underflow",
+      "issues": [],
+      "status": "passed"
+    }
+  ]
+}

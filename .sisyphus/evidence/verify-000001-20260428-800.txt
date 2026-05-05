@@ -1,0 +1,42 @@
+
+🔍 实时因子验证: 000001 20260428 (max_ticks=800)
+============================================================
+
+📊  阶段一: 跑数据库 Baseline...
+     Baseline 完成: 80 个分钟信号, 213 个日线信号 (3.2s)
+
+🔄  阶段二: 增量回放...
+     回放完成: 53 根 bar (2.9s)
+
+⚖️   阶段三: 对比验证...
+
+============================================================
+  实时因子验证对比报告
+  000001  20260428
+============================================================
+
+  Baseline 信号数: 293
+  Replay   信号数: 226
+  匹配 (MATCH):   39
+  差异 (MISMATCH): 2
+  Baseline 独有:   11
+  Replay 独有:     2
+
+  ── 差异明细 ──
+    [minute] minute_ma_cross-buy: 仅 Baseline 存在 (buy/0.30)
+    [minute] minute_bollinger_breakout-sell: 仅 Baseline 存在 (sell/0.76)
+    [minute] minute_rsi-sell: 仅 Baseline 存在 (sell/0.33)
+    [minute] minute_volume_breakout-buy: 仅 Baseline 存在 (buy/0.30)
+    [minute] intraday_momentum-buy: 仅 Baseline 存在 (buy/0.50)
+    [minute] intraday_mtf-sell: 仅 Baseline 存在 (sell/0.70)
+    [minute] volume_profile-buy: BL(buy/0.31) ≠ RP(buy/0.30)
+    [minute] minute_volume_breakout-sell: 仅 Baseline 存在 (sell/0.37)
+    [minute] intraday_momentum-sell: 仅 Baseline 存在 (sell/0.80)
+    [minute] intraday_breakout-sell: 仅 Baseline 存在 (sell/0.30)
+    [minute] intraday_breakout-buy: 仅 Baseline 存在 (buy/0.30)
+    [minute] intraday_volume_spike-sell: 仅 Baseline 存在 (sell/0.30)
+    [daily] aroon_signal-buy: BL(buy/1.00) ≠ RP(buy/0.87)
+    [daily] ma_cross-buy: 仅 Replay 存在 (buy/1.00)
+    [daily] volume_breakout-sell: 仅 Replay 存在 (sell/1.00)
+
+============================================================

@@ -1,0 +1,1226 @@
+"""数据采集器 — Router 下载原始数据 → 持久化 Parquet 存储
+
+Usage:
+    # 每日增量（推荐）
+    python -m analysis_v2.data_fetch.cli --date 2026-04-28
+
+    # 指定区间
+    python -m analysis_v2.data_fetch.cli --start 2026-03-01 --end 2026-03-15
+
+    # 全量回填
+    python -m analysis_v2.data_fetch.cli --backfill --years 5
+
+    # 只处理指定表
+    python -m analysis_v2.data_fetch.cli --date 2026-04-28 --table stock_daily
+
+    # 强制刷新
+    python -m analysis_v2.data_fetch.cli --date 2026-04-28 --force
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Callable, Dict, List, Optional
+
+import pandas as pd
+
+from ..data.abstract_data_source import DataSourceContext
+from ..core.config import INDICES
+from .normalizers import DataNormalizer
+from ..store import StoreManager
+from .schemas import TABLES, get_table_schema, get_provider_method
+from .schemas import list_tables, list_tables_by_frequency, list_tables_by_ttl
+from .config import (
+    DEFAULT_BASE_DIR,
+    DEFAULT_ADJUST,
+    FETCH_MAX_WORKERS,
+    BACKFILL_MAX_WORKERS,
+    BACKFILL_YEARS,
+    DEFAULT_COUNT_FALLBACK,
+    FETCH_TRADING_DAYS_PER_YEAR,
+    INDUSTRY_LEVEL,
+    INDEX_VALUATION_CODES,
+    CORE_TABLES,
+)
+
+logger = logging.getLogger(__name__)
+
+_ALL_TABLES = frozenset(list_tables())
+
+
+@dataclass
+class FetchContext:
+    """统一的 fetch 上下文参数。"""
+
+    symbols: list[str]
+    start_date: Optional[datetime]
+    end_date: datetime
+    force: bool
+
+    @property
+    def is_single_day(self) -> bool:
+        return self.start_date is not None and self.start_date == self.end_date
+
+    @property
+    def end_date_str(self) -> str:
+        return self.end_date.strftime("%Y-%m-%d")
+
+    @property
+    def start_date_str(self) -> Optional[str]:
+        return self.start_date.strftime("%Y-%m-%d") if self.start_date else None
+
+
+TableHandler = Callable[[Any, FetchContext], int]
+_table_handlers: Dict[str, TableHandler] = {}
+
+
+def register_handler(table_name: str):
+    """装饰器注册表处理函数。"""
+
+    def decorator(fn: TableHandler):
+        _table_handlers[table_name] = fn
+        return fn
+
+    return decorator
+
+
+class DataFetcher:
+    def __init__(self, base_dir: str = DEFAULT_BASE_DIR):
+        self._manager = StoreManager(base_dir, table_registry=TABLES)
+        self._ds = DataSourceContext.get_data_source()
+        self._normalizer = DataNormalizer()
+
+    def _upsert_write(self, table_name: str, data: pd.DataFrame) -> None:
+        if data is None or data.empty:
+            return
+        schema_def = get_table_schema(table_name)
+        partition_col = schema_def.partition_by
+
+        if partition_col is None:
+            self._upsert_write_meta(table_name, data)
+            return
+
+        # 补全缺失的 schema 列（确保主键列存在）
+        for col in schema_def.schema:
+            if col not in data.columns:
+                data[col] = None
+
+        for pv in data[partition_col].unique():
+            if pd.isna(pv):
+                continue
+            str_pv = str(pv)
+            existing = self._manager.read(table_name, where={partition_col: str_pv})
+            # 补全已存在数据的缺失列
+            for col in schema_def.schema:
+                if col not in existing.columns:
+                    existing[col] = None
+            new_part = data[data[partition_col] == pv]
+            merged = pd.concat([existing, new_part], ignore_index=True)
+            merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
+            self._manager.write(table_name, merged, partition_value=str_pv)
+
+    def _upsert_write_meta(self, table_name: str, data: pd.DataFrame) -> None:
+        schema_def = get_table_schema(table_name)
+        existing = self._manager.read(table_name)
+        for col in schema_def.schema:
+            if col not in data.columns:
+                data[col] = None
+            if col not in existing.columns:
+                existing[col] = None
+        # 只保留 schema 定义的列，丢弃 __index_level_0__ 等污染列
+        keep_cols = list(schema_def.schema.keys())
+        existing = existing[[c for c in keep_cols if c in existing.columns]]
+        data = data[[c for c in keep_cols if c in data.columns]]
+        merged = pd.concat([existing, data], ignore_index=True)
+        merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
+        self._manager.write_meta(table_name, merged)
+
+    def _should_skip(self, table_name: str, ctx: FetchContext) -> bool:
+        """判断是否需要跳过（已有数据且不强制刷新）。"""
+        if ctx.force:
+            return False
+        schema = get_table_schema(table_name)
+        if not schema.partition_by or not ctx.is_single_day:
+            # 非分区表或范围查询不跳过
+            return self._manager.exists(table_name) if not schema.partition_by else False
+        return self._manager.has_partition(table_name, ctx.end_date_str)
+
+    def _date_range_to_count(
+        self, start_date: Optional[datetime], end_date: datetime,
+    ) -> int:
+        """日期范围估算交易日数（API count 参数）。"""
+        if start_date is None:
+            return DEFAULT_COUNT_FALLBACK
+        delta = end_date - start_date
+        years = delta.days / 365.25
+        return max(DEFAULT_COUNT_FALLBACK, int(years * FETCH_TRADING_DAYS_PER_YEAR + 100))
+
+    def _flatten_symbol_dict(
+        self, data: dict[str, pd.DataFrame], table_name: str
+    ) -> pd.DataFrame:
+        """将 {symbol: DataFrame} 展平为单表，重置索引添加 symbol 列。"""
+        frames = []
+        for sym, df in data.items():
+            if df is None or df.empty:
+                continue
+            flat = df.reset_index()
+            flat["symbol"] = sym
+            frames.append(flat)
+        if not frames:
+            return pd.DataFrame()
+        return pd.concat(frames, ignore_index=True)
+
+    @register_handler("stock_daily")
+    def _fetch_stock_daily(self, ctx: FetchContext) -> int:
+        if self._should_skip("stock_daily", ctx):
+            logger.info("stock_daily %s already cached, skip", ctx.end_date_str)
+            return 0
+        count = self._date_range_to_count(ctx.start_date, ctx.end_date)
+        raw = self._ds.get_stock_daily(
+            ctx.symbols, end_date=ctx.end_date_str, count=count, adjust=DEFAULT_ADJUST
+        )
+        if raw is None:
+            return 0
+        if isinstance(raw, dict):
+            if not raw:
+                return 0
+            normalized = self._flatten_symbol_dict(raw, "stock_daily")
+        else:
+            normalized = self._normalizer.normalize("stock_daily", raw)
+        if ctx.is_single_day:
+            target_date = pd.Timestamp(ctx.end_date.date())
+            filtered = (
+                normalized[normalized["date"] == target_date]
+                if "date" in normalized.columns
+                else normalized
+            )
+            if not filtered.empty:
+                self._upsert_write("stock_daily", filtered)
+                return len(filtered)
+            return 0
+        else:
+            self._upsert_write("stock_daily", normalized)
+            return len(normalized)
+
+    @register_handler("stock_valuation")
+    def _fetch_stock_valuation(self, ctx: FetchContext) -> int:
+        if self._should_skip("stock_valuation", ctx):
+            return 0
+        raw = self._ds.get_valuation(ctx.symbols, end_date=ctx.end_date_str)
+        if raw is None:
+            return 0
+        if isinstance(raw, dict):
+            if not raw:
+                return 0
+            normalized = self._flatten_symbol_dict(raw, "stock_valuation")
+        else:
+            normalized = self._normalizer.normalize("stock_valuation", raw)
+        if ctx.is_single_day:
+            target_date = pd.Timestamp(ctx.end_date.date())
+            filtered = (
+                normalized[normalized["date"] == target_date]
+                if "date" in normalized.columns
+                else normalized
+            )
+            if not filtered.empty:
+                self._upsert_write("stock_valuation", filtered)
+                return len(filtered)
+            return 0
+        else:
+            self._upsert_write("stock_valuation", normalized)
+            return len(normalized)
+
+    @register_handler("index_daily")
+    def _fetch_index_daily(self, ctx: FetchContext) -> int:
+        if self._should_skip("index_daily", ctx):
+            return 0
+        total = 0
+        count = self._date_range_to_count(ctx.start_date, ctx.end_date)
+        for idx in INDICES:
+            df = self._ds.get_index_daily(
+                idx, end_date=ctx.end_date_str, count=count
+            )
+            if df is not None and not df.empty:
+                normalized = self._normalizer.normalize(
+                    "index_daily", df, {"index_code": idx}
+                )
+                if ctx.is_single_day:
+                    target_date = pd.Timestamp(ctx.end_date.date())
+                    normalized = (
+                        normalized[normalized["date"] == target_date]
+                        if "date" in normalized.columns
+                        else normalized
+                    )
+                if not normalized.empty:
+                    self._upsert_write("index_daily", normalized)
+                    total += len(normalized)
+        return total
+
+    @register_handler("index_components")
+    def _fetch_index_components(self, ctx: FetchContext) -> int:
+        if self._should_skip("index_components", ctx):
+            return 0
+        total = 0
+        for idx in INDICES:
+            try:
+                df = self._ds.get_index_components(idx, ctx.end_date_str)
+                if df is not None and (
+                    len(df) > 0 if isinstance(df, list) else not df.empty
+                ):
+                    if isinstance(df, list):
+                        df = pd.DataFrame(
+                            {
+                                "symbol": df,
+                                "date": pd.Timestamp(ctx.end_date_str),
+                                "index_code": idx,
+                            }
+                        )
+                    df = self._normalizer.normalize(
+                        "index_components", df, {"index_code": idx}
+                    )
+                    self._upsert_write("index_components", df)
+                    total += len(df)
+            except Exception as e:
+                logger.debug("Failed to fetch index_components for %s: %s", idx, e)
+        return total
+
+    @register_handler("money_flow")
+    def _fetch_money_flow(self, ctx: FetchContext) -> int:
+        total = 0
+        for sym in ctx.symbols:
+            try:
+                raw = self._ds.get_money_flow(sym)
+                if raw is not None and not raw.empty:
+                    df = self._normalizer.normalize(
+                        "money_flow", raw, {"symbol": sym}
+                    )
+                    self._upsert_write("money_flow", df)
+                    total += len(df)
+            except Exception as e:
+                logger.debug("  money_flow %s: %s", sym, e)
+        if total:
+            logger.info("  money_flow: stored %d rows", total)
+        return total
+
+    @register_handler("north_money")
+    def _fetch_north_money(self, ctx: FetchContext) -> int:
+        if self._should_skip("north_money", ctx):
+            return 0
+        df = self._ds.get_north_money()
+        if df is not None and not df.empty:
+            df = df.reset_index()
+            if ctx.is_single_day:
+                target_date = ctx.end_date
+                df = df[df["date"].dt.date == target_date.date()] if "date" in df.columns else df
+            if not df.empty:
+                if "north_net_inflow" not in df.columns and "net_inflow" in df.columns:
+                    df["north_net_inflow"] = df["net_inflow"]
+                if "south_net_inflow" not in df.columns:
+                    df["south_net_inflow"] = 0.0
+                self._upsert_write("north_money", df)
+                return len(df)
+        return 0
+
+    @register_handler("north_holdings")
+    def _fetch_north_holdings(self, ctx: FetchContext) -> int:
+        total = 0
+        for sym in ctx.symbols:
+            try:
+                raw = self._ds.get_north_money_holdings(sym)
+                if raw is not None and not raw.empty:
+                    df = self._normalizer.normalize(
+                        "north_holdings", raw, {"symbol": sym}
+                    )
+                    self._upsert_write("north_holdings", df)
+                    total += len(df)
+            except Exception as e:
+                logger.debug("  north_holdings %s: %s", sym, e)
+        if total:
+            logger.info("  north_holdings: stored %d rows", total)
+        return total
+
+    @register_handler("industry")
+    def _fetch_industry(self, ctx: FetchContext) -> int:
+        if not ctx.force and self._manager.exists("industry"):
+            return 0
+        df = self._ds.get_industry_classification(ctx.symbols)
+        if df is not None and not df.empty:
+            # 统一列名：adapter 返回 industry，schema 使用 industry_l1
+            if "industry" in df.columns and "industry_l1" not in df.columns:
+                df = df.rename(columns={"industry": "industry_l1"})
+            self._upsert_write_meta("industry", df)
+            return len(df)
+        return 0
+
+    @register_handler("stock_info")
+    def _fetch_stock_info(self, ctx: FetchContext) -> int:
+        if not ctx.force and self._manager.exists("stock_info"):
+            return 0
+        total = 0
+        for sym in ctx.symbols:
+            info = self._ds.get_stock_info(sym)
+            if info:
+                df = pd.DataFrame([info])
+                self._upsert_write_meta("stock_info", df)
+                total += 1
+        if total:
+            logger.info("stock_info stored %d symbols", total)
+        return total
+
+    @register_handler("trading_calendar")
+    def _fetch_trading_calendar(self, ctx: FetchContext) -> int:
+        if not ctx.force and self._manager.exists("trading_calendar"):
+            return 0
+        df = self._ds.get_trading_calendar()
+        if df is not None and len(df) > 0:
+            cal_df = pd.DataFrame({"date": df, "is_trading_day": True})
+            self._upsert_write_meta("trading_calendar", cal_df)
+            return len(cal_df)
+        return 0
+
+    @register_handler("bond_yield")
+    def _fetch_bond_yield(self, ctx: FetchContext) -> int:
+        if self._should_skip("bond_yield", ctx):
+            return 0
+        df = self._ds.get_bond_yield()
+        if df is not None and not df.empty:
+            df = df.reset_index()
+            if ctx.is_single_day:
+                target_date = ctx.end_date
+                df = df[df["date"].dt.date == target_date.date()] if "date" in df.columns else df
+            if not df.empty:
+                yield_cols = {"yield_1y", "yield_5y", "yield_10y", "yield_30y"}
+                missing = yield_cols - set(df.columns)
+                if missing:
+                    for col in ["yield_1y", "yield_5y", "yield_10y", "yield_30y"]:
+                        if col not in df.columns:
+                            df[col] = None
+                self._upsert_write("bond_yield", df)
+                return len(df)
+        return 0
+
+    @register_handler("macro_indicator")
+    def _fetch_macro(self, ctx: FetchContext) -> int:
+        if self._should_skip("macro_indicator", ctx):
+            return 0
+        target_date = ctx.end_date.date() if ctx.is_single_day else None
+        indicators = ("shibor", "cpi", "ppi", "pmi", "m2")
+        if not ctx.is_single_day:
+            indicators += ("gdp", "usd_cny", "foreign_trade", "gold", "crude_oil")
+        total = 0
+        for indicator in indicators:
+            try:
+                df = self._ds.get_macro_indicator(indicator)
+                if df is not None and not df.empty:
+                    df = df.reset_index()
+                    df["indicator"] = indicator
+                    if target_date:
+                        df = (
+                            df[df["date"].dt.date == target_date]
+                            if "date" in df.columns
+                            else df
+                        )
+                    if not df.empty:
+                        if "value" not in df.columns:
+                            numeric_cols = df.select_dtypes(
+                                include="number"
+                            ).columns.tolist()
+                            value_col = next(
+                                (
+                                    c
+                                    for c in numeric_cols
+                                    if c not in ("date", "indicator")
+                                ),
+                                None,
+                            )
+                            if value_col:
+                                df = df.rename(columns={value_col: "value"})
+                        # 统一列名为 (date, indicator, value)，避免不同 indicator 的 schema 冲突
+                        keep_cols = {"date", "indicator", "value"}
+                        extra = [c for c in df.columns if c not in keep_cols]
+                        if extra:
+                            df = df.drop(columns=extra)
+                        self._upsert_write("macro_indicator", df)
+                        total += len(df)
+            except Exception as e:
+                logger.debug("Failed to fetch macro_indicator %s: %s", indicator, e)
+        return total
+
+    def _fetch_and_store(
+        self,
+        table_name: str,
+        fetch_fn,
+        symbols: list[str] | None = None,
+        context_key: str = "symbol",
+    ) -> int:
+        """通用的 per-symbol fetch 辅助函数（复用原有逻辑）。"""
+        total = 0
+        if symbols is None:
+            try:
+                raw = fetch_fn(None)
+                if raw is not None and not raw.empty:
+                    df = self._normalizer.normalize(table_name, raw)
+                    self._upsert_write(table_name, df)
+                    total += len(df)
+                    logger.info("  %s: stored %d rows", table_name, len(df))
+            except Exception as e:
+                logger.warning("  %s: failed: %s", table_name, e)
+            return total
+
+        for sym in symbols:
+            try:
+                raw = fetch_fn(sym)
+                if raw is not None and not raw.empty:
+                    df = self._normalizer.normalize(table_name, raw, {context_key: sym})
+                    self._upsert_write(table_name, df)
+                    total += len(df)
+            except Exception as e:
+                logger.debug("  %s: %s failed: %s", table_name, sym, e)
+        if total:
+            logger.info(
+                "  %s: stored %d rows (%d symbols)",
+                table_name,
+                total,
+                len(symbols),
+            )
+        return total
+
+    @register_handler("finance_indicators")
+    def _fetch_finance_indicators(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "finance_indicators",
+            lambda s: self._ds.get_finance_indicators(s),
+            ctx.symbols,
+        )
+
+    @register_handler("financial_income")
+    def _fetch_financial_income(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "financial_income",
+            lambda s: self._ds.get_financial(s, "income"),
+            ctx.symbols,
+        )
+
+    @register_handler("financial_balance")
+    def _fetch_financial_balance(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "financial_balance",
+            lambda s: self._ds.get_financial(s, "balance"),
+            ctx.symbols,
+        )
+
+    @register_handler("financial_cashflow")
+    def _fetch_financial_cashflow(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "financial_cashflow",
+            lambda s: self._ds.get_financial(s, "cashflow"),
+            ctx.symbols,
+        )
+
+    @register_handler("dividend")
+    def _fetch_dividend(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "dividend", lambda s: self._ds.get_dividend(s), ctx.symbols
+        )
+
+    @register_handler("shareholder")
+    def _fetch_shareholder(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "shareholder", lambda s: self._ds.get_shareholder_data(s), ctx.symbols
+        )
+
+    @register_handler("analyst_forecast")
+    def _fetch_analyst_forecast(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "analyst_forecast", lambda s: self._ds.get_analyst_forecast(s), ctx.symbols
+        )
+
+    @register_handler("margin_trading")
+    def _fetch_margin_trading(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "margin_trading", lambda s: self._ds.get_margin_trading(s), ctx.symbols
+        )
+
+    @register_handler("limit_data")
+    def _fetch_limit_data(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "limit_data", lambda s: self._ds.get_limit_list(s), ctx.symbols
+        )
+
+    @register_handler("block_trade")
+    def _fetch_block_trade(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "block_trade", lambda s: self._ds.get_block_deal(s), ctx.symbols
+        )
+
+    @register_handler("dragon_tiger")
+    def _fetch_dragon_tiger(self, ctx: FetchContext) -> int:
+        try:
+            calendar = self._ds.get_trading_calendar()
+            if calendar is None or len(calendar) == 0:
+                logger.warning("  dragon_tiger: no trading calendar available")
+                return 0
+            if ctx.is_single_day:
+                dates = [pd.Timestamp(ctx.end_date_str)]
+            else:
+                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                end_ts = pd.Timestamp(ctx.end_date_str)
+                dates = [d for d in calendar if start_ts <= d <= end_ts]
+            dates = sorted(dates, reverse=True)
+            total = 0
+            for dt in dates:
+                date_str = dt.strftime("%Y-%m-%d")
+                if not ctx.force:
+                    schema = get_table_schema("dragon_tiger")
+                    if schema.partition_by and self._manager.has_partition("dragon_tiger", date_str):
+                        continue
+                try:
+                    raw = self._ds.get_dragon_tiger_list(date_str)
+                    if raw is not None and not raw.empty:
+                        df = self._normalizer.normalize("dragon_tiger", raw)
+                        self._upsert_write("dragon_tiger", df)
+                        total += len(df)
+                except Exception as e:
+                    logger.debug("  dragon_tiger %s failed: %s", date_str, e)
+            if total:
+                logger.info("  dragon_tiger: stored %d rows (%d dates)", total, len(dates))
+            return total
+        except Exception as e:
+            logger.warning("  dragon_tiger fetch failed: %s", e)
+            return 0
+
+    @register_handler("dragon_tiger_detail")
+    def _fetch_dragon_tiger_detail(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "dragon_tiger_detail",
+            lambda s: self._ds.get_dragon_tiger_summary(s),
+            ctx.symbols,
+        )
+
+    @register_handler("equity_pledge")
+    def _fetch_equity_pledge(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "equity_pledge", lambda s: self._ds.get_equity_pledge(s), ctx.symbols
+        )
+
+    @register_handler("restricted_release")
+    def _fetch_restricted_release(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "restricted_release", lambda _: self._ds.get_restricted_release(), None
+        )
+
+    @register_handler("goodwill")
+    def _fetch_goodwill(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "goodwill", lambda s: self._ds.get_goodwill_data(s), ctx.symbols
+        )
+
+    @register_handler("repurchase")
+    def _fetch_repurchase(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "repurchase", lambda s: self._ds.get_repurchase_data(s), ctx.symbols
+        )
+
+    @register_handler("performance_forecast")
+    def _fetch_performance_forecast(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "performance_forecast",
+            lambda s: self._ds.get_performance_forecast(s),
+            ctx.symbols,
+        )
+
+    @register_handler("performance_express")
+    def _fetch_performance_express(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "performance_express",
+            lambda s: self._ds.get_performance_express(s),
+            ctx.symbols,
+        )
+
+    @register_handler("institutional_research")
+    def _fetch_institutional_research(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "institutional_research",
+            lambda s: self._ds.get_institutional_research(s),
+            ctx.symbols,
+        )
+
+    @register_handler("concept_list")
+    def _fetch_concept_list(self, ctx: FetchContext) -> int:
+        try:
+            raw = self._ds.get_concept_list()
+            if raw is not None and not raw.empty:
+                raw["fetch_date"] = datetime.now().date()
+                df = self._normalizer.normalize("concept_list", raw)
+                self._upsert_write_meta("concept_list", df)
+                logger.info("  concept_list: stored %d concepts", len(df))
+                concept_col = (
+                    "concept_code" if "concept_code" in df.columns else df.columns[0]
+                )
+                codes = df[concept_col].dropna().tolist()
+                total = 0
+                for code in codes:
+                    if not isinstance(code, str) or pd.isna(code):
+                        continue
+                    try:
+                        member_raw = self._ds.get_concept_constituents(code)
+                        if member_raw is not None and not member_raw.empty:
+                            ctx_data = {
+                                "concept_code": code,
+                                "fetch_date": datetime.now().date(),
+                            }
+                            member_df = self._normalizer.normalize(
+                                "concept_member", member_raw, ctx_data
+                            )
+                            self._upsert_write_meta("concept_member", member_df)
+                            total += len(member_df)
+                    except Exception as e:
+                        logger.debug("  concept_member %s: %s", code, e)
+                logger.info(
+                    "  concept_member: stored %d rows (%d concepts)", total, len(codes)
+                )
+                return total
+        except Exception as e:
+            logger.warning("  concept_list: %s", e)
+        return 0
+
+    @register_handler("concept_member")
+    def _fetch_concept_member(self, ctx: FetchContext) -> int:
+        try:
+            existing_concepts = self._manager.read("concept_list")
+            if existing_concepts is None or existing_concepts.empty:
+                logger.warning("  concept_member: no existing concept_list found, skipping")
+                return 0
+            concept_col = (
+                "concept_code" if "concept_code" in existing_concepts.columns else existing_concepts.columns[0]
+            )
+            codes = existing_concepts[concept_col].dropna().tolist()
+            total = 0
+            for code in codes:
+                if not isinstance(code, str) or pd.isna(code):
+                    continue
+                try:
+                    member_raw = self._ds.get_concept_constituents(code)
+                    if member_raw is not None and not member_raw.empty:
+                        ctx_data = {
+                            "concept_code": code,
+                            "fetch_date": datetime.now().date(),
+                        }
+                        member_df = self._normalizer.normalize(
+                            "concept_member", member_raw, ctx_data
+                        )
+                        self._upsert_write_meta("concept_member", member_df)
+                        total += len(member_df)
+                except Exception as e:
+                    logger.debug("  concept_member %s: %s", code, e)
+            logger.info(
+                "  concept_member: stored %d rows (%d concepts)", total, len(codes)
+            )
+            return total
+        except Exception as e:
+            logger.warning("  concept_member: %s", e)
+            return 0
+
+    @register_handler("name_history")
+    def _fetch_name_history(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "name_history", lambda s: self._ds.get_name_history(s), ctx.symbols
+        )
+
+    @register_handler("st_history")
+    def _fetch_st_history(self, ctx: FetchContext) -> int:
+        try:
+            raw = self._ds.get_st_stocks()
+            if raw is not None and not raw.empty:
+                today = datetime.now().date()
+                st_list = raw if isinstance(raw, list) else raw.tolist()
+                rows = []
+                for s in st_list:
+                    rows.append(
+                        {"symbol": s, "date": today, "st_type": "ST", "is_st": True}
+                    )
+                df = pd.DataFrame(rows)
+                df = self._normalizer.normalize("st_history", df)
+                self._upsert_write_meta("st_history", df)
+                logger.info("  st_history: stored %d ST stocks", len(df))
+                return len(df)
+        except Exception as e:
+            logger.warning("  st_history: %s", e)
+        return 0
+
+    @register_handler("top_shareholders")
+    def _fetch_top_shareholders(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "top_shareholders", lambda s: self._ds.get_top_shareholders(s), ctx.symbols
+        )
+
+    @register_handler("institution_holdings")
+    def _fetch_institution_holdings(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "institution_holdings",
+            lambda s: self._ds.get_institution_holdings(s),
+            ctx.symbols,
+        )
+
+    @register_handler("ah_premium")
+    def _fetch_ah_premium(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "ah_premium", lambda s: self._ds.get_ah_premium(s), ctx.symbols
+        )
+
+    @register_handler("industry_daily")
+    def _fetch_industry_daily(self, ctx: FetchContext) -> int:
+        try:
+            industries = self._ds.get_industry_list(level=INDUSTRY_LEVEL)
+        except Exception:
+            logger.warning("  industry_daily: failed to get industry list")
+            return 0
+        total = 0
+        for ind in industries:
+            try:
+                raw = self._ds.get_industry_daily(ind)
+                if raw is not None and not raw.empty:
+                    df = self._normalizer.normalize(
+                        "industry_daily", raw, {"industry_name": ind}
+                    )
+                    if "industry_code" not in df.columns and "code" in raw.columns:
+                        df["industry_code"] = raw["code"].iloc[0]
+                    self._upsert_write("industry_daily", df)
+                    total += len(df)
+            except Exception as e:
+                logger.debug("  industry_daily %s: %s", ind, e)
+        logger.info(
+            "  industry_daily: stored %d rows (%d industries)", total, len(industries)
+        )
+        return total
+
+    @register_handler("index_valuation")
+    def _fetch_index_valuation(self, ctx: FetchContext) -> int:
+        indices = INDEX_VALUATION_CODES
+        return self._fetch_and_store(
+            "index_valuation",
+            lambda s: self._ds.get_index_valuation(s),
+            indices,
+            "index_code",
+        )
+
+    @register_handler("shareholder_changes")
+    def _fetch_shareholder_changes(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "shareholder_changes",
+            lambda s: self._ds.get_shareholder_changes(s),
+            ctx.symbols,
+        )
+
+    def _auto_handler(self, table_name: str) -> TableHandler | None:
+        """根据 schema 的 provider_method 自动创建 handler。
+
+        对标准模式的表（调一个方法、normalize、写入）自动生成 handler，
+        无需手动注册。
+        """
+        method_name = get_provider_method(table_name)
+        if method_name is None:
+            return None
+        method = getattr(self._ds, method_name, None)
+        if method is None:
+            return None
+
+        def handler(ctx: FetchContext) -> int:
+            if self._should_skip(table_name, ctx):
+                return 0
+            try:
+                raw = method(ctx.symbols)
+                if raw is None:
+                    return 0
+                if isinstance(raw, dict):
+                    if not raw:
+                        return 0
+                    normalized = self._flatten_symbol_dict(raw, table_name)
+                else:
+                    normalized = self._normalizer.normalize(table_name, raw)
+                if normalized.empty:
+                    return 0
+                self._upsert_write(table_name, normalized)
+                return len(normalized)
+            except Exception as e:
+                logger.debug("%s auto-handler failed: %s", table_name, e)
+                return 0
+
+        return handler
+
+    def _get_handler(self, table_name: str) -> TableHandler | None:
+        """获取 handler：优先已注册的，其次自动生成。"""
+        if table_name in _table_handlers:
+            return _table_handlers[table_name]
+        return self._auto_handler(table_name)
+
+    def fetch(
+        self,
+        symbols: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        tables: list[str] | None = None,
+        force: bool = False,
+        max_workers: int = FETCH_MAX_WORKERS,
+    ) -> bool:
+        """统一的数据获取入口。
+
+        Args:
+            symbols: 股票代码列表
+            start_date: 开始日期 YYYY-MM-DD，None 表示只下载 end_date 当天
+            end_date: 结束日期 YYYY-MM-DD，None 表示今天
+            tables: 只处理指定表，None 表示所有表
+            force: 强制刷新（忽略缓存）
+            max_workers: 并行线程数
+
+        Returns:
+            是否成功（核心数据源均下载成功）
+        """
+        # 解析日期
+        end_dt = pd.Timestamp(end_date).to_pydatetime() if end_date else datetime.now()
+        start_dt = pd.Timestamp(start_date).to_pydatetime() if start_date else None
+
+        ctx = FetchContext(
+            symbols=symbols,
+            start_date=start_dt,
+            end_date=end_dt,
+            force=force,
+        )
+
+        all_tables = set(_table_handlers.keys()) | set(list_tables())
+        target_tables = tables or sorted(all_tables)
+        # 验证表名：检查是否有 handler（注册的或自动生成的）
+        def _has_handler(name: str) -> bool:
+            return self._get_handler(name) is not None
+        invalid_tables = [t for t in target_tables if not _has_handler(t)]
+        if invalid_tables:
+            logger.warning("Unknown tables: %s (skipped)", invalid_tables)
+            target_tables = [t for t in target_tables if _has_handler(t)]
+
+        # 单天模式（每日增量）走并行，范围模式也并行
+        logger.info(
+            "=== Fetch mode: start=%s, end=%s, tables=%s ===",
+            start_date,
+            ctx.end_date_str,
+            target_tables or "all",
+        )
+
+        total_tables = len(target_tables)
+        completed = 0
+        failed_core = []
+
+        with ThreadPoolExecutor(max_workers=min(max_workers, total_tables)) as ex:
+            future_to_name = {}
+            for table_name in target_tables:
+                handler = self._get_handler(table_name)
+                if handler is None:
+                    logger.warning("No handler for table %s, skipping", table_name)
+                    completed += 1
+                    continue
+                future = ex.submit(handler, self, ctx)
+                future_to_name[future] = table_name
+
+            for future in as_completed(future_to_name):
+                table_name = future_to_name[future]
+                completed += 1
+                try:
+                    future.result(timeout=600)
+                    logger.info("[%d/%d] %s done", completed, total_tables, table_name)
+                except Exception as e:
+                    logger.warning(
+                        "[%d/%d] %s failed: %s", completed, total_tables, table_name, e
+                    )
+                    if table_name in CORE_TABLES:
+                        failed_core.append(table_name)
+
+        if failed_core:
+            logger.error("Core data sources failed: %s", failed_core)
+            return False
+
+        logger.info("=== All done ===")
+        return True
+
+    # ===== 兼容性接口（为了不破坏现有代码）=====
+    def backfill(
+        self,
+        symbols: list[str],
+        years: int = BACKFILL_YEARS,
+        tables: list[str] | None = None,
+        force: bool = False,
+    ) -> None:
+        """旧接口：全量回填（兼容）。"""
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=years * 365)
+        self.fetch(
+            symbols=symbols,
+            start_date=start_date.strftime("%Y-%m-%d"),
+            end_date=end_date.strftime("%Y-%m-%d"),
+            tables=tables,
+            force=force,
+            max_workers=BACKFILL_MAX_WORKERS,
+        )
+
+    def fetch_daily(self, date: str, symbols: list[str], force: bool = False, tables: list[str] | None = None) -> bool:
+        """旧接口：每日增量（兼容）。"""
+        return self.fetch(
+            symbols=symbols,
+            start_date=date,
+            end_date=date,
+            tables=tables,
+            force=force,
+        )
+
+    def auto_update(
+        self,
+        symbols: list[str] | None = None,
+        force: bool = False,
+        max_workers: int = FETCH_MAX_WORKERS,
+    ) -> bool:
+        """自动增量更新：探测缺失数据，只下载新增部分。
+
+        策略：
+        - 日频分区表 → 对比交易日历，补缺失日期
+        - 非分区表 (meta/quarterly) → 检查 TTL，过期则重拉
+        - 事件分区表 → 检查最新分区 TTL，过期则补新增
+        """
+        from ..core.config import PROJECT_ROOT
+
+        end_dt = datetime.now()
+        yesterday = (end_dt - timedelta(days=1)).strftime("%Y-%m-%d")
+
+        if symbols is None:
+            symbols_file = PROJECT_ROOT / "all_symbols.txt"
+            if symbols_file.exists():
+                symbols = symbols_file.read_text().strip().splitlines()
+            else:
+                existing = self._manager.read("stock_info")
+                if existing is not None and not existing.empty:
+                    symbols = existing["symbol"].tolist()
+                else:
+                    symbols = DEFAULT_SYMBOLS
+            logger.info("Loaded %d symbols", len(symbols))
+
+        # 获取交易日历
+        try:
+            calendar_df = self._ds.get_trading_calendar()
+            calendar = sorted(pd.DatetimeIndex(calendar_df)) if calendar_df is not None else []
+        except Exception:
+            logger.warning("Failed to get trading calendar, using weekdays")
+            calendar = None
+
+        if calendar:
+            trading_days = {d.strftime("%Y-%m-%d") for d in calendar if d <= pd.Timestamp(yesterday)}
+        else:
+            trading_days = None
+
+        all_tables = sorted(set(_table_handlers.keys()) | set(list_tables()))
+        overall_ok = True
+
+        # ─── Pass 1: 日频分区表 → 填充缺失日期 ─────────────────
+        daily_partitioned = [
+            t for t in all_tables
+            if t in _table_handlers
+            and get_table_schema(t) is not None
+            and get_table_schema(t).partition_by is not None
+            and get_table_schema(t).frequency == "daily"
+        ]
+
+        for table in daily_partitioned:
+            schema = get_table_schema(table)
+            latest = self._manager.latest_partition_value(table)
+            if latest is None:
+                logger.info("  %s: no data yet, skipping (use --backfill)", table)
+                continue
+
+            if trading_days is None:
+                logger.info("  %s: latest=%s, no calendar", table, latest)
+                continue
+
+            missing_dates = [
+                d for d in sorted(trading_days)
+                if d > latest and d <= yesterday
+            ]
+            if not missing_dates:
+                logger.info("  %s: up-to-date (latest=%s)", table, latest)
+                continue
+
+            logger.info("  %s: latest=%s, %d missing dates: %s .. %s",
+                        table, latest, len(missing_dates), missing_dates[0], missing_dates[-1])
+            for dt_str in missing_dates:
+                ok = self.fetch(
+                    symbols=symbols,
+                    start_date=dt_str,
+                    end_date=dt_str,
+                    tables=[table],
+                    force=force,
+                    max_workers=min(max_workers, 4),
+                )
+                if not ok:
+                    overall_ok = False
+                    logger.warning("    %s: fetch for %s failed", table, dt_str)
+
+        # ─── Pass 2: 非分区表 → 检查 TTL ──────────────────
+        non_partitioned = [
+            t for t in all_tables
+            if t in _table_handlers
+            and get_table_schema(t) is not None
+            and get_table_schema(t).partition_by is None
+            and get_table_schema(t).ttl_hours > 0
+        ]
+        for table in non_partitioned:
+            schema = get_table_schema(table)
+            mtime = self._manager.last_modified(table)
+            if mtime is None:
+                logger.info("  %s: no data, fetching", table)
+                ok = self.fetch(
+                    symbols=symbols,
+                    start_date=None,
+                    end_date=yesterday,
+                    tables=[table],
+                    force=True,
+                    max_workers=min(max_workers, BACKFILL_MAX_WORKERS),
+                )
+                if not ok:
+                    overall_ok = False
+                continue
+
+            age_hours = (datetime.now().timestamp() - mtime) / 3600
+            if age_hours >= schema.ttl_hours:
+                logger.info("  %s: TTL expired (%.1f / %d hours), refetching",
+                            table, age_hours, schema.ttl_hours)
+                ok = self.fetch(
+                    symbols=symbols,
+                    start_date=None,
+                    end_date=yesterday,
+                    tables=[table],
+                    force=True,
+                    max_workers=min(max_workers, BACKFILL_MAX_WORKERS),
+                )
+                if not ok:
+                    overall_ok = False
+            else:
+                logger.info("  %s: TTL valid (%.1f / %d hours)",
+                            table, age_hours, schema.ttl_hours)
+
+        # ─── Pass 3: 事件分区表 (partitioned + TTL > 0) → 检查最新分区 ──
+        event_partitioned = [
+            t for t in all_tables
+            if t in _table_handlers
+            and get_table_schema(t) is not None
+            and get_table_schema(t).partition_by is not None
+            and get_table_schema(t).ttl_hours > 0
+            and get_table_schema(t).frequency != "daily"
+        ]
+        for table in event_partitioned:
+            schema = get_table_schema(table)
+            latest = self._manager.latest_partition_value(table)
+            if latest is None:
+                logger.info("  %s: no data, fetching", table)
+                ok = self.fetch(
+                    symbols=symbols,
+                    start_date=None,
+                    end_date=yesterday,
+                    tables=[table],
+                    force=True,
+                    max_workers=min(max_workers, BACKFILL_MAX_WORKERS),
+                )
+                if not ok:
+                    overall_ok = False
+                continue
+
+            mtime = self._manager.partition_modified_time(table, latest)
+            if mtime is None:
+                logger.info("  %s: latest=%s, no mtime", table, latest)
+                continue
+
+            age_hours = (datetime.now().timestamp() - mtime) / 3600
+            if age_hours >= schema.ttl_hours:
+                logger.info("  %s: latest=%s, TTL expired (%.1f / %d hours), refetching",
+                            table, latest, age_hours, schema.ttl_hours)
+                ok = self.fetch(
+                    symbols=symbols,
+                    start_date=None,
+                    end_date=yesterday,
+                    tables=[table],
+                    force=True,
+                    max_workers=min(max_workers, BACKFILL_MAX_WORKERS),
+                )
+                if not ok:
+                    overall_ok = False
+            else:
+                logger.info("  %s: latest=%s, TTL valid (%.1f / %d hours)",
+                            table, latest, age_hours, schema.ttl_hours)
+
+        logger.info("=== Auto update done ===")
+        return overall_ok
+
+
+# ===== CLI =====
+def main():
+    parser = argparse.ArgumentParser(description="数据采集器 — Router → Parquet")
+    parser.add_argument("--date", type=str, help="日期 YYYY-MM-DD（单日模式）")
+    parser.add_argument("--start", type=str, help="开始日期 YYYY-MM-DD（范围模式）")
+    parser.add_argument("--end", type=str, help="结束日期 YYYY-MM-DD（范围模式）")
+    parser.add_argument("--backfill", action="store_true", help="全量回填模式")
+    parser.add_argument("--years", type=int, default=5, help="回填年数（默认5年）")
+    parser.add_argument("--table", type=str, help="只处理指定表")
+    parser.add_argument("--force", action="store_true", help="强制刷新（忽略缓存）")
+    parser.add_argument(
+        "--symbols", type=str, nargs="*", help="股票代码列表，默认全市场"
+    )
+    parser.add_argument("--verbose", action="store_true", help="详细日志")
+    args = parser.parse_args()
+
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    fetcher = DataFetcher()
+    symbols = args.symbols or ["000001.SZ", "000002.SZ", "600000.SH"]
+    start_time = time.time()
+
+    tables = [args.table] if args.table else None
+
+    if args.backfill:
+        # 全量回填
+        logger.info(
+            "=== Backfill mode: years=%d, tables=%s ===", args.years, tables or "all"
+        )
+        fetcher.backfill(symbols, years=args.years, tables=tables, force=args.force)
+    elif args.date:
+        # 单日模式
+        logger.info("=== Daily fetch mode: date=%s ===", args.date)
+        success = fetcher.fetch_daily(args.date, symbols, force=args.force, tables=tables)
+        if not success:
+            logger.error("Daily fetch failed for %s", args.date)
+            sys.exit(1)
+    elif args.start or args.end:
+        # 范围模式
+        logger.info("=== Range fetch mode: start=%s, end=%s ===", args.start, args.end)
+        success = fetcher.fetch(
+            symbols,
+            start_date=args.start,
+            end_date=args.end,
+            tables=tables,
+            force=args.force,
+        )
+        if not success:
+            logger.error("Range fetch failed")
+            sys.exit(1)
+    else:
+        parser.print_help()
+        sys.exit(1)
+
+    elapsed = time.time() - start_time
+    logger.info("=== Done in %.1fs ===", elapsed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

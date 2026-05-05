@@ -1,0 +1,5 @@
+Generated 20 expressions
+  (close + volume)
+  (close - volume)
+  (close * volume)
+PASS

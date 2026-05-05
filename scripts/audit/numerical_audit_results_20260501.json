@@ -1,0 +1,92 @@
+{
+  "timestamp": "2026-04-30T16:11:09.208438",
+  "summary": {
+    "total": 16,
+    "pass": 15,
+    "warn": 1,
+    "fail": 0,
+    "error": 0
+  },
+  "results": [
+    {
+      "test": "atr_norm_div_by_zero",
+      "status": "PASS",
+      "note": "Division by zero produces NaN as expected"
+    },
+    {
+      "test": "atr_norm_div_by_near_zero",
+      "status": "PASS",
+      "note": "Handles near-zero denominator correctly"
+    },
+    {
+      "test": "parkinson_vol_zero_range",
+      "status": "PASS",
+      "note": "Zero range produces zero volatility"
+    },
+    {
+      "test": "parkinson_vol_inf_input",
+      "status": "PASS",
+      "note": "Inf input produces NaN (proper handling)"
+    },
+    {
+      "test": "garman_klass_negative_inside_sqrt",
+      "status": "PASS",
+      "note": "All gk values non-negative; clip(lower=0) removes negatives"
+    },
+    {
+      "test": "garman_klass_zero_volatility",
+      "status": "PASS",
+      "note": "Zero volatility produces zero vol"
+    },
+    {
+      "test": "downside_risk_all_positive",
+      "status": "PASS",
+      "note": "All positive returns gives zero downside risk"
+    },
+    {
+      "test": "downside_risk_nan_handling",
+      "status": "PASS",
+      "note": "NaN propagates as expected"
+    },
+    {
+      "test": "var_zero_volatility",
+      "status": "PASS",
+      "note": "Zero volatility gives VaR=0"
+    },
+    {
+      "test": "var_all_negative",
+      "status": "PASS",
+      "note": "All negative returns gives negative VaR (correct)"
+    },
+    {
+      "test": "mass_near_zero_numerator",
+      "status": "PASS",
+      "note": "Handles near-zero numerator correctly"
+    },
+    {
+      "test": "mass_identical_prices",
+      "status": "PASS",
+      "note": "Zero diff gives all NaN (expected)"
+    },
+    {
+      "test": "bb_width_zero_mid",
+      "status": "PASS",
+      "note": "Zero mid produces NaN (expected)"
+    },
+    {
+      "test": "bb_width_identical_prices",
+      "status": "PASS",
+      "note": "Zero std gives bandwidth=0 (correct)"
+    },
+    {
+      "test": "plrc_mean_zero",
+      "status": "PASS",
+      "note": "Mean=0 produces NaN (expected)"
+    },
+    {
+      "test": "plrc_precision",
+      "status": "WARN",
+      "note": "Micro differences may not be captured (rel_diff=1.0909091811713138e-11)"
+    }
+  ]
+}

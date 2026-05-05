@@ -1,0 +1,3 @@
+symbol,date,total_signals,unique_signals,signal_density,duplicate_rate,buy_count,sell_count,direction_ratio
+002415,20260427,659,30,21.97,0.95,324,258,0.56
+002415,20260428,654,29,22.55,0.96,323,260,0.55

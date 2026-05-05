@@ -1,0 +1,19 @@
+{
+  "active_plan": "/Users/fengzhi/Downloads/git2/analysis_v2/.sisyphus/plans/realtime-factor-verification.md",
+  "started_at": "2026-05-04T13:14:28.993Z",
+  "session_ids": [
+    "ses_20d233e9affef6bsPjPOoVgfGr",
+    "ses_20cde42c0ffepme2SFqtjkpg44",
+    "ses_20cde03bcffeOmihFDoiMKSmjT",
+    "ses_20ccbd5c7ffeQrZTUSbnmpeYci"
+  ],
+  "session_origins": {
+    "ses_20d233e9affef6bsPjPOoVgfGr": "direct",
+    "ses_20cde42c0ffepme2SFqtjkpg44": "appended",
+    "ses_20cde03bcffeOmihFDoiMKSmjT": "appended",
+    "ses_20ccbd5c7ffeQrZTUSbnmpeYci": "appended"
+  },
+  "plan_name": "realtime-factor-verification",
+  "agent": "atlas",
+  "task_sessions": {}
+}
