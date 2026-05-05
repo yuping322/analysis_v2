@@ -36,6 +36,7 @@ def parse_args():
     p.add_argument("--output-dir", type=str, default=None, help="输出目录")
     p.add_argument("--earnings-ratio", type=float, default=0.3, help="有业绩事件的股票比例")
     p.add_argument("--start-year", type=int, default=2024, help="起始年份 (默认2024)")
+    p.add_argument("--symbol-seed", type=int, default=None, help="符号生成种子 (默认同 --seed)")
     return p.parse_args()
 
 
@@ -149,11 +150,12 @@ PLUGIN_GENERATORS = {
 
 
 def generate_all(args):
-    base_rng = random.Random(args.seed)
+    sym_seed = args.symbol_seed if args.symbol_seed is not None else args.seed
+    base_rng = random.Random(sym_seed)
     py_rng = random.Random(args.seed + 999)
 
     symbols = make_symbols(args.n_stocks, base_rng)
-    dates = make_dates(args.n_dates, base_rng, start_year=args.start_year)
+    dates = make_dates(args.n_dates, py_rng, start_year=args.start_year)
 
     output_dir = Path(args.output_dir) if args.output_dir else Path(__file__).parent / "mock_ai_gen_output"
 

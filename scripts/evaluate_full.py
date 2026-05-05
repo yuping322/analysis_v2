@@ -3,7 +3,7 @@ Compute and evaluate ALL locally-available factor categories
 Barra 13 + Momentum 26 + Technical 45 + Volume 25 + Volatility 9 +
 Candlestick 6 + Trend 3 + Price position 6 + Return derived 7 + Alpha101/191 50
 """
-import pandas as pd, numpy as np, glob, os, time, sys, logging
+import pandas as pd, numpy as np, glob, os, time, sys, logging, pickle
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
 logger = logging.getLogger('full_eval')
@@ -229,6 +229,9 @@ for i, (name, fp) in enumerate(sorted(factors.items())):
 # Score + rank
 scores = FactorScorer().score_batch({k: v for k, v in results.items()})
 scores.to_csv(f'{out}/scores.csv')
+# Save results for advanced analysis
+pickle.dump(results, open(f'{out}/results.pkl', 'wb'))
+logger.info(f'Saved {len(results)} results for reuse')
 logger.info(f'Evaluated {len(results)} factors')
 
 # Print top 30

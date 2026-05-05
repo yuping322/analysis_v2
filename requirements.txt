@@ -1,5 +1,4 @@
 # 核心依赖
-polars>=0.20.0
 pandas>=1.5.0  # Keep for compatibility during transition
 numpy>=1.23.0
 scipy>=1.9.0

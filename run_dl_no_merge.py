@@ -26,8 +26,9 @@ router._METHOD_PRIORITY["get_stock_daily"] = [
 ]
 
 from analysis_v2.data_fetch.config import DEFAULT_ADJUST
+from analysis_v2.data.router import init_auto_data_source
+init_auto_data_source()
 from analysis_v2.data.abstract_data_source import DataSourceContext
-DataSourceContext.init_auto_data_source()
 ds = DataSourceContext.get_data_source()
 
 END = "2026-05-06"

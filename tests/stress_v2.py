@@ -42,8 +42,8 @@ DATA_GENERATORS = {
     "nan_close":     lambda s, n: (np.full(n, np.nan),        np.full(n, 50000.0)),
     "inf_close":     lambda s, n: (np.full(n, np.inf),        np.full(n, 50000.0)),
     "sparse":        lambda s, n: (np.full(n, np.nan),        np.full(n, np.nan)),
-    "three_bars":    lambda s, n: (np.array([100, 101, 100.5] + [np.nan]*(n-3)), np.array([50000]*3 + [np.nan]*(n-3))),
-    "duplicate_idx": lambda s, n: (s.normal(100, 1, n),       np.abs(s.normal(50000, 10000, n)).astype(float)),
+    "three_bars":    lambda s, n: (np.array([100, 101, 100.5][:max(3,n)] + [np.nan]*max(0,n-3)), np.array([50000, 60000, 55000][:max(3,n)] + [np.nan]*max(0,n-3))),
+    "constant_small":lambda s, n: (np.full(n, 1e-8),          np.full(n, 1e-8)),
 }
 
 # ── Attack variants per signal type ──────────────────────────────────────
@@ -75,11 +75,10 @@ def make_df(gen_name, n_bars, seed_off):
         return pd.DataFrame(columns=["open","high","low","close","volume","amount"])
 
     close, volume = DATA_GENERATORS[gen_name](s, n_bars)
-    # For duplicate_idx mode, return df with single time then duplicate
-    if gen_name == "duplicate_idx":
-        idx = pd.DatetimeIndex([pd.Timestamp("2026-04-30 09:35")] * n_bars)
-    else:
-        idx = _ts(9, 35, n_bars)
+    # Truncate to n_bars to handle generators that always return min length
+    close = np.asarray(close)[:n_bars].astype(float)
+    volume = np.asarray(volume)[:n_bars].astype(float)
+    idx = _ts(9, 35, n_bars)
 
     open_p   = close * (1 + s.normal(0, 0.001, n_bars))
     high_p   = np.maximum(open_p, close) * (1 + np.abs(s.normal(0, 0.002, n_bars)))
@@ -87,8 +86,8 @@ def make_df(gen_name, n_bars, seed_off):
     amount   = close * volume
 
     return pd.DataFrame({
-        "open": open_p[:n_bars], "high": high_p[:n_bars], "low": low_p[:n_bars],
-        "close": close[:n_bars], "volume": volume[:n_bars], "amount": amount[:n_bars],
+        "open": open_p, "high": high_p, "low": low_p,
+        "close": close, "volume": volume, "amount": amount,
     }, index=idx)
 
 

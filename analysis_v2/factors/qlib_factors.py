@@ -19,7 +19,7 @@ Qlib Alpha158/360 因子注册
     result = factor.compute("000001.XSHE")
 """
 
-from typing import Optional
+from typing import List, Optional
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
