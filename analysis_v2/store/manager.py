@@ -84,18 +84,16 @@ class StoreManager:
     def read(self, table: str, where: dict[str, Any] | None = None,
              columns: list[str] | None = None,
              order_by: list[str] | None = None,
-             limit: int | None = None,
-             skip_cache: bool = False) -> pd.DataFrame:
+             limit: int | None = None) -> pd.DataFrame:
         schema_def = self._get_table_meta(table)
         if schema_def is None:
             raise ValueError(f"Unknown table: {table}")
 
-        if not skip_cache:
-            cache_key = self._make_cache_key(table, where, columns, order_by, limit)
-            cached = self._cache.get(cache_key)
-            if cached is not None:
-                logger.debug("Cache hit for table=%s", table)
-                return cached.copy() if isinstance(cached, pd.DataFrame) else pd.DataFrame(cached)
+        cache_key = self._make_cache_key(table, where, columns, order_by, limit)
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            logger.debug("Cache hit for table=%s", table)
+            return cached.copy() if isinstance(cached, pd.DataFrame) else pd.DataFrame(cached)
 
         df = self._engine.query(
             table=table,
@@ -107,7 +105,7 @@ class StoreManager:
             limit=limit,
         )
 
-        if not skip_cache and df is not None and not df.empty:
+        if df is not None and not df.empty:
             self._cache.put(cache_key, df.copy())
         return df if df is not None else pd.DataFrame()
 

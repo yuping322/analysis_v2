@@ -169,10 +169,18 @@ class VolumeProfileSignal(SignalBase):
                 last_close = df["close"].iloc[-1]
                 mid_price = (df["high"].max() + df["low"].min()) / 2
                 if last_close >= va_high:
-                    s = min(abs(last_close - va_high) / (va_high * 0.01), 1.0)
+                    diff = abs(last_close - va_high)
+                    denom = max(abs(va_high) * 0.01, 0.001)
+                    s = min(diff / denom, 1.0)
+                    if np.isnan(s):
+                        s = 0.3
                     signals.append({"date": df.index[-1], "type": "vp_above_va", "direction": "buy", "strength": max(s, 0.3), "metadata": {"poc": float(poc), "va_high": float(va_high), "close": float(last_close)}})
                 elif last_close <= va_low:
-                    s = min(abs(last_close - va_low) / (va_low * 0.01), 1.0)
+                    diff = abs(last_close - va_low)
+                    denom = max(abs(va_low) * 0.01, 0.001)
+                    s = min(diff / denom, 1.0)
+                    if np.isnan(s):
+                        s = 0.3
                     signals.append({"date": df.index[-1], "type": "vp_below_va", "direction": "sell", "strength": max(s, 0.3), "metadata": {"poc": float(poc), "va_low": float(va_low), "close": float(last_close)}})
                 if poc > mid_price * 1.005:
                     signals.append({"date": df.index[-1], "type": "vp_poc_high", "direction": "sell", "strength": 0.5, "metadata": {"poc": float(poc), "mid": float(mid_price)}})

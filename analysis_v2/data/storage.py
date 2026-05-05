@@ -83,7 +83,6 @@ class StorageDataSource(AbstractDataSource):
             where["date"] = (start, None)
         return self._manager.read(
             table, where=where, columns=columns, order_by=order_by, limit=limit,
-            skip_cache=self._hot_update,
         )
 
     def get_stock_daily(
@@ -181,8 +180,7 @@ class StorageDataSource(AbstractDataSource):
         where = {"symbol": _symbol_where(symbol)}
         if period != "ttm":
             where["report_type"] = period
-        df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"],
-                                 skip_cache=self._hot_update)
+        df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
         return _set_date_index(df, "report_date")
 
     def get_finance_indicators(
