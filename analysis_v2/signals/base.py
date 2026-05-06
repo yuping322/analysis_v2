@@ -85,6 +85,7 @@ class SignalBase(ABC):
     description: str = ""
     timeframe: str = "daily"
     tags: List[str] = []
+    param_grid: Dict[str, List] = {}
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)

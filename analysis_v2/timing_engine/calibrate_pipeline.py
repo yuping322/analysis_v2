@@ -20,6 +20,7 @@ from .signal_validator import SignalValidator, SignalEvent
 from .signal_selector import SignalSelector, GoldenSignals
 from .trading_simulator import TradingSimulator
 from .market_regime import RegimeDetector
+from .parameter_calibrator import ParameterCalibrator, print_calibration_report
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ def _collect_minute(engine, ds, dates: List[str], max_days: int,
 def _collect_daily(engine, ds, dates: List[str], max_days: int,
                    symbol: str = "000001") -> Tuple[List[SignalEvent], List[dict]]:
     """Collect daily signal events from historical data."""
-    from .config import INTRADAY_SIGNALS
+    from .config import PRE_MARKET_SIGNALS
     from ..data.eastmoney_adapter import EastMoneyDataSource
     from ..data.abstract_data_source import DataSourceContext
     all_events = []
@@ -105,7 +106,7 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
         iso = f'{date[:4]}-{date[4:6]}-{date[6:8]}'
         try:
             sr = engine.scan(symbol, date=iso, run_minute=False, run_daily=True,
-                             daily_signal_names=list(INTRADAY_SIGNALS))
+                             daily_signal_names=list(PRE_MARKET_SIGNALS))
             ddf = daily_ds.get_stock_daily(symbol, end_date=iso, count=60)
             if isinstance(ddf, dict) or ddf.empty:
                 logger.info("  [daily] %s: no daily data from EastMoney", date)
@@ -269,10 +270,19 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
             'weight': 1.5 if sig_type == "predictive" else (0.5 if sig_type == "anti" else 1.0),
         })
 
-    # 7. Save
+    # 7. Parameter calibration (grid search on daily signals)
+    logger.info("Calibrating signal parameters (grid search)...")
+    param_cal = ParameterCalibrator()
+    from .config import PRE_MARKET_SIGNALS
+    param_results = param_cal.calibrate_multi(
+        list(PRE_MARKET_SIGNALS), symbol=symbol, end_date=dates[-1],
+    )
+    print_calibration_report(param_results)
+
+    # 8. Save
     output = {
         'symbol': symbol,
-        'pipeline_version': '1.0',
+        'pipeline_version': '2.0',
         'timestamp': datetime.now().isoformat(),
         'parameters': {'days_minute': max_min, 'days_daily': max_daily, 'quick': quick},
         'collection': {
@@ -284,11 +294,13 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
         },
         'golden_minute': golden_minute,
         'golden_daily': golden_daily,
+        'param_calibration': param_results,
         'summary': {
             'predictive_minute': sum(1 for g in golden_minute if g['tier'] == 'predictive'),
             'anti_minute': sum(1 for g in golden_minute if g['tier'] == 'anti'),
             'predictive_daily': sum(1 for g in golden_daily if g['tier'] == 'predictive'),
             'anti_daily': sum(1 for g in golden_daily if g['tier'] == 'anti'),
+            'param_signals_calibrated': sum(1 for r in param_results.values() if "best_params" in r),
             'total_time_s': round(time.time() - t_start, 1),
         },
     }
@@ -333,6 +345,7 @@ def _print_report(data: dict):
     print(f"  ── Summary ──")
     print(f"  Minute: {s['predictive_minute']} predictive, {s['anti_minute']} anti")
     print(f"  Daily:  {s['predictive_daily']} predictive, {s['anti_daily']} anti")
+    print(f"  Params calibrated: {s['param_signals_calibrated']} signals")
     print(f"  Total time: {s['total_time_s']:.0f}s")
     print(f"{'='*70}")
     print(f"  Saved to data/pipeline_result.json")

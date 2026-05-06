@@ -26,6 +26,7 @@ class BIASExtremeSignal(SignalBase):
     name = "bias_extreme"
     signal_type = "extreme"
     description = "BIAS极值信号"
+    param_grid = {"window": [5, 6, 10], "overbought": [5, 8], "oversold": [-5, -8]}
 
     def __init__(
         self,
@@ -97,6 +98,7 @@ class KDJSignal(SignalBase):
     name = "kdj_signal"
     signal_type = "extreme"
     description = "KDJ超买超卖信号"
+    param_grid = {"n": [6, 9, 14], "overbought": [80, 85], "oversold": [15, 20]}
 
     def __init__(
         self,
@@ -242,6 +244,7 @@ class WRSignal(SignalBase):
     name = "wr_signal"
     signal_type = "extreme"
     description = "威廉指标超买超卖信号"
+    param_grid = {"window": [6, 14, 20], "overbought": [-10, -20], "oversold": [-80, -90]}
 
     def __init__(
         self,
@@ -324,6 +327,7 @@ class CCISignal(SignalBase):
     name = "cci_signal"
     signal_type = "extreme"
     description = "CCI顺势指标信号"
+    param_grid = {"window": [10, 14, 20], "overbought": [100, 150], "oversold": [-100, -150]}
 
     def __init__(
         self,

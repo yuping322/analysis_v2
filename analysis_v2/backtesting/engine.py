@@ -91,6 +91,8 @@ def single_factor_backtest(
     pf = _build_portfolio(close, long_entries, short_entries, initial_capital, commission, slippage, size)
 
     equity = pf.value()
+    if isinstance(equity, pd.DataFrame):
+        equity = equity.sum(axis=1)
     stats = pf.stats()
     returns = pf.returns()
 

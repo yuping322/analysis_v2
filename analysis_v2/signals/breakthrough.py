@@ -37,6 +37,7 @@ class VolumeBreakoutSignal(SignalBase):
     name = "volume_breakout"
     signal_type = "breakthrough"
     description = "成交量突破信号（放量/缩量）"
+    param_grid = {"window": [10, 20, 30], "multiplier": [1.5, 2.0, 3.0], "direction": ["both", "surge"]}
     
     def __init__(self, window: int = 20, multiplier: float = 2.0, direction: str = "both", data_source=None):
         super().__init__(data_source)
@@ -119,6 +120,7 @@ class BreakoutSignal(SignalBase):
     name = "breakout"
     signal_type = "breakthrough"
     description = "价格突破信号"
+    param_grid = {"window": [10, 20, 30]}
     
     def __init__(self, window: int = 20, data_source=None):
         super().__init__(data_source)
@@ -193,6 +195,7 @@ class HighLowSignal(SignalBase):
     name = "new_high_low"
     signal_type = "breakthrough"
     description = "创N日新高/新低信号"
+    param_grid = {"window": [10, 20, 30]}
     
     def __init__(self, window: int = 20, data_source=None):
         super().__init__(data_source)
@@ -263,6 +266,7 @@ class BollingerBreakoutSignal(SignalBase):
     name = "boll_breakout"
     signal_type = "breakthrough"
     description = "布林带突破信号"
+    param_grid = {"window": [10, 20, 30], "num_std": [1.5, 2.0, 2.5]}
     
     def __init__(self, window: int = 20, num_std: float = 2.0, data_source=None):
         super().__init__(data_source)

@@ -76,22 +76,40 @@ MARKET_CLOSE: int = 15 * 60               # 15:00
 
 # 盘前扫描 - 跑全量信号（排除事件类、基本面类需财报的）
 PRE_MARKET_SIGNALS: tuple[str, ...] = (
+    # ── 均线交叉 ──
     "ma_cross", "ema_cross", "macd_cross", "vmacd_cross",
+    # ── 趋势 ──
     "adx_trend", "dmi_cross", "sar_reversal", "super_trend",
-    "aroon_signal", "donchian",
-    "breakout", "boll_breakout", "volume_breakout",
-    "new_high_low",
+    "aroon_signal", "donchian", "trix_signal", "ichimoku",
+    # ── 突破 ──
+    "breakout", "boll_breakout", "volume_breakout", "new_high_low",
+    # ── 背离 ──
     "rsi_divergence", "macd_divergence",
-    "rsi_signal", "bias_extreme", "kdj_signal", "cci_signal",
+    # ── 超买超卖 ──
+    "rsi_signal", "bias_extreme", "kdj_signal", "cci_signal", "wr_signal",
+    # ── 成交量 ──
     "obv_divergence", "mfi_extreme", "volume_climax",
+    "chaikin_mf", "volume_ratio", "turnover_burst",
+    # ── 金叉死叉 ──
     "golden_cross", "death_cross",
+    # ── K线形态 ──
     "doji", "hammer", "engulfing", "morning_star", "evening_star",
+    "hanging_man", "shooting_star", "harami",
+    "piercing_line",
+    "gap_up", "gap_down",
+    "three_rising_candles", "three_falling_candles", "bullish_candle",
+    # ── 支撑阻力 ──
     "support_bounce", "resistance_break", "pivot_points",
+    "fibonacci", "round_number",
+    # ── 波动率 ──
     "vol_regime", "relative_vol", "vol_breakout", "tail_risk",
-    "adl_divergence", "mcclellan", "above_ma_ratio",
-    "nhl_ratio",
-    "crowding_ratio", "gisi",
-    "mtf_rsi", "mtf_macd",
+    # ── 市场宽度 ──
+    "adl_divergence", "mcclellan", "above_ma_ratio", "nhl_ratio",
+    "breadth_thrust",
+    # ── 市场情绪 ──
+    "crowding_ratio", "gisi", "rsrs",
+    # ── 多周期 ──
+    "mtf_ma_cross", "mtf_rsi", "mtf_macd", "mtf_boll",
 )
 
 # 盘中选择的快速信号子集（计算快，适合高频）
@@ -99,7 +117,8 @@ INTRADAY_SIGNALS: tuple[str, ...] = (
     "ma_cross", "ema_cross", "macd_cross", "rsi_signal",
     "sar_reversal", "super_trend", "volume_breakout",
     "volume_climax", "boll_breakout",
-    "mtf_rsi", "mtf_macd",
+    "trix_signal",
+    "mtf_ma_cross", "mtf_rsi", "mtf_macd", "mtf_boll",
 )
 
 
@@ -124,6 +143,7 @@ MINUTE_RESONANCE_PAIRS: List[Tuple[str, str, str]] = [
     ("minute_rsi", "minute_macd", "分钟RSI+MACD双底/顶确认"),
     ("intraday_opening_gap", "intraday_momentum", "开盘跳空+分钟动量共振"),
     ("intraday_volume_spike", "intraday_breakout", "放量脉冲+突破共振"),
+    ("intraday_mtf", "intraday_momentum", "多周期RSI+分钟动量共振"),
 ]
 
 # 分钟信号权重
@@ -159,6 +179,14 @@ RESONANCE_PAIRS: List[Tuple[str, str, str]] = [
     ("rsi_signal", "volume_climax", "RSI超买+成交量高潮见顶信号"),
     ("macd_cross", "donchian", "MACD金叉+唐奇安突破共振"),
     ("morning_star", "rsi_divergence", "晨星形态+RSI底背离强反转"),
+    ("mtf_rsi", "mtf_macd", "多周期RSI+MACD双共振"),
+    ("ichimoku", "super_trend", "一目均衡表+SuperTrend趋势共振"),
+    ("trix_signal", "adx_trend", "TRIX+ADX双趋势确认"),
+    ("gap_up", "volume_breakout", "跳空高开+放量突破共振"),
+    ("rsrs", "golden_cross", "RSRS+金叉动量共振"),
+    ("three_rising_candles", "volume_breakout", "三红兵+放量突破"),
+    ("support_bounce", "fibonacci", "支撑反弹+斐波那契回踩确认"),
+    ("wr_signal", "rsi_divergence", "威廉超卖+RSI底背离共振"),
 ]
 
 
@@ -167,33 +195,86 @@ RESONANCE_PAIRS: List[Tuple[str, str, str]] = [
 # =========================================================================
 
 SIGNAL_WEIGHTS: Dict[str, float] = {
+    # ── 趋势 ──
     "super_trend": 1.5,
     "adx_trend": 1.3,
+    "ichimoku": 1.4,
+    "trix_signal": 1.2,
+    # ── 金叉死叉 ──
     "golden_cross": 1.5,
     "death_cross": 1.5,
+    # ── 交叉 ──
     "macd_cross": 1.2,
     "ma_cross": 1.0,
     "ema_cross": 1.0,
+    "vmacd_cross": 1.1,
+    "dmi_cross": 0.9,
+    # ── 背离 ──
     "rsi_divergence": 1.5,
     "macd_divergence": 1.5,
     "obv_divergence": 1.3,
+    "adl_divergence": 1.2,
+    # ── 突破 ──
     "volume_breakout": 1.2,
+    "breakout": 0.9,
+    "boll_breakout": 0.9,
+    "new_high_low": 1.1,
+    # ── 成交量 ──
     "volume_climax": 1.2,
-    "vol_breakout": 1.0,
-    "tail_risk": 1.2,
-    "morning_star": 1.3,
-    "evening_star": 1.3,
-    "engulfing": 1.2,
+    "mfi_extreme": 1.0,
+    "chaikin_mf": 1.0,
+    "volume_ratio": 0.9,
+    "turnover_burst": 1.0,
+    # ── 超买超卖 ──
     "rsi_signal": 0.8,
     "bias_extreme": 0.6,
     "kdj_signal": 0.7,
     "cci_signal": 0.7,
-    "breakout": 0.9,
-    "boll_breakout": 0.9,
+    "wr_signal": 0.8,
+    # ── 波动率 ──
+    "vol_regime": 1.0,
+    "relative_vol": 0.8,
+    "vol_breakout": 1.0,
+    "tail_risk": 1.2,
+    # ── K线形态 ──
+    "morning_star": 1.3,
+    "evening_star": 1.3,
+    "engulfing": 1.2,
+    "doji": 0.6,
+    "hammer": 0.9,
+    "hanging_man": 0.9,
+    "shooting_star": 0.9,
+    "harami": 0.7,
+    "piercing_line": 1.0,
+    "gap_up": 1.1,
+    "gap_down": 1.1,
+    "three_rising_candles": 1.0,
+    "three_falling_candles": 1.0,
+    "bullish_candle": 0.7,
+    # ── 支撑阻力 ──
+    "support_bounce": 1.1,
+    "resistance_break": 1.1,
+    "pivot_points": 0.9,
+    "fibonacci": 0.9,
+    "round_number": 0.7,
+    # ── 趋势追踪 ──
     "sar_reversal": 0.9,
     "donchian": 0.8,
     "aroon_signal": 0.8,
-    "dmi_cross": 0.9,
+    # ── 市场宽度 ──
+    "mcclellan": 1.0,
+    "above_ma_ratio": 0.9,
+    "nhl_ratio": 1.0,
+    "breadth_thrust": 1.1,
+    # ── 市场情绪 ──
+    "crowding_ratio": 0.8,
+    "gisi": 0.8,
+    "rsrs": 1.1,
+    # ── 多周期 ──
+    "mtf_ma_cross": 1.2,
+    "mtf_rsi": 1.1,
+    "mtf_macd": 1.2,
+    "mtf_boll": 1.1,
 }
 
 

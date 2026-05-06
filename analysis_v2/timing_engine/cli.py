@@ -385,23 +385,41 @@ def run_calibrate(args):
     if per_signal:
         engine_cfg["per_signal_min_strength"] = per_signal
 
-    config = {
-        "meta": {
-            "generated_at": datetime.datetime.now().isoformat(),
-            "symbol": target,
-            "training_days": days,
-            "total_events": total_events,
+    golden_minute = [
+        {"name": s.name, "hit_rate": s.hit_rate, "n_events": s.n_events,
+         "tier": s.tier, "weight": s.weight}
+        for s in gs.minute
+    ]
+    golden_daily = [
+        {"name": s.name, "hit_rate": s.hit_rate, "n_events": s.n_events,
+         "tier": s.tier, "weight": s.weight}
+        for s in gs.daily
+    ]
+
+    output = {
+        "symbol": target,
+        "pipeline_version": "1.0",
+        "timestamp": datetime.datetime.now().isoformat(),
+        "parameters": {"days": days, "total_events": total_events},
+        "collection": {"regime": "N/A"},
+        "golden_minute": golden_minute,
+        "golden_daily": golden_daily,
+        "summary": {
+            "predictive_minute": sum(1 for g in golden_minute if g["tier"] == "predictive"),
+            "anti_minute": sum(1 for g in golden_minute if g["tier"] == "anti"),
+            "predictive_daily": sum(1 for g in golden_daily if g["tier"] == "predictive"),
+            "anti_daily": sum(1 for g in golden_daily if g["tier"] == "anti"),
         },
         "engine": engine_cfg,
     }
 
-    config_file = f"{output_dir}/{target.replace('.', '_')}_timing_config.json"
-    with open(config_file, "w") as f:
-        json.dump(config, f, indent=2, ensure_ascii=False)
-    print(f"\n  ✅ 引擎配置已生成: {config_file}")
+    output_path = os.path.join(output_dir, "pipeline_result.json")
+    with open(output_path, "w") as f:
+        json.dump(output, f, indent=2, ensure_ascii=False)
+    print(f"\n  ✅ 引擎配置已生成: {output_path}")
     print(f"  📖 使用方式:")
-    print(f"     python -m analysis_v2.timing_engine once --symbol {target} --config {config_file}")
-    print(f"     python -m analysis_v2.timing_engine scan --config {config_file}")
+    print(f"     python -m analysis_v2.timing_engine once --symbol {target} --config {output_path}")
+    print(f"     python -m analysis_v2.timing_engine scan --config {output_path}")
 
 
 # ── 分发 ─────────────────────────────────────────────────

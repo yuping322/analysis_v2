@@ -32,8 +32,8 @@ TRENDING_SIGNALS = [
 ]
 
 RANGING_SIGNALS = [
-    "rsi_signal", "bollinger_breakout", "doji", "hammer",
-    "support_bounce", "resistance_break", "pivot_point",
+    "rsi_signal", "boll_breakout", "doji", "hammer",
+    "support_bounce", "resistance_break", "pivot_points",
     "vwap", "intraday_mtf",
 ]
 

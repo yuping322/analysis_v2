@@ -28,6 +28,7 @@ class ADXTrendSignal(SignalBase):
     name = "adx_trend"
     signal_type = "trend"
     description = "ADX趋势信号"
+    param_grid = {"window": [10, 14, 20], "trend_threshold": [20, 25, 30]}
 
     def __init__(self, window: int = 14, trend_threshold: int = 25, data_source=None):
         super().__init__(data_source)
@@ -108,6 +109,7 @@ class DMICrossSignal(SignalBase):
     name = "dmi_cross"
     signal_type = "trend"
     description = "DMI交叉信号"
+    param_grid = {"window": [10, 14, 20]}
 
     def __init__(self, window: int = 14, data_source=None):
         super().__init__(data_source)
@@ -181,6 +183,7 @@ class SARReversalSignal(SignalBase):
     name = "sar_reversal"
     signal_type = "trend"
     description = "SAR反转信号"
+    param_grid = {"af_start": [0.01, 0.02, 0.03], "af_increment": [0.01, 0.02, 0.03], "af_max": [0.15, 0.2, 0.25]}
 
     def __init__(
         self,
@@ -266,6 +269,7 @@ class TRIXSignal(SignalBase):
     name = "trix_signal"
     signal_type = "trend"
     description = "TRIX信号"
+    param_grid = {"window": [9, 12, 18], "signal_period": [7, 9, 12]}
 
     def __init__(self, window: int = 12, signal_period: int = 9, data_source=None):
         super().__init__(data_source)
@@ -342,6 +346,7 @@ class AroonSignal(SignalBase):
     name = "aroon_signal"
     signal_type = "trend"
     description = "Aroon信号"
+    param_grid = {"window": [14, 25, 30], "upper": [70, 80], "lower": [20, 30]}
 
     def __init__(self, window: int = 25, upper: float = 70, lower: float = 30, data_source=None):
         super().__init__(data_source)
@@ -426,6 +431,7 @@ class SuperTrendSignal(SignalBase):
     name = "super_trend"
     signal_type = "trend"
     description = "SuperTrend信号"
+    param_grid = {"atr_window": [7, 10, 14], "multiplier": [2.0, 3.0, 4.0]}
 
     def __init__(self, atr_window: int = 10, multiplier: float = 3.0, data_source=None):
         super().__init__(data_source)
@@ -524,6 +530,7 @@ class IchimokuSignal(SignalBase):
     name = "ichimoku"
     signal_type = "trend"
     description = "Ichimoku云图信号"
+    param_grid = {"tenkan": [7, 9, 12], "kijun": [20, 26, 34], "senkou": [42, 52, 62]}
 
     def __init__(
         self,
@@ -626,6 +633,7 @@ class DonchianChannelSignal(SignalBase):
     name = "donchian"
     signal_type = "trend"
     description = "Donchian通道信号"
+    param_grid = {"window": [10, 20, 30]}
 
     def __init__(self, window: int = 20, data_source=None):
         super().__init__(data_source)

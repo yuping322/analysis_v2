@@ -26,6 +26,7 @@ class EMACrossSignal(SignalBase):
     name = "ema_cross"
     signal_type = "cross"
     description = "EMA交叉信号"
+    param_grid = {"fast": [5, 12, 20], "slow": [20, 26, 50]}
 
     def __init__(self, fast: int = 12, slow: int = 26, data_source=None):
         super().__init__(data_source)
@@ -105,6 +106,7 @@ class VMACDCrossSignal(SignalBase):
     name = "vmacd_cross"
     signal_type = "cross"
     description = "VMACD交叉信号"
+    param_grid = {"fast": [5, 12, 20], "slow": [20, 26, 50]}
 
     def __init__(self, fast: int = 12, slow: int = 26, data_source=None):
         super().__init__(data_source)
@@ -190,6 +192,7 @@ class MACrossSignal(SignalBase):
     name = "ma_cross"
     signal_type = "cross"
     description = "均线交叉信号"
+    param_grid = {"fast": [5, 10, 15], "slow": [20, 30, 50], "ma_type": ["sma", "ema"]}
 
     def __init__(
         self, fast: int = 5, slow: int = 20, ma_type: str = "sma", data_source=None
@@ -284,6 +287,7 @@ class MACDSignal(SignalBase):
     name = "macd_cross"
     signal_type = "cross"
     description = "MACD交叉信号"
+    param_grid = {"fast": [8, 12, 20], "slow": [20, 26, 40], "signal_period": [7, 9, 12]}
 
     def __init__(
         self, fast: int = 12, slow: int = 26, signal_period: int = 9, data_source=None
@@ -360,6 +364,7 @@ class RSISignal(SignalBase):
     name = "rsi_signal"
     signal_type = "extreme"
     description = "RSI超买超卖信号"
+    param_grid = {"window": [6, 14, 20], "overbought": [70, 80], "oversold": [20, 30]}
 
     def __init__(
         self,

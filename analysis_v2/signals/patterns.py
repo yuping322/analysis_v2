@@ -25,6 +25,7 @@ class GoldenCrossSignal(SignalBase):
     name = "golden_cross"
     signal_type = "cross"
     description = "金叉信号（短期均线上穿长期均线）"
+    param_grid = {"fast": [5, 10, 15], "slow": [20, 30, 50], "ma_type": ["sma", "ema"]}
     
     def __init__(self, fast: int = 5, slow: int = 20, ma_type: str = "ema", data_source=None):
         super().__init__(data_source)
@@ -85,6 +86,7 @@ class DeathCrossSignal(SignalBase):
     name = "death_cross"
     signal_type = "cross"
     description = "死叉信号（短期均线下穿长期均线）"
+    param_grid = {"fast": [5, 10, 15], "slow": [20, 30, 50], "ma_type": ["sma", "ema"]}
     
     def __init__(self, fast: int = 5, slow: int = 20, ma_type: str = "ema", data_source=None):
         super().__init__(data_source)
