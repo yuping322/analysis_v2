@@ -30,7 +30,7 @@ import os
 worktree_root = os.environ.get('WORKTREE_ROOT', '/tmp/wt-edge-case-20260429-1428')
 sys.path.insert(0, worktree_root)
 
-from analysis_v2.risk.drawdown import (
+from analysis_v2.backtesting.risk_drawdown import (
     compute_drawdown, compute_max_drawdown, compute_recovery_time,
     monitor_drawdown_from_prices, monitor_drawdown,
 )

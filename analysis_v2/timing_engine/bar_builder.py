@@ -13,7 +13,7 @@ from typing import Callable, Dict, List, Optional
 
 import pandas as pd
 
-from .types import BarEvent, TickEvent
+from ..core.types import BarEvent, TickEvent
 
 logger = logging.getLogger(__name__)
 

@@ -14,7 +14,14 @@ def _cmd_list_sources(args: argparse.Namespace) -> int:
     from analysis_v2.data.provider_registry import discover_categories
 
     providers = list_providers()
-    categories = discover_categories()
+    categories = set()
+    for p in providers:
+        try:
+            cats = discover_categories(p)
+            if cats:
+                categories.update(cats)
+        except Exception:
+            pass
 
     if args.json:
         out = {

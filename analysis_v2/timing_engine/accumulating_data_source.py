@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from .types import BarEvent
+from ..core.types import BarEvent
 from ..data.abstract_data_source import (
     AbstractDataSource,
     AdjustType,

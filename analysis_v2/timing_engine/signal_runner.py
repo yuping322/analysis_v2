@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, List, Optional
 import pandas as pd
 
 from ..data.abstract_data_source import AbstractDataSource, DataSourceContext
-from .types import BarEvent
+from ..core.types import BarEvent
 
 logger = logging.getLogger(__name__)
 

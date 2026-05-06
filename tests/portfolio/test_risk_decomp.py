@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.portfolio.risk_decomp import (
+from analysis_v2.backtesting.risk_decomp import (
     RiskDecomposition, StressTestResult,
     decompose_risk, factor_risk_decomposition, run_stress_test, monte_carlo_var,
 )

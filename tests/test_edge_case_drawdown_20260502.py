@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.risk.drawdown import (
+from analysis_v2.backtesting.risk_drawdown import (
     compute_drawdown,
     compute_max_drawdown,
     compute_recovery_time,

@@ -31,7 +31,7 @@ import sys
 WORKTREE_DIR = "/tmp/wt-edge-case-20260429-1428"
 sys.path.insert(0, WORKTREE_DIR)
 
-from analysis_v2.risk.drawdown import (
+from analysis_v2.backtesting.risk_drawdown import (
     compute_drawdown,
     compute_max_drawdown,
     compute_recovery_time,

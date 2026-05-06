@@ -188,7 +188,7 @@ class TestDivisionByZero:
         but NaN != 0, so it falls through to the non-zero path and
         attempts index operations on NaN data.
         """
-        from analysis_v2.risk.drawdown import compute_drawdown, compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown, compute_max_drawdown
 
         prices = self._zero_prices(n=30)
 
@@ -215,7 +215,7 @@ class TestDivisionByZero:
         never occur in real market data, and this indicates a data
         quality issue that should be flagged.
         """
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         dates = pd.date_range("2024-01-01", periods=10, freq="D")
         prices = pd.Series([100, 90, 80, 70, 60, 50, -10, -50, -30, -20], index=dates)
@@ -233,7 +233,7 @@ class TestDivisionByZero:
     ])
     def test_compute_max_drawdown_minimal_input(self, prices):
         """compute_max_drawdown with minimal inputs."""
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         result = compute_max_drawdown(prices)
         assert "max_drawdown" in result
@@ -394,7 +394,7 @@ class TestEmptyAndMinimalData:
 
     def test_compute_drawdown_one_row(self):
         """compute_drawdown with a single price point."""
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         prices = pd.Series([100.0], index=pd.DatetimeIndex(["2024-01-01"]))
         result = compute_drawdown(prices)
@@ -403,7 +403,7 @@ class TestEmptyAndMinimalData:
 
     def test_compute_recovery_time_one_row(self):
         """compute_recovery_time with a single price point."""
-        from analysis_v2.risk.drawdown import compute_recovery_time
+        from analysis_v2.backtesting.risk_drawdown import compute_recovery_time
 
         prices = pd.Series([100.0], index=pd.DatetimeIndex(["2024-01-01"]))
         result = compute_recovery_time(prices)
@@ -417,7 +417,7 @@ class TestEmptyAndMinimalData:
             recovery_days = int(recovery_idx.index[0]) - int(end_idx)
         This test verifies the fix works correctly.
         """
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         prices = pd.Series([100.0, 80.0, 90.0, 110.0, 95.0])  # Integer index
         result = compute_max_drawdown(prices)
@@ -547,7 +547,7 @@ class TestMissingColumns:
         """compute_drawdown should work with a plain Series (no DataFrame).
         This is the expected use case — it takes a Series of prices.
         """
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         dates = pd.date_range("2024-01-01", periods=30, freq="D")
         np.random.seed(42)
@@ -559,11 +559,11 @@ class TestMissingColumns:
 
     def test_monitor_drawdown_empty_data_returns_nan(self):
         """monitor_drawdown with empty data should return NaN values, not crash."""
-        from analysis_v2.risk.drawdown import monitor_drawdown
+        from analysis_v2.backtesting.risk_drawdown import monitor_drawdown
         from unittest.mock import patch
 
         empty_df = pd.DataFrame()
-        with patch("analysis_v2.risk.drawdown.get_stock_daily", return_value=empty_df):
+        with patch("analysis_v2.backtesting.risk_drawdown.get_stock_daily", return_value=empty_df):
             result = monitor_drawdown("SYM001", threshold=0.1)
             assert result["symbol"] == "SYM001"
             assert np.isnan(result["current_drawdown"])

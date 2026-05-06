@@ -18,7 +18,7 @@ from .engine import ScanResult, TimingEngine
 
 from .accumulating_data_source import AccumulatingDataSource
 from .bar_builder import BarBuilder
-from .types import BarEvent, TickEvent
+from ..core.types import BarEvent, TickEvent
 
 logger = logging.getLogger(__name__)
 

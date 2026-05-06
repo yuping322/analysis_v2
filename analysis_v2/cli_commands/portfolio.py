@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 def _cmd_optimize(args: argparse.Namespace) -> int:
-    from analysis_v2.portfolio import (
+    from analysis_v2.backtesting import (
         mean_variance_optimization,
         risk_parity_optimization,
         black_litterman_optimization,
@@ -51,7 +51,7 @@ def _cmd_optimize(args: argparse.Namespace) -> int:
 
 
 def _cmd_analyze(args: argparse.Namespace) -> int:
-    from analysis_v2.portfolio import (
+    from analysis_v2.backtesting import (
         calculate_industry_exposure,
         calculate_factor_exposure,
         calculate_concentration,
@@ -85,7 +85,7 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
 
 
 def _cmd_decompose(args: argparse.Namespace) -> int:
-    from analysis_v2.portfolio import decompose_risk, factor_risk_decomposition, run_stress_test
+    from analysis_v2.backtesting import decompose_risk, factor_risk_decomposition, run_stress_test
 
     import pandas as pd
 
@@ -114,7 +114,7 @@ def _cmd_risk(args: argparse.Namespace) -> int:
         kelly_criterion,
         calculate_benchmark_comparison,
     )
-    from analysis_v2.risk.drawdown import calculate_ulcer_index
+    from analysis_v2.backtesting.risk_drawdown import calculate_ulcer_index
 
     import pandas as pd
 

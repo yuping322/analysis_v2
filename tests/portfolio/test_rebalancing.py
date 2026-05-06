@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from analysis_v2.portfolio.rebalancing import (
+from analysis_v2.backtesting.rebalancing import (
     RebalancingConfig, RebalancingTrade, RebalancingResult,
     calculate_rebalancing_trades, apply_rebalancing_schedule, threshold_rebalance,
 )

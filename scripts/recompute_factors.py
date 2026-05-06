@@ -13,6 +13,7 @@ from datetime import datetime
 from multiprocessing import Pool
 from pathlib import Path
 
+import duckdb
 import pandas as pd
 
 logging.basicConfig(
@@ -202,16 +203,20 @@ def main():
         symbols = symbols[:args.max_symbols]
     logger.info("Symbol universe: %d stocks", len(symbols))
 
-    # 3. 日期范围
-    dates = pd.date_range(args.start_date, args.end_date, freq="D")
-    dates = [d.strftime("%Y-%m-%d") for d in dates]
-    valid_dates = [d for d in dates
-                   if _check_date_has_data("data_cache/market_data", d)]
+    # 3. 日期范围 - 直接从 parquet 获取有数据的日期
+    _con = duckdb.connect()
+    _result = _con.execute(
+        "SELECT DISTINCT date::VARCHAR FROM 'data_cache/market_data/daily/stock_daily/**/*.parquet' "
+        "WHERE date >= ? AND date <= ? ORDER BY date",
+        [args.start_date, args.end_date]
+    ).fetchall()
+    _con.close()
+    valid_dates = [r[0] for r in _result]
 
     if args.limit_dates > 0:
         valid_dates = valid_dates[:args.limit_dates]
 
-    logger.info("Trading dates: %d / %d", len(valid_dates), len(dates))
+    logger.info("Trading dates: %d", len(valid_dates))
 
     # 4. 筛选需要处理的日期
     if not args.force:

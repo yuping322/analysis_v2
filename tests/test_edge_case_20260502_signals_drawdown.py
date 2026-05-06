@@ -43,7 +43,7 @@ class TestEmptyAndTinyData:
 
     def test_compute_drawdown_empty_series(self):
         """Test compute_drawdown with empty Series."""
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         empty_series = pd.Series(dtype='float64')
         result = compute_drawdown(empty_series)
@@ -53,7 +53,7 @@ class TestEmptyAndTinyData:
 
     def test_compute_drawdown_single_element(self):
         """Test compute_drawdown with single element."""
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         single_elem = pd.Series([100.0], index=[pd.Timestamp('2024-01-01')])
         result = compute_drawdown(single_elem)
@@ -64,7 +64,7 @@ class TestEmptyAndTinyData:
 
     def test_compute_drawdown_two_elements(self):
         """Test compute_drawdown with two elements."""
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         two_elems = pd.Series([100.0, 90.0], index=pd.date_range('2024-01-01', periods=2))
         result = compute_drawdown(two_elems)
@@ -76,7 +76,7 @@ class TestEmptyAndTinyData:
 
     def test_compute_max_drawdown_empty(self):
         """Test compute_max_drawdown with empty Series."""
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         empty_series = pd.Series(dtype='float64')
         result = compute_max_drawdown(empty_series)
@@ -139,7 +139,7 @@ class TestIndexAnomalies:
 
     def test_compute_max_drawdown_integer_index(self):
         """Test compute_max_drawdown with integer index (non-datetime)."""
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         # Integer index instead of datetime
         prices = pd.Series([100, 110, 105, 95, 100], index=[0, 1, 2, 3, 4])
@@ -153,7 +153,7 @@ class TestIndexAnomalies:
 
     def test_compute_max_drawdown_duplicate_index(self):
         """Test compute_max_drawdown with duplicate index."""
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         # Duplicate index values
         prices = pd.Series(
@@ -176,7 +176,7 @@ class TestIndexAnomalies:
 
     def test_compute_recovery_time_non_datetime_index(self):
         """Test compute_recovery_time with non-datetime index."""
-        from analysis_v2.risk.drawdown import compute_recovery_time
+        from analysis_v2.backtesting.risk_drawdown import compute_recovery_time
 
         prices = pd.Series([100, 90, 85, 90, 95], index=[100, 101, 102, 103, 104])
         result = compute_recovery_time(prices)
@@ -230,7 +230,7 @@ class TestMissingData:
 
     def test_compute_drawdown_with_nans(self):
         """Test compute_drawdown with NaN values in price series."""
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         prices = pd.Series([100, np.nan, 105, 95, np.nan, 100], index=pd.date_range('2024-01-01', periods=6))
         result = compute_drawdown(prices)
@@ -243,7 +243,7 @@ class TestMissingData:
 
     def test_compute_max_drawdown_with_many_nans(self):
         """Test compute_max_drawdown with many NaN values."""
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         prices = pd.Series([np.nan, np.nan, 100, np.nan, np.nan], index=pd.date_range('2024-01-01', periods=5))
         result = compute_max_drawdown(prices)
@@ -252,7 +252,7 @@ class TestMissingData:
 
     def test_monitor_drawdown_from_prices_all_nan(self):
         """Test monitor_drawdown_from_prices with all NaN prices."""
-        from analysis_v2.risk.drawdown import monitor_drawdown_from_prices
+        from analysis_v2.backtesting.risk_drawdown import monitor_drawdown_from_prices
 
         prices = pd.Series([np.nan, np.nan, np.nan], index=pd.date_range('2024-01-01', periods=3))
         result = monitor_drawdown_from_prices(prices)

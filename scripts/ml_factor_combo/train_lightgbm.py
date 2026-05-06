@@ -25,11 +25,45 @@ import pandas as pd
 from scipy.stats import spearmanr
 from sklearn.model_selection import TimeSeriesSplit
 
+LIGHTGBM_AVAILABLE = False
 try:
     import lightgbm as lgb
+    LIGHTGBM_AVAILABLE = True
 except ImportError:
-    print("lightgbm not installed. Install with: pip install lightgbm")
-    sys.exit(1)
+    pass
+
+from sklearn.ensemble import GradientBoostingRegressor
+
+
+def _build_model(args):
+    if LIGHTGBM_AVAILABLE:
+        return lgb.LGBMRegressor(
+            n_estimators=args.n_estimators,
+            learning_rate=args.learning_rate,
+            max_depth=args.max_depth,
+            num_leaves=31,
+            min_child_samples=20,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            reg_alpha=0.1,
+            reg_lambda=1.0,
+            random_state=42,
+            n_jobs=-1,
+            verbose=-1,
+        )
+    else:
+        return GradientBoostingRegressor(
+            n_estimators=args.n_estimators,
+            learning_rate=args.learning_rate,
+            max_depth=args.max_depth,
+            min_samples_leaf=20,
+            subsample=0.8,
+            max_features=0.8,
+            random_state=42,
+            validation_fraction=0.1,
+            n_iter_no_change=20,
+            verbose=0,
+        )
 
 from analysis_v2.ml.factor_combo import (
     load_data as _load_data,
@@ -126,32 +160,17 @@ def main():
 
     feature_cols = selected
 
-    print("\n[3] Training LightGBM...")
-    model = lgb.LGBMRegressor(
-        n_estimators=args.n_estimators,
-        learning_rate=args.learning_rate,
-        max_depth=args.max_depth,
-        num_leaves=31,
-        min_child_samples=20,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        reg_alpha=0.1,
-        reg_lambda=1.0,
-        random_state=42,
-        n_jobs=-1,
-        verbose=-1,
-    )
+    model_type = "LightGBM" if LIGHTGBM_AVAILABLE else "sklearn GBR"
+    print(f"\n[3] Training {model_type}...")
+    model = _build_model(args)
 
-    eval_set = None
-    if X_val is not None:
-        eval_set = [(X_val[feature_cols].values, y_val.values)]
-
-    model.fit(
-        X_train[feature_cols].values, y_train.values,
-        eval_set=eval_set,
-    )
-    print(f"    Training complete. "
-          f"Best iteration: {model.booster_.current_iteration()}")
+    model.fit(X_train[feature_cols].values, y_train.values)
+    
+    if LIGHTGBM_AVAILABLE:
+        print(f"    Training complete. "
+              f"Best iteration: {model.booster_.current_iteration()}")
+    else:
+        print(f"    Training complete.")
 
     print("\n[4] Evaluating on test set...")
 
@@ -202,16 +221,7 @@ def main():
         X_va = X_full[feature_cols].values[val_idx]
         y_va = y_full.values[val_idx]
 
-        model_cv = lgb.LGBMRegressor(
-            n_estimators=args.n_estimators,
-            learning_rate=args.learning_rate,
-            max_depth=args.max_depth,
-            num_leaves=31,
-            min_child_samples=20,
-            subsample=0.8,
-            colsample_bytree=0.8,
-            reg_alpha=0.1,
-            reg_lambda=1.0,
+        model_cv = _build_model(args)
             random_state=42,
             n_jobs=-1,
             verbose=-1,
@@ -302,8 +312,9 @@ def main():
     print(f"\n{header}")
     print("-" * 60)
 
+    ml_label = f"{model_type} (22 factors)"
     if ml_metrics:
-        print(f"{'LightGBM (22 factors)':<25} {ml_metrics['ic_mean']:>8.4f} "
+        print(f"{ml_label:<25} {ml_metrics['ic_mean']:>8.4f} "
               f"{ml_metrics['ic_ir']:>8.4f} "
               f"{ml_metrics['ic_pos_ratio']:>7.1%} "
               f"{ml_metrics['spread_t_stat']:>8.2f}")

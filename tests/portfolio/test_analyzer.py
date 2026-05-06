@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.portfolio.analyzer import (
+from analysis_v2.backtesting.analyzer import (
     calculate_industry_exposure,
     calculate_factor_exposure,
     optimize_weights,

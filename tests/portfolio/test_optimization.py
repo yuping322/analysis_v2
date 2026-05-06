@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.portfolio.optimization import (
+from analysis_v2.backtesting.optimization import (
     OptimizationConstraints, OptimizationResult,
     mean_variance_optimization, risk_parity_optimization,
     compute_efficient_frontier,

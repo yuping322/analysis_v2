@@ -222,7 +222,7 @@ class TestSignalsTypePollution:
         assert isinstance(result, pd.DataFrame)
 
     def test_compute_drawdown_all_zero_prices(self):
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
         zero_prices = pd.Series([0.0] * 10, index=pd.date_range("2024-01-01", periods=10))
         result = compute_drawdown(zero_prices)
         assert isinstance(result, pd.Series)
@@ -231,7 +231,7 @@ class TestSignalsTypePollution:
         assert (result == 0.0).all(), "All-zero prices should produce 0.0 drawdown (cummax is 0)"
 
     def test_compute_max_drawdown_all_zero_prices(self):
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
         zero_prices = pd.Series([0.0] * 10, index=pd.date_range("2024-01-01", periods=10))
         result = compute_max_drawdown(zero_prices)
         assert isinstance(result, dict)
@@ -333,7 +333,7 @@ class TestDrawdownIntegerIndex:
     """compute_max_drawdown with integer index (not DatetimeIndex)."""
 
     def test_compute_max_drawdown_integer_index(self):
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
         prices = pd.Series([100.0, 90.0, 80.0, 70.0, 60.0, 55.0, 50.0, 40.0, 30.0, 20.0],
                           index=list(range(10)))
         try:
@@ -348,7 +348,7 @@ class TestDrawdownIntegerIndex:
             pytest.fail(f"compute_max_drawdown fails with integer index: {e}")
 
     def test_monitor_drawdown_from_prices_integer_index(self):
-        from analysis_v2.risk.drawdown import monitor_drawdown_from_prices
+        from analysis_v2.backtesting.risk_drawdown import monitor_drawdown_from_prices
         prices = pd.Series([100.0, 90.0, 80.0, 70.0, 60.0, 55.0, 50.0, 40.0, 30.0, 20.0],
                           index=list(range(10)))
         result = monitor_drawdown_from_prices(prices, threshold=0.1)
@@ -365,7 +365,7 @@ class TestDrawdownEmpty:
     """Drawdown functions with empty series."""
 
     def test_compute_recovery_time_empty_series(self):
-        from analysis_v2.risk.drawdown import compute_recovery_time
+        from analysis_v2.backtesting.risk_drawdown import compute_recovery_time
         empty_prices = pd.Series(dtype=float)
         result = compute_recovery_time(empty_prices)
         assert isinstance(result, dict)
@@ -374,21 +374,21 @@ class TestDrawdownEmpty:
         assert result['in_drawdown'] is False
 
     def test_compute_max_drawdown_empty_series(self):
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
         empty_prices = pd.Series(dtype=float)
         result = compute_max_drawdown(empty_prices)
         assert isinstance(result, dict)
         assert result['max_drawdown'] == 0.0
 
     def test_compute_drawdown_empty_series(self):
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
         empty_prices = pd.Series(dtype=float)
         result = compute_drawdown(empty_prices)
         assert isinstance(result, pd.Series)
         assert result.empty
 
     def test_monitor_drawdown_from_prices_empty_series(self):
-        from analysis_v2.risk.drawdown import monitor_drawdown_from_prices
+        from analysis_v2.backtesting.risk_drawdown import monitor_drawdown_from_prices
         empty_prices = pd.Series(dtype=float)
         result = monitor_drawdown_from_prices(empty_prices, threshold=0.1)
         assert isinstance(result, dict)

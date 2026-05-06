@@ -783,8 +783,10 @@ class AKShareDataSource(AbstractDataSource):
                 "TOAZZL": "asset_turnover",
                 "CHZZL": "inventory_turnover",
                 "YSZKZZL": "receivables_turnover",
-                "BASIC_EPS": "eps",
-                "EPS": "eps",
+                "EPSJB": "eps",
+                "EPSKCJB": "eps_kc",
+                "EPSXS": "eps_diluted",
+                "EPSJBTZ": "eps_yoy",
                 "NAPS": "bps",
                 "BPS": "bps",
                 "OPERATE_INCOME": "revenue",
@@ -807,7 +809,7 @@ class AKShareDataSource(AbstractDataSource):
             df = self._set_datetime_index(df, "date")
 
             pct_cols = ["roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset"]
-            df = self._to_numeric_cols(df, pct_cols + ["current_ratio", "quick_ratio", "asset_turnover", "inventory_turnover", "receivables_turnover"])
+            df = self._to_numeric_cols(df, pct_cols + ["current_ratio", "quick_ratio", "asset_turnover", "inventory_turnover", "receivables_turnover", "eps", "eps_kc", "eps_diluted", "eps_yoy", "bps", "revenue", "net_profit"])
 
             # Convert percentage values from % to decimal (e.g., 15.2 -> 0.152)
             for col in pct_cols:

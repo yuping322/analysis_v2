@@ -67,7 +67,7 @@ class TestComputeRecoveryTimeIntegerIndex:
         NOTE: The implementation now handles non-datetime indices gracefully,
         so this test verifies it works correctly instead of crashing.
         """
-        from analysis_v2.risk.drawdown import compute_recovery_time
+        from analysis_v2.backtesting.risk_drawdown import compute_recovery_time
 
         # Simulate CSV-loaded data without date parsing
         prices = pd.Series(
@@ -90,7 +90,7 @@ class TestComputeRecoveryTimeIntegerIndex:
         If index is strings like '2024-01-01', subtraction fails or
         produces a result without .days attribute.
         """
-        from analysis_v2.risk.drawdown import compute_recovery_time
+        from analysis_v2.backtesting.risk_drawdown import compute_recovery_time
 
         prices = pd.Series(
             [100.0, 101.0, 99.0, 98.0],
@@ -103,7 +103,7 @@ class TestComputeRecoveryTimeIntegerIndex:
 
     def test_datetime_index_recovery_time_succeeds(self):
         """Baseline: with DatetimeIndex, compute_recovery_time should work."""
-        from analysis_v2.risk.drawdown import compute_recovery_time
+        from analysis_v2.backtesting.risk_drawdown import compute_recovery_time
 
         dates = pd.date_range("2024-01-01", periods=30, freq="D")
         prices = pd.Series([100.0] * 30, index=dates, name="close")
@@ -143,7 +143,7 @@ class TestKellyCriterionPathologicalInputs:
         Then (nan * 2.0 - 0.4) / 2.0 = nan, but np.clip(nan, 0, 1) → 0.0.
         The caller receives 0.0 thinking it's a valid recommendation.
         """
-        from analysis_v2.risk.position import kelly_criterion
+        from analysis_v2.backtesting.risk_position import kelly_criterion
 
         result = kelly_criterion(win_rate=np.nan, win_loss_ratio=2.0)
 
@@ -154,7 +154,7 @@ class TestKellyCriterionPathologicalInputs:
 
     def test_nan_win_loss_ratio_silently_returns_zero(self):
         """BUG: kelly_criterion with NaN win_loss_ratio silently returns 0.0."""
-        from analysis_v2.risk.position import kelly_criterion
+        from analysis_v2.backtesting.risk_position import kelly_criterion
 
         result = kelly_criterion(win_rate=0.6, win_loss_ratio=np.nan)
 
@@ -164,7 +164,7 @@ class TestKellyCriterionPathologicalInputs:
 
     def test_inf_win_rate_returns_zero_via_guard(self):
         """kelly_criterion with inf win_rate: caught by guard (inf >= 1 → True)."""
-        from analysis_v2.risk.position import kelly_criterion
+        from analysis_v2.backtesting.risk_position import kelly_criterion
 
         result = kelly_criterion(win_rate=np.inf, win_loss_ratio=2.0)
 
@@ -175,7 +175,7 @@ class TestKellyCriterionPathologicalInputs:
 
     def test_inf_win_loss_ratio_silently_returns_zero(self):
         """BUG: inf win_loss_ratio → NaN (inf/inf) → np.clip → 0.0 silently."""
-        from analysis_v2.risk.position import kelly_criterion
+        from analysis_v2.backtesting.risk_position import kelly_criterion
 
         result = kelly_criterion(win_rate=0.6, win_loss_ratio=np.inf)
 
@@ -187,7 +187,7 @@ class TestKellyCriterionPathologicalInputs:
 
     def test_both_nan_silently_returns_zero(self):
         """Both NaN inputs silently return 0.0."""
-        from analysis_v2.risk.position import kelly_criterion
+        from analysis_v2.backtesting.risk_position import kelly_criterion
 
         result = kelly_criterion(win_rate=np.nan, win_loss_ratio=np.nan)
 
@@ -218,7 +218,7 @@ class TestRiskParityPositionPathologicalVols:
         inv_vol = 1 / 1e-15 = 1e15, dominating all other weights.
         The single near-zero asset gets ~100% weight regardless of merit.
         """
-        from analysis_v2.risk.position import risk_parity_position
+        from analysis_v2.backtesting.risk_position import risk_parity_position
 
         vols = {
             "A": 1e-15,  # Near-zero (e.g., stale stock with no movement)
@@ -236,7 +236,7 @@ class TestRiskParityPositionPathologicalVols:
 
     def test_extreme_scale_mix_produces_imbalanced_weights(self):
         """Mix of very small and very large volatilities produces extreme weights."""
-        from analysis_v2.risk.position import risk_parity_position
+        from analysis_v2.backtesting.risk_position import risk_parity_position
 
         vols = {
             "small_vol": 1e-10,
@@ -252,7 +252,7 @@ class TestRiskParityPositionPathologicalVols:
 
     def test_single_valid_vol_others_invalid(self):
         """When only one asset has valid volatility, it gets 100% weight."""
-        from analysis_v2.risk.position import risk_parity_position
+        from analysis_v2.backtesting.risk_position import risk_parity_position
 
         vols = {
             "valid": 0.20,
@@ -272,7 +272,7 @@ class TestRiskParityPositionPathologicalVols:
 
     def test_all_invalid_vols_returns_zero_weights(self):
         """When all volatilities are invalid, all weights should be 0.0."""
-        from analysis_v2.risk.position import risk_parity_position
+        from analysis_v2.backtesting.risk_position import risk_parity_position
 
         vols = {
             "A": 0.0,
@@ -287,7 +287,7 @@ class TestRiskParityPositionPathologicalVols:
 
     def test_empty_vols_returns_empty_dict(self):
         """Empty input should return empty output."""
-        from analysis_v2.risk.position import risk_parity_position
+        from analysis_v2.backtesting.risk_position import risk_parity_position
 
         result = risk_parity_position({})
 

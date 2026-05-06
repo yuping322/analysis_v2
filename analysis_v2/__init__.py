@@ -76,8 +76,8 @@ from .factors import FactorAPI
 # 信号检测（择时）
 from .signals import SignalDetector
 
-# 风控指标
-from .risk import (
+# 风控指标（已合并到 backtesting/）
+from .backtesting import (
     compute_volatility_summary,
     compute_drawdown,
     kelly_criterion,
@@ -146,8 +146,8 @@ except ImportError:
 from .expression.compiler import compile_formula, validate_formula, get_available_functions
 from .expression.compute import compute_formula
 
-# 组合分析
-from .portfolio import (
+# 组合分析（已合并到 backtesting/）
+from .backtesting import (
     calculate_industry_exposure, calculate_factor_exposure,
     optimize_weights, calculate_concentration,
     calculate_shannon_entropy, calculate_gini_coefficient,

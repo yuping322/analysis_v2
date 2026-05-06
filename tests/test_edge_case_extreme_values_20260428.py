@@ -43,7 +43,7 @@ class TestDivisionByZero:
 
     def test_compute_drawdown_all_zero_prices_produces_nan_not_crash(self):
         """compute_drawdown with all-zero prices: cummax is 0, so (0-0)/0 must not crash."""
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         prices = pd.Series([0.0, 0.0, 0.0, 0.0, 0.0])
         result = compute_drawdown(prices)
@@ -56,7 +56,7 @@ class TestDivisionByZero:
 
     def test_compute_max_drawdown_all_zero_prices_returns_safe_defaults(self):
         """compute_max_drawdown with all-zero prices should return safe defaults."""
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         prices = pd.Series([0.0, 0.0, 0.0, 0.0, 0.0])
         result = compute_max_drawdown(prices)
@@ -72,7 +72,7 @@ class TestDivisionByZero:
         index for numeric data without explicit DatetimeIndex), `.days` will fail
         with AttributeError.
         """
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         # Prices with default RangeIndex (integer), not DatetimeIndex
         prices = pd.Series([100.0, 95.0, 90.0, 85.0, 80.0])
@@ -90,7 +90,7 @@ class TestDivisionByZero:
 
     def test_compute_recovery_time_integer_index_crash(self):
         """compute_recovery_time with integer index crashes on .days attribute."""
-        from analysis_v2.risk.drawdown import compute_recovery_time
+        from analysis_v2.backtesting.risk_drawdown import compute_recovery_time
 
         prices = pd.Series([100.0, 95.0, 98.0, 92.0, 97.0])
         try:

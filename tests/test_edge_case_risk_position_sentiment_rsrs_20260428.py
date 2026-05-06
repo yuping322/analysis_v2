@@ -34,7 +34,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.risk.position import (
+from analysis_v2.backtesting.risk_position import (
     kelly_criterion,
     risk_parity_position,
     equal_weight_position,

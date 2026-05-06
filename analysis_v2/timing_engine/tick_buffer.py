@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 
-from .types import TickEvent
+from ..core.types import TickEvent
 
 
 class TickBuffer:

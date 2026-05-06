@@ -330,7 +330,7 @@ class TestDrawdownPathologicalSequences:
 
         Scenario: A stock crashes from 100 to 1 over 30 days.
         """
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         prices = pd.Series(
             [100 - i * 3 for i in range(30)],  # 100, 97, 94, ..., 13
@@ -350,7 +350,7 @@ class TestDrawdownPathologicalSequences:
         """Constant prices should produce zero drawdown with no
         start or end dates.
         """
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         prices = pd.Series(
             [100.0] * 50,
@@ -369,7 +369,7 @@ class TestDrawdownPathologicalSequences:
         """compute_max_drawdown with all-NaN prices should return
         safe defaults, not crash.
         """
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         prices = pd.Series(
             [np.nan] * 20,
@@ -388,7 +388,7 @@ class TestDrawdownPathologicalSequences:
         """Monotonically increasing prices should have zero drawdown
         everywhere (no drawdown possible if prices only go up).
         """
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         prices = pd.Series(
             [100 + i for i in range(50)],
@@ -407,7 +407,7 @@ class TestDrawdownPathologicalSequences:
         """compute_recovery_time with a single price point should
         return safe defaults, not crash on index operations.
         """
-        from analysis_v2.risk.drawdown import compute_recovery_time
+        from analysis_v2.backtesting.risk_drawdown import compute_recovery_time
 
         prices = pd.Series(
             [100.0],
@@ -425,7 +425,7 @@ class TestDrawdownPathologicalSequences:
         """compute_drawdown with a single price should return a
         Series of length 1 with value 0 (no drawdown possible).
         """
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         prices = pd.Series(
             [100.0],
@@ -441,7 +441,7 @@ class TestDrawdownPathologicalSequences:
         """compute_max_drawdown with empty prices should handle
         gracefully (may crash or return defaults — we verify behavior).
         """
-        from analysis_v2.risk.drawdown import compute_max_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_max_drawdown
 
         prices = pd.Series([], dtype=float)
 
@@ -458,7 +458,7 @@ class TestDrawdownPathologicalSequences:
         """compute_recovery_time with prices containing NaN should
         not crash and should handle the NaN propagation.
         """
-        from analysis_v2.risk.drawdown import compute_recovery_time
+        from analysis_v2.backtesting.risk_drawdown import compute_recovery_time
 
         prices = pd.Series(
             [100.0, 101.0, np.nan, 99.0, 98.0, np.nan, 102.0, 103.0],
@@ -477,7 +477,7 @@ class TestDrawdownPathologicalSequences:
         """Alternating up-down prices (100, 101, 100, 101, ...) should
         produce many small drawdowns with quick recoveries.
         """
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         prices = pd.Series(
             [100 if i % 2 == 0 else 101 for i in range(100)],
@@ -501,7 +501,7 @@ class TestDrawdownPathologicalSequences:
         """Prices starting at 0 then going up should have a division-by-zero
         issue in compute_drawdown: (cummax - prices) / cummax = (0 - 0) / 0.
         """
-        from analysis_v2.risk.drawdown import compute_drawdown
+        from analysis_v2.backtesting.risk_drawdown import compute_drawdown
 
         prices = pd.Series(
             [0.0, 10.0, 20.0, 15.0, 25.0, 30.0],

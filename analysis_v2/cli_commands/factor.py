@@ -245,9 +245,18 @@ def _cmd_expr(args: argparse.Namespace) -> int:
 
     elif args.action == "functions":
         funcs = get_available_functions()
-        print(f"\nAvailable functions ({len(funcs)}):")
-        for name, sig in sorted(funcs.items()):
-            print(f"  {name}{sig}")
+        if isinstance(funcs, set):
+            print(f"\nAvailable functions ({len(funcs)}):")
+            for name in sorted(funcs):
+                print(f"  {name}")
+        elif isinstance(funcs, dict):
+            print(f"\nAvailable functions ({len(funcs)}):")
+            for name, sig in sorted(funcs.items()):
+                print(f"  {name}{sig}")
+        else:
+            print(f"\nAvailable functions:")
+            for item in sorted(funcs):
+                print(f"  {item}")
         return 0
 
     print("Unknown action. Use: compile, compute, functions")

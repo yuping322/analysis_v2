@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.portfolio.weights import (
+from analysis_v2.backtesting.weights import (
     equal_weights, normalize_weight_scores,
     inverse_volatility_weights, inverse_covariance_weights,
 )

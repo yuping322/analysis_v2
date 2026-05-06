@@ -1,3 +1,8 @@
+DEPRECATION WARNING
+This script has been migrated to the CLI.
+Use instead: analysis-v2 factor validate/analysis-v2 factor compute
+Original script content preserved at: scripts/validate/ or scripts/factor/
+
 #!/usr/bin/env python3
 """
 Comprehensive Numerical Stability & Precision Audit

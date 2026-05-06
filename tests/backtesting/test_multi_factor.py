@@ -5,7 +5,7 @@ import pytest
 
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest
 from analysis_v2.backtesting.comparison import compare_strategies
-from analysis_v2.portfolio.weights import equal_weights, normalize_weight_scores
+from analysis_v2.backtesting.weights import equal_weights, normalize_weight_scores
 from tests.fixtures_integration import sample_ohlcv_data, sample_factor_panel
 
 

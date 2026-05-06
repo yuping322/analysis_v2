@@ -113,7 +113,7 @@ def volatility_target_position(
     Returns:
         建议仓位比例
     """
-    from .volatility import compute_volatility_summary
+    from .risk_volatility import compute_volatility_summary
 
     vol_data = compute_volatility_summary(symbol, window=window, end_date=end_date)
     current_vol = vol_data.volatility

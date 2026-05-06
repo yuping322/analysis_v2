@@ -103,7 +103,7 @@ class TestCrossMarketScaleInvariance:
             stop_loss_price = current_price - multiplier * atr_value
         Since ATR scales with price, the stop loss should also scale.
         """
-        from analysis_v2.risk.volatility import compute_atr_stop_loss_from_prices
+        from analysis_v2.backtesting.risk_volatility import compute_atr_stop_loss_from_prices
 
         # Generate data at 3 price levels
         df1 = self._generate_ohlcv(base_price=10.0, n=60)
@@ -124,7 +124,7 @@ class TestCrossMarketScaleInvariance:
         compute_volatility_from_prices uses percentage returns,
         so scaling prices should not change volatility.
         """
-        from analysis_v2.risk.volatility import compute_volatility_from_prices
+        from analysis_v2.backtesting.risk_volatility import compute_volatility_from_prices
 
         # Generate data at 3 price levels
         df1 = self._generate_ohlcv(base_price=10.0, n=60)
@@ -177,7 +177,7 @@ class TestExtremePriceLevels:
         from analysis_v2.signals.breakthrough import (
             BollingerBreakoutSignal, BreakoutSignal, HighLowSignal
         )
-        from analysis_v2.risk.volatility import (
+        from analysis_v2.backtesting.risk_volatility import (
             compute_volatility_from_prices, compute_atr_stop_loss_from_prices
         )
         from unittest.mock import MagicMock
@@ -213,7 +213,7 @@ class TestExtremePriceLevels:
         from analysis_v2.signals.breakthrough import (
             BollingerBreakoutSignal, BreakoutSignal, HighLowSignal
         )
-        from analysis_v2.risk.volatility import (
+        from analysis_v2.backtesting.risk_volatility import (
             compute_volatility_from_prices, compute_atr_stop_loss_from_prices
         )
         from unittest.mock import MagicMock
@@ -289,7 +289,7 @@ class TestPriceJumpAcrossScales:
 
     def test_price_jump_atr_behavior(self):
         """ATR should increase dramatically after a price jump."""
-        from analysis_v2.risk.volatility import compute_atr_stop_loss_from_prices
+        from analysis_v2.backtesting.risk_volatility import compute_atr_stop_loss_from_prices
         from analysis_v2.indicators import atr
 
         df = self._generate_price_jump_ohlcv()
