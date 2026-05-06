@@ -381,11 +381,6 @@ class BacktestResult:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return cls.from_dict(data)
 
-    def report(self) -> str:
-        """Generate a markdown report. Requires analysis_v2.reporting."""
-        from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
-        return MarkdownReportGenerator(self).generate()
-
 
 @dataclass
 class MiningResult:

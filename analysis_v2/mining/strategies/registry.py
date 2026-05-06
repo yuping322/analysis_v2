@@ -5,7 +5,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any
 
-from analysis_v2.strategies.base import BaseStrategy
+from .base import BaseStrategy
 
 
 @dataclass

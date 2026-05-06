@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from analysis_v2.strategies.base import BaseStrategy
-from analysis_v2.strategies.templates import (
+from .base import BaseStrategy
+from .templates import (
     EqualWeightStrategy,
     MarketCapWeightStrategy,
     MomentumStrategy,

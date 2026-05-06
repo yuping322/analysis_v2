@@ -306,9 +306,13 @@ class FactorComputer:
         result = result[[c for c in result.columns if c in keep_cols]]
 
         # 补齐缺失的因子列（batch没算出来的设为NaN）
-        for name in factor_names:
-            if name not in result.columns:
-                result[name] = np.nan
+        missing = [name for name in factor_names if name not in result.columns]
+        if missing:
+            missing_df = pd.DataFrame(
+                {name: np.nan for name in missing},
+                index=result.index,
+            )
+            result = pd.concat([result, missing_df], axis=1)
 
         logger.info("Batch computed %d factors for %d symbols on %s",
                     len([c for c in result.columns if c not in ("date", "symbol")]),

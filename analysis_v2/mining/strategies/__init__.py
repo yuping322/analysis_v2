@@ -1,6 +1,6 @@
 """Strategies module — pre-built trading strategy templates."""
-from analysis_v2.strategies.base import BaseStrategy
-from analysis_v2.strategies.templates import (
+from .base import BaseStrategy
+from .templates import (
     EqualWeightStrategy,
     MarketCapWeightStrategy,
     MeanReversionStrategy,
@@ -10,8 +10,8 @@ from analysis_v2.strategies.templates import (
     SignalTimingStrategy,
     TopKRankStrategy,
 )
-from analysis_v2.strategies.registry import StrategyRegistry, StrategyMetadata
-from analysis_v2.strategies.profiles import FactorProfile, ProfileManager, profile_to_strategy
+from .registry import StrategyRegistry, StrategyMetadata
+from .profiles import FactorProfile, ProfileManager, profile_to_strategy
 
 __all__ = [
     "BaseStrategy",

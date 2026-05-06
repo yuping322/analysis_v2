@@ -33,7 +33,7 @@ import pandas as pd
 from ..data.abstract_data_source import DataSourceContext
 from ..core.config import INDICES
 from .normalizers import DataNormalizer
-from ..store import StoreManager
+from ..core.store import StoreManager
 from .schemas import TABLES, get_table_schema, get_provider_method
 from .schemas import list_tables, list_tables_by_frequency, list_tables_by_ttl
 from .config import (
@@ -330,6 +330,7 @@ class DataFetcher:
     @register_handler("north_holdings")
     def _fetch_north_holdings(self, ctx: FetchContext) -> int:
         total = 0
+        latest_date = None
         for sym in ctx.symbols:
             try:
                 raw = self._ds.get_north_money_holdings(sym)
@@ -337,12 +338,34 @@ class DataFetcher:
                     df = self._normalizer.normalize(
                         "north_holdings", raw, {"symbol": sym}
                     )
+                    # Track latest date across all symbols
+                    try:
+                        if isinstance(df.index, pd.DatetimeIndex):
+                            sym_latest = df.index.max()
+                            if latest_date is None or sym_latest > latest_date:
+                                latest_date = sym_latest
+                    except Exception:
+                        pass
                     self._upsert_write("north_holdings", df)
                     total += len(df)
             except Exception as e:
                 logger.debug("  north_holdings %s: %s", sym, e)
         if total:
             logger.info("  north_holdings: stored %d rows", total)
+        if latest_date is not None:
+            try:
+                days_stale = (ctx.end_date - latest_date).days
+            except Exception:
+                days_stale = 999
+            if days_stale > 30:
+                logger.warning(
+                    "  north_holdings: latest data is %d days stale (%s). "
+                    "East Money free API stopped updating individual north-bound holdings "
+                    "after 2024-08-16. Set TUSHARE_TOKEN for current data via tushare.hk_hold.",
+                    days_stale, latest_date.date() if hasattr(latest_date, 'date') else latest_date,
+                )
+        else:
+            logger.warning("  north_holdings: no data retrieved for any symbol")
         return total
 
     @register_handler("industry")

@@ -130,12 +130,19 @@ def fetch_from_sources(
             def _init_and_call():
                 try:
                     ds = create_source(src_name)
+                    if not ds.is_available():
+                        return None, f"Source '{src_name}' reports unavailable"
                     fn = getattr(ds, method, None)
                     if fn is None:
                         return None, f"Method '{method}' not implemented"
                     return fn(*args, **kwargs), None
                 except NotImplementedError:
                     return None, "Not implemented"
+                except ValueError as e:
+                    err_str = str(e)
+                    if "truth value" in err_str.lower() or "ambiguous" in err_str.lower():
+                        return None, f"DataFrameTruthError: {e}"
+                    return None, f"{type(e).__name__}: {e}"
                 except Exception as e:
                     return None, f"{type(e).__name__}: {e}"
 
@@ -273,15 +280,20 @@ def compare_field(
     b: float,
     rule: FieldRule,
 ) -> Tuple[float, float, bool]:
-    if np.isnan(a) and np.isnan(b):
-        return 0.0, 0.0, True
-    if np.isnan(a) or np.isnan(b):
-        return abs(a - b), 1.0, False
-    abs_diff = abs(a - b)
-    max_abs = max(abs(a), abs(b), 1e-12)
-    rel_diff = abs_diff / max_abs
-    within = rule.within(a, b)
-    return abs_diff, rel_diff, within
+    try:
+        if isinstance(a, (pd.Series, pd.DataFrame)) or isinstance(b, (pd.Series, pd.DataFrame)):
+            return float("nan"), 1.0, False
+        if np.isnan(a) and np.isnan(b):
+            return 0.0, 0.0, True
+        if np.isnan(a) or np.isnan(b):
+            return abs(a - b), 1.0, False
+        abs_diff = abs(a - b)
+        max_abs = max(abs(a), abs(b), 1e-12)
+        rel_diff = abs_diff / max_abs
+        within = rule.within(a, b)
+        return abs_diff, rel_diff, within
+    except Exception:
+        return float("nan"), 1.0, False
 
 
 def compare_sources(
@@ -370,6 +382,8 @@ def _find_date_col(df: pd.DataFrame) -> Optional[str]:
 
 def _to_float(v: Any) -> float:
     try:
+        if isinstance(v, (pd.Series, pd.DataFrame)):
+            return float("nan")
         return float(v)
     except (TypeError, ValueError):
         return float("nan")
@@ -383,7 +397,7 @@ _SOURCE_RELIABILITY: Dict[str, Dict[str, dict]] = {
     "akshare": {
         "get_stock_daily": {
             "status": "reliable",
-            "reason": "now uses eastmoney API (stock_zh_a_hist), consistent with EastMoneyDataSource",
+            "reason": "volume recomputed from amount/close to undo spurious adj_factor scaling",
         },
         "get_valuation": {
             "status": "unreliable",
@@ -405,6 +419,13 @@ _SOURCE_RELIABILITY: Dict[str, Dict[str, dict]] = {
         "get_stock_daily": {
             "status": "hanging",
             "reason": "baostock login() call hangs in headless environment",
+        },
+    },
+    "eastmoney": {
+        "get_north_money_holdings": {
+            "status": "unreliable",
+            "reason": "East Money free API stopped updating individual stock north-bound holdings after 2024-08-16. Use tushare.hk_hold as fallback.",
+            "affected_fields": ["hold_shares", "hold_amount", "hold_ratio"],
         },
     },
 }

@@ -13,6 +13,7 @@ from .position_monitor import PositionMonitor, Position, PositionUpdate
 from .formatter import OutputFormatter
 from .output import OutputBus, OutputEvent, PrintHandler, JSONHandler
 from .runner import EngineRunner, TimerTrigger, BarTrigger, ReplayTrigger, TriggerEvent
+from .pipeline import ScanPipeline
 
 from .tick_buffer import TickBuffer
 from .bar_builder import BarBuilder
@@ -44,6 +45,7 @@ __all__ = [
     "OutputFormatter",
     "OutputBus", "OutputEvent", "PrintHandler", "JSONHandler",
     "EngineRunner", "TimerTrigger", "BarTrigger", "ReplayTrigger", "TriggerEvent",
+    "ScanPipeline",
     "LiveConfig", "ScheduleConfig", "VoteThresholds",
     "schedule", "vote_thresholds",
     "DEFAULT_WATCHLIST", "PRE_MARKET_SIGNALS", "INTRADAY_SIGNALS",

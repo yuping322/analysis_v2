@@ -126,7 +126,7 @@ _DEFAULT_PRIORITY = {
     "macro": ["eastmoney"],
     "trading_events": ["eastmoney"],
     "funds": ["eastmoney"],
-    "northbound": ["eastmoney"],
+    "northbound": ["eastmoney", "tushare"],
     "industry": ["eastmoney"],
     "auxiliary": ["eastmoney"],
     "news": ["newsnow"],

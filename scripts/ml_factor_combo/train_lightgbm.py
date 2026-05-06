@@ -56,12 +56,13 @@ def _build_model(args):
             n_estimators=args.n_estimators,
             learning_rate=args.learning_rate,
             max_depth=args.max_depth,
-            min_samples_leaf=20,
-            subsample=0.8,
-            max_features=0.8,
+            min_samples_leaf=max(50, args.min_samples_leaf or 50),
+            subsample=0.7,
+            max_features=0.7,
             random_state=42,
-            validation_fraction=0.1,
-            n_iter_no_change=20,
+            validation_fraction=0.15,
+            n_iter_no_change=30,
+            tol=1e-4,
             verbose=0,
         )
 
@@ -92,7 +93,8 @@ def main():
     parser.add_argument('--n-estimators', type=int, default=200,
                         help='Number of boosting rounds')
     parser.add_argument('--learning-rate', type=float, default=0.05)
-    parser.add_argument('--max-depth', type=int, default=6)
+    parser.add_argument('--max-depth', type=int, default=4)
+    parser.add_argument('--min-samples-leaf', type=int, default=50)
     args = parser.parse_args()
 
     print("=" * 70)
@@ -116,16 +118,20 @@ def main():
     if args.train_end:
         train_dates = [d for d in all_dates if d <= args.train_end]
         remaining = [d for d in all_dates if d > args.train_end]
-        if len(remaining) >= 2:
-            mid = len(remaining) // 2
-            val_dates = remaining[:mid]
-            test_dates = remaining[mid:]
+        n_remaining = len(remaining)
+        if n_remaining >= 4:
+            n_val = n_remaining // 2
+            val_dates = remaining[:n_val]
+            test_dates = remaining[n_val:]
+        elif n_remaining >= 2:
+            val_dates = remaining[:1]
+            test_dates = remaining[1:]
         else:
             val_dates = []
             test_dates = remaining
     else:
-        n_train = int(n_dates * 0.6)
-        n_val = int(n_dates * 0.2)
+        n_train = int(n_dates * 0.5)
+        n_val = int(n_dates * 0.25)
         train_dates = all_dates[:n_train]
         val_dates = all_dates[n_train:n_train + n_val]
         test_dates = all_dates[n_train + n_val:]
@@ -222,10 +228,6 @@ def main():
         y_va = y_full.values[val_idx]
 
         model_cv = _build_model(args)
-            random_state=42,
-            n_jobs=-1,
-            verbose=-1,
-        )
         model_cv.fit(X_tr, y_tr)
 
         fold_df = X_full.iloc[val_idx].copy()

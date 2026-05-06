@@ -88,10 +88,16 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
                    symbol: str = "000001") -> Tuple[List[SignalEvent], List[dict]]:
     """Collect daily signal events from historical data."""
     from .config import INTRADAY_SIGNALS
+    from ..data.eastmoney_adapter import EastMoneyDataSource
+    from ..data.abstract_data_source import DataSourceContext
     all_events = []
     bars = None
     done = 0
     t0 = time.time()
+
+    # Use EastMoneyDataSource directly (bypass router circuit breaker)
+    daily_ds = EastMoneyDataSource()
+    DataSourceContext.set_data_source(daily_ds)
 
     for date in dates:
         if done >= max_days:
@@ -100,8 +106,9 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
         try:
             sr = engine.scan(symbol, date=iso, run_minute=False, run_daily=True,
                              daily_signal_names=list(INTRADAY_SIGNALS))
-            ddf = ds.get_stock_daily(symbol, end_date=iso, count=60)
+            ddf = daily_ds.get_stock_daily(symbol, end_date=iso, count=60)
             if isinstance(ddf, dict) or ddf.empty:
+                logger.info("  [daily] %s: no daily data", date)
                 continue
             bars = [{'time': idx.to_pydatetime(), 'close': float(row['close'])}
                     for idx, row in ddf.iterrows()]
@@ -114,7 +121,10 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
             done += 1
             _report_progress("daily", date, len(sr.daily_signals), done, max_days, t0)
         except Exception as e:
-            logger.debug("Skipping %s: %s", date, e)
+            logger.warning("Skipping %s: %s", date, e)
+
+    # Restore the router
+    DataSourceContext.set_data_source(ds)
 
     logger.info("Collected %d daily events from %d days (%.1fs)",
                 len(all_events), done, time.time() - t0)
@@ -196,27 +206,27 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
 
     # 1. Generate dates
     if quick:
-        dates = _trading_days('20260420', '20260430')
+        dates = trading_days('20260420', '20260430')
         max_min = 5
         max_daily = 3
     else:
         today = datetime.now().strftime('%Y%m%d')
         past = (datetime.now() - timedelta(days=days * 2)).strftime('%Y%m%d')
-        dates = _trading_days(past, today)
+        dates = trading_days(past, today)
         max_min = days
         max_daily = min(days, 10)
 
     logger.info("Date range: %s ~ %s (%d potential days)", dates[0], dates[-1], len(dates))
     logger.info("Collecting %d minute + %d daily days...", max_min, max_daily)
 
-    # 2. Collect minute data
+    # 2. Collect daily data (before circuit breaker trips from minute collection)
+    day_events, day_bars = _collect_daily(engine, ds, dates, max_daily, symbol)
+
+    # 3. Collect minute data
     min_events, min_bars = _collect_minute(engine, ds, dates, max_min, symbol)
     if not min_events or min_bars is None:
         logger.error("No minute data collected")
         return {"error": "no minute data"}
-
-    # 3. Collect daily data
-    day_events, day_bars = _collect_daily(engine, ds, dates, max_daily, symbol)
 
     # 4. Calibrate
     logger.info("Calibrating minute signals (%d events)...", len(min_events))

@@ -152,7 +152,7 @@ def _cmd_risk(args: argparse.Namespace) -> int:
 
 def _cmd_strategy(args: argparse.Namespace) -> int:
     if args.list:
-        from analysis_v2.strategies import StrategyRegistry
+        from analysis_v2.mining import StrategyRegistry
 
         strategies = StrategyRegistry.list_all()
         if args.json:
@@ -166,7 +166,7 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
         return 0
 
     if args.run:
-        from analysis_v2.strategies import StrategyRegistry
+        from analysis_v2.mining import StrategyRegistry
         from analysis_v2.data import _ensure_initialized
 
         _ensure_initialized()

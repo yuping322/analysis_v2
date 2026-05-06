@@ -41,6 +41,12 @@ def _color(val: str, color: str) -> str:
     return f"\033[{c}m{val}\033[m"
 
 
+# Known stale data sources (data provider stopped updating)
+_KNOWN_STALE: dict[str, str] = {
+    "north_holdings": "East Money free API stopped updating individual stock holdings after 2024-08-16",
+}
+
+
 def _score_bar(score: float, width: int = 20) -> str:
     filled = int(round(score * width))
     bar = "█" * filled + "░" * (width - filled)
@@ -226,7 +232,10 @@ def score_freshness() -> Dict[str, Any]:
     scores = {}
     for table, ld in latest_dates.items():
         days_ago = (today - ld).days
-        if days_ago <= 2:
+        if table in _KNOWN_STALE:
+            # Known data source limitation: don't penalize, mark as neutral
+            scores[table] = 0.5
+        elif days_ago <= 2:
             scores[table] = 1.0
         elif days_ago <= 7:
             scores[table] = 0.8
@@ -489,11 +498,12 @@ def main():
                 lines.append(f"\n⚠️  {r['note']}")
 
         elif key == "freshness":
-            lines.append(f"\n| 表名 | 最新数据 | 距今天数 |")
-            lines.append("|------|----------|----------|")
+            lines.append(f"\n| 表名 | 最新数据 | 距今天数 | 备注 |")
+            lines.append("|------|----------|----------|------|")
             for tname, ld in r.get("latest_dates", {}).items():
                 days = r.get("days_ago", {}).get(tname, "?")
-                lines.append(f"| {tname} | {ld} | {days} 天 |")
+                note = _KNOWN_STALE.get(tname, "")
+                lines.append(f"| {tname} | {ld} | {days} 天 | {note} |")
 
         elif key == "consistency":
             lines.append(f"\n- 检查项: {r.get('total_checks', 0)}")

@@ -5,7 +5,7 @@ from typing import Any, Tuple, Union
 import numpy as np
 import pandas as pd
 
-from ..indicators import (
+from ...indicators import (
     adx as _ind_adx,
     atr as _ind_atr,
     boll as _ind_boll,

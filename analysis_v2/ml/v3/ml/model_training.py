@@ -113,12 +113,30 @@ def _build_linear_model(config: TrainingConfig) -> Any:
     return Ridge(alpha=config.reg_lambda, random_state=config.random_state)
 
 
+def _build_gbm_model(config: TrainingConfig) -> Any:
+    from sklearn.ensemble import GradientBoostingRegressor
+    return GradientBoostingRegressor(
+        n_estimators=config.n_estimators,
+        learning_rate=config.learning_rate,
+        max_depth=config.max_depth,
+        min_samples_leaf=config.min_child_samples,
+        subsample=config.subsample,
+        max_features=config.colsample_bytree,
+        random_state=config.random_state,
+        validation_fraction=0.1,
+        n_iter_no_change=20,
+        verbose=0,
+    )
+
+
 def _build_model(config: TrainingConfig) -> Any:
     if config.model_type == "lightgbm":
         return _build_lgbm_model(config)
     elif config.model_type == "xgboost":
         return _build_xgb_model(config)
-    else:
+    elif config.model_type == "gbm":
+        return _build_gbm_model(config)
+    else:  # linear
         return _build_linear_model(config)
 
 

@@ -4,10 +4,13 @@
 侧重：龙虎榜、涨跌停、资金流、北向深度、概念板块、可转债等。
 """
 
+import json
 import logging
 import os
 import time
 from typing import Optional, List, Dict
+
+import requests
 
 import pandas as pd
 import akshare as ak
@@ -135,11 +138,47 @@ class EastMoneyDataSource(AbstractDataSource):
 
     # ==================== 1. 行情数据 ====================
 
+    def _exchange_prefix(self, symbol: str) -> str:
+        code = self._normalize_symbol(symbol)
+        if code.startswith(("6", "68")):
+            return "sh"
+        return "sz"
+
+    def _fetch_daily_from_tencent(self, symbol: str, start_date: str = None, end_date: str = None, count: int = None) -> pd.DataFrame:
+        tencent_symbol = f"{self._exchange_prefix(symbol)}{self._normalize_symbol(symbol)}"
+        url = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+        params = {"param": f"{tencent_symbol},day,,,{count or 60},qfq"}
+        headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
+        try:
+            with bypass_proxy():
+                r = requests.get(url, params=params, headers=headers, timeout=15)
+            r.raise_for_status()
+            data = r.json()
+            rows = data.get("data", {}).get(tencent_symbol, {}).get("qfqday", [])
+            if not rows:
+                return pd.DataFrame()
+            df = pd.DataFrame(rows, columns=["date", "open", "close", "high", "low", "volume"])
+            for col in ["open", "close", "high", "low", "volume"]:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.set_index("date").sort_index()
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            if count is not None:
+                df = df.tail(count)
+            return df
+        except Exception as e:
+            logger.debug("tencent daily fallback failed: %s", e)
+            return pd.DataFrame()
+
     def get_stock_daily(self, symbol: str | List[str], start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None, adjust: AdjustType = "qfq") -> pd.DataFrame | Dict[str, pd.DataFrame]:
-        """日线行情，使用东方财富 API
+        """日线行情，使用东方财富 API，失败时 fallback 到腾讯行情
 
         东方财富页面: https://quote.eastmoney.com/concept/sh603777
         API: https://push2his.eastmoney.com/api/qt/stock/kline/get
+        腾讯: https://web.ifzq.gtimg.cn/appstock/app/fqkline/get
         """
         self._require_available()
         if isinstance(symbol, list):
@@ -166,26 +205,30 @@ class EastMoneyDataSource(AbstractDataSource):
                 end_date=self._normalize_date(end_date) if end_date else "20500101",
                 adjust=adj,
             )
-            if df is None or df.empty:
-                return pd.DataFrame()
-            col_map = {"日期": "date", "开盘": "open", "最高": "high", "最低": "low", "收盘": "close", "成交量": "volume", "成交额": "amount", "换手率": "turnover_rate"}
-            df = self._normalize_df_columns(df, col_map)
-            df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
-            if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            if count is not None:
-                df = df.tail(count)
-            require_columns(df, "open", "high", "low", "close", "amount")
-            vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
-            if vol_col is not None and vol_col != "volume":
-                df = df.rename(columns={vol_col: "volume"})
-            return df.sort_index()
+            if df is not None and not df.empty:
+                col_map = {"日期": "date", "开盘": "open", "最高": "high", "最低": "low", "收盘": "close", "成交量": "volume", "成交额": "amount", "换手率": "turnover_rate"}
+                df = self._normalize_df_columns(df, col_map)
+                df = self._set_datetime_index(df, "date")
+                df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
+                if start_date:
+                    df = df[df.index >= pd.Timestamp(start_date)]
+                if end_date:
+                    df = df[df.index <= pd.Timestamp(end_date)]
+                if count is not None:
+                    df = df.tail(count)
+                require_columns(df, "open", "high", "low", "close", "amount")
+                vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
+                if vol_col is not None and vol_col != "volume":
+                    df = df.rename(columns={vol_col: "volume"})
+                return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_stock_daily for {symbol}", e)
-            return pd.DataFrame()
+
+        logger.warning("eastmoney daily API failed, falling back to Tencent for %s", symbol)
+        df = self._fetch_daily_from_tencent(symbol, start_date, end_date, count)
+        if not df.empty:
+            return df
+        return pd.DataFrame()
 
     def get_stock_minute(self, symbol: str, date: str, freq: MinuteFreq = "5min") -> pd.DataFrame:
         try:

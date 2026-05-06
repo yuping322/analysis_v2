@@ -17,6 +17,14 @@ from analysis_v2.mining.search_strategy import (
     random_search, forward_selection, enumerate_templates,
 )
 
+from analysis_v2.mining.strategies import (
+    BaseStrategy, EqualWeightStrategy, MarketCapWeightStrategy,
+    MomentumStrategy, MeanReversionStrategy,
+    MultiFactorLayeredStrategy, RegimeAwareStrategy, SignalTimingStrategy, TopKRankStrategy,
+    StrategyRegistry, StrategyMetadata,
+    FactorProfile, ProfileManager, profile_to_strategy,
+)
+
 __all__ = [
     "FactorGenerator",
     "GeneticMiner",
@@ -42,4 +50,18 @@ __all__ = [
     "random_search",
     "forward_selection",
     "enumerate_templates",
+    "BaseStrategy",
+    "EqualWeightStrategy",
+    "MarketCapWeightStrategy",
+    "MomentumStrategy",
+    "MeanReversionStrategy",
+    "MultiFactorLayeredStrategy",
+    "RegimeAwareStrategy",
+    "SignalTimingStrategy",
+    "TopKRankStrategy",
+    "StrategyRegistry",
+    "StrategyMetadata",
+    "FactorProfile",
+    "ProfileManager",
+    "profile_to_strategy",
 ]

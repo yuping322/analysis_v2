@@ -209,7 +209,7 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
 
 
 def _cmd_expr(args: argparse.Namespace) -> int:
-    from analysis_v2.expression import (
+    from analysis_v2.factors.expression import (
         validate_formula, compile_formula, compute_formula, get_available_functions,
     )
 

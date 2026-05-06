@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from ..timing_engine.engine import TimingEngine
-from ..timing_engine.voting import VotingAggregator
-from .strategy_config import StrategyConfig
-from .types import ScanResult
+from .engine import TimingEngine
+from .voting import VotingAggregator
+from ..core.strategy_config import StrategyConfig
+from ..core.types import ScanResult
 
 
 class ScanPipeline:

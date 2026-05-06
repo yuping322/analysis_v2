@@ -266,11 +266,11 @@ def compute_all_factors(ohlcv: pd.DataFrame, symbols: list[str]) -> pd.DataFrame
 
 def main():
     t0 = time.time()
-    period = ("2023-01-01", "2025-12-31")
+    period = ("2023-05-01", "2026-04-30")
     n_sym = 500
 
     print("=" * 70)
-    print("  IC STABILITY v2 — 14 cache + ~45 computed factors × 6 transforms")
+    print("  IC STABILITY v2 — RECENT 3 YEARS (2023-05 ~ 2026-04)")
     print("=" * 70)
     print(f"  Period: {period[0]} → {period[1]}")
     print(f"  Symbols: {n_sym}")

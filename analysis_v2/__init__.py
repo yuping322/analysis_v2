@@ -143,8 +143,8 @@ except ImportError:
     pass
 
 # 通达信公式编译器 (已合并到 expression/)
-from .expression.compiler import compile_formula, validate_formula, get_available_functions
-from .expression.compute import compute_formula
+from .factors.expression.compiler import compile_formula, validate_formula, get_available_functions
+from .factors.expression.compute import compute_formula
 
 # 组合分析（已合并到 backtesting/）
 from .backtesting import (
@@ -163,17 +163,13 @@ from .backtesting import (
     equal_weights, normalize_weight_scores, inverse_volatility_weights, inverse_covariance_weights,
 )
 
-# 策略系统
-from .strategies import (
+# 策略系统（已并入 mining/strategies/）
+from .mining import (
     BaseStrategy, EqualWeightStrategy, MarketCapWeightStrategy,
     MomentumStrategy, MeanReversionStrategy,
     MultiFactorLayeredStrategy, RegimeAwareStrategy, SignalTimingStrategy, TopKRankStrategy,
     StrategyRegistry, StrategyMetadata,
     FactorProfile, ProfileManager, profile_to_strategy,
-)
-
-# 策略参数搜索（从 mining/search_strategy 提供）
-from .mining.search_strategy import (
     SearchConfig, SearchResult, random_search, forward_selection, enumerate_templates,
 )
 

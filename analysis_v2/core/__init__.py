@@ -64,9 +64,8 @@ from .types import (
     DataSourceProtocol,
 )
 
-# 策略配置 + 管道
+# 策略配置
 from .strategy_config import StrategyConfig
-# Lazy import: ScanPipeline used only by timing_engine, not by factor computation
 
 # 工具函数
 from .utils import (

@@ -12,9 +12,9 @@ import pandas as pd
 
 from .parquet import PartitionManager, AtomicWriter
 from .duckdb import DuckDBEngine
-from ..core.cache.memory import DataCache
-from ..core.config import FILE_LOCK_TIMEOUT
-from ..core.lock import FileLock
+from ..cache.memory import DataCache
+from ..config import FILE_LOCK_TIMEOUT
+from ..lock import FileLock
 
 logger = logging.getLogger(__name__)
 

@@ -5,6 +5,7 @@ import ast
 import logging
 import threading
 from abc import ABC, abstractmethod
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Dict, List, Optional, Union
 
 import numpy as np
@@ -113,57 +114,61 @@ class FactorBase(ABC):
             因子值矩阵 (index=Date, columns=Symbols)
             如果因子返回 DataFrame（如 macd, kdj, boll, adx），会展开为多列
         """
-        results = {}
+        computed = {}
         errors = []
+        error_lock = threading.Lock()
+
+        def _compute_one(sym: str):
+            try:
+                return sym, self.compute(sym, end_date=end_date, **kwargs), None
+            except Exception as e:
+                with error_lock:
+                    errors.append({"symbol": sym, "error": str(e)})
+                return sym, pd.Series(dtype=float), e
+
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            futures = {ex.submit(_compute_one, s): s for s in symbols}
+            for fut in as_completed(futures):
+                sym, result, err = fut.result()
+                computed[sym] = result
+
+        if self.error_policy == "strict" and errors:
+            raise FactorComputeError(
+                f"Factor '{self.name}' compute failed: {errors[0]['error']}"
+            )
+
+        results = {}
         is_multi_col = False
         sub_columns = None
 
         for symbol in symbols:
-            try:
-                result = self.compute(symbol, end_date=end_date, **kwargs)
-                if isinstance(result, pd.DataFrame) and not result.empty:
-                    if sub_columns is None:
-                        sub_columns = result.columns.tolist()
-                        is_multi_col = True
-                    if is_multi_col:
-                        if result.columns.tolist() != sub_columns:
-                            logger.warning(
-                                "Stock %s has different columns %s than expected %s, skipping",
-                                symbol,
-                                result.columns.tolist(),
-                                sub_columns,
-                            )
-                            continue
-                    for col in sub_columns:
-                        if col not in results:
-                            results[col] = {}
-                        results[col][symbol] = result[col]
-                else:
-                    # 统一存储为 Series，保留索引信息
-                    if isinstance(result, pd.Series):
-                        results[symbol] = result
-                    elif isinstance(result, pd.DataFrame):
-                        if result.empty:
-                            results[symbol] = pd.Series(dtype=float)
-                        elif len(result.columns) == 1:
-                            results[symbol] = result.iloc[:, 0]
-                        else:
-                            results[symbol] = pd.Series(
-                                result.iloc[:, 0].values, index=result.index
-                            )
-                    elif hasattr(result, "values"):
-                        results[symbol] = pd.Series(result.values)
+            result = computed.get(symbol, pd.Series(dtype=float))
+            if isinstance(result, pd.DataFrame) and not result.empty:
+                if sub_columns is None:
+                    sub_columns = result.columns.tolist()
+                    is_multi_col = True
+                if result.columns.tolist() != sub_columns:
+                    continue
+                for col in sub_columns:
+                    if col not in results:
+                        results[col] = {}
+                    results[col][symbol] = result[col]
+            else:
+                if isinstance(result, pd.Series):
+                    results[symbol] = result
+                elif isinstance(result, pd.DataFrame):
+                    if result.empty:
+                        results[symbol] = pd.Series(dtype=float)
+                    elif len(result.columns) == 1:
+                        results[symbol] = result.iloc[:, 0]
                     else:
-                        results[symbol] = pd.Series(result)
-            except Exception as e:
-                if self.error_policy == "strict":
-                    raise FactorComputeError(
-                        f"Factor '{self.name}' compute failed for {symbol}: {e}"
-                    ) from e
+                        results[symbol] = pd.Series(
+                            result.iloc[:, 0].values, index=result.index
+                        )
+                elif hasattr(result, "values"):
+                    results[symbol] = pd.Series(result.values)
                 else:
-                    errors.append({"symbol": symbol, "error": str(e)})
-                    # 失败时返回空 Series，不设置索引
-                    results[symbol] = pd.Series(dtype=float)
+                    results[symbol] = pd.Series(result)
 
         if errors and self.error_policy == "tolerant":
             error_count = len(errors)
@@ -460,7 +465,7 @@ class ExpressionFactor(FactorBase):
     @classmethod
     def register_default_funcs(cls) -> None:
         """注册默认的表达式函数（从统一函数库导入）"""
-        from ..expression.functions import EXPRESSION_FUNCS
+        from .expression.functions import EXPRESSION_FUNCS
 
         cls._expression_funcs = dict(EXPRESSION_FUNCS)
 
@@ -739,21 +744,21 @@ class FactorRegistry:
         """
         results = {}
         errors = []
-        for name in names:
+        err_lock = threading.Lock()
+
+        def _factor_job(name: str):
             try:
-                results[name] = cls.compute_batch(
-                    name, symbols, end_date=end_date, **kwargs
-                )
+                return name, cls.compute_batch(name, symbols, end_date=end_date, **kwargs), None
             except Exception as e:
-                logger.warning(
-                    "Factor '%s' compute failed for symbols=%s, end_date=%s",
-                    name,
-                    symbols,
-                    end_date,
-                )
-                results[name] = pd.DataFrame()
-                if collect_errors:
+                with err_lock:
                     errors.append({"factor": name, "symbol": "ALL", "error": str(e)})
+                return name, pd.DataFrame(), e
+
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            futures = {ex.submit(_factor_job, n): n for n in names}
+            for fut in as_completed(futures):
+                name, result, _ = fut.result()
+                results[name] = result
 
         if collect_errors:
             return {"results": results, "errors": errors}

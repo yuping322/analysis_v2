@@ -23,7 +23,7 @@ from .abstract_data_source import (
     ReportPeriod,
 )
 from ..core.config import CACHE_DIR
-from ..store import StoreManager
+from ..core.store import StoreManager
 
 logger = logging.getLogger(__name__)
 
