@@ -216,6 +216,9 @@ class EvaluationEngine:
             results = self._run_parallel(factor_panels, close_panel, valid_factors, n_workers)
         else:
             results = self._run_sequential(factor_panels, close_panel, valid_factors)
+        # 重置全局变量，释放内存
+        global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG
+        _CLOSE_PANEL = _FACTOR_PANELS = _CONFIG = None
 
         # 4. 整理结果
         rows = [r for r in results if r is not None]
@@ -320,46 +323,11 @@ class EvaluationEngine:
         n_workers: int,
     ) -> list[dict[str, Any] | None]:
         """多进程并行执行评估"""
-        from .discovery import FactorDiscovery
-
         logger.info("Using %d workers for parallel evaluation", n_workers)
 
-        # 对于大数据量（因子面板很大），不分发全部面板，只分发 close_panel
-        # Worker 在 _evaluate_worker_split 中按需加载
-        total_factors = len(factor_names)
-
-        # 如果因子面板数量少，直接分发全部
-        if total_factors < 200:
-            with Pool(
-                n_workers,
-                initializer=_init_worker,
-                initargs=(close_panel, factor_panels, self.config),
-            ) as pool:
-                results = pool.map(_evaluate_worker, factor_names)
-            return results
-
-        # 因子数量大时（200+），分批并行，每批只分发该批的因子面板
-        batch_size = self.config.parallel.batch_size
-        all_results: list[dict[str, Any] | None] = []
-        discovery = FactorDiscovery(self.config.data.factor_dir)
-
-        for batch_start in range(0, total_factors, batch_size):
-            batch_names = factor_names[batch_start:batch_start + batch_size]
-            batch_panels = {n: factor_panels.get(n) for n in batch_names if n in factor_panels}
-            batch_panels = {k: v for k, v in batch_panels.items() if v is not None and not v.empty}
-
-            if not batch_panels:
-                all_results.extend([None] * len(batch_names))
-                continue
-
-            with Pool(
-                n_workers,
-                initializer=_init_worker,
-                initargs=(close_panel, batch_panels, self.config),
-            ) as pool:
-                batch_results = pool.map(_evaluate_worker, batch_names)
-            all_results.extend(batch_results)
-
-            logger.info("Batch progress: %d/%d", min(batch_start + batch_size, total_factors), total_factors)
-
-        return all_results
+        with Pool(
+            n_workers,
+            initializer=_init_worker,
+            initargs=(close_panel, factor_panels, self.config),
+        ) as pool:
+            return pool.map(_evaluate_worker, factor_names)

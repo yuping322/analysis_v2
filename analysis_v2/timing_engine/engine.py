@@ -7,6 +7,7 @@ TimingEngine - 实时择时引擎主控制器
 
 import datetime
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
@@ -30,6 +31,8 @@ from .cross_validator import CrossValidator
 from .orchestrator import SignalOrchestrator
 from .position_monitor import PositionMonitor
 from .voting import VotingAggregator
+from .signal_selector import SignalSelector
+from .market_regime import REGIME_MAP
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +53,7 @@ class TimingEngine:
         signal_weights: Optional[Dict[str, float]] = None,
         thresholds: Optional[VoteThresholds] = None,
         resonance_pairs: Optional[List[Tuple[str, str, str]]] = None,
+        calibration_data: Optional[Dict[str, Dict]] = None,
     ):
         if strategy is not None:
             if pre_market_signals is None and strategy.pre_market_signals:
@@ -68,11 +72,32 @@ class TimingEngine:
                 watchlist = strategy.watchlist
 
         self._watchlist = list(watchlist) if watchlist is not None else list(DEFAULT_WATCHLIST)
-        self._pre_market_signals = pre_market_signals or list(PRE_MARKET_SIGNALS)
         self._intraday_signals = intraday_signals or list(INTRADAY_SIGNALS)
-        self._minute_signals = minute_signals or list(MINUTE_SIGNALS)
         self._signal_weights = signal_weights or dict(SIGNAL_WEIGHTS)
+        self._minute_signals = minute_signals or list(MINUTE_SIGNALS)
 
+        per_signal_min_strength: Optional[Dict[str, float]] = None
+        if calibration_data is not None:
+            selector = SignalSelector()
+            selector.load_calibration(calibration_data)
+            gs = selector.select(min_events=5)
+            if gs.active_daily:
+                self._intraday_signals = gs.active_daily
+                logger.info("Calibration: %d active daily signals", len(gs.active_daily))
+            if gs.active_minute:
+                self._minute_signals = gs.active_minute
+                logger.info("Calibration: %d active minute signals", len(gs.active_minute))
+            if gs.weight_map:
+                self._signal_weights = gs.weight_map
+                logger.info("Calibration: %d signal weights applied", len(gs.weight_map))
+            per_signal_min_strength = {}
+            for s in gs.minute + gs.daily:
+                if s.hit_rate > 0 and s.tier == "predictive":
+                    per_signal_min_strength[s.name] = max(0.1, 0.3 - (s.hit_rate - 0.5) * 0.6)
+            if per_signal_min_strength:
+                logger.info("Calibration: %d per-signal strength thresholds", len(per_signal_min_strength))
+
+        self._pre_market_signals = pre_market_signals or list(PRE_MARKET_SIGNALS)
         self._daily_orchestrator = SignalOrchestrator(
             self._pre_market_signals, data_source=None,
         )
@@ -82,9 +107,11 @@ class TimingEngine:
         self._voter = VotingAggregator(
             signal_weights=self._signal_weights,
             thresholds=thresholds or default_thresholds,
+            per_signal_min_strength=per_signal_min_strength,
         )
         self._minute_voter = VotingAggregator(
             signal_weights=dict(MINUTE_SIGNAL_WEIGHTS),
+            per_signal_min_strength=per_signal_min_strength,
         )
         self._cross_validator = CrossValidator(
             resonance_pairs=list(resonance_pairs) if resonance_pairs is not None else list(RESONANCE_PAIRS),
@@ -127,6 +154,26 @@ class TimingEngine:
 
     # ── 统一扫描入口 ────────────────────────────────────
 
+    @staticmethod
+    def _filter_by_regime(signal_names: List[str], regime: Optional[str]) -> List[str]:
+        if regime is None:
+            return signal_names
+        regime_key = regime.upper() if isinstance(regime, str) else regime
+        from .market_regime import Regime
+        try:
+            regime_enum = Regime(regime_key.lower()) if isinstance(regime_key, str) else Regime.TRENDING
+        except ValueError:
+            logger.warning("Unknown regime: %s, using all signals", regime)
+            return signal_names
+        active_names = set(REGIME_MAP.get(regime_enum, []))
+        if not active_names:
+            return signal_names
+        filtered = [s for s in signal_names if s in active_names]
+        if filtered:
+            logger.debug("Regime %s: %d/%d signals active", regime, len(filtered), len(signal_names))
+            return filtered
+        return signal_names
+
     def scan(
         self,
         symbol: str,
@@ -137,21 +184,8 @@ class TimingEngine:
         run_daily: bool = False,
         minute_signal_names: Optional[List[str]] = None,
         daily_signal_names: Optional[List[str]] = None,
+        regime: Optional[str] = None,
     ) -> ScanResult:
-        """统一的扫描入口：一次性获取分钟和/或日线信号。
-
-        Args:
-            symbol: 股票代码。
-            date: 日期 "YYYY-MM-DD"，默认今天。
-            time: 时间 "HH:MM"，用于分钟信号过滤。
-            run_minute: 是否执行分钟级信号。
-            run_daily: 是否执行日线级信号。
-            minute_signal_names: 指定分钟信号子集，默认 MINUTE_SIGNALS。
-            daily_signal_names: 指定日线信号子集。
-
-        Returns:
-            ScanResult 包含两份投票结果和合并方向。
-        """
         ts = date or datetime.date.today().isoformat()
         if time:
             ts = f"{ts} {time}"
@@ -160,12 +194,14 @@ class TimingEngine:
 
         result = ScanResult(symbol=symbol, timestamp=ts)
 
-        # 分钟信号
         if run_minute:
             try:
+                names = minute_signal_names or self._minute_signals
+                if regime:
+                    names = self._filter_by_regime(names, regime)
                 raw = self.minute_orchestrator.detect_all(
                     [symbol],
-                    signal_names=minute_signal_names or self._minute_signals,
+                    signal_names=names,
                     end_date=date,
                 )
                 signals = raw.get(symbol, [])
@@ -181,15 +217,17 @@ class TimingEngine:
                     result.minute_summary = self.minute_voter.aggregate(signals)
                     result.minute_decision = self.minute_voter.decide(result.minute_summary)
             except Exception as e:
-                logger.debug("Minute scan failed for %s: %s", symbol, e)
+                logger.warning("Minute scan failed for %s: %s", symbol, e)
 
-        # 日线信号
         if run_daily:
             try:
                 end = f"{date} {time}" if time else date
+                names = daily_signal_names or self._intraday_signals
+                if regime:
+                    names = self._filter_by_regime(names, regime)
                 raw = self.daily_orchestrator.detect_all(
                     [symbol],
-                    signal_names=daily_signal_names or self._intraday_signals,
+                    signal_names=names,
                     end_date=end,
                 )
                 signals = raw.get(symbol, [])
@@ -198,7 +236,7 @@ class TimingEngine:
                     result.daily_summary = self._voter.aggregate(signals)
                     result.daily_decision = self._voter.decide(result.daily_summary)
             except Exception as e:
-                logger.debug("Daily scan failed for %s: %s", symbol, e)
+                logger.warning("Daily scan failed for %s: %s", symbol, e)
 
         # 持仓跟踪
         try:
@@ -211,7 +249,7 @@ class TimingEngine:
                     seen_actions.add(key)
                     result.position_updates.append(u)
         except Exception as e:
-            logger.debug("Position monitoring failed for %s: %s", symbol, e)
+            logger.warning("Position monitoring failed for %s: %s", symbol, e)
 
         # 合并决策
         result.calc_direction()
@@ -222,13 +260,24 @@ class TimingEngine:
     def scan_pre_market(
         self, date: Optional[str] = None,
     ) -> Dict[str, ScanResult]:
-        """盘前扫描：全量日线信号 + 共振验证。"""
-        logger.info("Pre-market scan for %d symbols", len(self._watchlist))
+        """盘前扫描：全量日线信号 + 共振验证（并发执行）。"""
+        watchlist = self._watchlist
+        logger.info("Pre-market scan for %d symbols (concurrent)", len(watchlist))
         results: Dict[str, ScanResult] = {}
-        for symbol in self._watchlist:
-            sr = self.scan(symbol, date=date, run_daily=True,
-                           daily_signal_names=self._pre_market_signals)
-            results[symbol] = sr
+        max_workers = min(10, len(watchlist))
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = {
+                pool.submit(self.scan, sym, date=date, run_daily=True,
+                            daily_signal_names=self._pre_market_signals): sym
+                for sym in watchlist
+            }
+            for future in as_completed(futures):
+                sym = futures[future]
+                try:
+                    results[sym] = future.result()
+                except Exception as e:
+                    logger.error("Pre-market scan failed for %s: %s", sym, e)
+                    results[sym] = ScanResult(symbol=sym, timestamp=date or datetime.date.today().isoformat())
         return results
 
     # ── 旧方法保留（委托给 scan，用于向后兼容） ───────────

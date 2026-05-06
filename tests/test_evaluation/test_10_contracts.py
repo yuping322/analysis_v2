@@ -7,10 +7,11 @@ import pandas as pd
 import pytest
 
 from analysis_v2.evaluation import (
-    AlertSeverity, CapacityResult, EvaluationResult, FDRController,
-    FactorMetadata, FactorMonitor, FactorRegistry, FactorScore,
-    FactorScorer, FactorSelector, GroupReturnResult, ICResult,
-    MonitoringAlert, OutOfSampleResult, OverfittingResult, QualityGate,
+    AlertSeverity, CapacityResult, EvaluationResult, Evaluator,
+    FDRController, FactorMetadata, FactorMonitor, FactorRegistry,
+    FactorScore, FactorScorer, FactorSelector, GroupReturnResult, ICResult,
+    MonitoringAlert, OutOfSampleResult, OverfittingDetector,
+    OverfittingResult, QualityGate,
     QualityGateResult, StabilityResult, build_returns_panel,
     create_summary_table, create_tear_sheet, panel_to_multiindex,
 )

@@ -5,7 +5,7 @@ Phase 2: Test on April data (test set)
 Phase 3: Combine signals via VotingAggregator
 """
 from __future__ import annotations
-import logging, time, json, os
+import bisect, logging, time, json, os
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
@@ -107,6 +107,12 @@ def run_evaluation(
     }
 
 
+def _bar_idx(bars, target):
+    times = [b["time"] for b in bars]
+    idx = bisect.bisect_left(times, target)
+    return idx if idx < len(bars) else None
+
+
 def run_voting_evaluation(
     events: List[SignalEvent],
     bars: List[dict],
@@ -116,7 +122,7 @@ def run_voting_evaluation(
     """Evaluate VotingAggregator on inverted signals."""
     bar_groups: Dict[int, List[SignalResult]] = defaultdict(list)
     for ev in events:
-        idx = next((i for i, b in enumerate(bars) if b['time'] >= ev.bar_time), None)
+        idx = _bar_idx(bars, ev.bar_time)
         if idx is None:
             continue
         key = (idx, ev.signal_name, ev.direction)
@@ -201,7 +207,7 @@ def print_report(train_result: Dict, test_result: Dict, vote_result: Dict, train
     print(f"  Hit rate: {v['hit_rate']:.1%}")
     print(f"  Sharpe:  {v['sharpe']:.3f}")
     if v['hit_rate'] >= 0.55:
-        print(f"  ✅ Reached target 65%+\!" if v['hit_rate'] >= 0.65 else f"  ⚡ Above baseline ({v['hit_rate']:.1%}, target 65%)")
+        print(f"  ✅ Reached target 65%+!" if v['hit_rate'] >= 0.65 else f"  ⚡ Above baseline ({v['hit_rate']:.1%}, target 65%)")
     else:
         print(f"  ❌ Below baseline (need >55%)")
 

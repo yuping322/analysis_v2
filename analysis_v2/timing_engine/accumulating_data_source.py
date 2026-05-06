@@ -21,6 +21,7 @@ from ..data.abstract_data_source import (
     AdjustType,
     MinuteFreq,
 )
+from ._tick_utils import bar_to_dataframe
 
 _MISSING = object()
 
@@ -56,21 +57,18 @@ class AccumulatingDataSource:
         self.symbol = symbol
         self.replay_date = replay_date
 
-        self._minute_bars: Dict[str, pd.DataFrame] = {}
+        self._minute_bars: Dict[str, List[pd.DataFrame]] = {}
         self._daily_bar: Optional[pd.DataFrame] = None
 
     def append_minute_bar(self, bar: BarEvent) -> None:
-        df = self._bar_to_dataframe(bar)
+        df = bar_to_dataframe(bar)
         freq = bar.freq
-        if freq in self._minute_bars:
-            self._minute_bars[freq] = pd.concat(
-                [self._minute_bars[freq], df]
-            )
-        else:
-            self._minute_bars[freq] = df
+        if freq not in self._minute_bars:
+            self._minute_bars[freq] = []
+        self._minute_bars[freq].append(df)
 
     def set_daily_bar(self, bar: BarEvent) -> None:
-        self._daily_bar = self._bar_to_dataframe(bar)
+        self._daily_bar = bar_to_dataframe(bar)
 
     def get_stock_minute(
         self,
@@ -78,12 +76,11 @@ class AccumulatingDataSource:
         date: str,
         freq: MinuteFreq = "5min",
     ) -> pd.DataFrame:
-        """Return accumulated replay bars for the replay symbol+date.
-
-        For other symbols or dates, delegates transparently to the base DS.
-        """
         if symbol == self.symbol and date == self.replay_date:
-            return self._minute_bars.get(freq, pd.DataFrame()).copy()
+            frames = self._minute_bars.get(freq)
+            if not frames:
+                return pd.DataFrame()
+            return pd.concat(frames, ignore_index=True)
         if self._base is not None:
             return self._base.get_stock_minute(symbol, date, freq)
         return pd.DataFrame()
@@ -135,14 +132,4 @@ class AccumulatingDataSource:
 
     @staticmethod
     def _bar_to_dataframe(bar: BarEvent) -> pd.DataFrame:
-        return pd.DataFrame(
-            [{
-                "open": bar.open,
-                "high": bar.high,
-                "low": bar.low,
-                "close": bar.close,
-                "volume": bar.volume,
-                "amount": bar.amount,
-            }],
-            index=pd.DatetimeIndex([bar.timestamp]),
-        )
+        return bar_to_dataframe(bar)

@@ -16,7 +16,7 @@ import numpy as np
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
-from .ic_core import cross_sectional_ic
+from ..core.ic_core import cross_sectional_ic
 from .types import DataMiningResult, FDRResult, OutOfSampleResult
 
 if TYPE_CHECKING:

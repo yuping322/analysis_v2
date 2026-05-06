@@ -28,6 +28,7 @@ import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
 from analysis_v2.ml.v3.backtest.engine_daily import run_daily_backtest
+from analysis_v2.core.ic_core import cross_sectional_ic_long, ic_summary
 from analysis_v2.ml.v3.common.config import DailyConfig, DEFAULT_DAILY_CONFIG
 from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics, compute_ic_series
 from analysis_v2.ml.v3.evaluation.report_daily import generate_daily_report
@@ -135,10 +136,10 @@ def select_factors_rolling(
 ) -> tuple[list[str], list[str]]:
     """滚动因子筛选：只用训练窗内最近 N 个月的 IC/ICIR 来选因子。
     
+    IC/ICIR 计算委托给 evaluation/ic_core。
+    
     返回：(good_factors, neg_factors)
     """
-    from scipy.stats import spearmanr
-    
     # 只用最近 lookback_months 的数据
     cutoff = train_df["trade_date"].max() - pd.DateOffset(months=lookback_months)
     recent_df = train_df[train_df["trade_date"] >= cutoff].copy()
@@ -147,35 +148,24 @@ def select_factors_rolling(
         logger.warning("滚动因子筛选：数据量不足，使用全量因子")
         return all_factors, []
     
-    # 计算每个因子的截面 IC
+    # 计算每个因子的截面 IC（委托给 evaluation/ic_core）
     ic_results = []
     for factor in all_factors:
         if factor not in recent_df.columns:
             continue
         
-        # 按日计算截面 IC
-        ic_daily = []
-        for date in recent_df["trade_date"].unique():
-            day_df = recent_df[recent_df["trade_date"] == date]
-            if len(day_df) < 10:
-                continue
-            
-            valid = day_df[[factor, "label"]].dropna()
-            if len(valid) < 10:
-                continue
-            
-            try:
-                ic, _ = spearmanr(valid[factor], valid["label"])
-                if not np.isnan(ic):
-                    ic_daily.append(ic)
-            except:
-                continue
-        
-        if len(ic_daily) < 5:
+        ic_series = cross_sectional_ic_long(
+            recent_df,
+            factor_col=factor,
+            label_col="label",
+            date_col="trade_date",
+            min_stocks=10,
+        )
+        if len(ic_series.dropna()) < 5:
             continue
         
-        ic_mean = np.mean(ic_daily)
-        ic_std = np.std(ic_daily)
+        ic_mean = float(ic_series.dropna().mean())
+        ic_std = float(ic_series.dropna().std())
         ic_ir = ic_mean / ic_std if ic_std > 0 else 0
         
         ic_results.append({
@@ -183,7 +173,7 @@ def select_factors_rolling(
             "ic_mean": ic_mean,
             "ic_ir": ic_ir,
             "ic_std": ic_std,
-            "n_days": len(ic_daily),
+            "n_days": len(ic_series.dropna()),
         })
     
     ic_df = pd.DataFrame(ic_results)
@@ -251,33 +241,22 @@ def compute_cross_sectional_ic(
     label_df: pd.DataFrame,
     score_col: str = "ml_score",
 ) -> pd.Series:
-    """按日计算截面 IC，返回 IC 序列。"""
-    from scipy.stats import spearmanr
-    
+    """按日计算截面 IC，返回 IC 序列。
+
+    委托给 evaluation/ic_core.cross_sectional_ic_long。
+    """
     merged = score_df.merge(
         label_df[["trade_date", "instrument", "label"]],
         on=["trade_date", "instrument"],
         how="inner",
     )
-    
-    ic_series = []
-    for date in sorted(merged["trade_date"].unique()):
-        day_df = merged[merged["trade_date"] == date]
-        if len(day_df) < 10:
-            continue
-        
-        valid = day_df[[score_col, "label"]].dropna()
-        if len(valid) < 10:
-            continue
-        
-        try:
-            ic, _ = spearmanr(valid[score_col], valid["label"])
-            if not np.isnan(ic):
-                ic_series.append({"trade_date": date, "ic": ic})
-        except:
-            continue
-    
-    return pd.DataFrame(ic_series).set_index("trade_date")["ic"]
+    return cross_sectional_ic_long(
+        merged,
+        factor_col=score_col,
+        label_col="label",
+        date_col="trade_date",
+        min_stocks=10,
+    )
 
 
 # ── 主回测流程 ────────────────────────────────────────────────────────────────

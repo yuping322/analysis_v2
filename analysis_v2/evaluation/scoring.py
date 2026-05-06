@@ -33,10 +33,11 @@ DYNAMIC_THRESHOLDS = {
 }
 
 DEFAULT_WEIGHTS = {
-    "ic": 0.35,
-    "ir": 0.30,
+    "ic": 0.25,
+    "ir": 0.25,
     "spread": 0.20,
     "stability": 0.15,
+    "capacity": 0.15,
 }
 
 GRADE_THRESHOLDS = [
@@ -59,9 +60,10 @@ class FactorScorer:
     多维度因子综合评分器。
 
     评分维度:
-    - IC/IR (35%): IR 映射到 0-100
-    - 分组收益 (30%): 年化多空利差映射
-    - 稳定性 (20%): rolling IC std 倒数映射
+    - IC (25%): IC mean 映射到 0-100
+    - IR (25%): IR 映射到 0-100
+    - 分组收益 (20%): 年化多空利差映射
+    - 稳定性 (15%): rolling IC std 倒数映射
     - 容量 (15%): coverage_ratio 映射
     """
 
@@ -103,16 +105,17 @@ class FactorScorer:
         capacity_score = min(100, max(0, cap.coverage_ratio * 100))
 
         total = (
-            self.weights.get("ic", 0.35) * min(100, abs(ic.ic_mean) * 200) +
-            self.weights.get("ir", 0.30) * ic_ir_score +
-            self.weights.get("spread", 0.20) * spread_score +
-            self.weights.get("stability", 0.15) * stability_score
+            self.weights.get("ic", DEFAULT_WEIGHTS["ic"]) * min(100, abs(ic.ic_mean) * 200) +
+            self.weights.get("ir", DEFAULT_WEIGHTS["ir"]) * ic_ir_score +
+            self.weights.get("spread", DEFAULT_WEIGHTS["spread"]) * spread_score +
+            self.weights.get("stability", DEFAULT_WEIGHTS["stability"]) * stability_score +
+            self.weights.get("capacity", DEFAULT_WEIGHTS["capacity"]) * capacity_score
         )
 
         grade = get_grade(total)
 
         return FactorScore(
-            factor_name=factor_name or qg_result.ic_analysis.__class__.__name__,
+            factor_name=factor_name or "",
             total_score=round(total, 2),
             grade=grade,
             dimension_scores={

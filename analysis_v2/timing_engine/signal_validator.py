@@ -6,6 +6,7 @@ T+1, T+3, T+5 bars to determine whether the signal was predictive.
 
 from __future__ import annotations
 
+import bisect
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -80,27 +81,20 @@ class ValidationReport:
                 if s.directional >= 10 and s.hit_rate_1 < 0.45]
 
 
+def _find_bar_index(bars: List[dict], target_time) -> Optional[int]:
+    """Binary search for first bar index where bar['time'] >= target_time."""
+    times = [b["time"] for b in bars]
+    idx = bisect.bisect_left(times, target_time)
+    return idx if idx < len(bars) else None
+
+
 def compute_forward_returns(
     bars: List[dict],
     signal: SignalEvent,
     lookaheads: List[int] = (1, 3, 5),
 ) -> dict:
-    """Compute forward returns for a signal event.
-
-    Args:
-        bars: Sorted list of bar dicts with 'time', 'close' keys.
-        signal: The signal event.
-        lookaheads: Number of bars to look ahead.
-
-    Returns:
-        Dict of {lookahead: forward_return} or None if insufficient data.
-    """
     result = {}
-    trigger_idx = None
-    for i, b in enumerate(bars):
-        if b["time"] >= signal.bar_time:
-            trigger_idx = i
-            break
+    trigger_idx = _find_bar_index(bars, signal.bar_time)
     if trigger_idx is None:
         return {la: np.nan for la in lookaheads}
 
@@ -202,11 +196,7 @@ class SignalValidator:
             if is_dir:
                 directional_total += 1
             rets = compute_forward_returns(bars, ev, lookaheads)
-            trigger_idx = None
-            for i, b in enumerate(bars):
-                if b["time"] >= ev.bar_time:
-                    trigger_idx = i
-                    break
+            trigger_idx = _find_bar_index(bars, ev.bar_time)
             if trigger_idx is None:
                 continue
             entry = {

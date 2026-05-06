@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from .ic_core import cross_sectional_ic, ic_half_life, ic_decay
+from ..core.ic_core import cross_sectional_ic, ic_half_life, ic_decay
 
 from .types import (
     CapacityResult,
@@ -31,40 +31,40 @@ logger = logging.getLogger(__name__)
 
 # ── Module-level functions (alphalens-compatible copies) ─────────────
 
+def _quantile_row(
+    row: pd.Series,
+    quantiles: int,
+    zero_aware: bool,
+) -> pd.Series:
+    """单行分位数转换"""
+    x = row.dropna()
+    if len(x) < quantiles:
+        return pd.Series(index=row.index, dtype=float)
+    if zero_aware:
+        pos = pd.qcut(x[x >= 0], quantiles // 2, labels=False, duplicates="drop") + quantiles // 2 + 1
+        neg = pd.qcut(x[x < 0], quantiles // 2, labels=False, duplicates="drop") + 1
+        q = pd.concat([pos, neg]).sort_index()
+    else:
+        q = pd.Series(pd.qcut(x, quantiles, labels=False, duplicates="drop") + 1, index=x.index)
+    result = pd.Series(index=row.index, dtype=float)
+    result[q.index] = q.values
+    return result
+
+
 def quantize_factor(
     factor_data: pd.DataFrame,
     quantiles: int = 5,
     by_group: bool = False,
     zero_aware: bool = False,
-) -> pd.Series:
+) -> pd.DataFrame:
     """
     将因子值分位数切分。
     输入: factor_data DataFrame (date x symbol)
-    输出: factor_quantile Series (date x symbol -> quantile 1~N)
+    输出: factor_quantile DataFrame (date x symbol -> quantile 1~N)
     """
-    def quantile_calc(x, _quantiles, _zero_aware):
-        if _zero_aware:
-            pos = pd.qcut(x[x >= 0], _quantiles // 2, labels=False, duplicates="drop") + _quantiles // 2 + 1
-            neg = pd.qcut(x[x < 0], _quantiles // 2, labels=False, duplicates="drop") + 1
-            return pd.concat([pos, neg]).sort_index()
-        return pd.qcut(x, _quantiles, labels=False, duplicates="drop") + 1
-
-    grouper = [factor_data.index]
-    if by_group:
-        grouper.append(factor_data.columns)
-
-    result = pd.DataFrame(index=factor_data.index, columns=factor_data.columns, dtype=float)
-    for date in factor_data.index:
-        row = factor_data.loc[date].dropna()
-        if len(row) < quantiles:
-            continue
-        try:
-            q = quantile_calc(row, quantiles, zero_aware)
-            result.loc[date, q.index] = q.values
-        except Exception:
-            continue
-
-    return result
+    return factor_data.apply(
+        _quantile_row, axis=1, quantiles=quantiles, zero_aware=zero_aware,
+    )
 
 
 def quantile_turnover(
@@ -184,7 +184,7 @@ class QualityGate:
 
         ic_result = self._analyze_ic(factor_panel, primary_returns, returns_panel)
         group_result = self._analyze_group_returns(factor_panel, primary_returns)
-        stability_result = self._analyze_stability(factor_panel, primary_returns)
+        stability_result = self._analyze_stability(factor_panel, primary_returns, ic_result)
         capacity_result = self._analyze_capacity(factor_panel)
         score = self._calculate_score(ic_result, group_result, stability_result, capacity_result)
         status = self._determine_status(
@@ -269,7 +269,7 @@ class QualityGate:
         factor_panel: pd.DataFrame,
         returns_panel: pd.DataFrame
     ) -> GroupReturnResult:
-        """分组收益分析（含 Q1-Q5、单调性、多空累积）"""
+        """分组收益分析（含 Q1-Q5、单调性、多空累积，向量化 groupby 实现）"""
         common_dates = factor_panel.index.intersection(returns_panel.index)
         common_symbols = factor_panel.columns.intersection(returns_panel.columns)
 
@@ -280,28 +280,28 @@ class QualityGate:
         returns_aligned = returns_panel.loc[common_dates, common_symbols]
 
         groups_n = self.config["groups"]
-        all_q_returns: dict[int, list[float]] = {i: [] for i in range(1, groups_n + 1)}
+        q_returns_dict: dict[int, list[float]] = {i: [] for i in range(1, groups_n + 1)}
         q1_returns, q5_returns = [], []
+        spread_series = []
 
         for date in common_dates:
             f_row = factor_aligned.loc[date].dropna()
-            r_row = returns_aligned.loc[date].reindex(f_row.index).dropna()
+            r_row = returns_aligned.loc[date, f_row.index].dropna()
             common_idx = f_row.index.intersection(r_row.index)
-            f_row = f_row[common_idx]
-            r_row = r_row[common_idx]
+            f_row, r_row = f_row[common_idx], r_row[common_idx]
             if len(f_row) < groups_n * 2:
                 continue
 
             try:
                 labels = pd.qcut(f_row, groups_n, labels=False, duplicates="drop") + 1
-                for g in range(1, groups_n + 1):
-                    mask = labels == g
-                    if mask.sum() > 0:
-                        all_q_returns[g].append(r_row[mask.index[mask]].mean())
-                q1_ret = r_row[labels == 1].mean() if (labels == 1).sum() > 0 else 0.0
-                q5_ret = r_row[labels == groups_n].mean() if (labels == groups_n).sum() > 0 else 0.0
-                q1_returns.append(q1_ret)
-                q5_returns.append(q5_ret)
+                grp_means = r_row.groupby(labels).mean()
+                for g, v in grp_means.items():
+                    q_returns_dict[g].append(v)
+                q1 = grp_means.get(1, 0.0)
+                q5 = grp_means.get(groups_n, 0.0)
+                q1_returns.append(q1)
+                q5_returns.append(q5)
+                spread_series.append(q5 - q1)
             except Exception:
                 continue
 
@@ -311,14 +311,14 @@ class QualityGate:
         q1_return = np.mean(q1_returns)
         q5_return = np.mean(q5_returns)
         spread_return = q5_return - q1_return
-        spread_series = np.array(q5_returns) - np.array(q1_returns)
+        ss_array = np.array(spread_series)
 
-        spread_t_stat = stats.ttest_1samp(spread_series, 0)[0] if len(spread_series) > 1 else 0
+        spread_t_stat = stats.ttest_1samp(ss_array, 0)[0] if len(ss_array) > 1 else 0
         annualized_spread = spread_return * 252
-        cumulative = np.cumsum(spread_series)
+        cumulative = np.cumsum(ss_array)
         max_drawdown = (cumulative - np.maximum.accumulate(cumulative)).min()
 
-        q_returns = {f"Q{g}": np.mean(all_q_returns[g]) for g in range(1, groups_n + 1)}
+        q_returns = {f"Q{g}": np.mean(q_returns_dict[g]) for g in range(1, groups_n + 1)}
         mean_by_q = np.array([q_returns[f"Q{g}"] for g in range(1, groups_n + 1)])
         try:
             monotonicity = float(stats.spearmanr(mean_by_q, np.arange(1, groups_n + 1))[0]) if len(mean_by_q) >= 2 else 0.0
@@ -327,7 +327,7 @@ class QualityGate:
         if np.isnan(monotonicity):
             monotonicity = 0.0
 
-        cum_series = pd.Series(np.cumprod(1 + spread_series), index=common_dates[:len(spread_series)], name="spread_cum")
+        cum_series = pd.Series(np.cumprod(1 + ss_array), index=common_dates[:len(ss_array)], name="spread_cum")
 
         return GroupReturnResult(
             q1_return=q1_return,
@@ -344,10 +344,12 @@ class QualityGate:
     def _analyze_stability(
         self,
         factor_panel: pd.DataFrame,
-        returns_panel: pd.DataFrame
+        returns_panel: pd.DataFrame,
+        ic_result: ICResult | None = None,
     ) -> StabilityResult:
         """稳定性分析（含滚动IC、自相关、季节性）"""
-        ic_result = self._analyze_ic(factor_panel, returns_panel)
+        if ic_result is None:
+            ic_result = self._analyze_ic(factor_panel, returns_panel)
 
         win = self.config["rolling_window"]
         rolling_ic_ts = None

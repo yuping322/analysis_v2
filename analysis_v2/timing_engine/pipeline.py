@@ -21,10 +21,9 @@ class ScanPipeline:
         result = pipeline.scan('000001.SZ')
     """
 
-    def __init__(self, strategy: StrategyConfig, data_source=None):
+    def __init__(self, strategy: StrategyConfig):
         self._strategy = strategy
         self._engine = TimingEngine(strategy=strategy)
-        # TODO: pass data_source through once DI is complete
 
     @property
     def engine(self) -> TimingEngine:

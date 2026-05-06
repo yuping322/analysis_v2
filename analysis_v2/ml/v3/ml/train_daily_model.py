@@ -27,7 +27,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
+
+from analysis_v2.core.ic_core import cross_sectional_ic_long
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("train_daily_model")
@@ -145,19 +146,17 @@ def walk_forward_cv(
         model.fit(X_train, y_train)
         y_pred = model.predict(X_val)
 
-        # 按日计算截面 IC 再求均值（与 compute_ic_series 口径一致）
+        # 按日计算截面 IC 再求均值（委托给 evaluation/ic_core，与 compute_ic_series 口径一致）
         val_df_pred = val_df.copy()
         val_df_pred["y_pred"] = y_pred
-        daily_ics = []
-        for d, grp in val_df_pred.groupby("trade_date"):
-            valid = grp[["label", "y_pred"]].dropna()
-            if len(valid) >= 5:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")
-                    ic_d, _ = spearmanr(valid["label"], valid["y_pred"])
-                if not np.isnan(ic_d):
-                    daily_ics.append(ic_d)
-        ic = float(np.mean(daily_ics)) if daily_ics else 0.0
+        daily_ic = cross_sectional_ic_long(
+            val_df_pred,
+            factor_col="y_pred",
+            label_col="label",
+            date_col="trade_date",
+            min_stocks=5,
+        )
+        ic = float(daily_ic.dropna().mean()) if len(daily_ic.dropna()) > 0 else 0.0
 
         results.append({
             "fold": fold,
@@ -195,19 +194,33 @@ def main():
     print(f"\n[1/4] 加载天级面板（{args.train_start} ~ {args.train_end}）...")
     panel = load_panel(args.train_start, args.train_end, all_factors)
 
-    # 特征筛选：用单因子 IC 过滤，只保留 |ICIR| > 0.05 的因子，负向因子取反
-    ic_path = Path("data_cache/ml/output/v3/factor_ic_2024.csv")
-    if ic_path.exists():
-        ic_df_sel = pd.read_csv(ic_path, index_col=0)
-        good_factors = [f for f in ic_df_sel[ic_df_sel["ic_ir"].abs() > 0.05].index if f in panel.columns]
-        neg_factors  = [f for f in ic_df_sel[ic_df_sel["ic_ir"] < -0.05].index if f in panel.columns]
-        logger.info("特征筛选：%d → %d 个因子（|ICIR|>0.05），其中 %d 个负向（取反）",
+    # 特征筛选：用 QualityGate 多维度评估（替代旧版单一 ICIR 筛选）
+    # fallback: 如果质量门禁缓存 CSV 存在则直接读取，否则运行时计算
+    qg_cache = Path("data_cache/ml/output/v3/factor_quality_gate.csv")
+    if qg_cache.exists():
+        qg_df = pd.read_csv(qg_cache)
+        good_factors = [f for f in qg_df[qg_df["score"] >= 40.0]["factor"].tolist() if f in panel.columns]
+        neg_factors = [f for f in qg_df[qg_df["is_neg"] == True]["factor"].tolist() if f in panel.columns]
+        logger.info("特征筛选（QualityGate）：%d → %d 个因子通过，其中 %d 个负向（取反）",
                     len(all_factors), len(good_factors), len(neg_factors))
         for col in neg_factors:
             panel[col] = -panel[col]
         all_factors = good_factors
     else:
-        logger.warning("未找到 factor_ic_2024.csv，使用全量 %d 个因子", len(all_factors))
+        logger.warning("未找到 factor_quality_gate.csv，回退到旧版 |ICIR|>0.05 筛选")
+        ic_path = Path("data_cache/ml/output/v3/factor_ic_2024.csv")
+        if ic_path.exists():
+            ic_df_sel = pd.read_csv(ic_path, index_col=0)
+            good_factors = [f for f in ic_df_sel[ic_df_sel["ic_ir"].abs() > 0.05].index if f in panel.columns]
+            neg_factors  = [f for f in ic_df_sel[ic_df_sel["ic_ir"] < -0.05].index if f in panel.columns]
+            logger.info("特征筛选：%d → %d 个因子（|ICIR|>0.05），其中 %d 个负向（取反）",
+                        len(all_factors), len(good_factors), len(neg_factors))
+            for col in neg_factors:
+                panel[col] = -panel[col]
+            all_factors = good_factors
+        else:
+            logger.warning("未找到任何 IC 筛选文件，使用全量 %d 个因子", len(all_factors))
+            neg_factors = []
 
     # 预处理
     print(f"\n[2/4] 预处理（截面 rank 标准化，过滤停牌/ST/涨跌停）...")

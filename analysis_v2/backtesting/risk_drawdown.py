@@ -72,8 +72,7 @@ def compute_recovery_time(prices: pd.Series) -> dict:
     in_drawdown = drawdown.iloc[-1] > 0.001
 
     if in_drawdown:
-        peak_idx = prices[prices == cummax.iloc[-1]].index[0]
-        last_high_idx = peak_idx
+        last_high_idx = prices[prices == cummax.iloc[-1]].index[0]
         if isinstance(prices.index, pd.DatetimeIndex):
             current_recovery = (prices.index[-1] - last_high_idx).days
         else:
@@ -94,7 +93,7 @@ def compute_recovery_time(prices: pd.Series) -> dict:
                 if isinstance(prices.index, pd.DatetimeIndex):
                     recovery_days = (prices.index[i] - dd_start).days
                 else:
-                    recovery_days = int(prices.index[i]) - int(dd_start)
+                    recovery_days = int(prices.index[i] - dd_start)
                 max_recovery = max(max_recovery, recovery_days)
                 dd_start = None
 
@@ -102,7 +101,7 @@ def compute_recovery_time(prices: pd.Series) -> dict:
         if isinstance(prices.index, pd.DatetimeIndex):
             recovery_days = (prices.index[-1] - dd_start).days
         else:
-            recovery_days = int(prices.index[-1]) - int(dd_start)
+            recovery_days = int(prices.index[-1] - dd_start)
         max_recovery = max(max_recovery, recovery_days)
 
     return {

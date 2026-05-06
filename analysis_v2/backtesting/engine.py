@@ -10,12 +10,10 @@ import pandas as pd
 from analysis_v2.backtesting.data_prep import (
     _safe_stat,
     align_data,
-    extract_close_from_ohlcv,
     prepare_close,
     prepare_factor_wide,
 )
 from analysis_v2.backtesting.metrics import (
-    calculate_metrics,
     calculate_period_breakdown,
     calculate_rolling_metrics,
 )
@@ -242,7 +240,7 @@ def _compute_trade_analysis(
                         value=float(abs(int(t.get("Size", 0))) * t.get("Entry Price", t.get("Exit Price", 0.0))),
                     )
                 )
-            round_trips = rebuild_round_trips([t.to_dict() for t in trade_log])
+            round_trips = rebuild_round_trips(trade_log)
             return analyze_trades(
                 trade_log=[t.to_dict() for t in trade_log],
                 round_trips=round_trips,

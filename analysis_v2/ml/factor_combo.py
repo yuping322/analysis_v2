@@ -27,6 +27,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.ic_core import cross_sectional_ic, ic_ir
+
 logger = logging.getLogger(__name__)
 
 
@@ -69,6 +71,8 @@ def compute_rank_ic_metrics(
 ) -> Optional[Dict[str, Any]]:
     """Compute rank IC metrics for a factor/composite panel.
 
+    IC 计算委托给 evaluation/ic_core.cross_sectional_ic。
+
     Returns dict with ic_mean, ic_ir, ic_pos_ratio, spread_t_stat, etc.
     """
     common_d = panel.index.intersection(returns.index)
@@ -79,15 +83,15 @@ def compute_rank_ic_metrics(
     if len(p) < min_dates or p.shape[1] < 30:
         return None
 
-    rank_ic = p.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+    rank_ic = cross_sectional_ic(p, r, method="rank")
 
-    if len(rank_ic) < min_dates:
+    if len(rank_ic.dropna()) < min_dates:
         return None
 
-    ic_mean = float(rank_ic.mean())
-    ic_std = float(rank_ic.std(ddof=1))
-    ic_ir = ic_mean / ic_std if ic_std > 1e-10 else 0.0
-    ic_pos = float((rank_ic > 0).mean())
+    ic_mean = float(rank_ic.dropna().mean())
+    ic_std = float(rank_ic.dropna().std(ddof=1))
+    ic_ir_val = ic_mean / ic_std if ic_std > 1e-10 else 0.0
+    ic_pos = float((rank_ic.dropna() > 0).mean())
 
     q = p.rank(axis=1, pct=True)
     q1 = q.apply(lambda x: x <= 0.2).astype(float).replace(0, np.nan)
@@ -102,11 +106,11 @@ def compute_rank_ic_metrics(
     return {
         'ic_mean': round(ic_mean, 6),
         'ic_std': round(ic_std, 6),
-        'ic_ir': round(ic_ir, 6),
+        'ic_ir': round(ic_ir_val, 6),
         'ic_pos_ratio': round(ic_pos, 4),
         'spread_t_stat': round(spr_t, 4),
-        'daily_ic': rank_ic.values.tolist(),
-        'n_dates': len(rank_ic),
+        'daily_ic': [float(v) for v in rank_ic.dropna().values],
+        'n_dates': len(rank_ic.dropna()),
         'n_stocks': p.shape[1],
     }
 

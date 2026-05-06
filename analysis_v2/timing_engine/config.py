@@ -47,7 +47,7 @@ class LiveConfig:
 # 默认自选股
 # =========================================================================
 
-DEFAULT_WATCHLIST: List[str] = [
+DEFAULT_WATCHLIST: tuple[str, ...] = (
     "000001.SZ",
     "000002.SZ",
     "000858.SZ",
@@ -56,7 +56,18 @@ DEFAULT_WATCHLIST: List[str] = [
     "600036.SH",
     "600519.SH",
     "600900.SH",
-]
+)
+
+
+# =========================================================================
+# A股交易日历（用于 bar 对齐）
+# =========================================================================
+
+# 交易时段（分钟从 00:00 起算）
+MARKET_OPEN: int = 9 * 60 + 30       # 09:30
+MARKET_MORNING_CLOSE: int = 11 * 60 + 30  # 11:30
+MARKET_AFTERNOON_OPEN: int = 13 * 60      # 13:00
+MARKET_CLOSE: int = 15 * 60               # 15:00
 
 
 # =========================================================================
@@ -64,7 +75,7 @@ DEFAULT_WATCHLIST: List[str] = [
 # =========================================================================
 
 # 盘前扫描 - 跑全量信号（排除事件类、基本面类需财报的）
-PRE_MARKET_SIGNALS: List[str] = [
+PRE_MARKET_SIGNALS: tuple[str, ...] = (
     "ma_cross", "ema_cross", "macd_cross", "vmacd_cross",
     "adx_trend", "dmi_cross", "sar_reversal", "super_trend",
     "aroon_signal", "donchian",
@@ -81,31 +92,28 @@ PRE_MARKET_SIGNALS: List[str] = [
     "nhl_ratio",
     "crowding_ratio", "gisi",
     "mtf_rsi", "mtf_macd",
-]
+)
 
 # 盘中选择的快速信号子集（计算快，适合高频）
-INTRADAY_SIGNALS: List[str] = [
+INTRADAY_SIGNALS: tuple[str, ...] = (
     "ma_cross", "ema_cross", "macd_cross", "rsi_signal",
     "sar_reversal", "super_trend", "volume_breakout",
     "volume_climax", "boll_breakout",
     "mtf_rsi", "mtf_macd",
-]
+)
 
 
 # =========================================================================
 # 分钟信号配置
 # =========================================================================
 
-MINUTE_SIGNALS: List[str] = [
-    # 5 minute-native signals
+MINUTE_SIGNALS: tuple[str, ...] = (
     "vwap", "intraday_momentum", "volume_profile", "intraday_breakout", "intraday_mtf",
-    # 5 enhanced daily signals on 5-min bars
     "minute_ma_cross", "minute_rsi", "minute_macd",
     "minute_bollinger_breakout", "minute_volume_breakout",
-    # 5 new intraday signals
     "intraday_opening_gap", "intraday_volume_spike",
     "intraday_time_pattern", "intraday_pullback", "intraday_liquidity",
-]
+)
 
 # 分钟共振信号对
 MINUTE_RESONANCE_PAIRS: List[Tuple[str, str, str]] = [

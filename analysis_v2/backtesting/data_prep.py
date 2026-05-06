@@ -41,14 +41,8 @@ def align_data(
     return close, factor
 
 
-def extract_close_from_ohlcv(ohlcv: pd.DataFrame) -> pd.DataFrame:
-    if isinstance(ohlcv.index, pd.MultiIndex):
-        if "close" in ohlcv.columns:
-            return ohlcv["close"].unstack(level="symbol")
-        return pd.DataFrame()
-    if "close" in ohlcv.columns:
-        return ohlcv[["close"]]
-    return ohlcv
+
+extract_close_from_ohlcv = prepare_close
 
 
 def _safe_stat(stats: pd.Series | dict, key: str, default: float) -> float:

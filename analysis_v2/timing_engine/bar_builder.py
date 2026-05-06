@@ -14,6 +14,12 @@ from typing import Callable, Dict, List, Optional
 import pandas as pd
 
 from ..core.types import BarEvent, TickEvent
+from .config import (
+    MARKET_OPEN,
+    MARKET_MORNING_CLOSE,
+    MARKET_AFTERNOON_OPEN,
+    MARKET_CLOSE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -22,13 +28,6 @@ FREQ_DURATIONS: Dict[str, int] = {
     "5min": 5,
 }
 
-# Market hours for bar alignment (A-share)
-# Morning: 09:30 - 11:30, Afternoon: 13:00 - 15:00
-_MARKET_OPEN = 9 * 60 + 30  # 09:30 in minutes
-_MARKET_MORNING_CLOSE = 11 * 60 + 30  # 11:30
-_MARKET_AFTERNOON_OPEN = 13 * 60 + 0  # 13:00
-_MARKET_CLOSE = 15 * 60 + 0  # 15:00
-
 
 def _round_to_bar(minute_of_day: int, freq_minutes: int) -> int:
     """Round minute-of-day down to nearest bar boundary.
@@ -36,14 +35,14 @@ def _round_to_bar(minute_of_day: int, freq_minutes: int) -> int:
     Accounts for the lunch break (11:30-13:00) by treating
     morning and afternoon as separate sessions.
     """
-    if minute_of_day < _MARKET_OPEN:
-        return _MARKET_OPEN
-    if _MARKET_MORNING_CLOSE <= minute_of_day < _MARKET_AFTERNOON_OPEN:
-        return _MARKET_AFTERNOON_OPEN
-    if minute_of_day >= _MARKET_CLOSE:
-        return _MARKET_CLOSE
+    if minute_of_day < MARKET_OPEN:
+        return MARKET_OPEN
+    if MARKET_MORNING_CLOSE <= minute_of_day < MARKET_AFTERNOON_OPEN:
+        return MARKET_AFTERNOON_OPEN
+    if minute_of_day >= MARKET_CLOSE:
+        return MARKET_CLOSE
 
-    session_start = _MARKET_OPEN if minute_of_day < _MARKET_MORNING_CLOSE else _MARKET_AFTERNOON_OPEN
+    session_start = MARKET_OPEN if minute_of_day < MARKET_MORNING_CLOSE else MARKET_AFTERNOON_OPEN
     offset = minute_of_day - session_start
     bar_offset = (offset // freq_minutes) * freq_minutes
     return session_start + bar_offset

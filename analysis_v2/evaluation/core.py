@@ -135,7 +135,9 @@ class Evaluator:
                 results[name] = r
             except Exception as e:
                 logger.exception(f"Factor '{name}' evaluation failed: {e}")
-                results[name] = EvaluationResult(factor_name=name)
+                err_result = EvaluationResult(factor_name=name)
+                err_result.quality_gate = None
+                results[name] = err_result
         return results
 
     def quick_score(

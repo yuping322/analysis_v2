@@ -87,8 +87,9 @@ def align_panels(
     factor_panel: pd.DataFrame,
     returns_panel: pd.DataFrame | dict[int, pd.DataFrame],
     min_stocks: int = 30,
+    min_dates: int = 30,
     periods: list[int] | None = None,
-) -> tuple[pd.DataFrame, pd.DataFrame | dict[int, pd.DataFrame]]:
+) -> tuple[pd.DataFrame, pd.DataFrame | dict[int, pd.DataFrame]] | tuple[None, None]:
     """
     对齐因子和收益面板，过滤无效数据。
 
@@ -96,11 +97,15 @@ def align_panels(
         factor_panel: 因子面板 (date x symbol)
         returns_panel: 收益面板 DataFrame 或 {period: DataFrame}
         min_stocks: 最少股票数
+        min_dates: 最少交易日数
         periods: 持有期列表 (returns_panel 为 dict 时使用)
 
     Returns:
-        (aligned_factor, aligned_returns)
+        (aligned_factor, aligned_returns)，数据不足时返回 (None, None)
     """
+    if factor_panel.empty or (isinstance(returns_panel, dict) and not returns_panel):
+        return None, None
+
     if isinstance(returns_panel, dict):
         if periods is None:
             periods = sorted(returns_panel.keys())
@@ -115,14 +120,25 @@ def align_panels(
             fp = fp.loc[valid_dates]
             rp_aligned = rp_aligned.loc[valid_dates]
             aligned_returns[p] = rp_aligned
+        if not aligned_returns or not periods:
+            return None, None
         first_rp = aligned_returns[periods[0]]
+        if first_rp.empty or first_rp.columns.empty:
+            return factor_panel.loc[:, []].copy(), aligned_returns
         cd = factor_panel.index.intersection(first_rp.index)
-        return factor_panel.loc[cd, first_rp.columns].copy(), aligned_returns
+        if len(cd) < min_dates:
+            return None, None
+        aligned_factor = factor_panel.loc[cd, first_rp.columns].copy()
+        if aligned_factor.notna().sum(axis=1).ge(min_stocks).sum() < min_dates:
+            return None, None
+        return aligned_factor, aligned_returns
 
     cd = factor_panel.index.intersection(returns_panel.index)
     cs = factor_panel.columns.intersection(returns_panel.columns)
     fp = factor_panel.loc[cd, cs].copy()
     rp = returns_panel.loc[cd, cs].copy()
+    if fp.empty or rp.empty:
+        return fp, rp
     valid_dates = (fp.notna().sum(axis=1) >= min_stocks) & (rp.notna().sum(axis=1) >= min_stocks)
     fp = fp.loc[valid_dates]
     rp = rp.loc[valid_dates]

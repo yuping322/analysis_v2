@@ -6,9 +6,11 @@ analysis_v2.ml — ML 模型层
 - V3: 日度 ML 策略（模型训练、滚动回测、组合优化）
 
 入口点:
-    bridge.export_factors_to_csv()  — FactorAPI → ML 数据格式
-    ml_config.MLConfig              — 统一配置
-    factor_combo.*                  — LightGBM factor combination
+    bridge.export_factors_to_csv()       — FactorAPI → ML 数据格式
+    bridge_quality.screen_factors_with_quality_gate() — QualityGate 因子筛选
+    bridge_backtest.compute_advanced_analytics() — 回测高级分析
+    ml_config.MLConfig                   — 统一配置
+    factor_combo.*                       — LightGBM factor combination
 """
 
 from analysis_v2.ml.ml_config import MLConfig

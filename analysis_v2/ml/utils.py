@@ -1,3 +1,12 @@
+"""
+IC 计算工具（已弃用，请使用 core/ic_core.cross_sectional_ic_long）。
+
+迁移路径:
+    from analysis_v2.core.ic_core import cross_sectional_ic_long
+
+保留此文件为向后兼容。新代码请勿调用本模块。
+"""
+
 from __future__ import annotations
 
 import warnings
@@ -14,6 +23,12 @@ def compute_ic_series(
     date_col: str = "date",
     min_samples: int = 5,
 ) -> pd.Series:
+    """已弃用: 请使用 core/ic_core.cross_sectional_ic_long 替代。"""
+    warnings.warn(
+        "ml.utils.compute_ic_series 已弃用，请使用 "
+        "core.ic_core.cross_sectional_ic_long",
+        DeprecationWarning, stacklevel=2,
+    )
     if df.empty:
         return pd.Series(dtype=float)
 

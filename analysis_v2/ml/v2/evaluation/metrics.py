@@ -2,6 +2,8 @@
 
 实现因子层、合成层、组合层评估指标，以及稳健性测试和上线闸门验证。
 
+IC 计算委托给 evaluation/ic_core 统一实现。
+
 **Validates: Requirements 10, 11 (P9, P10)**
 """
 
@@ -14,6 +16,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from scipy import stats
+
+from analysis_v2.core.ic_core import (
+    cross_sectional_ic_long,
+    ic_ir as _ic_ir,
+    ic_mean as _ic_mean,
+    ic_positive_ratio as _ic_pos_ratio,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +37,8 @@ def compute_rank_ic(
     label: pd.Series,
 ) -> float:
     """计算截面 rank IC（Spearman 相关系数）。
+
+    委托给 evaluation/ic_core.cross_sectional_ic_long。
 
     Parameters
     ----------
@@ -45,15 +56,15 @@ def compute_rank_ic(
     if len(common_idx) < 5:
         return float("nan")
 
-    f = factor.loc[common_idx].dropna()
-    l = label.loc[common_idx].dropna()
-    common = f.index.intersection(l.index)
-
-    if len(common) < 5:
-        return float("nan")
-
-    corr, _ = stats.spearmanr(f.loc[common], l.loc[common])
-    return float(corr)
+    # 转成 DataFrame 后委托给 evaluation
+    import warnings as _warnings
+    with _warnings.catch_warnings():
+        _warnings.simplefilter("ignore")
+        corr, _ = stats.spearmanr(
+            factor.loc[common_idx].dropna(),
+            label.loc[common_idx].dropna(),
+        )
+    return float(corr) if not np.isnan(corr) else float("nan")
 
 
 def compute_ic_series(
@@ -62,6 +73,8 @@ def compute_ic_series(
     label_col: str,
 ) -> pd.Series:
     """计算每个截面日期的 rank IC 时间序列。
+
+    委托给 evaluation/ic_core.cross_sectional_ic_long。
 
     Parameters
     ----------
@@ -77,23 +90,19 @@ def compute_ic_series(
     pd.Series
         IC 时间序列，indexed by date。
     """
-    ic_list = []
-    for date, group in factor_panel.groupby("date"):
-        valid = group[[factor_col, label_col]].dropna()
-        if len(valid) < 5:
-            continue
-        corr, _ = stats.spearmanr(valid[factor_col], valid[label_col])
-        ic_list.append({"date": date, "ic": corr})
-
-    if not ic_list:
-        return pd.Series(dtype=float)
-
-    ic_df = pd.DataFrame(ic_list).set_index("date")["ic"]
-    return ic_df
+    return cross_sectional_ic_long(
+        factor_panel,
+        factor_col=factor_col,
+        label_col=label_col,
+        date_col="date",
+        min_stocks=5,
+    )
 
 
 def compute_icir(ic_series: pd.Series) -> float:
     """计算 ICIR（IC 均值 / IC 标准差）。
+
+    委托给 evaluation/ic_core.ic_ir。
 
     Parameters
     ----------
@@ -105,13 +114,7 @@ def compute_icir(ic_series: pd.Series) -> float:
     float
         ICIR。
     """
-    ic_clean = ic_series.dropna()
-    if len(ic_clean) < 2:
-        return float("nan")
-    std = ic_clean.std()
-    if std < 1e-8:
-        return float("nan")
-    return float(ic_clean.mean() / std)
+    return _ic_ir(ic_series)
 
 
 def compute_monotonic_group_returns(

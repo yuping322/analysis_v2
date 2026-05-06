@@ -1,9 +1,10 @@
 """CrossValidator - 共振信号检测 for real-time market timing engine."""
 
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, List, Optional, Tuple
 import logging
 
 from ..core.types import ResonanceResult
+from .orchestrator import SignalOrchestrator
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +15,7 @@ class CrossValidator:
         from .config import RESONANCE_PAIRS as DEFAULT_PAIRS
         self._pairs = resonance_pairs or DEFAULT_PAIRS
 
-    def validate(self, orchestrator: Any, symbol: str,
+    def validate(self, orchestrator: SignalOrchestrator, symbol: str,
                  signal_names: Optional[List[str]] = None,
                  end_date: Optional[str] = None,
                  strength_threshold: float = 0.3) -> List[ResonanceResult]:
@@ -75,7 +76,7 @@ class CrossValidator:
 
         return results
 
-    def validate_multi(self, orchestrator: Any, symbols: List[str],
+    def validate_multi(self, orchestrator: SignalOrchestrator, symbols: List[str],
                        signal_names: Optional[List[str]] = None,
                        end_date: Optional[str] = None,
                        strength_threshold: float = 0.3) -> Dict[str, List[ResonanceResult]]:

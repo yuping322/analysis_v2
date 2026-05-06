@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import itertools
 import logging
-from typing import Any, Tuple
+from typing import Any
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 
-from .ic_core import cross_sectional_ic
+from ..core.ic_core import cross_sectional_ic
 from .types import (
     EconomicRobustness,
     FeatureStability,
@@ -295,7 +295,7 @@ class OverfittingDetector:
         self,
         factor_panel: pd.DataFrame,
         returns_panel: pd.DataFrame
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         """自助法测试"""
         n_samples = self.config["bootstrap_samples"]
         n_periods = len(factor_panel)
@@ -336,7 +336,7 @@ class OverfittingDetector:
         performance_comp: PerformanceComparison,
         feature_stability: FeatureStability | None,
         economic_robustness: EconomicRobustness | None
-    ) -> Tuple[bool, float]:
+    ) -> tuple[bool, float]:
         """评估是否过拟合。None 维度跳过（无数据时不参与评分）。"""
         scores = []
 

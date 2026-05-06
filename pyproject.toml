@@ -16,6 +16,7 @@ dependencies = [
     "TA-Lib>=0.4.24",
     "python-dotenv>=1.0.0",
     "pyyaml>=6.0.0",
+    "pytz>=2024.0",
 ]
 
 [project.scripts]
@@ -25,6 +26,7 @@ analysis-v2 = "analysis_v2.cli:main"
 core = [
     "pydantic>=2.0.0",
     "pydantic-settings>=2.0.0",
+    "exchange_calendars>=3.5.0",
 ]
 dev = [
     "pytest>=7.0.0",

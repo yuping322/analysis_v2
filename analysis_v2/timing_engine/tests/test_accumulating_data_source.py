@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from analysis_v2.timing_engine.accumulating_data_source import AccumulatingDataSource
-from analysis_v2.timing_engine.types import BarEvent
+from analysis_v2.core.types import BarEvent
 
 
 class MockBase:

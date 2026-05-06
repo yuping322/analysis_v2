@@ -18,6 +18,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.ic_core import cross_sectional_ic_long
+
 logger = logging.getLogger(__name__)
 
 
@@ -141,7 +143,11 @@ def _build_model(config: TrainingConfig) -> Any:
 
 
 def _compute_ic(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """截面 rank IC（Spearman 相关系数）。"""
+    """已弃用：请使用 daily-mean IC。
+
+    旧实现为 pooled spearmanr（与评估口径不一致）。
+    保留供外部调用兼容，内部 time_series_cv 已改为 daily-mean 方式。
+    """
     from scipy.stats import spearmanr
     valid = ~(np.isnan(y_true) | np.isnan(y_pred))
     if valid.sum() < 5:
@@ -201,7 +207,19 @@ def time_series_cv(
         try:
             model.fit(X_train, y_train)
             y_pred = model.predict(X_val)
-            ic = _compute_ic(y_val, y_pred)
+
+            # 使用 daily-mean IC（与 compute_ic_series 口径一致，而非 pooled spearmanr）
+            val_pred = val_valid.copy()
+            val_pred["y_pred"] = y_pred
+            daily_ic = cross_sectional_ic_long(
+                val_pred,
+                factor_col="y_pred",
+                label_col=config.label_col,
+                date_col="trade_date",
+                min_stocks=5,
+            )
+            ic = float(daily_ic.dropna().mean()) if len(daily_ic.dropna()) > 0 else 0.0
+
             cv_metrics.append({
                 "fold": fold,
                 "train_size": len(train_valid),
@@ -210,7 +228,8 @@ def time_series_cv(
                 "train_end": str(train_dates[-1]),
                 "val_end": str(val_dates[-1]),
             })
-            logger.info("Fold %d: IC=%.4f, train=%d, val=%d", fold, ic, len(train_valid), len(val_valid))
+            logger.info("Fold %d: IC=%.4f (daily-mean), train=%d, val=%d",
+                        fold, ic, len(train_valid), len(val_valid))
         except Exception as e:
             logger.warning("Fold %d 训练失败：%s", fold, e)
 

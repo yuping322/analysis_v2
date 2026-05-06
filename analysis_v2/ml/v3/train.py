@@ -27,7 +27,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
+
+from analysis_v2.core.ic_core import cross_sectional_ic_long
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("train_daily_model")
@@ -153,9 +154,17 @@ def walk_forward_cv(
         model.fit(X_train, y_train)
         y_pred = model.predict(X_val)
 
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            ic, _ = spearmanr(y_val, y_pred)
+        # 使用 daily-mean IC（与 evaluate 口径一致，而非 pooled spearmanr）
+        val_pred = val_df.copy()
+        val_pred["y_pred"] = y_pred
+        daily_ic = cross_sectional_ic_long(
+            val_pred,
+            factor_col="y_pred",
+            label_col="label",
+            date_col="trade_date",
+            min_stocks=5,
+        )
+        ic = float(daily_ic.dropna().mean()) if len(daily_ic.dropna()) > 0 else 0.0
 
         results.append({
             "fold": fold,
@@ -163,11 +172,11 @@ def walk_forward_cv(
             "val_days": len(val_dates),
             "train_samples": len(X_train),
             "val_samples": len(X_val),
-            "ic": float(ic) if not np.isnan(ic) else 0.0,
+            "ic": ic,
             "train_end": str(train_dates[-1].date()),
             "val_end": str(val_dates[-1].date()),
         })
-        logger.info("Fold %d: IC=%.4f  train=%d天  val=%d天",
+        logger.info("Fold %d: IC=%.4f (daily-mean)  train=%d天  val=%d天",
                     fold, results[-1]["ic"], len(train_dates), len(val_dates))
 
     return results
@@ -190,27 +199,39 @@ def main():
     print(f"\n[1/4] 加载天级面板（{args.train_start} ~ {args.train_end}）...")
     panel = load_panel(args.train_start, args.train_end, all_factors)
 
-    # 特征筛选：用单因子 IC 过滤，只保留 |ICIR| > 0.05 的因子，负向因子取反
-    ic_path = Path("data_cache/ml/output/v3/factor_ic_2024.csv")
+    # 特征筛选：用 QualityGate 多维度评估（替代旧版单一 ICIR 筛选）
+    qg_cache = Path("data_cache/ml/output/v3/factor_quality_gate.csv")
     neg_factors = []
-    if ic_path.exists():
-        ic_df_sel = pd.read_csv(ic_path, index_col=0)
-        good_factors = [f for f in ic_df_sel[ic_df_sel["ic_ir"].abs() > 0.05].index if f in panel.columns]
-        neg_factors  = [f for f in ic_df_sel[ic_df_sel["ic_ir"] < -0.05].index if f in panel.columns]
-        logger.info("特征筛选：%d → %d 个因子（|ICIR|>0.05），其中 %d 个负向（取反）",
+    if qg_cache.exists():
+        qg_df = pd.read_csv(qg_cache)
+        good_factors = [f for f in qg_df[qg_df["score"] >= 40.0]["factor"].tolist() if f in panel.columns]
+        neg_factors = [f for f in qg_df[qg_df["is_neg"] == True]["factor"].tolist() if f in panel.columns]
+        logger.info("特征筛选（QualityGate）：%d → %d 个因子通过，其中 %d 个负向（取反）",
                     len(all_factors), len(good_factors), len(neg_factors))
         for col in neg_factors:
             panel[col] = -panel[col]
         all_factors = good_factors
     else:
-        logger.warning("未找到 factor_ic_2024.csv，使用全量 %d 个因子", len(all_factors))
-        # 已知负向因子预取反，即使 IC 文件不存在也能正确处理
-        known_neg = [c for c in AI_GEN_NEG_FACTORS if c in panel.columns]
-        if known_neg:
-            neg_factors = list(known_neg)
-            for col in known_neg:
+        # fallback: 旧版 ICIR 筛选
+        ic_path = Path("data_cache/ml/output/v3/factor_ic_2024.csv")
+        if ic_path.exists():
+            ic_df_sel = pd.read_csv(ic_path, index_col=0)
+            good_factors = [f for f in ic_df_sel[ic_df_sel["ic_ir"].abs() > 0.05].index if f in panel.columns]
+            neg_factors  = [f for f in ic_df_sel[ic_df_sel["ic_ir"] < -0.05].index if f in panel.columns]
+            logger.info("特征筛选：%d → %d 个因子（|ICIR|>0.05），其中 %d 个负向（取反）",
+                        len(all_factors), len(good_factors), len(neg_factors))
+            for col in neg_factors:
                 panel[col] = -panel[col]
-            logger.info("预取反 %d 个 AI-Gen 已知负向因子", len(known_neg))
+            all_factors = good_factors
+        else:
+            logger.warning("未找到 QualityGate 或 ICIR 筛选文件，使用全量 %d 个因子", len(all_factors))
+            # 已知负向因子预取反，即使 IC 文件不存在也能正确处理
+            known_neg = [c for c in AI_GEN_NEG_FACTORS if c in panel.columns]
+            if known_neg:
+                neg_factors = list(known_neg)
+                for col in known_neg:
+                    panel[col] = -panel[col]
+                logger.info("预取反 %d 个 AI-Gen 已知负向因子", len(known_neg))
 
     # 预处理
     print(f"\n[2/4] 预处理（截面 rank 标准化，过滤停牌/ST/涨跌停）...")

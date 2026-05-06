@@ -1,0 +1,66 @@
+{
+  "step1_panel": {
+    "rows": 9890,
+    "base_factors": 44
+  },
+  "step2_evaluated": 44,
+  "step3_generated_candidates": 14,
+  "step4_registered": 5,
+  "imported_champions": [
+    {
+      "name": "demo_mining_1",
+      "expression": "(market_cap - pe_ratio)",
+      "metrics": {
+        "IC_mean": 0.0535,
+        "IC_IR": 0.2377
+      },
+      "generation": 1,
+      "version": 1,
+      "status": "active"
+    },
+    {
+      "name": "demo_mining_2",
+      "expression": "(market_cap - ma_10)",
+      "metrics": {
+        "IC_mean": 0.0474,
+        "IC_IR": 0.2162
+      },
+      "generation": 2,
+      "version": 1,
+      "status": "active"
+    },
+    {
+      "name": "demo_mining_3",
+      "expression": "(market_cap + pe_ratio)",
+      "metrics": {
+        "IC_mean": -0.019,
+        "IC_IR": -0.2039
+      },
+      "generation": 3,
+      "version": 1,
+      "status": "active"
+    },
+    {
+      "name": "demo_mining_4",
+      "expression": "(market_cap.rolling(5).mean())",
+      "metrics": {
+        "IC_mean": 0.0214,
+        "IC_IR": 0.1726
+      },
+      "generation": 4,
+      "version": 1,
+      "status": "active"
+    },
+    {
+      "name": "demo_mining_5",
+      "expression": "(market_cap.rolling(10).mean())",
+      "metrics": {
+        "IC_mean": 0.0195,
+        "IC_IR": 0.1541
+      },
+      "generation": 5,
+      "version": 1,
+      "status": "active"
+    }
+  ]
+}

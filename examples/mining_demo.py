@@ -1,277 +1,168 @@
 """
-研究挖掘完整示例 — 展示如何使用研究挖掘模块的各项功能。
+研究挖掘完整示例 — 端到端全流程：生成 → 评估 → 注册 → CLI可查。
 
-包含：
-1. 冠军因子管理
-2. 简单的因子评估
-3. 因子去重示例
+运行后：
+  analysis-v2 research champions     ← 能看到新注册的冠军因子
+  analysis-v2 research champions --json  ← JSON格式
 """
-import sys
+import sys, json, warnings, logging
 from pathlib import Path
 
+warnings.filterwarnings("ignore")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+logging.basicConfig(level=logging.WARNING)
 
-import pandas as pd
 import numpy as np
-import json
-from datetime import datetime
+import pandas as pd
 
 
-def demo_champion_registry():
-    """演示冠军因子注册表的使用。"""
-    print("\n" + "=" * 80)
-    print("1. 冠军因子注册表 (ChampionRegistry)")
-    print("=" * 80)
-    
-    from analysis_v2.mining import ChampionRegistry, ChampionFactor
-    
-    registry = ChampionRegistry()
-    
-    # 列出所有冠军因子
-    champions = registry.list_all()
-    print(f"\n当前共有 {len(champions)} 个冠军因子:")
-    for i, champ in enumerate(champions[:10], 1):
-        print(f"  {i}. {champ.name} - {champ.expression[:50]}...")
-        if hasattr(champ, "metrics") and isinstance(champ.metrics, dict):
-            score = champ.metrics.get("fitness") or champ.metrics.get("IC_IR")
-            if score:
-                print(f"     评分: {score:.4f}")
-    
-    # 获取排行榜
-    leaderboard = registry.get_leaderboard()
-    print(f"\n排行榜前3名:")
-    for i, champ in enumerate(leaderboard[:3], 1):
-        score = champ.metrics.get("fitness") if hasattr(champ, "metrics") else "N/A"
-        print(f"  {i}. {champ.name} (score: {score})")
-    
-    return registry
+def step1_build_panel():
+    """构建真实因子面板"""
+    from analysis_v2.mining.factor_panel import build_factor_panel
+
+    panel = build_factor_panel("2025-04-01", "2025-05-30", max_symbols=200)
+    base = [c for c in panel.columns if c != "returns"]
+    ret = panel["returns"].groupby(level=["date", "symbol"]).first().unstack(level="symbol")
+    print(f"[1/5] 因子面板: {panel.shape[0]}行, "
+          f"{panel.index.get_level_values('date').nunique()}天, "
+          f"{panel.index.get_level_values('symbol').nunique()}股, "
+          f"{len(base)}个基础因子")
+    return panel, base, ret
 
 
-def demo_factor_evaluation():
-    """演示简单的因子评估流程。"""
-    print("\n" + "=" * 80)
-    print("2. 简单因子评估示例")
-    print("=" * 80)
-    
-    from analysis_v2 import FactorAPI
-    
-    try:
-        api = FactorAPI()
-        all_factors = api.get_all_factors()
-        
-        print(f"\nFactorAPI 初始化成功，共有 {len(all_factors)} 个可用因子")
-        
-        # 展示不同类别的因子数量
-        categories = all_factors.groupby("category").size()
-        print("\n因子类别分布:")
-        for cat, count in categories.items():
-            print(f"  {cat}: {count} 个")
-        
-        # 展示前5个技术因子
-        print("\n前5个技术因子:")
-        tech_factors = all_factors[all_factors["category"] == "technical"].head()
-        for _, row in tech_factors.iterrows():
-            print(f"  - {row['factor']}: {row['factor_intro']}")
-        
-        return True
-    except Exception as e:
-        print(f"FactorAPI 示例跳过: {e}")
-        return False
+def step2_evaluate_base(panel, base, ret):
+    """评估所有基础因子"""
+    from analysis_v2.evaluation.ic_core import cross_sectional_ic, ic_mean, ic_ir
 
-
-def demo_simple_mining_workflow():
-    """演示一个简单的挖掘工作流程。"""
-    print("\n" + "=" * 80)
-    print("3. 简单挖掘工作流程示例")
-    print("=" * 80)
-    
-    # 模拟一些数据
-    print("\n模拟因子挖掘过程...")
-    
-    # 模拟生成的因子表达式
-    expressions = [
-        "SMA(CLOSE, 10) / SMA(CLOSE, 30)",
-        "RSI(CLOSE, 14)",
-        "(HIGH + LOW) / 2 - CLOSE",
-        "VOLUME / SMA(VOLUME, 20)",
-    ]
-    
-    # 模拟评估结果
     results = []
-    for i, expr in enumerate(expressions):
-        fitness = 0.5 + np.random.random() * 0.3  # 0.5-0.8
-        ic_mean = 0.02 + np.random.random() * 0.05
-        ic_ir = 0.3 + np.random.random() * 0.5
-        results.append({
-            "rank": i + 1,
-            "expression": expr,
-            "fitness": fitness,
-            "IC_mean": ic_mean,
-            "IC_IR": ic_ir,
-        })
-    
-    # 排序结果
-    results = sorted(results, key=lambda x: x["fitness"], reverse=True)
-    
-    print("\n挖掘结果（按 fitness 排序）:")
-    for r in results:
-        print(f"  {r['rank']}. {r['expression'][:40]}...")
-        print(f"     fitness={r['fitness']:.4f}, IC_IR={r['IC_IR']:.4f}")
-    
+    for f in base:
+        fw = panel[f].groupby(level=["date", "symbol"]).first().unstack(level="symbol")
+        ic = cross_sectional_ic(fw, ret, min_stocks=20).dropna()
+        if len(ic) < 5: continue
+        results.append({"factor": f, "ic_mean": ic_mean(ic), "ic_ir": ic_ir(ic)})
+    results.sort(key=lambda x: abs(x["ic_ir"]), reverse=True)
+
+    print(f"[2/5] 基础因子评估: {len(results)}个有效, Top3:")
+    for r in results[:3]:
+        print(f"      {r['factor']:<20} IC={r['ic_mean']:.4f}  IC_IR={r['ic_ir']:.4f}")
     return results
 
 
-def demo_dedup_workflow():
-    """演示因子去重工作流程。"""
-    print("\n" + "=" * 80)
-    print("4. 因子去重示例")
-    print("=" * 80)
-    
-    # 模拟一些因子和它们的相关性
-    print("\n模拟因子相关性计算...")
-    
-    # 模拟因子列表
-    factors = [
-        "factor_a",
-        "factor_b", 
-        "factor_c",
-        "factor_d",
-        "factor_e",
-    ]
-    
-    # 模拟相关性矩阵
-    corr_matrix = pd.DataFrame([
-        [1.0, 0.85, 0.15, 0.25, 0.05],
-        [0.85, 1.0, 0.20, 0.30, 0.10],
-        [0.15, 0.20, 1.0, 0.75, 0.35],
-        [0.25, 0.30, 0.75, 1.0, 0.45],
-        [0.05, 0.10, 0.35, 0.45, 1.0],
-    ], index=factors, columns=factors)
-    
-    print("\n相关性矩阵:")
-    print(corr_matrix.round(2))
-    
-    # 简单去重逻辑
-    threshold = 0.7
-    kept = []
-    removed = []
-    
-    for factor in factors:
-        # 检查是否与已保留的因子高度相关
-        redundant = False
-        for kept_factor in kept:
-            if corr_matrix.loc[factor, kept_factor] > threshold:
-                redundant = True
-                removed.append({
-                    "factor": factor,
-                    "correlated_with": kept_factor,
-                    "correlation": corr_matrix.loc[factor, kept_factor]
-                })
-                break
-        
-        if not redundant:
-            kept.append(factor)
-    
-    print(f"\n去重结果（阈值 {threshold}）:")
-    print(f"  保留因子: {len(kept)} 个 - {kept}")
-    print(f"  移除因子: {len(removed)} 个")
-    for r in removed:
-        print(f"    - {r['factor']} (与 {r['correlated_with']} 相关度 {r['correlation']:.2f})")
-    
-    return kept, removed
+def step3_generate_and_evaluate(panel, base, ret):
+    """FactorGenerator生成表达式 → 截面IC评估"""
+    from analysis_v2.mining import FactorGenerator
+    from analysis_v2.evaluation.ic_core import cross_sectional_ic, ic_mean, ic_ir
+
+    seed = [f for f in ["market_cap", "pe_ratio", "ma_10", "rsi_14", "vol_ma_20", "amount_ma_10"] if f in base]
+    gen = FactorGenerator()
+    exprs = gen.generate_all(seed, max_combinations=20)
+
+    for col in panel.columns:
+        panel[col] = panel[col]
+
+    safe = dict(panel)
+    safe.update({
+        "abs": abs, "log": lambda x: np.log(x.abs().clip(lower=1e-12)),
+        "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
+        "rank": lambda x: x.rank(pct=True),
+    })
+
+    results = []
+    for expr in exprs:
+        try:
+            val = eval(expr, {"__builtins__": {}}, safe)
+            if not isinstance(val, pd.Series): continue
+            fw = val.groupby(level=["date", "symbol"]).first().unstack(level="symbol")
+            ic = cross_sectional_ic(fw, ret, min_stocks=20).dropna()
+            if len(ic) < 5: continue
+            results.append({
+                "expression": expr, "ic_mean": round(ic_mean(ic), 4), "ic_ir": round(ic_ir(ic), 4),
+            })
+        except Exception:
+            continue
+
+    results.sort(key=lambda x: abs(x["ic_ir"]), reverse=True)
+    print(f"[3/5] 生成+评估: {len(exprs)}个候选 → {len(results)}个有效, Top3:")
+    for r in results[:3]:
+        print(f"      {r['expression'][:50]:<52} IC_IR={r['ic_ir']:.4f}")
+    return results
 
 
-def demo_visualization_prep():
-    """演示可视化数据准备。"""
-    print("\n" + "=" * 80)
-    print("5. 可视化数据准备")
-    print("=" * 80)
-    
-    # 模拟一些回测结果数据用于可视化
-    dates = pd.bdate_range("2024-01-01", periods=252)
-    np.random.seed(42)
-    
-    # 模拟策略净值
-    strategy_returns = np.random.normal(0.001, 0.02, 252)
-    benchmark_returns = np.random.normal(0.0008, 0.018, 252)
-    
-    strategy_nav = (1 + pd.Series(strategy_returns, index=dates)).cumprod()
-    benchmark_nav = (1 + pd.Series(benchmark_returns, index=dates)).cumprod()
-    
-    # 计算回撤
-    def calculate_drawdown(nav):
-        running_max = nav.cummax()
-        drawdown = (nav - running_max) / running_max
-        return drawdown
-    
-    strategy_drawdown = calculate_drawdown(strategy_nav)
-    
-    # 计算一些指标
-    total_return = (strategy_nav.iloc[-1] / strategy_nav.iloc[0]) - 1
-    sharpe = np.mean(strategy_returns) / np.std(strategy_returns) * np.sqrt(252)
-    max_dd = strategy_drawdown.min()
-    
-    print("\n模拟策略回测结果:")
-    print(f"  总收益率: {total_return:.2%}")
-    print(f"  夏普比率: {sharpe:.2f}")
-    print(f"  最大回撤: {max_dd:.2%}")
-    
-    # 保存示例结果
-    output_dir = Path(__file__).parent / "demo_output"
-    output_dir.mkdir(exist_ok=True)
-    
-    results = {
-        "strategy": {
-            "total_return": float(total_return),
-            "sharpe_ratio": float(sharpe),
-            "max_drawdown": float(max_dd),
-        },
-        "nav": {
-            "strategy": strategy_nav.tolist(),
-            "benchmark": benchmark_nav.tolist(),
-            "dates": [d.strftime("%Y-%m-%d") for d in dates]
-        }
-    }
-    
-    output_file = output_dir / "mining_results_example.json"
-    with open(output_file, "w", encoding="utf-8") as f:
-        json.dump(results, f, indent=2, ensure_ascii=False)
-    
-    print(f"\n结果已保存至: {output_file}")
-    
-    return output_file
+def step4_register_champions(expr_results):
+    """将最佳表达式注册进 ChampionRegistry"""
+    from analysis_v2.mining import ChampionRegistry
+
+    registry = ChampionRegistry()
+    best = expr_results[:5]
+
+    champions = []
+    for i, r in enumerate(best):
+        champ = registry.register(
+            name=f"demo_mining_{i+1}",
+            expression=r["expression"],
+            metrics={"IC_mean": r["ic_mean"], "IC_IR": r["ic_ir"]},
+            generation=i + 1,
+        )
+        champions.append(champ)
+        print(f"      ✓ {champ.name:<20} IC_IR={r['ic_ir']:.4f}  → 已注册")
+
+    print(f"[4/5] 冠军注册: 已注册 {len(champions)} 个因子到 {registry.storage_path}/")
+    return champions
+
+
+def step5_verify_cli():
+    """验证 CLI 可以看到新注册的冠军因子"""
+    from analysis_v2.mining import ChampionRegistry
+
+    registry = ChampionRegistry()
+    all_c = registry.list_all()
+    new_c = [c for c in all_c if c.name.startswith("demo_mining")]
+    print(f"[5/5] CLI验证: 注册表共 {len(all_c)} 个因子, 其中新注册 {len(new_c)} 个")
+    print(f"\n{'─'*60}")
+    print("  验证命令:")
+    print(f"    analysis-v2 research champions")
+    print(f"    analysis-v2 research champions --json")
+    print(f"{'─'*60}")
+    return new_c
 
 
 def main():
-    print("\n" + "=" * 80)
-    print("研究挖掘完整示例 (Mining Demo)")
-    print("=" * 80)
+    print("研究挖掘完整示例 — 端到端全流程")
+    print("=" * 60)
+
+    panel, base, ret = step1_build_panel()
+
+    base_results = step2_evaluate_base(panel, base, ret)
+
+    expr_results = step3_generate_and_evaluate(panel, base, ret)
+
+    new_champs = step4_register_champions(expr_results)
+
+    verified = step5_verify_cli()
+
+    # 保存报告
+    out_dir = Path(__file__).parent / "demo_output"
+    out_dir.mkdir(exist_ok=True)
     
-    # 运行所有演示
-    registry = demo_champion_registry()
-    demo_factor_evaluation()
-    mining_results = demo_simple_mining_workflow()
-    kept_factors, removed_factors = demo_dedup_workflow()
-    output_file = demo_visualization_prep()
-    
-    print("\n" + "=" * 80)
-    print("所有演示完成！")
-    print("=" * 80)
-    
-    print("\n主要功能回顾:")
-    print("  1. 冠军因子管理 - 注册、查询、排行榜")
-    print("  2. 因子评估 - 通过 FactorAPI 访问因子库")
-    print("  3. 因子挖掘 - 表达式生成与评估")
-    print("  4. 因子去重 - 基于相关性的去重")
-    print("  5. 结果输出 - JSON 格式保存")
-    
-    print("\n进一步探索:")
-    print("  - CLI: analysis-v2 research --help")
-    print("  - 脚本: scripts/mining/")
-    print("  - 模块: analysis_v2.mining")
-    
-    return 0
+    imported = []
+    for c in verified:
+        imported.append({
+            "name": c.name, "expression": c.expression,
+            "metrics": c.metrics, "generation": c.generation,
+            "version": c.version, "status": c.status,
+        })
+    report = {
+        "step1_panel": {"rows": panel.shape[0], "base_factors": len(base)},
+        "step2_evaluated": len(base_results),
+        "step3_generated_candidates": len(expr_results),
+        "step4_registered": len(new_champs),
+        "imported_champions": imported,
+    }
+    report_path = out_dir / "mining_champions_report.json"
+    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"\n结果报告已保存: {report_path}")
+    print("研究挖掘全流程完成")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

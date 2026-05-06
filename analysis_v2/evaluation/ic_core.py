@@ -1,137 +1,35 @@
-"""IC计算核心模块 — 统一的截面IC计算及统计函数"""
+"""
+IC计算核心模块 — 向后兼容重导出
 
-from __future__ import annotations
+实际实现已移至 core/ic_core.py。
+新代码请直接:
+    from analysis_v2.core.ic_core import cross_sectional_ic, ...
+"""
 
-import numpy as np
-import pandas as pd
-from scipy import stats
-from scipy.optimize import curve_fit
+from analysis_v2.core.ic_core import (
+    cross_sectional_ic,
+    cross_sectional_ic_long,
+    ic_decay,
+    ic_half_life,
+    ic_ir,
+    ic_mean,
+    ic_positive_ratio,
+    ic_significance,
+    ic_std,
+    ic_summary,
+    multi_period_ic,
+)
 
-
-def cross_sectional_ic(
-    factor_panel: pd.DataFrame,
-    returns_panel: pd.DataFrame,
-    method: str = "rank",
-    min_stocks: int = 10,
-) -> pd.Series:
-    """计算截面IC序列，返回每个日期的IC值（缺失日期为NaN）"""
-    common_dates = factor_panel.index.intersection(returns_panel.index)
-    common_symbols = factor_panel.columns.intersection(returns_panel.columns)
-
-    if len(common_dates) == 0 or len(common_symbols) == 0:
-        return pd.Series(dtype=float)
-
-    factor_aligned = factor_panel.loc[common_dates, common_symbols]
-    returns_aligned = returns_panel.loc[common_dates, common_symbols]
-
-    corr_func = stats.spearmanr if method == "rank" else stats.pearsonr
-    ic_values = []
-    for date in common_dates:
-        fv = factor_aligned.loc[date].dropna()
-        rv = returns_aligned.loc[date].reindex(fv.index).dropna()
-        common_idx = fv.index.intersection(rv.index)
-        fv = fv[common_idx]
-        rv = rv[common_idx]
-        if len(fv) > min_stocks:
-            try:
-                corr = corr_func(fv, rv)[0]
-            except Exception:
-                corr = np.nan
-            if np.isnan(corr):
-                corr = np.nan
-            ic_values.append(corr)
-        else:
-            ic_values.append(np.nan)
-    return pd.Series(ic_values, index=common_dates)
-
-
-def ic_mean(ic_series: pd.Series) -> float:
-    valid = ic_series.dropna()
-    return float(valid.mean()) if len(valid) > 0 else 0.0
-
-
-def ic_std(ic_series: pd.Series) -> float:
-    valid = ic_series.dropna()
-    return float(valid.std()) if len(valid) > 0 else 0.0
-
-
-def ic_ir(ic_series: pd.Series) -> float:
-    """IC Information Ratio = mean / std"""
-    valid = ic_series.dropna()
-    if len(valid) == 0:
-        return 0.0
-    m = valid.mean()
-    s = valid.std()
-    return m / s if s > 0 else 0.0
-
-
-def ic_positive_ratio(ic_series: pd.Series) -> float:
-    valid = ic_series.dropna()
-    return float((valid > 0).mean()) if len(valid) > 0 else 0.0
-
-
-def ic_significance(ic_series: pd.Series) -> float:
-    """IC显著性检验 p-value（t-test: H0: mean=0）"""
-    valid = ic_series.dropna()
-    if len(valid) <= 1:
-        return 1.0
-    return float(stats.ttest_1samp(valid, 0)[1])
-
-
-def ic_decay(ic_series: pd.Series, max_lag: int = 5) -> float:
-    """IC自相关衰减 — 前max_lag阶自相关的均值"""
-    valid = ic_series.dropna()
-    if len(valid) <= 10:
-        return 0.0
-    lags = []
-    for lag in range(1, min(max_lag + 1, len(valid) // 2)):
-        c = valid.corr(valid.shift(lag))
-        lags.append(0.0 if np.isnan(c) else c)
-    return float(np.mean(lags)) if lags else 0.0
-
-
-def ic_half_life(ic_series: pd.Series) -> float:
-    """IC半衰期: 指数衰减 IC(t) = IC0 * exp(-t/τ)"""
-    ic_clean = ic_series.dropna()
-    if len(ic_clean) < 20:
-        return 0.0
-    ic_abs = ic_clean.abs()
-    if ic_abs.mean() < 0.001:
-        return 0.0
-    t = np.arange(len(ic_abs))
-
-    def f(t, ic0, tau):
-        return ic0 * np.exp(-t / tau)
-
-    try:
-        p, _ = curve_fit(f, t, ic_abs.values, p0=(ic_abs.iloc[0], 20), maxfev=1000)
-        tau = p[1]
-        if tau <= 0 or tau >= 1000:
-            return 0.0
-        fitted = f(t, *p)
-        ss_res = np.sum((ic_abs.values - fitted) ** 2)
-        ss_tot = np.sum((ic_abs.values - ic_abs.mean()) ** 2)
-        r_squared = 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
-        if r_squared < 0.1:
-            return 0.0
-        return float(tau)
-    except Exception:
-        return 0.0
-
-
-def multi_period_ic(
-    factor_panel: pd.DataFrame,
-    returns_panel: pd.DataFrame,
-    periods: list[int] | None = None,
-    min_periods: int = 10,
-    min_stocks: int = 10,
-) -> dict[int, float]:
-    """多周期IC — 计算不同持有期下的平均IC"""
-    result: dict[int, float] = {}
-    periods = periods or [1]
-    for period in periods:
-        ic_series = cross_sectional_ic(factor_panel, returns_panel, min_stocks=min_stocks)
-        valid = ic_series.dropna()
-        if len(valid) >= min_periods:
-            result[period] = float(valid.mean())
-    return result
+__all__ = [
+    "cross_sectional_ic",
+    "cross_sectional_ic_long",
+    "ic_mean",
+    "ic_std",
+    "ic_ir",
+    "ic_positive_ratio",
+    "ic_significance",
+    "ic_decay",
+    "ic_half_life",
+    "ic_summary",
+    "multi_period_ic",
+]

@@ -1,4 +1,7 @@
-"""天级评估指标：年化收益、Sharpe、Sortino、最大回撤、Calmar、IC 等。"""
+"""天级评估指标：年化收益、Sharpe、Sortino、最大回撤、Calmar、IC 等。
+
+IC 计算委托给 evaluation/ic_core 统一实现。
+"""
 from __future__ import annotations
 
 import logging
@@ -6,6 +9,11 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+
+from analysis_v2.core.ic_core import (
+    cross_sectional_ic_long,
+    ic_summary as _ic_summary,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +106,8 @@ def compute_ic_series(
 ) -> pd.Series:
     """计算每日截面 rank IC（Spearman 相关系数）。
 
+    委托给 evaluation/ic_core.cross_sectional_ic_long。
+
     参数
     ----
     score_df : pd.DataFrame
@@ -114,27 +124,19 @@ def compute_ic_series(
     pd.Series
         以 trade_date 为索引的日 IC 序列。
     """
-    from scipy.stats import spearmanr
-
     merged = score_df.merge(
         market_df[["trade_date", "instrument", return_col]],
         on=["trade_date", "instrument"],
         how="inner",
     )
-
-    ic_dict: dict = {}
-    for date, group in merged.groupby("trade_date"):
-        valid = group[[score_col, return_col]].dropna()
-        if len(valid) < 5:
-            continue
-        import warnings
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            corr, _ = spearmanr(valid[score_col], valid[return_col])
-        if not np.isnan(corr):
-            ic_dict[date] = float(corr)
-
-    return pd.Series(ic_dict, name="ic").sort_index()
+    return cross_sectional_ic_long(
+        merged,
+        factor_col=score_col,
+        label_col=return_col,
+        date_col="trade_date",
+        method="rank",
+        min_stocks=10,
+    )
 
 
 def compute_all_metrics(
@@ -196,3 +198,11 @@ def compute_all_metrics(
         )
 
     return metrics
+
+
+def compute_ic_summary(ic_series: pd.Series) -> dict:
+    """计算 IC 全套统计指标（委托给 evaluation/ic_core.ic_summary）。
+
+    方便 ml 模块调用，无需直接导入 evaluation。
+    """
+    return _ic_summary(ic_series)

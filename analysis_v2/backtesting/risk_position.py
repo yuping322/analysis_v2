@@ -73,7 +73,7 @@ def atr_position_size(
     atr_multiplier: float = 2.0,
     end_date: Optional[str] = None,
 ) -> dict:
-    from ..risk.volatility import compute_atr_stop_loss
+    from .risk_volatility import compute_atr_stop_loss
     from ..data import get_stock_daily
 
     df = get_stock_daily(symbol, end_date=end_date, count=30)

@@ -1,13 +1,9 @@
-from dataclasses import dataclass
-from datetime import datetime
-from typing import Optional
+"""Re-exports from core.types for backward compatibility.
 
+Previously defined a local TickEvent dataclass that duplicated core.types.TickEvent.
+Now delegates to the canonical definition to eliminate duplication.
+"""
 
-@dataclass
-class TickEvent:
-    symbol: str
-    price: float
-    volume: float
-    amount: float
-    timestamp: datetime
-    direction: Optional[str] = None
+from ..core.types import BarEvent, TickEvent
+
+__all__ = ["TickEvent", "BarEvent"]

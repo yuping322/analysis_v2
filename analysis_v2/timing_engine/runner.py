@@ -15,10 +15,12 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import pandas as pd
 
 from ..data.abstract_data_source import AbstractDataSource, DataSourceContext
+from ..core.types import BarEvent
 
 from .config import ScheduleConfig, LiveConfig
 from .engine import TimingEngine, ScanResult
 from .output import OutputBus, OutputEvent
+from ._tick_utils import fetch_ticks as _fetch_ticks, row_to_tick as _row_to_tick
 
 logger = logging.getLogger(__name__)
 
@@ -283,7 +285,6 @@ class ReplayTrigger(Trigger):
 
         bar_builder.flush()
 
-        # 盘后触发日线信号
         if self._on_event:
             self._on_event(TriggerEvent("after_hours", datetime.datetime.now(),
                                         symbol=self.symbol, description="回放完成"))
@@ -304,61 +305,10 @@ class ReplayTrigger(Trigger):
 
     def _fetch_ticks(self) -> Any:
         client = self._base_ds._get_client()
-        code = self.symbol.split(".")[0]
-        max_per_page = 2000
-
-        all_frames = []
-        start = 0
-        total = 0
-
-        while True:
-            remaining = self._max_ticks - total
-            offset = min(max_per_page, remaining)
-            if offset <= 0:
-                break
-            try:
-                result = client.transactions(symbol=code, start=start, offset=offset, date=self.date)
-            except Exception as e:
-                logger.error("Fetch ticks error at start=%d: %s", start, e)
-                break
-            if result is None:
-                break
-            df = pd.DataFrame(result) if isinstance(result, (dict, list)) else result
-            if df.empty:
-                break
-            all_frames.append(df)
-            total += len(df)
-            start += len(df)
-            if len(df) < offset:
-                break
-
-        if not all_frames:
-            return None
-        full = pd.concat(all_frames, ignore_index=True)
-        full = full.iloc[::-1].reset_index(drop=True)  # 新→旧 → 旧→新
-        logger.info("Fetched %d ticks for %s", len(full), code)
-        return full
+        return _fetch_ticks(client, self.symbol, self.date, self._max_ticks)
 
     def _row_to_tick(self, row):
-        from . import TickEvent
-        time_val = str(row.get("time", "0")).strip()
-        if ":" in time_val:
-            parts = time_val.split(":")
-            h, m, s = int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) > 2 else 0
-        else:
-            t = int(float(time_val))
-            h, m, s = t // 10000, (t // 100) % 100, t % 100
-
-        ts = datetime.datetime.now().replace(hour=h, minute=m, second=s, microsecond=0)
-        price = float(row.get("price", 0))
-        volume = int(float(row.get("vol", row.get("volume", 0))))
-        amount = float(row.get("amount", 0)) or price * volume
-        dir_raw = int(row.get("buyorsell", row.get("direction", 0)))
-        direction = {0: "neutral", 1: "buy", 2: "sell"}.get(dir_raw, "neutral")
-        return TickEvent(
-            symbol=self.symbol, price=price, volume=volume,
-            amount=amount, timestamp=ts, direction=direction,
-        )
+        return _row_to_tick(row, self.symbol)
 
 
 # ── EngineRunner ─────────────────────────────────────────
@@ -415,70 +365,77 @@ class EngineRunner:
         self._trigger.stop()
 
     def _on_trigger_event(self, event: TriggerEvent) -> None:
-        """统一事件处理：无论 trigger 类型，最终走到这里。"""
         try:
-            if event.type == "pre_market":
-                results = self._engine.scan_pre_market(
-                    date=event.timestamp.strftime("%Y-%m-%d"),
-                )
-                for sym, sr in results.items():
-                    self._output.emit(OutputEvent(
-                        type="scan", symbol=sym,
-                        timestamp=sr.timestamp,
-                        scan_result=sr,
-                    ))
-                self._output.emit(OutputEvent(
-                    type="summary", symbol="", timestamp="",
-                    extra={
-                        "decisions": {sym: sr.daily_decision for sym, sr in results.items()},
-                        "summaries": {sym: sr.daily_summary for sym, sr in results.items()},
-                    },
-                ))
-
-            elif event.type == "bar" and event.symbol:
-                sr = self._engine.scan(
-                    event.symbol,
-                    date=event.timestamp.strftime("%Y-%m-%d"),
-                    time=event.timestamp.strftime("%H:%M"),
-                    run_minute=True,
-                    run_daily=True,
-                )
-                self._output.emit(OutputEvent(
-                    type="scan", symbol=event.symbol,
-                    timestamp=event.timestamp.strftime("%Y-%m-%d %H:%M"),
-                    scan_result=sr,
-                ))
-
-            elif event.type == "intraday":
-                for symbol in self._engine.watchlist:
-                    sr = self._engine.scan(
-                        symbol,
-                        date=event.timestamp.strftime("%Y-%m-%d"),
-                        time=event.timestamp.strftime("%H:%M"),
-                        run_minute=True,
-                        run_daily=True,
-                    )
-                    self._output.emit(OutputEvent(
-                        type="scan", symbol=symbol,
-                        timestamp=event.timestamp.strftime("%Y-%m-%d %H:%M"),
-                        scan_result=sr,
-                    ))
-
-            elif event.type == "after_hours":
-                logger.info("After-hours event: no additional processing needed")
-
-            elif event.type == "scan_once":
-                sr = self._engine.scan(
-                    event.symbol or "",
-                    date=event.timestamp.strftime("%Y-%m-%d"),
-                    run_minute=True,
-                    run_daily=True,
-                )
-                self._output.emit(OutputEvent(
-                    type="scan", symbol=sr.symbol,
-                    timestamp=sr.timestamp,
-                    scan_result=sr,
-                ))
-
+            handler = {
+                "pre_market": self._handle_pre_market,
+                "bar": self._handle_bar,
+                "intraday": self._handle_intraday,
+                "after_hours": self._handle_after_hours,
+                "scan_once": self._handle_scan_once,
+            }.get(event.type)
+            if handler is not None:
+                handler(event)
+            else:
+                logger.warning("Unknown event type: %s", event.type)
         except Exception as e:
             logger.error("Event handler error for %s: %s", event.type, e)
+
+    def _handle_pre_market(self, event: TriggerEvent) -> None:
+        results = self._engine.scan_pre_market(
+            date=event.timestamp.strftime("%Y-%m-%d"),
+        )
+        for sym, sr in results.items():
+            self._output.emit(OutputEvent(
+                type="scan", symbol=sym, timestamp=sr.timestamp, scan_result=sr,
+            ))
+        self._output.emit(OutputEvent(
+            type="summary", symbol="", timestamp="",
+            extra={
+                "decisions": {sym: sr.daily_decision for sym, sr in results.items()},
+                "summaries": {sym: sr.daily_summary for sym, sr in results.items()},
+            },
+        ))
+
+    def _handle_bar(self, event: TriggerEvent) -> None:
+        if not event.symbol:
+            return
+        sr = self._engine.scan(
+            event.symbol,
+            date=event.timestamp.strftime("%Y-%m-%d"),
+            time=event.timestamp.strftime("%H:%M"),
+            run_minute=True, run_daily=True,
+        )
+        self._output.emit(OutputEvent(
+            type="scan", symbol=event.symbol,
+            timestamp=event.timestamp.strftime("%Y-%m-%d %H:%M"),
+            scan_result=sr,
+        ))
+
+    def _handle_intraday(self, event: TriggerEvent) -> None:
+        for symbol in self._engine.watchlist:
+            sr = self._engine.scan(
+                symbol,
+                date=event.timestamp.strftime("%Y-%m-%d"),
+                time=event.timestamp.strftime("%H:%M"),
+                run_minute=True, run_daily=True,
+            )
+            self._output.emit(OutputEvent(
+                type="scan", symbol=symbol,
+                timestamp=event.timestamp.strftime("%Y-%m-%d %H:%M"),
+                scan_result=sr,
+            ))
+
+    @staticmethod
+    def _handle_after_hours(event: TriggerEvent) -> None:
+        logger.info("After-hours event: no additional processing needed")
+
+    def _handle_scan_once(self, event: TriggerEvent) -> None:
+        sr = self._engine.scan(
+            event.symbol or "",
+            date=event.timestamp.strftime("%Y-%m-%d"),
+            run_minute=True, run_daily=True,
+        )
+        self._output.emit(OutputEvent(
+            type="scan", symbol=sr.symbol,
+            timestamp=sr.timestamp, scan_result=sr,
+        ))

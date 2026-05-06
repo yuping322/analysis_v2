@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.data_prep import extract_close_from_ohlcv
+from analysis_v2.backtesting.data_prep import prepare_close
 from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.core.types import BacktestResult
 
@@ -63,7 +63,7 @@ def multi_factor_backtest(
         weights = normalize_weight_scores(scores)
     elif weight_scheme == "ic_ir_v2" and EVAL_AVAILABLE:
         try:
-            close = extract_close_from_ohlcv(ohlcv)
+            close = prepare_close(ohlcv)
             weights = _ic_ir_weights_v2(factor_dfs, close)
         except Exception:
             weights = equal_weights(list(normalized.keys()))

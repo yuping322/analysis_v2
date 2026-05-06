@@ -19,6 +19,7 @@ from .engine import ScanResult, TimingEngine
 from .accumulating_data_source import AccumulatingDataSource
 from .bar_builder import BarBuilder
 from ..core.types import BarEvent, TickEvent
+from ._tick_utils import fetch_ticks as _fetch_ticks, row_to_tick as _row_to_tick
 
 logger = logging.getLogger(__name__)
 
@@ -350,63 +351,10 @@ class ReplayVerifier:
 
     def _fetch_ticks(self) -> Optional[pd.DataFrame]:
         client = self._tick_ds._get_client()
-        code = self.symbol.split(".")[0]
-        page_size = 2000
-
-        all_frames = []
-        start = 0
-        total = 0
-
-        while True:
-            remaining = self.max_ticks - total
-            offset = min(page_size, remaining)
-            if offset <= 0:
-                break
-            try:
-                result = client.transactions(
-                    symbol=code, start=start, offset=offset, date=self.replay_date,
-                )
-            except Exception as e:
-                logger.error("Fetch ticks error at start=%d: %s", start, e)
-                break
-            if result is None:
-                break
-            df = pd.DataFrame(result) if isinstance(result, (dict, list)) else result
-            if df.empty:
-                break
-            all_frames.append(df)
-            total += len(df)
-            start += len(df)
-            if len(df) < offset:
-                break
-
-        if not all_frames:
-            return None
-
-        full = pd.concat(all_frames, ignore_index=True)
-        full = full.iloc[::-1].reset_index(drop=True)
-        logger.info("Fetched %d ticks for %s on %s", len(full), code, self.replay_date)
-        return full
+        return _fetch_ticks(client, self.symbol, self.replay_date, self.max_ticks)
 
     def _row_to_tick(self, row) -> TickEvent:
-        code = self.symbol.split(".")[0]
-        time_val = str(row.get("time", "0")).strip()
-        if ":" in time_val:
-            parts = time_val.split(":")
-            h, m, s = int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) > 2 else 0
-        else:
-            t = int(float(time_val))
-            h, m, s = t // 10000, (t // 100) % 100, t % 100
-        ts = datetime.now().replace(hour=h, minute=m, second=s, microsecond=0)
-        price = float(row.get("price", 0))
-        volume = int(float(row.get("vol", row.get("volume", 0))))
-        amount = float(row.get("amount", 0)) or price * volume
-        dir_raw = int(row.get("buyorsell", row.get("direction", 0)))
-        direction = {0: "neutral", 1: "buy", 2: "sell"}.get(dir_raw, "neutral")
-        return TickEvent(
-            symbol=code, price=price, volume=volume,
-            amount=amount, timestamp=ts, direction=direction,
-        )
+        return _row_to_tick(row, self.symbol)
 
     @staticmethod
     def _get_current_ds():

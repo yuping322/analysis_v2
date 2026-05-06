@@ -13,6 +13,7 @@ import pandas as pd
 
 from ..data.abstract_data_source import AbstractDataSource, DataSourceContext
 from ..core.types import BarEvent
+from ._tick_utils import bar_to_dataframe
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,7 @@ class RealtimeSignalRunner:
         max_history: int = 500,
     ):
         self._data_source = data_source
-        self._history: Dict[str, pd.DataFrame] = {}
+        self._history: Dict[str, List[pd.DataFrame]] = {}
         self._latest_bars: Dict[str, Dict[str, pd.DataFrame]] = {}
         self._max_history = max_history
 
@@ -120,34 +121,26 @@ class RealtimeSignalRunner:
         symbol = bar.symbol
         freq = bar.freq
 
-        extra = self._bar_to_dataframe(bar)
+        extra = bar_to_dataframe(bar)
         self._append_history(symbol, freq, extra)
 
         if symbol not in self._latest_bars:
             self._latest_bars[symbol] = {}
         self._latest_bars[symbol][freq] = extra
 
-    def _bar_to_dataframe(self, bar: BarEvent) -> pd.DataFrame:
-        """Convert a BarEvent to a 1-row DataFrame matching get_stock_daily format."""
-        df = pd.DataFrame([{
-            "open": bar.open,
-            "high": bar.high,
-            "low": bar.low,
-            "close": bar.close,
-            "volume": bar.volume,
-            "amount": bar.amount,
-        }], index=pd.DatetimeIndex([bar.timestamp]))
-        return df
-
     def _append_history(self, symbol: str, freq: str, bar_df: pd.DataFrame) -> None:
-        """Append a bar to the in-memory history buffer."""
         key = f"{symbol}_{freq}"
         if key not in self._history:
-            self._history[key] = bar_df
+            self._history[key] = [bar_df]
         else:
-            self._history[key] = pd.concat(
-                [self._history[key], bar_df]
-            ).tail(self._max_history)
+            self._history[key].append(bar_df)
+
+    def get_history(self, symbol: str, freq: str = "day") -> pd.DataFrame:
+        key = f"{symbol}_{freq}"
+        frames = self._history.get(key)
+        if not frames:
+            return pd.DataFrame()
+        return pd.concat(frames, ignore_index=True).tail(self._max_history)
 
     def get_latest_bar(
         self,
@@ -160,16 +153,11 @@ class RealtimeSignalRunner:
             return None
         return bars.get(freq)
 
-    def get_history(self, symbol: str, freq: str = "day") -> pd.DataFrame:
-        """Get full history for a symbol+freq."""
-        key = f"{symbol}_{freq}"
-        return self._history.get(key, pd.DataFrame())
-
     def clear(self, symbol: Optional[str] = None) -> None:
-        """Clear history and latest bars."""
         if symbol is None:
             self._history.clear()
             self._latest_bars.clear()
         else:
-            self._history = {k: v for k, v in self._history.items() if not k.startswith(symbol)}
+            prefix = f"{symbol}_"
+            self._history = {k: v for k, v in self._history.items() if not k.startswith(prefix)}
             self._latest_bars.pop(symbol, None)

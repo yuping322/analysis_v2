@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import glob
 import logging
-import os
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
+
+from analysis_v2.evaluation.data import align_panels as _data_align
 
 logger = logging.getLogger(__name__)
 
@@ -105,11 +105,16 @@ class DataLoader:
         if not factor_names:
             return {}
 
+        import pyarrow.parquet as pq
+
         # 收集需要读取的 parquet 文件
         parquet_files = sorted(glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet")))
 
         # 按日期过滤
         filtered_files = self._filter_by_date(parquet_files, start_date, end_date)
+
+        # 缓存 schema，避免重复读取
+        _schema_cache: dict[str, set[str]] = {}
 
         # 分批读取，每批只读需要的列
         raw: dict[str, dict[str, pd.Series]] = {}
@@ -117,8 +122,9 @@ class DataLoader:
         for fp in filtered_files:
             try:
                 date_str = self._extract_date_from_path(fp)
-                import pyarrow.parquet as pq
-                existing = set(pq.read_schema(fp).names)
+                if fp not in _schema_cache:
+                    _schema_cache[fp] = set(pq.read_schema(fp).names)
+                existing = _schema_cache[fp]
                 cols_to_read = ["date", "symbol"] + [f for f in factor_names if f in existing]
 
                 if len(cols_to_read) <= 2:
@@ -173,25 +179,14 @@ class DataLoader:
         if factor_panel.empty or close_panel.empty:
             return None, None
 
-        common_dates = factor_panel.index.intersection(close_panel.index)
-        common_stocks = factor_panel.columns.intersection(close_panel.columns)
-
-        if len(common_dates) < min_dates or len(common_stocks) < min_stocks:
-            logger.debug("Data insufficient: %d dates, %d stocks (min %d dates, %d stocks)",
-                         len(common_dates), len(common_stocks), min_dates, min_stocks)
+        # 计算收益率并委托 data.align_panels 实现
+        returns = close_panel.pct_change().shift(-1).dropna(how="all")
+        result = _data_align(factor_panel, returns, min_stocks=min_stocks, min_dates=min_dates)
+        if result[0] is None:
             return None, None
-
-        fp = factor_panel.loc[common_dates, common_stocks]
-        cp = close_panel.loc[common_dates, common_stocks]
-
-        # 过滤掉因子值过少的日期
-        valid_dates = fp.notna().sum(axis=1) >= min_stocks
-        if valid_dates.sum() < min_dates:
-            return None, None
-
-        fp = fp.loc[valid_dates]
-        cp = cp.loc[valid_dates]
-
+        fp, rp = result
+        # 按 rp 的日期截取 close_panel 返回
+        cp = close_panel.loc[rp.index, rp.columns].copy() if isinstance(rp, pd.DataFrame) else close_panel.loc[fp.index, fp.columns].copy()
         return fp, cp
 
     # ── 辅助 ───────────────────────────────────────────────────

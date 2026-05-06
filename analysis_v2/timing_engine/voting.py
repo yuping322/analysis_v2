@@ -1,9 +1,9 @@
 """VotingAggregator - 投票聚合决策引擎"""
 
-from typing import Dict, List, Optional, Any
+from typing import Any, Dict, List, Optional
 import logging
 
-from ..core.types import TradingDecision, VoteSummary
+from ..core.types import TradingDecision, VoteSummary, VoteThresholds
 
 logger = logging.getLogger(__name__)
 
@@ -11,10 +11,12 @@ logger = logging.getLogger(__name__)
 class VotingAggregator:
 
     def __init__(self, signal_weights: Optional[Dict[str, float]] = None,
-                 thresholds: Optional[Any] = None):
-        from .config import SIGNAL_WEIGHTS, VoteThresholds
+                 thresholds: Optional[VoteThresholds] = None,
+                 per_signal_min_strength: Optional[Dict[str, float]] = None):
+        from .config import SIGNAL_WEIGHTS
         self._weights = signal_weights or SIGNAL_WEIGHTS
         self._thresholds = thresholds or VoteThresholds()
+        self._per_signal_min_strength = per_signal_min_strength or {}
 
     def aggregate(self, results: List[Any]) -> VoteSummary:
         symbol = results[0].symbol if results else "unknown"
@@ -27,7 +29,8 @@ class VotingAggregator:
         sell_weighted = 0.0
 
         for r in results:
-            if r.strength < self._thresholds.strength_threshold:
+            min_strength = self._per_signal_min_strength.get(r.signal_name, self._thresholds.strength_threshold)
+            if r.strength < min_strength:
                 hold_signals.append(self._result_to_dict(r))
                 signal_breakdown[r.signal_name] = "hold"
                 continue
@@ -119,7 +122,7 @@ class VotingAggregator:
     def _get_weight(self, signal_name: str) -> float:
         return self._weights.get(signal_name, 1.0)
 
-    def _result_to_dict(self, result, weight: Optional[float] = None) -> Dict[str, Any]:
+    def _result_to_dict(self, result, weight: Optional[float] = None) -> Dict[str, object]:
         d = {
             "signal_name": result.signal_name,
             "signal_type": result.signal_type,

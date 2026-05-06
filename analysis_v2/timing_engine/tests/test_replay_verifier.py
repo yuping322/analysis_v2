@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from analysis_v2.timing_engine.replay_verifier import ComparisonReport, ReplayVerifier
-from analysis_v2.timing_engine.types import BarEvent, TickEvent
+from analysis_v2.core.types import BarEvent, TickEvent
 from analysis_v2.timing_engine.engine import ScanResult
 from analysis_v2.timing_engine.orchestrator import SignalResult
 
@@ -39,7 +39,7 @@ class TestComparisonReport:
         assert report.details == []
 
 
-@patch("analysis_v2.realtime.replay_verifier.ReplayVerifier._create_data_source")
+@patch("analysis_v2.timing_engine.replay_verifier.ReplayVerifier._create_data_source")
 class TestReplayVerifierInit:
     def test_constructor_creates_components(self, mock_cds):
         mock_cds.return_value = MagicMock()
@@ -72,12 +72,12 @@ def _make_signal(name="test", direction="buy", strength=0.8):
     )
 
 
-@patch("analysis_v2.realtime.replay_verifier.ReplayVerifier._create_data_source")
+@patch("analysis_v2.timing_engine.replay_verifier.ReplayVerifier._create_data_source")
 class TestReplayVerifierBaseline:
     def test_run_baseline_empty_if_no_signals(self, mock_cds):
         mock_cds.return_value = MagicMock()
         v = ReplayVerifier("000001", "20260428", max_ticks=100)
-        with patch("analysis_v2.realtime.replay_verifier.TimingEngine.scan") as mock_scan:
+        with patch("analysis_v2.timing_engine.replay_verifier.TimingEngine.scan") as mock_scan:
             mock_scan.return_value = _make_scan_result()
             v.run_baseline()
             assert len(v._baseline.minute_signals) == 0
@@ -90,7 +90,7 @@ class TestReplayVerifierBaseline:
             minute_signals=[_make_signal(name="test_minute")],
             daily_signals=[_make_signal(name="test_daily")],
         )
-        with patch("analysis_v2.realtime.replay_verifier.TimingEngine.scan") as mock_scan:
+        with patch("analysis_v2.timing_engine.replay_verifier.TimingEngine.scan") as mock_scan:
             mock_scan.return_value = sr
             v.run_baseline()
             assert len(v._baseline.minute_signals) == 1
@@ -98,12 +98,15 @@ class TestReplayVerifierBaseline:
             assert len(v._baseline.daily_signals) == 1
 
 
-@patch("analysis_v2.realtime.replay_verifier.ReplayVerifier._create_data_source")
+@patch("analysis_v2.timing_engine.replay_verifier.ReplayVerifier._create_data_source")
 class TestReplayVerifierTickProcessing:
-    def test_fetch_ticks_empty_if_unavailable(self, mock_cds):
+    @patch("analysis_v2.timing_engine.replay_verifier.ReplayVerifier._create_tick_client")
+    def test_fetch_ticks_empty_if_unavailable(self, mock_tick, mock_cds):
         mock_ds = MagicMock()
-        mock_ds._get_client.return_value.transactions.return_value = None
         mock_cds.return_value = mock_ds
+        mock_tick_client = MagicMock()
+        mock_tick_client._get_client.return_value.transactions.return_value = None
+        mock_tick.return_value = mock_tick_client
         v = ReplayVerifier("000001", "20260428", max_ticks=100)
         result = v._fetch_ticks()
         assert result is None
@@ -169,7 +172,7 @@ class TestReplayVerifierTickProcessing:
         assert v._daily_bar is bar_1min
 
 
-@patch("analysis_v2.realtime.replay_verifier.ReplayVerifier._create_data_source")
+@patch("analysis_v2.timing_engine.replay_verifier.ReplayVerifier._create_data_source")
 class TestReplayVerifierCompare:
     def test_compare_returns_report(self, mock_cds):
         mock_cds.return_value = MagicMock()

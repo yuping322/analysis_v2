@@ -1,9 +1,10 @@
 """实时择时引擎 - 命令行入口
 
 模式：
-  once   单次扫描 (pre_market / minute / daily / cross)
-  scan   持续扫描模式 (--trigger timer | realtime)
-  replay 回放验证
+  once      单次扫描 (pre_market / minute / daily / cross)
+  scan      持续扫描模式 (--trigger timer | realtime)
+  replay    回放验证
+  calibrate 一键校准模式
 """
 
 import argparse
@@ -12,7 +13,7 @@ from datetime import date
 
 from .config import DEFAULT_WATCHLIST, LiveConfig, ScheduleConfig
 from .engine import TimingEngine
-from .output import OutputBus, PrintHandler, JSONHandler
+from .output import OutputBus, PrintHandler, JSONHandler, SQLiteHandler
 from .position_monitor import Position
 
 
@@ -22,7 +23,7 @@ def parse_args(argv=None):
         description="实时择时引擎",
     )
     parser.add_argument("--mode", required=True,
-                        choices=["once", "scan", "replay"],
+                        choices=["once", "scan", "replay", "calibrate"],
                         help="运行模式")
     parser.add_argument("--symbols", default=None,
                         help="逗号分隔的股票代码 (e.g. 600519.SH,000858.SZ)")
@@ -42,6 +43,10 @@ def parse_args(argv=None):
                         help='逗号分隔的共振对 "signal_a+signal_b"')
     parser.add_argument("--json", action="store_true", dest="json_output",
                         help="JSON输出")
+    parser.add_argument("--sqlite", default=None,
+                        help="SQLite 数据库路径 (持久化到本地数据库)")
+    parser.add_argument("--calibration", default=None,
+                        help="校准结果 JSON 文件路径")
     # 实时/连接相关
     parser.add_argument("--realtime-server", default=None, dest="realtime_server",
                         help="通达信服务器IP (默认: 自动选择最佳)")
@@ -55,6 +60,21 @@ def parse_args(argv=None):
                         help="                scan 模式下跳过盘前扫描")
     parser.add_argument("--no-after-hours", action="store_true", dest="no_after_hours",
                         help="                scan 模式下跳过盘后汇总")
+    # 动态选股
+    parser.add_argument("--stock-filter", action="store_true", dest="stock_filter",
+                        help="启用动态选股过滤")
+    parser.add_argument("--min-volume", type=float, default=None, dest="min_volume",
+                        help="最小日均成交额（元）")
+    parser.add_argument("--max-volatility", type=float, default=None, dest="max_volatility",
+                        help="最大日波动率")
+    parser.add_argument("--regime", default=None,
+                        choices=["trending", "ranging", "volatile", "quiet"],
+                        help="市场状态，按此过滤信号")
+    # 校准模式
+    parser.add_argument("--days", type=int, default=20,
+                        help="calibrate 模式的训练天数")
+    parser.add_argument("--output", default=None,
+                        help="calibrate 模式的输出目录")
     # 回放
     parser.add_argument("--max-ticks", type=int, default=800, dest="max_ticks",
                         help="回放最大逐笔条数")
@@ -107,24 +127,61 @@ def _parse_pairs(pairs_str):
 def _build_output(args) -> OutputBus:
     bus = OutputBus()
     bus.subscribe(JSONHandler() if args.json_output else PrintHandler())
+    if args.sqlite:
+        bus.subscribe(SQLiteHandler(args.sqlite))
     return bus
+
+
+def _load_calibration(args):
+    """加载校准 JSON 文件，返回 calibration_data dict 或 None。"""
+    if not args.calibration:
+        return None
+    import json
+    try:
+        with open(args.calibration) as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"[WARN] 无法加载校准文件 {args.calibration}: {e}", file=sys.stderr)
+        return None
+
+
+def _apply_stock_filter(args, symbols):
+    """如果启用，对候选股票做动态过滤。"""
+    if not args.stock_filter:
+        return symbols
+    try:
+        from .stock_filter import StockFilter
+        sf = StockFilter()
+        filtered = sf.filter(
+            symbols,
+            min_daily_volume=args.min_volume,
+            max_volatility=args.max_volatility,
+        )
+        removed = len(symbols) - len(filtered)
+        if removed:
+            print(f"[INFO] 动态选股: 移除 {removed}/{len(symbols)} 只股票")
+        return filtered
+    except Exception as e:
+        print(f"[WARN] 动态选股失败: {e}", file=sys.stderr)
+        return symbols
 
 
 # ── once 模式 ───────────────────────────────────────────
 
 def run_once(args):
     symbols = _parse_symbols(args)
+    symbols = _apply_stock_filter(args, symbols)
     scan_date = args.date or date.today().isoformat()
     output = _build_output(args)
+    calibration_data = _load_calibration(args)
 
-    engine = TimingEngine(watchlist=symbols)
+    engine = TimingEngine(watchlist=symbols, calibration_data=calibration_data)
     from .runner import EngineRunner, TriggerEvent
 
     if args.positions:
         for pos in _parse_positions(args.positions):
             engine.add_position(pos)
 
-    # 单次扫描触发器
     if args.scan_type == "pre_market":
         results = engine.scan_pre_market(scan_date)
         for sym, sr in results.items():
@@ -148,8 +205,10 @@ def run_once(args):
             sr = engine.scan(
                 symbol,
                 date=scan_date,
+                time=None,
                 run_minute=(args.scan_type == "minute"),
                 run_daily=(args.scan_type == "daily"),
+                regime=args.regime,
             )
             from .output import OutputEvent
             output.emit(OutputEvent(type="scan", symbol=symbol, timestamp=sr.timestamp, scan_result=sr))
@@ -159,9 +218,11 @@ def run_once(args):
 
 def run_scan(args):
     symbols = _parse_symbols(args)
+    symbols = _apply_stock_filter(args, symbols)
     output = _build_output(args)
+    calibration_data = _load_calibration(args)
 
-    engine = TimingEngine(watchlist=symbols)
+    engine = TimingEngine(watchlist=symbols, calibration_data=calibration_data)
     if args.positions:
         for pos in _parse_positions(args.positions):
             engine.add_position(pos)
@@ -235,12 +296,106 @@ def run_replay(args):
         }, ensure_ascii=False, indent=2))
 
 
+# ── calibrate 模式 ─────────────────────────────────────
+
+def run_calibrate(args):
+    """一键校准：收集数据 → 运行校准 → 输出报告 + JSON。"""
+    symbols = _parse_symbols(args)
+    target = args.symbol or symbols[0]
+    days = args.days
+    output_dir = args.output or "calibration"
+    scan_date = args.date or date.today().isoformat()
+
+    import os, json
+    os.makedirs(output_dir, exist_ok=True)
+
+    from ..data.abstract_data_source import DataSourceContext
+    try:
+        ds = DataSourceContext.get_data_source()
+    except RuntimeError:
+        from ..data.router import AutoDataSource
+        ds = AutoDataSource()
+        DataSourceContext.set_data_source(ds)
+
+    from .engine import TimingEngine
+    from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
+    from .signal_validator import SignalValidator
+
+    engine = TimingEngine(watchlist=[target])
+    all_calibration = {}
+    signal_names = list(PRE_MARKET_SIGNALS) + list(MINUTE_SIGNALS)
+
+    print(f"[CALIBRATE] {target} 最近 {days} 个交易日")
+    print("=" * 54)
+
+    # 收集日线信号事件
+    from ..core.utils import trading_days
+    dates = trading_days(end=scan_date)[-days:]
+
+    validator = SignalValidator()
+    total_events = 0
+    for dt in dates:
+        iso = dt if isinstance(dt, str) else dt.isoformat()[:10]
+        try:
+            sr = engine.scan(target, date=iso, run_daily=True)
+            if sr.daily_signals:
+                for sig in sr.daily_signals:
+                    validator.add_event(sig.signal_name, sig.direction,
+                                        sig.strength, iso, 0)
+                    total_events += 1
+        except Exception:
+            continue
+
+    print(f"  收集到 {total_events} 个信号事件")
+
+    # 获取 bar 数据
+    bars_data = ds.get_stock_daily(target, count=days + 20)
+    if isinstance(bars_data, pd.DataFrame) and not bars_data.empty:
+        bars_data = bars_data.reset_index()
+    bars = [
+        {"time": pd.Timestamp(row.get("date", row.get("index", row.get("datetime")))).to_pydatetime(),
+         "close": float(row["close"])}
+        for _, row in bars_data.iterrows()
+    ] if isinstance(bars_data, pd.DataFrame) else []
+
+    # 校准
+    results = validator.calibrate(bars, min_events=3)
+    filename = f"{output_dir}/{target.replace('.', '_')}_calibration.json"
+    with open(filename, "w") as f:
+        json.dump({name: {
+            "hit_rate_1": entry.hit_rate_1,
+            "n_events": entry.n_events,
+            "optimal_percentile": entry.optimal_percentile,
+            "sharpe_1": entry.sharp_1,
+            "overall_avg_ret_1": entry.overall_avg_ret_1,
+        } for name, entry in results.items()}, f, indent=2, ensure_ascii=False)
+    print(f"  校准结果写入 {filename}")
+
+    # 打印报告
+    validator.print_calibration(results)
+
+    # 分析
+    from .signal_selector import SignalSelector
+    selector = SignalSelector()
+    selector.load_calibration({
+        name: {"hit_rate_1": entry.hit_rate_1, "n_events": entry.n_events,
+               "optimal_percentile": entry.optimal_percentile, "sharpe_1": entry.sharp_1}
+        for name, entry in results.items()
+    })
+    gs = selector.select(min_events=5)
+    selector.print_golden(gs)
+
+    print(f"[DONE] 校准完成，结果保存至 {output_dir}/")
+    print(f"使用方式: --calibration {filename} 即可自动应用筛选后的信号")
+
+
 # ── 分发 ─────────────────────────────────────────────────
 
 _MODE_MAP = {
     "once": run_once,
     "scan": run_scan,
     "replay": run_replay,
+    "calibrate": run_calibrate,
 }
 
 

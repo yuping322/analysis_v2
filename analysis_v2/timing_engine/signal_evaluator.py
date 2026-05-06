@@ -3,7 +3,7 @@
 Tests all 4 approaches on the 42-day dataset and outputs comparison.
 """
 from __future__ import annotations
-import json, logging
+import bisect, json, logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
@@ -66,14 +66,14 @@ def evaluate_approach_b_vote(
     """Approach B: VotingAggregator combines per-bar signal groups."""
     from .orchestrator import SignalResult
 
-    # Group events by bar (using bar_idx)
+    def _bar_idx(bars, target):
+        times = [b["time"] for b in bars]
+        idx = bisect.bisect_left(times, target)
+        return idx if idx < len(bars) else None
+
     bar_events: Dict[int, List[SignalResult]] = defaultdict(list)
     for ev in events:
-        trig_idx = None
-        for i, b in enumerate(bars):
-            if b["time"] >= ev.bar_time:
-                trig_idx = i
-                break
+        trig_idx = _bar_idx(bars, ev.bar_time)
         if trig_idx is None:
             continue
         if trig_idx in bar_events:

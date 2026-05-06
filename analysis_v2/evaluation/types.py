@@ -12,13 +12,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Optional
 
+import numpy as np
 import pandas as pd
-
-if TYPE_CHECKING:
-    from datetime import datetime
 
 # ── Enums ──────────────────────────────────────────────────────────────
 
@@ -117,9 +116,9 @@ class QualityGateResult:
 
 @dataclass
 class FDRResult:
-    original_pvalues: Any  # np.ndarray
-    corrected_pvalues: Any
-    rejected: Any
+    original_pvalues: np.ndarray
+    corrected_pvalues: np.ndarray
+    rejected: np.ndarray
     method: str
     alpha: float
     num_rejected: int

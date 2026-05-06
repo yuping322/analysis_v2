@@ -12,7 +12,7 @@ import pytest
 pytest.importorskip("alphalens", reason="alphalens-reloaded not installed")
 import alphalens as al  # noqa: E402
 
-from analysis_v2.evaluation import QualityGate, panel_to_multiindex
+from analysis_v2.evaluation import QualityGate, panel_to_multiindex, quantize_factor
 from analysis_v2.evaluation.quality_gate import quantile_turnover as eval_quantile_turnover
 
 

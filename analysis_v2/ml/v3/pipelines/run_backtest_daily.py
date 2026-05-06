@@ -118,6 +118,7 @@ def run_backtest_daily(
     benchmark_returns: pd.Series | None = None,
     output_dir: str | Path | None = None,
     run_id: str | None = None,
+    enable_advanced_analytics: bool = False,
 ) -> dict[str, Any]:
     """天级回测 pipeline。
 
@@ -137,6 +138,8 @@ def run_backtest_daily(
         输出目录，None 不保存文件。
     run_id : str | None
         运行 ID，None 时自动生成。
+    enable_advanced_analytics : bool
+        是否启用 backtesting 高级分析（显著性、VaR、交易分析）。
 
     返回
     ----
@@ -260,6 +263,21 @@ def run_backtest_daily(
         logger.warning("IC 计算失败：%s", e)
         ic_series = pd.Series(dtype=float)
 
+    # ── Step 6.5: 高级分析（可选的 backtesting 桥接）──────────────────────────
+    advanced_analytics = None
+    if enable_advanced_analytics:
+        try:
+            from analysis_v2.ml.bridge_backtest import compute_advanced_analytics
+            advanced_analytics = compute_advanced_analytics(
+                performance=performance,
+                benchmark_returns=benchmark_returns,
+                weights=weights,
+                verbose=True,
+            )
+            logger.info("高级分析完成")
+        except Exception as e:
+            logger.warning("高级分析失败: %s", e)
+
     # ── Step 7: 评估报告 ──────────────────────────────────────────────────────
     report_path = None
     if output_dir:
@@ -291,6 +309,7 @@ def run_backtest_daily(
         "rule_report": rule_report,
         "evaluation_report": evaluation_report,
         "ic_series": ic_series,
+        "advanced_analytics": advanced_analytics,
         "elapsed_seconds": elapsed,
     }
 

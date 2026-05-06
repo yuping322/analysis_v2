@@ -3,6 +3,8 @@ import json, logging
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
+
 logger = logging.getLogger(__name__)
 
 @dataclass
@@ -62,26 +64,8 @@ class SignalSelector:
         self._calibration = data
 
     def select(self, min_events: int = 5) -> GoldenSignals:
-        minute_names = [
-            "vwap", "intraday_momentum", "volume_profile", "intraday_breakout",
-            "intraday_mtf", "minute_ma_cross", "minute_rsi", "minute_macd",
-            "minute_bollinger_breakout", "minute_volume_breakout",
-        ]
-        daily_names = [
-            "ma_cross", "ema_cross", "macd_cross", "vmacd_cross",
-            "adx_trend", "dmi_cross", "sar_reversal", "super_trend",
-            "aroon_signal", "donchian", "breakout", "bollinger_breakout",
-            "volume_breakout", "high_low_signal", "rsi_divergence",
-            "macd_divergence", "rsi_signal", "bias_extreme", "kdj_signal",
-            "cci_signal", "obv_divergence", "mfi_extreme", "volume_climax",
-            "golden_cross", "death_cross",
-            "doji", "hammer", "engulfing", "morning_star", "evening_star",
-            "support_bounce", "resistance_break", "pivot_point",
-            "vol_regime", "rvol_signal", "vol_breakout", "tail_risk",
-            "advance_decline", "mcclellan_osc", "stocks_above_ma",
-            "new_high_low_ratio", "crowding_ratio", "gisi_signal",
-            "mtf_rsi", "mtf_macd",
-        ]
+        minute_names = list(MINUTE_SIGNALS)
+        daily_names = list(PRE_MARKET_SIGNALS)
 
         def _build_slot(name: str) -> SignalSlot:
             c = self._calibration.get(name, {})
