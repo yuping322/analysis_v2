@@ -28,13 +28,11 @@ import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
 from analysis_v2.ml.v3.backtest.engine_daily import run_daily_backtest
-from analysis_v2.core.ic_core import cross_sectional_ic_long, ic_summary
+from analysis_v2.core.ic_core import cross_sectional_ic_long
 from analysis_v2.ml.v3.common.config import DailyConfig, DEFAULT_DAILY_CONFIG
 from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics, compute_ic_series
-from analysis_v2.ml.v3.evaluation.report_daily import generate_daily_report
 from analysis_v2.ml.v3.ml.model_inference import score_cross_section
 from analysis_v2.ml.v3.portfolio.optimizer import build_long_only_portfolio
-from analysis_v2.ml.v3.portfolio.rebalance import apply_min_holding_period, generate_rebalance_plan
 from analysis_v2.ml.v3.rules.rule_registry import apply_all_rules
 from analysis_v2.ml.v3.signals.signal_builder import smooth_signal_ema, apply_holding_decay
 
@@ -529,10 +527,11 @@ def main():
     print(f"滚动回测完成：{len(all_results)} 折")
     print(f"{'='*80}")
     print(f"\n整体指标：")
-    print(f"  年化收益：{metrics.get('annual_return', 0)*100:.2f}%")
-    print(f"  Sharpe：{metrics.get('sharpe_ratio', 0):.2f}")
+    print(f"  年化收益：{metrics.get('ann_return', 0)*100:.2f}%")
+    print(f"  Sharpe：{metrics.get('sharpe', 0):.2f}")
     print(f"  最大回撤：{metrics.get('max_drawdown', 0)*100:.2f}%")
-    print(f"  日均换手：{metrics.get('avg_turnover', 0)*100:.2f}%")
+    avg_turnover = performance["turnover"].mean() if "turnover" in performance.columns else 0
+    print(f"  日均换手：{avg_turnover*100:.2f}%")
     print(f"\nIC 统计：")
     print(f"  均值：{summary['ic_stats']['mean']:.4f}")
     print(f"  标准差：{summary['ic_stats']['std']:.4f}")

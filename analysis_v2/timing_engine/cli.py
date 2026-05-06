@@ -45,8 +45,8 @@ def parse_args(argv=None):
                         help="JSON输出")
     parser.add_argument("--sqlite", default=None,
                         help="SQLite 数据库路径 (持久化到本地数据库)")
-    parser.add_argument("--calibration", default=None,
-                        help="校准结果 JSON 文件路径")
+    parser.add_argument("--config", default=None,
+                        help="引擎配置文件 (calibrate 模式生成)")
     # 实时/连接相关
     parser.add_argument("--realtime-server", default=None, dest="realtime_server",
                         help="通达信服务器IP (默认: 自动选择最佳)")
@@ -132,17 +132,9 @@ def _build_output(args) -> OutputBus:
     return bus
 
 
-def _load_calibration(args):
-    """加载校准 JSON 文件，返回 calibration_data dict 或 None。"""
-    if not args.calibration:
-        return None
-    import json
-    try:
-        with open(args.calibration) as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"[WARN] 无法加载校准文件 {args.calibration}: {e}", file=sys.stderr)
-        return None
+def _load_config_path(args):
+    """返回 --config 参数值（引擎配置 JSON 路径）。"""
+    return args.config
 
 
 def _apply_stock_filter(args, symbols):
@@ -173,9 +165,9 @@ def run_once(args):
     symbols = _apply_stock_filter(args, symbols)
     scan_date = args.date or date.today().isoformat()
     output = _build_output(args)
-    calibration_data = _load_calibration(args)
+    config_path = _load_config_path(args)
 
-    engine = TimingEngine(watchlist=symbols, calibration_data=calibration_data)
+    engine = TimingEngine(watchlist=symbols, config_path=config_path)
     from .runner import EngineRunner, TriggerEvent
 
     if args.positions:
@@ -220,9 +212,9 @@ def run_scan(args):
     symbols = _parse_symbols(args)
     symbols = _apply_stock_filter(args, symbols)
     output = _build_output(args)
-    calibration_data = _load_calibration(args)
+    config_path = _load_config_path(args)
 
-    engine = TimingEngine(watchlist=symbols, calibration_data=calibration_data)
+    engine = TimingEngine(watchlist=symbols, config_path=config_path)
     if args.positions:
         for pos in _parse_positions(args.positions):
             engine.add_position(pos)
@@ -236,7 +228,6 @@ def run_scan(args):
     )
 
     if args.trigger == "realtime":
-        from ..data.mootdx_adapter import MootdxDataSource
         lc = LiveConfig(
             bestip=not args.no_bestip,
             timeout=args.realtime_timeout,
@@ -245,7 +236,7 @@ def run_scan(args):
             enable_pre_market=not args.no_pre_market,
             enable_after_hours=not args.no_after_hours,
         )
-        ds = MootdxDataSource(
+        ds = DataSourceContext.create_realtime_source(
             bestip=lc.bestip,
             timeout=lc.timeout,
             multithread=lc.multithread,
@@ -275,7 +266,6 @@ def run_replay(args):
     symbol = args.symbol or "000001.SZ"
     date_str = (args.date or date.today().isoformat()).replace("-", "")
 
-    from ..data.mootdx_adapter import MootdxDataSource
     from .replay_verifier import ReplayVerifier
 
     verifier = ReplayVerifier(symbol, date_str, max_ticks=args.max_ticks)
@@ -299,7 +289,10 @@ def run_replay(args):
 # ── calibrate 模式 ─────────────────────────────────────
 
 def run_calibrate(args):
-    """一键校准：收集数据 → 运行校准 → 输出报告 + JSON。"""
+    """一键校准 → 生成引擎配置文件。
+    
+    输出 timing_config.json 可直接用 --config 加载。
+    """
     symbols = _parse_symbols(args)
     target = args.symbol or symbols[0]
     days = args.days
@@ -320,15 +313,13 @@ def run_calibrate(args):
     from .engine import TimingEngine
     from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
     from .signal_validator import SignalValidator
+    from .signal_selector import SignalSelector, classify_tier
 
     engine = TimingEngine(watchlist=[target])
-    all_calibration = {}
-    signal_names = list(PRE_MARKET_SIGNALS) + list(MINUTE_SIGNALS)
 
     print(f"[CALIBRATE] {target} 最近 {days} 个交易日")
     print("=" * 54)
 
-    # 收集日线信号事件
     from ..core.utils import trading_days
     dates = trading_days(end=scan_date)[-days:]
 
@@ -348,7 +339,6 @@ def run_calibrate(args):
 
     print(f"  收集到 {total_events} 个信号事件")
 
-    # 获取 bar 数据
     bars_data = ds.get_stock_daily(target, count=days + 20)
     if isinstance(bars_data, pd.DataFrame) and not bars_data.empty:
         bars_data = bars_data.reset_index()
@@ -360,33 +350,58 @@ def run_calibrate(args):
 
     # 校准
     results = validator.calibrate(bars, min_events=3)
-    filename = f"{output_dir}/{target.replace('.', '_')}_calibration.json"
-    with open(filename, "w") as f:
-        json.dump({name: {
-            "hit_rate_1": entry.hit_rate_1,
-            "n_events": entry.n_events,
-            "optimal_percentile": entry.optimal_percentile,
-            "sharpe_1": entry.sharp_1,
-            "overall_avg_ret_1": entry.overall_avg_ret_1,
-        } for name, entry in results.items()}, f, indent=2, ensure_ascii=False)
-    print(f"  校准结果写入 {filename}")
-
-    # 打印报告
     validator.print_calibration(results)
 
-    # 分析
-    from .signal_selector import SignalSelector
+    # 构建引擎配置
+    all_signals = list(PRE_MARKET_SIGNALS) + list(MINUTE_SIGNALS)
+    cal_data = {}
+    for name in all_signals:
+        entry = results.get(name)
+        if entry:
+            cal_data[name] = {
+                "hit_rate_1": entry.hit_rate_1,
+                "n_events": entry.n_events,
+                "optimal_percentile": entry.optimal_percentile,
+                "sharpe_1": entry.sharp_1,
+            }
+        else:
+            cal_data[name] = {"hit_rate_1": 0.5, "n_events": 0}
+
     selector = SignalSelector()
-    selector.load_calibration({
-        name: {"hit_rate_1": entry.hit_rate_1, "n_events": entry.n_events,
-               "optimal_percentile": entry.optimal_percentile, "sharpe_1": entry.sharp_1}
-        for name, entry in results.items()
-    })
+    selector.load_calibration(cal_data)
     gs = selector.select(min_events=5)
     selector.print_golden(gs)
 
-    print(f"[DONE] 校准完成，结果保存至 {output_dir}/")
-    print(f"使用方式: --calibration {filename} 即可自动应用筛选后的信号")
+    # 生成 engine 配置节
+    engine_cfg = {
+        "intraday_signals": gs.active_daily,
+        "minute_signals": gs.active_minute,
+        "signal_weights": gs.weight_map,
+    }
+    per_signal = {}
+    for s in gs.minute + gs.daily:
+        if s.hit_rate > 0 and s.tier == "predictive":
+            per_signal[s.name] = round(max(0.1, 0.3 - (s.hit_rate - 0.5) * 0.6), 2)
+    if per_signal:
+        engine_cfg["per_signal_min_strength"] = per_signal
+
+    config = {
+        "meta": {
+            "generated_at": datetime.datetime.now().isoformat(),
+            "symbol": target,
+            "training_days": days,
+            "total_events": total_events,
+        },
+        "engine": engine_cfg,
+    }
+
+    config_file = f"{output_dir}/{target.replace('.', '_')}_timing_config.json"
+    with open(config_file, "w") as f:
+        json.dump(config, f, indent=2, ensure_ascii=False)
+    print(f"\n  ✅ 引擎配置已生成: {config_file}")
+    print(f"  📖 使用方式:")
+    print(f"     python -m analysis_v2.timing_engine once --symbol {target} --config {config_file}")
+    print(f"     python -m analysis_v2.timing_engine scan --config {config_file}")
 
 
 # ── 分发 ─────────────────────────────────────────────────

@@ -176,12 +176,19 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         self._timeout = timeout
         # Real-time polling state
         self._connected = False
-        self._polling_threads: Dict[str, threading.Thread] = {}
-        self._polling_callbacks: Dict[str, Callable] = {}
-        self._poll_stop_events: Dict[str, threading.Event] = {}
+        self._max_poll_workers = 20
+        self._tick_callbacks: Dict[str, List[Callable]] = {}
+        self._quote_callbacks: Dict[str, List[Callable]] = {}
+        self._tick_last_ts: Dict[str, str] = {}
         self._poll_lock = threading.Lock()
         self._poll_interval = 1.5  # seconds between polls
         self._quote_interval = 3.0  # seconds between quote polls
+        self._poll_stop = threading.Event()
+        self._poll_workers: List[threading.Thread] = []
+        for i in range(self._max_poll_workers):
+            t = threading.Thread(target=self._poll_worker_loop, args=(i,), daemon=True, name=f"poll-worker-{i}")
+            t.start()
+            self._poll_workers.append(t)
 
     # =====================================================================
     # 辅助方法
@@ -874,12 +881,11 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
 
     def disconnect(self) -> None:
         """断开实时数据连接，停止所有轮询线程"""
+        self._poll_stop.set()
         with self._poll_lock:
-            for symbol in list(self._poll_stop_events.keys()):
-                self._poll_stop_events[symbol].set()
-            self._polling_threads.clear()
-            self._polling_callbacks.clear()
-            self._poll_stop_events.clear()
+            self._tick_callbacks.clear()
+            self._quote_callbacks.clear()
+            self._tick_last_ts.clear()
         self._connected = False
 
     def close(self):
@@ -920,58 +926,80 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         if not self._connected:
             self.connect()
 
-        for symbol in symbols:
-            code = _normalize_symbol(symbol)
+        with self._poll_lock:
+            for symbol in symbols:
+                code = _normalize_symbol(symbol)
+                if code not in self._tick_callbacks:
+                    self._tick_callbacks[code] = []
+                if on_tick not in self._tick_callbacks[code]:
+                    self._tick_callbacks[code].append(on_tick)
+                    logger.info("Subscribed tick polling for %s", code)
 
+    def _poll_tick_symbol(self, symbol: str) -> None:
+        """轮询一只股票的逐笔成交"""
+        try:
+            if not self._is_market_hours():
+                return
+
+            if not self._reconnect_if_needed():
+                logger.warning("Reconnect failed for %s", symbol)
+                return
+
+            df = self.poll_transactions(symbol, start=0, offset=50)
+            if df is not None and not df.empty:
+                prev_ts = self._tick_last_ts.get(symbol)
+                if prev_ts is not None and "time" in df.columns:
+                    df = df[df["time"] > prev_ts]
+                if not df.empty:
+                    if "time" in df.columns:
+                        self._tick_last_ts[symbol] = df["time"].max()
+                    with self._poll_lock:
+                        cbs = self._tick_callbacks.get(symbol, [])
+                    for cb in cbs:
+                        cb(symbol, pd.DataFrame(df))
+        except Exception as e:
+            logger.error("tick poll error for %s: %s", symbol, e)
+
+    def _poll_quote_symbol(self, symbol: str) -> None:
+        """轮询一只股票的实时快照"""
+        try:
+            if not self._is_market_hours():
+                return
+
+            if not self._reconnect_if_needed():
+                logger.warning("Quote reconnect failed for %s", symbol)
+                return
+
+            df = self.get_quotes([symbol])
+            if df is not None and not df.empty:
+                with self._poll_lock:
+                    cbs = self._quote_callbacks.get(symbol, [])
+                for cb in cbs:
+                    cb(symbol, df)
+        except Exception as e:
+            logger.error("quote poll error for %s: %s", symbol, e)
+
+    def _poll_worker_loop(self, worker_id: int) -> None:
+        """后台线程：按区间分配所有已订阅的股票进行轮询"""
+        while not self._poll_stop.is_set():
             with self._poll_lock:
-                if code in self._polling_threads:
-                    continue
+                tick_symbols = list(self._tick_callbacks.keys())
+                quote_symbols = list(self._quote_callbacks.keys())
 
-                stop_event = threading.Event()
-                self._poll_stop_events[code] = stop_event
-                self._polling_callbacks[code] = on_tick
+            all_symbols = list(set(tick_symbols + quote_symbols))
+            if not all_symbols:
+                self._poll_stop.wait(1)
+                continue
 
-                thread = threading.Thread(
-                    target=self._tick_worker,
-                    args=(code, stop_event, on_tick),
-                    daemon=True,
-                    name=f"tick-poll-{code}",
-                )
-                self._polling_threads[code] = thread
-                thread.start()
-                logger.info("Started tick polling for %s", code)
-
-    def _tick_worker(self, symbol: str, stop: threading.Event,
-                     callback: Callable[[str, pd.DataFrame], None]) -> None:
-        """后台线程：轮询逐笔成交"""
-        last_ts = None
-
-        while not stop.is_set():
-            try:
-                if not self._is_market_hours():
-                    stop.wait(30)
-                    continue
-
-                if not self._reconnect_if_needed():
-                    logger.warning("Reconnect failed for %s, retrying in 10s", symbol)
-                    stop.wait(10)
-                    continue
-
-                df = self.poll_transactions(symbol, start=0, offset=50)
-                if df is not None and not df.empty:
-                    # Filter by newer timestamps
-                    if last_ts is not None and "time" in df.columns:
-                        df = df[df["time"] > last_ts]
-                    if not df.empty:
-                        if "time" in df.columns:
-                            last_ts = df["time"].max()
-                        callback(symbol, pd.DataFrame(df))
-
-                stop.wait(self._poll_interval)
-
-            except Exception as e:
-                logger.error("tick_worker error for %s: %s", symbol, e)
-                stop.wait(5)
+            chunk = all_symbols[worker_id::self._max_poll_workers]
+            for code in chunk:
+                if self._poll_stop.is_set():
+                    return
+                if code in tick_symbols:
+                    self._poll_tick_symbol(code)
+                if code in quote_symbols:
+                    self._poll_quote_symbol(code)
+                self._poll_stop.wait(self._poll_interval)
 
     def subscribe_quotes(
         self,
@@ -987,54 +1015,14 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         if not self._connected:
             self.connect()
 
-        for symbol in symbols:
-            code = _normalize_symbol(symbol)
-
-            with self._poll_lock:
-                if code in self._polling_threads and code in self._poll_stop_events:
-                    pass  # already subscribed as tick — we can share
-
-                qkey = f"{code}_quote"
-                if qkey in self._polling_threads:
-                    continue
-
-                stop_event = threading.Event()
-                self._poll_stop_events[qkey] = stop_event
-                self._polling_callbacks[qkey] = on_quote
-
-                thread = threading.Thread(
-                    target=self._quote_worker,
-                    args=(code, stop_event, on_quote),
-                    daemon=True,
-                    name=f"quote-poll-{code}",
-                )
-                self._polling_threads[qkey] = thread
-                thread.start()
-                logger.info("Started quote polling for %s", code)
-
-    def _quote_worker(self, symbol: str, stop: threading.Event,
-                      callback: Callable[[str, pd.DataFrame], None]) -> None:
-        """后台线程：轮询实时快照"""
-        while not stop.is_set():
-            try:
-                if not self._is_market_hours():
-                    stop.wait(30)
-                    continue
-
-                if not self._reconnect_if_needed():
-                    logger.warning("Quote reconnect failed for %s, retrying in 10s", symbol)
-                    stop.wait(10)
-                    continue
-
-                df = self.get_quotes([symbol])
-                if df is not None and not df.empty:
-                    callback(symbol, df)
-
-                stop.wait(self._quote_interval)
-
-            except Exception as e:
-                logger.error("quote_worker error for %s: %s", symbol, e)
-                stop.wait(5)
+        with self._poll_lock:
+            for symbol in symbols:
+                code = _normalize_symbol(symbol)
+                if code not in self._quote_callbacks:
+                    self._quote_callbacks[code] = []
+                if on_quote not in self._quote_callbacks[code]:
+                    self._quote_callbacks[code].append(on_quote)
+                    logger.info("Subscribed quote polling for %s", code)
 
     def unsubscribe(self, symbols: Optional[List[str]] = None) -> None:
         """取消订阅
@@ -1044,20 +1032,15 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         """
         with self._poll_lock:
             if symbols is None:
-                for ev in self._poll_stop_events.values():
-                    ev.set()
-                self._polling_threads.clear()
-                self._polling_callbacks.clear()
-                self._poll_stop_events.clear()
+                self._tick_callbacks.clear()
+                self._quote_callbacks.clear()
+                self._tick_last_ts.clear()
                 logger.info("All polling stopped")
                 return
 
             for symbol in symbols:
                 code = _normalize_symbol(symbol)
-                for key in [code, f"{code}_quote"]:
-                    if key in self._poll_stop_events:
-                        self._poll_stop_events[key].set()
-                        self._polling_threads.pop(key, None)
-                        self._polling_callbacks.pop(key, None)
-                        self._poll_stop_events.pop(key, None)
-                        logger.info("Stopped polling for %s", key)
+                self._tick_callbacks.pop(code, None)
+                self._quote_callbacks.pop(code, None)
+                self._tick_last_ts.pop(code, None)
+                logger.info("Stopped polling for %s", code)

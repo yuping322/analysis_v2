@@ -6,6 +6,7 @@ TimingEngine - 实时择时引擎主控制器
 """
 
 import datetime
+import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, Tuple
@@ -30,8 +31,8 @@ from .config import (
 from .cross_validator import CrossValidator
 from .orchestrator import SignalOrchestrator
 from .position_monitor import PositionMonitor
+from .signal_accumulator import SignalAccumulator
 from .voting import VotingAggregator
-from .signal_selector import SignalSelector
 from .market_regime import REGIME_MAP
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,8 @@ class TimingEngine:
         signal_weights: Optional[Dict[str, float]] = None,
         thresholds: Optional[VoteThresholds] = None,
         resonance_pairs: Optional[List[Tuple[str, str, str]]] = None,
-        calibration_data: Optional[Dict[str, Dict]] = None,
+        config_path: Optional[str] = None,
+        accumulator_config: Optional[Dict[str, Any]] = None,
     ):
         if strategy is not None:
             if pre_market_signals is None and strategy.pre_market_signals:
@@ -77,25 +79,27 @@ class TimingEngine:
         self._minute_signals = minute_signals or list(MINUTE_SIGNALS)
 
         per_signal_min_strength: Optional[Dict[str, float]] = None
-        if calibration_data is not None:
-            selector = SignalSelector()
-            selector.load_calibration(calibration_data)
-            gs = selector.select(min_events=5)
-            if gs.active_daily:
-                self._intraday_signals = gs.active_daily
-                logger.info("Calibration: %d active daily signals", len(gs.active_daily))
-            if gs.active_minute:
-                self._minute_signals = gs.active_minute
-                logger.info("Calibration: %d active minute signals", len(gs.active_minute))
-            if gs.weight_map:
-                self._signal_weights = gs.weight_map
-                logger.info("Calibration: %d signal weights applied", len(gs.weight_map))
-            per_signal_min_strength = {}
-            for s in gs.minute + gs.daily:
-                if s.hit_rate > 0 and s.tier == "predictive":
-                    per_signal_min_strength[s.name] = max(0.1, 0.3 - (s.hit_rate - 0.5) * 0.6)
-            if per_signal_min_strength:
-                logger.info("Calibration: %d per-signal strength thresholds", len(per_signal_min_strength))
+
+        # 加载配置文件（校准生成，覆盖默认信号列表/权重/阈值）
+        if config_path is not None:
+            try:
+                with open(config_path) as f:
+                    cfg = json.load(f)
+                engine_cfg = cfg.get("engine", {})
+                if "intraday_signals" in engine_cfg:
+                    self._intraday_signals = list(engine_cfg["intraday_signals"])
+                    logger.info("Config: %d daily signals loaded", len(self._intraday_signals))
+                if "minute_signals" in engine_cfg:
+                    self._minute_signals = list(engine_cfg["minute_signals"])
+                    logger.info("Config: %d minute signals loaded", len(self._minute_signals))
+                if "signal_weights" in engine_cfg:
+                    self._signal_weights = dict(engine_cfg["signal_weights"])
+                    logger.info("Config: %d signal weights loaded", len(self._signal_weights))
+                if "per_signal_min_strength" in engine_cfg:
+                    per_signal_min_strength = dict(engine_cfg["per_signal_min_strength"])
+                    logger.info("Config: %d per-signal thresholds loaded", len(per_signal_min_strength))
+            except Exception as e:
+                logger.warning("Failed to load config %s: %s", config_path, e)
 
         self._pre_market_signals = pre_market_signals or list(PRE_MARKET_SIGNALS)
         self._daily_orchestrator = SignalOrchestrator(
@@ -117,6 +121,14 @@ class TimingEngine:
             resonance_pairs=list(resonance_pairs) if resonance_pairs is not None else list(RESONANCE_PAIRS),
         )
         self._position_monitor = PositionMonitor()
+
+        # 可选：跨周期信号累积器
+        if accumulator_config is not None:
+            self._daily_acc = SignalAccumulator(**accumulator_config)
+            self._minute_acc = SignalAccumulator(**accumulator_config)
+        else:
+            self._daily_acc = None
+            self._minute_acc = None
 
     # ── 属性 ────────────────────────────────────────────
 
@@ -143,6 +155,14 @@ class TimingEngine:
     @property
     def position_monitor(self) -> PositionMonitor:
         return self._position_monitor
+
+    @property
+    def daily_accumulator(self) -> Optional[SignalAccumulator]:
+        return self._daily_acc
+
+    @property
+    def minute_accumulator(self) -> Optional[SignalAccumulator]:
+        return self._minute_acc
 
     @property
     def watchlist(self) -> List[str]:
@@ -212,6 +232,8 @@ class TimingEngine:
                                or (hasattr(r.date, "time") and r.date.time() <= cutoff)
                                or (not hasattr(r.date, "time")
                                    and pd.Timestamp(r.date).time() <= cutoff)]
+                if self._minute_acc:
+                    signals = self._minute_acc.feed(symbol, signals)
                 result.minute_signals = signals
                 if signals:
                     result.minute_summary = self.minute_voter.aggregate(signals)
@@ -231,6 +253,8 @@ class TimingEngine:
                     end_date=end,
                 )
                 signals = raw.get(symbol, [])
+                if self._daily_acc:
+                    signals = self._daily_acc.feed(symbol, signals)
                 result.daily_signals = signals
                 if signals:
                     result.daily_summary = self._voter.aggregate(signals)

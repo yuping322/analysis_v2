@@ -6,6 +6,7 @@ Signal selection is done by passing signal_names, eliminating the
 duplication between daily and minute pipelines.
 """
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional, Any
 import logging
 import pandas as pd
@@ -35,9 +36,16 @@ class SignalOrchestrator:
                    end_date: Optional[str] = None) -> Dict[str, List[SignalResult]]:
         names = signal_names or self._signal_names
         result_map: Dict[str, List[SignalResult]] = {}
-        for symbol in symbols:
-            results = self._detect_symbol(symbol, names, end_date)
-            result_map[symbol] = results
+        max_workers = min(32, len(symbols) or 1)
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            fut_map = {pool.submit(self._detect_symbol, sym, names, end_date): sym for sym in symbols}
+            for fut in as_completed(fut_map):
+                sym = fut_map[fut]
+                try:
+                    result_map[sym] = fut.result()
+                except Exception as e:
+                    logger.error("Detection failed for %s: %s", sym, e)
+                    result_map[sym] = []
         return result_map
 
     def _detect_symbol(self, symbol: str,

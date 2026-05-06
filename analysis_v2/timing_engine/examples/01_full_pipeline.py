@@ -8,8 +8,9 @@
   3. VotingAggregator per-signal threshold + 加权投票
   4. PositionMonitor 持仓追踪 + 仓位建议
   5. SQLiteHandler 持久化
-  6. MarketRegime 状态过滤
-  7. TimingEngine scan() 全流程
+  6. MarketRegime 状态过滤（含真实检测逻辑）
+  7. SignalAccumulator 跨周期信号累积（可选）
+  8. TimingEngine scan() 全流程
 """
 
 import json
@@ -18,7 +19,6 @@ import os
 import sys
 import tempfile
 from datetime import datetime, date
-from dataclasses import dataclass
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -272,35 +272,124 @@ def demo_regime():
     print("  Step 7: 市场状态过滤 (MarketRegime)")
     print("=" * 60)
 
-    from analysis_v2.timing_engine.market_regime import Regime, REGIME_MAP
+    import numpy as np
+    from analysis_v2.timing_engine.market_regime import RegimeDetector
 
-    for regime in [Regime.TRENDING, Regime.RANGING, Regime.VOLATILE]:
-        signals = REGIME_MAP.get(regime, [])
-        print(f"  {regime.value:>10s} → {len(signals):>2d} 个信号: {', '.join(signals[:5])}{'...' if len(signals) > 5 else ''}")
+    detector = RegimeDetector()
+
+    # 用模拟 K 线构造三种典型行情
+    scenarios = {
+        "上升趋势": {
+            "close": np.linspace(100, 115, 30) + np.random.normal(0, 0.3, 30),
+            "high":  None, "low": None,
+        },
+        "窄幅震荡": {
+            "close": 100 + np.random.normal(0, 0.5, 30),
+            "high":  None, "low": None,
+        },
+        "剧烈波动": {
+            "close": 100 + np.random.normal(0, 3.0, 30),
+            "high":  None, "low": None,
+        },
+    }
+
+    for label, data in scenarios.items():
+        closes = data["close"]
+        highs = closes * 1.02
+        lows = closes * 0.98
+        bars = [
+            {"close": float(c), "high": float(h), "low": float(l)}
+            for c, h, l in zip(closes, highs, lows)
+        ]
+        rr = detector.detect(bars)
+        active = RegimeDetector.get_active_signals(rr.regime)
+        print(f"  【{label}】")
+        print(f"    判定: {rr.regime.value.upper():>10s}  ADX={rr.adx:.1f}  BB={rr.bb_width:.3f}  ATR%={rr.atr_pct:.2f}%")
+        print(f"    激活信号 ({len(active)}): {', '.join(active[:6])}{'...' if len(active) > 6 else ''}")
+        print()
 
 
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
-# 第八步: TimingEngine 完整扫描（模拟数据）
+# 第八步: 跨周期信号累积器（可选）
+# −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
+
+def demo_signal_accumulation():
+    print("\n" + "=" * 60)
+    print("  Step 8: 跨周期信号累积 (SignalAccumulator)")
+    print("=" * 60)
+    print("  问题: 信号 A 和 B 相隔多周期触发，单次 scan() 永远无法同时投票")
+    print("  解决: 用累积器保留多周期信号，强度逐周期衰减，过期回收\n")
+
+    from analysis_v2.timing_engine.signal_accumulator import SignalAccumulator
+    from analysis_v2.core.types import SignalResult
+
+    acc = SignalAccumulator(window=4, decay=0.6, expire_strength=0.1)
+
+    # 模拟 6 个周期的扫描
+    mock_signals = [
+        # cycle 0: 黄金交叉单独触发
+        [SignalResult("000001", "golden_cross", "trend", "buy", 0.85, date.today())],
+        # cycle 1: 无信号
+        [],
+        # cycle 2: 无信号
+        [],
+        # cycle 3: 均线交叉触发
+        [SignalResult("000001", "ma_cross", "trend", "buy", 0.72, date.today())],
+        # cycle 4: RSI 信号
+        [SignalResult("000001", "rsi_signal", "oscillator", "buy", 0.60, date.today())],
+        # cycle 5: 无新信号（但前序信号仍在缓冲中衰减）
+        [],
+    ]
+
+    for i, signals in enumerate(mock_signals):
+        accumulated = acc.feed("000001", signals)
+        if accumulated:
+            details = "  ".join(
+                f"{s.signal_name}={s.strength:.2f}(orig={s.metadata.get('original_strength',0):.2f},age={s.metadata.get('age',0)})"
+                for s in accumulated
+            )
+            print(f"    cycle {i}: 累积 {len(accumulated)} 个: {details}")
+        else:
+            print(f"    cycle {i}: (空)")
+
+    print()
+    print(f"  效果: cycle 0 的 golden_cross 衰减到 cycle 3 仍参与投票")
+    print(f"        最终与 ma_cross, rsi_signal 合并决策，置信度更高")
+
+
+# −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
+# 第九步: TimingEngine 完整扫描（模拟数据）
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 
 def demo_timing_engine():
     print("\n" + "=" * 60)
-    print("  Step 8: TimingEngine 全流程 (带校准)")
+    print("  Step 9: TimingEngine 全流程 (引擎配置文件)")
     print("=" * 60)
 
-    calibration_data = {
-        "golden_cross": {"hit_rate_1": 0.68, "n_events": 20, "optimal_percentile": 0.80, "sharpe_1": 0.55},
-        "ma_cross":     {"hit_rate_1": 0.58, "n_events": 15, "optimal_percentile": 0.70, "sharpe_1": 0.40},
-        "super_trend":  {"hit_rate_1": 0.65, "n_events": 22, "optimal_percentile": 0.85, "sharpe_1": 0.52},
-        "rsi_signal":   {"hit_rate_1": 0.48, "n_events": 25, "optimal_percentile": 0.60, "sharpe_1": 0.20},
+    # 构建引擎配置文件（模拟 calibrate 模式输出）
+    config = {
+        "meta": {"generated_at": "2026-05-06T18:00:00", "symbol": "000001.SZ", "training_days": 20},
+        "engine": {
+            "intraday_signals": ["ma_cross", "macd_cross", "super_trend", "golden_cross"],
+            "minute_signals": [],
+            "signal_weights": {
+                "ma_cross": 1.5, "macd_cross": 1.5, "super_trend": 1.5, "golden_cross": 1.5,
+            },
+            "per_signal_min_strength": {
+                "golden_cross": 0.19, "ma_cross": 0.25, "super_trend": 0.21,
+            },
+        },
     }
+
+    tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False)
+    json.dump(config, tmp)
+    config_path = tmp.name
+    tmp.close()
 
     from analysis_v2.timing_engine import TimingEngine
 
-    engine = TimingEngine(
-        watchlist=["000001.SZ"],
-        calibration_data=calibration_data,
-    )
+    engine = TimingEngine(watchlist=["000001.SZ"], config_path=config_path)
+    os.unlink(config_path)
 
     print(f"  校准后日线信号数: {len(engine._intraday_signals)}")
     print(f"  校准后分钟信号数: {len(engine._minute_signals)}")
@@ -308,8 +397,7 @@ def demo_timing_engine():
     if engine._voter._per_signal_min_strength:
         print(f"  Per-signal thresholds:")
         for sig, thr in sorted(engine._voter._per_signal_min_strength.items()):
-            hr = calibration_data.get(sig, {}).get("hit_rate_1", 0)
-            print(f"    {sig:20s}: min_strength={thr:.2f}  (命中率={hr:.0%})")
+            print(f"    {sig:20s}: min_strength={thr:.2f}")
 
 
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
@@ -329,6 +417,7 @@ def main():
     demo_position(decision)
     demo_sqlite()
     demo_regime()
+    demo_signal_accumulation()
     demo_timing_engine()
 
     print("\n" + "=" * 60)
@@ -337,7 +426,8 @@ def main():
     print("                      → Voting (per-signal threshold)")
     print("                      → Decision → PositionMonitor")
     print("                      → OutputBus (SQLite)")
-    print("                      + MarketRegime 过滤")
+    print("                      + MarketRegime 过滤 (真实检测)")
+    print("                      + SignalAccumulator 可选累积")
     print("                      + TimingEngine 整合")
     print("=" * 60)
 

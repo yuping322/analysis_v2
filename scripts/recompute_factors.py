@@ -10,7 +10,8 @@ import os
 import sys
 import time
 from datetime import datetime
-from multiprocessing import Pool
+import multiprocessing as _mp
+Pool = _mp.get_context("spawn").Pool
 from pathlib import Path
 
 import duckdb

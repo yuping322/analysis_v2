@@ -10,6 +10,7 @@ from .orchestrator import SignalOrchestrator, SignalResult
 from .voting import VotingAggregator, VoteSummary, TradingDecision
 from .cross_validator import CrossValidator, ResonanceResult
 from .position_monitor import PositionMonitor, Position, PositionUpdate
+from .signal_accumulator import SignalAccumulator
 from .formatter import OutputFormatter
 from .output import OutputBus, OutputEvent, PrintHandler, JSONHandler
 from .runner import EngineRunner, TimerTrigger, BarTrigger, ReplayTrigger, TriggerEvent
@@ -44,6 +45,7 @@ __all__ = [
     "VotingAggregator", "VoteSummary", "TradingDecision",
     "CrossValidator", "ResonanceResult",
     "PositionMonitor", "Position", "PositionUpdate",
+    "SignalAccumulator",
     "OutputFormatter",
     "OutputBus", "OutputEvent", "PrintHandler", "JSONHandler",
     "EngineRunner", "TimerTrigger", "BarTrigger", "ReplayTrigger", "TriggerEvent",

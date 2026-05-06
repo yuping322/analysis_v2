@@ -36,11 +36,10 @@ def run_demo(mode: str = "auto", duration: int = 30):
         mode: "auto" = try real, fallback to sim. "sim" = simulated only.
         duration: How many seconds to run (real mode only).
     """
-    from ..data.mootdx_adapter import MootdxDataSource
+    from ..data.abstract_data_source import DataSourceContext
     from .tick_buffer import TickBuffer
     from .bar_builder import BarBuilder
     from .signal_runner import RealtimeSignalRunner, HybridDataSource
-    from ..data.abstract_data_source import DataSourceContext
 
     symbols = ["000001", "600036"]
     stats = {"tick_count": 0, "bar_count": 0, "start_time": time.time()}
@@ -59,8 +58,8 @@ def run_demo(mode: str = "auto", duration: int = 30):
     bar_builder.on_bar_completed = on_bar
 
     # --- Data source ---
-    print(f"🚀 Initializing MootdxDataSource...")
-    ds = MootdxDataSource(
+    print(f"🚀 Initializing realtime data source...")
+    ds = DataSourceContext.create_realtime_source(
         bestip=False,
         timeout=8,
         multithread=False,
@@ -173,12 +172,12 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
     Returns:
         统计信息 dict
     """
-    from ..data.mootdx_adapter import MootdxDataSource
+    from ..data.abstract_data_source import DataSourceContext
     from .tick_buffer import TickBuffer
     from .bar_builder import BarBuilder
     from .types import TickEvent
 
-    ds = MootdxDataSource(
+    ds = DataSourceContext.create_realtime_source(
         bestip=False, timeout=8, multithread=False,
         server=("110.41.147.114", 7709),
     )

@@ -26,7 +26,6 @@ from analysis_v2.ml.v3.common.config import DailyConfig, DEFAULT_DAILY_CONFIG
 from analysis_v2.ml.v3.common.schema import validate_required_columns
 from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics, compute_ic_series
 from analysis_v2.ml.v3.evaluation.report_daily import generate_daily_report, print_report_summary
-from analysis_v2.ml.v3.evaluation.stability import year_by_year_analysis
 from analysis_v2.ml.v3.ml.model_inference import score_cross_section
 from analysis_v2.ml.v3.portfolio.optimizer import build_long_only_portfolio
 from analysis_v2.ml.v3.portfolio.rebalance import apply_min_holding_period, generate_rebalance_plan

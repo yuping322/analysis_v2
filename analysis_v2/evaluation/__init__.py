@@ -52,6 +52,7 @@ from .types import (
     FactorMetadata,
     FactorScore,
     FDRResult,
+    FeatureStability,
     GroupReturnResult,
     ICResult,
     ICType,

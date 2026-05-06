@@ -85,6 +85,9 @@ def single_factor_backtest(
     gen = signal_generator or _DEFAULT_SIGNAL_GENERATOR
     long_entries, short_entries = gen.generate(factor_wide, n_quantiles, direction)
 
+    if not long_entries.values.any():
+        return _empty_result("no entries generated")
+
     pf = _build_portfolio(close, long_entries, short_entries, initial_capital, commission, slippage, size)
 
     equity = pf.value()
@@ -102,7 +105,7 @@ def single_factor_backtest(
     equity_list = equity.tolist() if hasattr(equity, "tolist") else list(equity)
     equity_dates = [str(d.date()) if hasattr(d, "date") else str(d) for d in equity.index] if hasattr(equity, "index") else []
 
-    return BacktestResult(
+    result = BacktestResult(
         monitoring_alerts=alerts,
         total_return=core_metrics["total_return"],
         annual_return=core_metrics["annual_return"],
@@ -114,32 +117,6 @@ def single_factor_backtest(
         volatility=core_metrics["volatility"],
         calmar_ratio=core_metrics["calmar"],
         metrics={k: float(v) for k, v in stats.items() if isinstance(v, (int, float))} if hasattr(stats, "items") else {},
-        benchmark_returns=benchmark.tolist() if benchmark is not None else [],
-        alpha=bm_result.alpha,
-        beta=bm_result.beta,
-        information_ratio=bm_result.information_ratio,
-        tracking_error=bm_result.tracking_error,
-        up_capture=bm_result.up_capture,
-        down_capture=bm_result.down_capture,
-        treynor_ratio=bm_result.treynor_ratio,
-        relative_drawdown=bm_result.relative_drawdown,
-        monthly_returns=pb.monthly_returns.to_dict() if not pb.monthly_returns.empty else {},
-        yearly_returns=pb.yearly_returns.to_dict() if not pb.yearly_returns.empty else {},
-        monthly_win_rate=pb.monthly_win_rate,
-        best_month=list(pb.best_month) if pb.best_month[0] else ("", 0.0),
-        worst_month=list(pb.worst_month) if pb.worst_month[0] else ("", 0.0),
-        rolling_sharpe=rm.rolling_sharpe.dropna().tolist(),
-        rolling_volatility=rm.rolling_volatility.dropna().tolist(),
-        rolling_drawdown=rm.rolling_drawdown.dropna().tolist(),
-        rolling_win_rate=rm.rolling_win_rate.dropna().tolist(),
-        rolling_dates=[str(d.date()) for d in rm.rolling_sharpe.dropna().index] if hasattr(rm.rolling_sharpe, "index") else [],
-        trade_analysis=trade_analysis_result.to_dict() if trade_analysis_result else {},
-        sharpe_ci_lower=sig.sharpe_ci[0] if sig else 0.0,
-        sharpe_ci_upper=sig.sharpe_ci[1] if sig else 0.0,
-        annual_return_ci_lower=sig.annual_return_ci[0] if sig else 0.0,
-        annual_return_ci_upper=sig.annual_return_ci[1] if sig else 0.0,
-        return_t_stat=sig.return_t_stat if sig else 0.0,
-        return_p_value=sig.return_p_value if sig else 0.0,
         backtest_id=hash(f"{factor_name}_{datetime.now().isoformat()}") % 10 ** 16,
         timestamp=datetime.now().isoformat(timespec="seconds"),
         run_config={
@@ -153,6 +130,34 @@ def single_factor_backtest(
         },
         equity_dates=equity_dates,
     )
+
+    result.benchmark_returns = benchmark.tolist() if benchmark is not None else []
+    result.alpha = bm_result.alpha
+    result.beta = bm_result.beta
+    result.information_ratio = bm_result.information_ratio
+    result.tracking_error = bm_result.tracking_error
+    result.up_capture = bm_result.up_capture
+    result.down_capture = bm_result.down_capture
+    result.treynor_ratio = bm_result.treynor_ratio
+    result.relative_drawdown = bm_result.relative_drawdown
+    result.monthly_returns = pb.monthly_returns.to_dict() if not pb.monthly_returns.empty else {}
+    result.yearly_returns = pb.yearly_returns.to_dict() if not pb.yearly_returns.empty else {}
+    result.monthly_win_rate = pb.monthly_win_rate
+    result.best_month = list(pb.best_month) if pb.best_month[0] else ("", 0.0)
+    result.worst_month = list(pb.worst_month) if pb.worst_month[0] else ("", 0.0)
+    result.rolling_sharpe = rm.rolling_sharpe.dropna().tolist()
+    result.rolling_volatility = rm.rolling_volatility.dropna().tolist()
+    result.rolling_drawdown = rm.rolling_drawdown.dropna().tolist()
+    result.rolling_win_rate = rm.rolling_win_rate.dropna().tolist()
+    result.rolling_dates = [str(d.date()) for d in rm.rolling_sharpe.dropna().index] if hasattr(rm.rolling_sharpe, "index") else []
+    result.trade_analysis = trade_analysis_result.to_dict() if trade_analysis_result else {}
+    result.sharpe_ci_lower = sig.sharpe_ci[0] if sig else 0.0
+    result.sharpe_ci_upper = sig.sharpe_ci[1] if sig else 0.0
+    result.annual_return_ci_lower = sig.annual_return_ci[0] if sig else 0.0
+    result.annual_return_ci_upper = sig.annual_return_ci[1] if sig else 0.0
+    result.return_t_stat = sig.return_t_stat if sig else 0.0
+    result.return_p_value = sig.return_p_value if sig else 0.0
+    return result
 
 
 def _build_portfolio(

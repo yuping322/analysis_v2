@@ -747,24 +747,21 @@ class FactorRegistry:
         """
         results = {}
         errors = []
-        err_lock = threading.Lock()
-        from ..data.abstract_data_source import DataSourceContext
-        _main_ds = DataSourceContext.get_data_source()
-
-        def _factor_job(name: str):
+        for name in names:
             try:
-                DataSourceContext.set_data_source(_main_ds)
-                return name, cls.compute_batch(name, symbols, end_date=end_date, **kwargs), None
+                results[name] = cls.compute_batch(
+                    name, symbols, end_date=end_date, **kwargs
+                )
             except Exception as e:
-                with err_lock:
+                logger.warning(
+                    "Factor '%s' compute failed for symbols=%s, end_date=%s",
+                    name,
+                    symbols,
+                    end_date,
+                )
+                results[name] = pd.DataFrame()
+                if collect_errors:
                     errors.append({"factor": name, "symbol": "ALL", "error": str(e)})
-                return name, pd.DataFrame(), e
-
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            futures = {ex.submit(_factor_job, n): n for n in names}
-            for fut in as_completed(futures):
-                name, result, _ = fut.result()
-                results[name] = result
 
         if collect_errors:
             return {"results": results, "errors": errors}

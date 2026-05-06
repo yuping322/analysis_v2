@@ -1359,7 +1359,11 @@ class DataSourceContext:
         ds = getattr(cls._local, '_data_source', None)
         if ds is not None:
             return ds
-        # 子线程首次访问时自动创建一份默认源
+        # 子线程首次访问时使用主线程设置的全局默认源
+        if cls._global_default is not None:
+            cls._local._data_source = cls._global_default
+            return cls._local._data_source
+        # 无默认源时自动创建一份 AutoDataSource
         from ..data.router import AutoDataSource
         cls._local._data_source = AutoDataSource()
         return cls._local._data_source
@@ -1368,6 +1372,34 @@ class DataSourceContext:
     def reset(cls) -> None:
         if hasattr(cls._local, '_data_source'):
             del cls._local._data_source
+
+    @classmethod
+    def create_realtime_source(cls, source: str = "mootdx", **kwargs):
+        """创建支持实时行情的数据源实例。
+
+        Args:
+            source: 数据源名称（当前仅 "mootdx" 支持）
+            **kwargs: 传递给构造函数的参数
+
+        Returns:
+            实现了 RealTimeMixin 的数据源实例
+
+        Raises:
+            RuntimeError: 数据源不存在或不支持实时行情
+        """
+        if source == "mootdx":
+            from .mootdx_adapter import MootdxDataSource
+            ds = MootdxDataSource(**kwargs)
+        else:
+            raise RuntimeError(
+                f"数据源 '{source}' 不存在或不支持实时行情。当前仅 'mootdx' 可用"
+            )
+
+        if not isinstance(ds, RealTimeMixin):
+            raise RuntimeError(
+                f"数据源 '{source}' 未实现 RealTimeMixin，无法提供实时行情"
+            )
+        return ds
 
     @classmethod
     @contextmanager

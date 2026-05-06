@@ -32,7 +32,7 @@ def step1_build_panel():
 
 def step2_evaluate_base(panel, base, ret):
     """评估所有基础因子"""
-    from analysis_v2.evaluation.ic_core import cross_sectional_ic, ic_mean, ic_ir
+    from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean, ic_ir
 
     results = []
     for f in base:
@@ -51,7 +51,7 @@ def step2_evaluate_base(panel, base, ret):
 def step3_generate_and_evaluate(panel, base, ret):
     """FactorGenerator生成表达式 → 截面IC评估"""
     from analysis_v2.mining import FactorGenerator
-    from analysis_v2.evaluation.ic_core import cross_sectional_ic, ic_mean, ic_ir
+    from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean, ic_ir
 
     seed = [f for f in ["market_cap", "pe_ratio", "ma_10", "rsi_14", "vol_ma_20", "amount_ma_10"] if f in base]
     gen = FactorGenerator()

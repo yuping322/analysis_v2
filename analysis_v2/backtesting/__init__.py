@@ -122,6 +122,14 @@ from analysis_v2.backtesting.data_prep import (
     prepare_close,
     prepare_factor_wide,
 )
+from analysis_v2.backtesting.sparse_signal import SparseSignalGenerator, run_sparse_backtest
+from analysis_v2.backtesting.sparse_analysis import (
+    analyze_signal_frequency,
+    compare_signal_days_ic,
+    decompose_signal_timing,
+    analyze_sparse_backtest,
+    SparseBacktestAnalysis,
+)
 
 __all__ = [
     # Backtesting engine
@@ -221,4 +229,12 @@ __all__ = [
     "prepare_factor_wide",
     "extract_close_from_ohlcv",
     "align_data",
+    # Sparse signal backtesting
+    "SparseSignalGenerator",
+    "run_sparse_backtest",
+    "analyze_signal_frequency",
+    "compare_signal_days_ic",
+    "decompose_signal_timing",
+    "analyze_sparse_backtest",
+    "SparseBacktestAnalysis",
 ]

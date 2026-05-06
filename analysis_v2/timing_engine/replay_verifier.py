@@ -343,8 +343,8 @@ class ReplayVerifier:
 
     def _create_tick_client(self):
         """仅用于获取逐笔成交数据。"""
-        from ..data.mootdx_adapter import MootdxDataSource
-        return MootdxDataSource(
+        from ..data.abstract_data_source import DataSourceContext
+        return DataSourceContext.create_realtime_source(
             bestip=False, timeout=8, multithread=False,
             server=("110.41.147.114", 7709),
         )

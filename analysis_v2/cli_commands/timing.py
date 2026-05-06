@@ -210,14 +210,13 @@ def _cmd_live(args: argparse.Namespace) -> int:
     )
 
     if args.trigger == "realtime":
-        from analysis_v2.data.mootdx_adapter import MootdxDataSource
         lc = LiveConfig(
             bestip=not args.no_bestip, timeout=args.realtime_timeout,
             server_host=args.realtime_server, server_port=args.realtime_port,
             enable_pre_market=not args.no_pre_market,
             enable_after_hours=not args.no_after_hours,
         )
-        ds = MootdxDataSource(bestip=lc.bestip, timeout=lc.timeout, multithread=lc.multithread,
+        ds = DataSourceContext.create_realtime_source(bestip=lc.bestip, timeout=lc.timeout, multithread=lc.multithread,
                               server=(lc.server_host, lc.server_port) if lc.server_host else None)
         if not ds.is_available():
             print("[ERROR] 通达信数据源不可用", file=sys.stderr)
