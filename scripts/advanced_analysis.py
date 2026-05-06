@@ -70,7 +70,11 @@ pe = pe[pe.columns.intersection(top)]; mc = mc[mc.columns.intersection(top)]
 rets = rets[rets.columns.intersection(top)]
 logger.info(f"Data: {len(c)} days x {c.shape[1]} stocks")
 
-# ── Compute 13 diverse factors ──
+# ── Train/Test split ──
+SPLIT_DATE = '2024-01-01'
+logger.info(f"Train: before {SPLIT_DATE} | Test: from {SPLIT_DATE}")
+
+# ── Compute 13 diverse factors (full data for warm-up) ──
 def build_factors(c, o, h, l, v, a, rets, pe, mc):
     return {
         'size': np.log(mc).fillna(0),
@@ -90,27 +94,34 @@ def build_factors(c, o, h, l, v, a, rets, pe, mc):
 
 logger.info("Computing 13 factors...")
 factors = build_factors(c, o, h, l, v, a, rets, pe, mc)
-rp = build_returns_panel(c, periods=[1])
+rp_full = build_returns_panel(c, periods=[1])
 qg = QualityGate({'min_periods': 10, 'groups': 5})
-results = {}
-for name, fp in factors.items():
+
+def _eval(name, fp, rp):
     if isinstance(fp, pd.Series): fp = fp.to_frame()
     fpc = fp.iloc[60:].dropna(axis=1, thresh=len(fp)//3)
-    if fpc.shape[1] < 50: continue
-    rpa = {1: rp[1].reindex(index=fpc.index, columns=fpc.columns)}
+    if fpc.shape[1] < 50 or len(fpc) < 20: return None
     try:
-        results[name] = qg.validate_factor(fpc, rpa, factor_name=name)
+        return qg.validate_factor(fpc, {1: rp[1].reindex(index=fpc.index, columns=fpc.columns)}, factor_name=name)
     except Exception as e:
-        logger.warning(f'{name}: {e}')
+        logger.warning(f'{name}: {e}'); return None
 
-names = sorted(results.keys())
+train_res, test_res = {}, {}
+for name, fp in factors.items():
+    tr = _eval(f'{name}_tr', fp.loc[fp.index < SPLIT_DATE], rp_full)
+    if tr is not None: train_res[name] = tr
+    te = _eval(f'{name}_te', fp.loc[fp.index >= SPLIT_DATE], rp_full)
+    if te is not None: test_res[name] = te
 
-# ── 1. Correlation matrix ──
+names = sorted(train_res.keys())
+logger.info(f"Train-period factors: {len(names)}")
+
+# ── 1. Correlation matrix (train IC) ──
 logger.info("Correlation matrix...")
-ic_series = {n: results[n].ic_analysis.rolling_ic for n in names if hasattr(results[n], 'ic_analysis')}
-cm = pd.DataFrame(ic_series).corr(method='spearman')
+ic_s = {n: train_res[n].ic_analysis.rolling_ic for n in names if hasattr(train_res[n], 'ic_analysis')}
+cm = pd.DataFrame(ic_s).corr(method='spearman')
 print('\n' + '='*60)
-print('IC CORRELATION MATRIX')
+print('IC CORRELATION MATRIX (TRAIN)')
 print('='*60)
 print(cm.round(3).to_string())
 print('\nREDUNDANT (|r|>0.7):')
@@ -119,129 +130,120 @@ for i, n1 in enumerate(names):
     for n2 in names[i+1:]:
         if n2 not in cm.columns: continue
         rv = cm.loc[n1, n2]
-        if abs(rv) > 0.7:
-            print(f'  {n1:12s} ~ {n2:12s}  r={rv:.3f}')
+        if abs(rv) > 0.7: print(f'  {n1:12s} ~ {n2:12s}  r={rv:.3f}')
 
-# ── 2. Composite ──
-logger.info("Multi-factor composite...")
+# ── 2. Composite (train→test OOS) ──
+logger.info("Multi-factor composite (train→test)...")
 def xz(df):
     return df.subtract(df.mean(axis=1), axis=0).div(df.std(axis=1).replace(0,np.nan), axis=0).fillna(0)
 
 def _dir(n):
-    return np.sign(results[n].ic_analysis.ic_mean)
+    return np.sign(train_res[n].ic_analysis.ic_mean)
 
 sel = []
 for n in sorted(names):
-    ic = results[n].ic_analysis.ic_mean
+    ic = train_res[n].ic_analysis.ic_mean
     if abs(ic) < IC_MIN: continue
-    redundant = False
-    for s in sel:
-        if n in cm.index and s in cm.columns and abs(cm.loc[n, s]) > REDUNDANCY_CORR:
-            redundant = True; break
-    if not redundant:
-        sel.append(n)
+    redundant = any(n in cm.index and s in cm.columns and abs(cm.loc[n, s]) > REDUNDANCY_CORR for s in sel)
+    if not redundant: sel.append(n)
 logger.info(f"Selected {len(sel)}: {sel}")
 
-z_sum = None
-for n in sel:
+def _z_align(n):
     fp = factors[n] if isinstance(factors[n], pd.DataFrame) else factors[n].to_frame()
-    z = xz(fp).reindex(index=c.index, columns=c.columns).fillna(0) * _dir(n)
-    z_sum = z.copy() if z_sum is None else z_sum.loc[z.index.intersection(z_sum.index), z.columns.intersection(z_sum.columns)] + z.loc[z.index.intersection(z_sum.index), z.columns.intersection(z_sum.columns)]
+    return xz(fp).reindex(index=c.index, columns=c.columns).fillna(0)
+
 composites = {}
-composites['ew_zscore'] = z_sum / len(sel)
 
-top3 = sorted(sel, key=lambda n: abs(results[n].ic_analysis.ic_mean), reverse=True)[:3]
-logger.info(f"Top3: {top3}")
-z3 = None
-for n in top3:
-    fp = factors[n] if isinstance(factors[n], pd.DataFrame) else factors[n].to_frame()
-    z = xz(fp).reindex(index=c.index, columns=c.columns).fillna(0) * _dir(n)
-    z3 = z.copy() if z3 is None else z3.loc[z.index.intersection(z3.index), z.columns.intersection(z3.columns)] + z.loc[z.index.intersection(z3.index), z.columns.intersection(z3.columns)]
-composites['top3_zscore'] = z3 / len(top3)
-
-ir_w = {}
+# EW
+z = None
 for n in sel:
-    ir = abs(results[n].ic_analysis.ic_ir)
-    if not np.isnan(ir) and ir > 0: ir_w[n] = ir
-total = sum(ir_w.values())
-if total > 0:
-    zw = None
-    for n, w in ir_w.items():
-        fp = factors[n] if isinstance(factors[n], pd.DataFrame) else factors[n].to_frame()
-        z = (xz(fp).reindex(index=c.index, columns=c.columns).fillna(0) * _dir(n)) * w
-        zw = z.copy() if zw is None else zw.loc[z.index.intersection(zw.index), z.columns.intersection(zw.columns)] + z.loc[z.index.intersection(zw.index), z.columns.intersection(zw.columns)]
-    composites['icir_zscore'] = zw / total
+    zs = _z_align(n) * _dir(n)
+    z = zs if z is None else z.loc[z.index.intersection(zs.index), z.columns.intersection(zs.columns)] + zs.loc[z.index.intersection(z.index), z.columns.intersection(z.columns)]
+composites['ew_zscore'] = z / len(sel)
 
-rp = build_returns_panel(c, periods=[1])
-qg = QualityGate({'min_periods': 10, 'groups': 5})
+# Top3
+top3 = sorted(sel, key=lambda n: abs(train_res[n].ic_analysis.ic_mean), reverse=True)[:3]
+z = None
+for n in top3:
+    zs = _z_align(n) * _dir(n)
+    z = zs if z is None else z.loc[z.index.intersection(zs.index), z.columns.intersection(zs.columns)] + zs.loc[z.index.intersection(z.index), z.columns.intersection(z.columns)]
+composites['top3_zscore'] = z / len(top3)
+
+# ICIR-weighted
+ir_w = {n: abs(train_res[n].ic_analysis.ic_ir) for n in sel if not np.isnan(abs(train_res[n].ic_analysis.ic_ir)) and abs(train_res[n].ic_analysis.ic_ir) > 0}
+if ir_w:
+    t = sum(ir_w.values()); z = None
+    for n, w in ir_w.items():
+        zs = _z_align(n) * _dir(n) * w
+        z = zs if z is None else z.loc[z.index.intersection(zs.index), z.columns.intersection(zs.columns)] + zs.loc[z.index.intersection(z.index), z.columns.intersection(z.columns)]
+    composites['icir_zscore'] = z / t
+
+# Evaluate composites on train + test
 for cn, cd in composites.items():
     fc = cd.iloc[10:].dropna(axis=1, thresh=len(cd)//3)
     if fc.shape[1] < 50 or len(fc) < 20: continue
-    try:
-        results[cn] = qg.validate_factor(fc, {1: rp[1].reindex(index=fc.index, columns=fc.columns)}, factor_name=cn)
-    except Exception as e:
-        logger.warning(f'{cn}: {e}')
+    tr = _eval(f'{cn}_tr', fc.loc[fc.index < SPLIT_DATE], rp_full)
+    te = _eval(f'{cn}_te', fc.loc[fc.index >= SPLIT_DATE], rp_full)
+    if tr: train_res[cn] = tr
+    if te: test_res[cn] = te
 
-# ── 3. Final ranking ──
-print('\n' + '='*60)
-print('FINAL RANKING')
-print('='*60)
-all_n = [n for n in list(composites.keys()) + names if n in results]
-scores = FactorScorer().score_batch({k: results[k] for k in all_n})
-cols = ['factor_name','total_score','grade','ic','ir','spread','stability','capacity']
-print(scores[[c for c in cols if c in scores.columns]].to_string())
+# ── 3. Train vs Test comparison ──
+print('\n' + '='*80)
+print('TRAIN vs TEST IC COMPARISON')
+print('='*80)
+all_n = [n for n in names + list(composites.keys()) if n in train_res and n in test_res]
+rows = []
+for n in all_n:
+    tr_ic = train_res[n].ic_analysis.ic_mean; te_ic = test_res[n].ic_analysis.ic_mean
+    tr_ir = train_res[n].ic_analysis.ic_ir; te_ir = test_res[n].ic_analysis.ic_ir
+    rows.append({'n': n, 'tr_ic': tr_ic, 'te_ic': te_ic, 'tr_ir': tr_ir, 'te_ir': te_ir})
+comp = pd.DataFrame(rows).sort_values('te_ic', ascending=False)
+print(f"{'Factor':16s} {'TrainIC':>8s} {'TestIC':>8s} {'TrainIR':>8s} {'TestIR':>8s}")
+for _, r in comp.iterrows():
+    print(f"{r['n']:16s} {r['tr_ic']:8.4f} {r['te_ic']:8.4f} {r['tr_ir']:8.2f} {r['te_ir']:8.2f}")
 
-# ── 4. Walk-Forward ──
+# ── 4. Walk-Forward (train only, single-factor only) ──
 print('\n' + '='*60)
-print('WALK-FORWARD MULTI-WINDOW IC')
+print('WALK-FORWARD MULTI-WINDOW (TRAIN)')
 print('='*60)
 wf = {}
-for n in all_n:
-    ic = results[n].ic_analysis.rolling_ic
+for n in names:
+    ic = train_res[n].ic_analysis.rolling_ic
     if len(ic) < max(WF_WINDOWS): continue
     stats = {'mean': ic.mean()}
     for win in WF_WINDOWS:
         w = [ic.iloc[i:i+win].mean() for i in range(0, len(ic)-win, WF_STEP)]
         if not w: continue
         s = pd.Series(w)
-        stats.update({
-            f'wf{win}_mean': s.mean(),
-            f'wf{win}_std': s.std(),
-            f'wf{win}_pos': (s>0).mean(),
-            f'wf{win}_stab': 1 - s.std() / max(abs(s.mean()), 0.001),
-        })
+        stats.update({f'wf{win}_mean': s.mean(), f'wf{win}_std': s.std(), f'wf{win}_pos': (s>0).mean(), f'wf{win}_stab': 1 - s.std()/max(abs(s.mean()),0.001)})
     wf[n] = stats
-
 wf_df = pd.DataFrame(wf).T
 agg = pd.DataFrame(index=wf_df.index)
 agg['mean'] = wf_df['mean']
 for win in WF_WINDOWS:
-    col = f'wf{win}_mean'
-    if col in wf_df.columns:
-        agg[f'm{win}'] = wf_df[col]
-agg['wf_mean'] = agg[[c for c in agg.columns if c.startswith('m')]].mean(axis=1)
-agg['wf_stab'] = wf_df[[f'wf{w}_stab' for w in WF_WINDOWS if f'wf{w}_stab' in wf_df.columns]].mean(axis=1)
-agg['wf_pos'] = wf_df[[f'wf{w}_pos' for w in WF_WINDOWS if f'wf{w}_pos' in wf_df.columns]].mean(axis=1)
+    c = f'wf{win}_mean'
+    if c in wf_df.columns: agg[f'm{win}'] = wf_df[c]
+agg['wf_mean'] = agg[[c for c in agg.columns if c.startswith('m')]].mean(1)
+agg['wf_stab'] = wf_df[[f'wf{w}_stab' for w in WF_WINDOWS if f'wf{w}_stab' in wf_df.columns]].mean(1)
+agg['wf_pos'] = wf_df[[f'wf{w}_pos' for w in WF_WINDOWS if f'wf{w}_pos' in wf_df.columns]].mean(1)
 agg = agg.sort_values('wf_mean', ascending=False)
 agg.to_csv(f'{OUT}/walk_forward.csv')
-
-print(f"{'Factor':15s} {'Mean':>7s} {'WMean':>7s} {'Stab':>7s} {'pos%':>5s}", end='')
-for win in WF_WINDOWS:
-    print(f" {'m'+str(win):>7s}", end='')
+print(f"{'Factor':15s} {'MeanIC':>7s} {'WF_IC':>7s} {'Stab':>7s} {'pos%':>5s}", end='')
+for win in WF_WINDOWS: print(f" {'m'+str(win):>7s}", end='')
 print()
 for n, r in agg.head(20).iterrows():
     print(f"{n:15s} {r['mean']:7.4f} {r['wf_mean']:7.4f} {r['wf_stab']:7.2f} {r['wf_pos']:5.0%}", end='')
     for win in WF_WINDOWS:
-        col = f'm{win}'
-        print(f" {r.get(col,0):7.4f}", end='') if col in r else None
+        c = f'm{win}'
+        if c in r: print(f" {r[c]:7.4f}", end='')
     print()
 
 fig, ax = plt.subplots(figsize=(14, 6))
 for n in agg.head(5).index:
-    s = results[n].ic_analysis.rolling_ic.rolling(60).mean().dropna()
+    s = train_res[n].ic_analysis.rolling_ic.rolling(60).mean().dropna()
     ax.plot(s.index, s.values, label=n, alpha=0.7)
 ax.axhline(0, color='black', lw=0.5)
-ax.set_title('Rolling 60d IC (Top 5)'); ax.set_ylabel('IC'); ax.legend()
+ax.set_title('Rolling 60d IC - Train (Top 5)'); ax.set_ylabel('IC'); ax.legend()
 fig.tight_layout(); fig.savefig(f'{OUT}/wf_ic.png', dpi=150); plt.close(fig)
 
 print(f'\nResults in {OUT}/')

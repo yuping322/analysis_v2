@@ -103,23 +103,41 @@ from .evaluation import (
     quantize_factor,
 )
 
+# 时序评分
+from .evaluation.temporal_scoring import (
+    TemporalScoreConfig, FactorScore, CompositeScoreResult,
+    percentile_normalize, zscore_normalize, compute_temporal_score,
+)
+
 # 回测引擎 (可选依赖: vectorbt)
 try:
     from .backtesting import (
         single_factor_backtest, multi_factor_backtest, compare_strategies,
-        BacktestMetrics, BacktestResult,
+        strategies_to_dataframe, run_batch_backtest, BatchResult,
+        BacktestMetrics, BacktestResult, PeriodBreakdown, RollingMetrics,
+        calculate_metrics, calculate_period_breakdown, calculate_rolling_metrics,
+        RoundTrip, TradeAnalysisResult, rebuild_round_trips, analyze_trades,
+        SignificanceResult, bootstrap_sharpe_ci, bootstrap_annual_return_ci,
+        calculate_significance, sensitivity_analysis,
+        BacktestValidator, ValidationError,
+        PositionAnalysisResult, analyze_positions_from_trades, compute_holdings_snapshot,
     )
 except ImportError:
     pass
 
 # 因子挖掘 (可选依赖: DEAP)
 try:
-    from .mining import GeneticMiner, mine_and_evaluate, mine_with_fdr
+    from .mining import (
+        GeneticMiner, RobustGeneticMiner, FactorGenerator,
+        mine_and_evaluate, mine_with_fdr,
+        run_mining_pipeline, search_and_promote,
+        ChampionRegistry, ChampionFactor,
+        detect_regime, evaluate_ic, discover_recent_factors, dedup_by_correlation,
+        evaluate_mined_factors, WalkForwardEvalResult,
+        build_factor_panel,
+    )
 except ImportError:
     pass
-
-# 因子生成器
-from .mining import FactorGenerator
 
 # 通达信公式编译器
 from .formula.compiler import compile_formula, validate_formula, get_available_functions
@@ -129,12 +147,35 @@ from .formula.compute import compute_formula
 from .portfolio import (
     calculate_industry_exposure, calculate_factor_exposure,
     optimize_weights, calculate_concentration,
+    calculate_shannon_entropy, calculate_gini_coefficient,
+    calculate_industry_rotation, calculate_diversification_metrics,
+    StructureEvolution, calculate_hhi_time_series, calculate_structure_evolution,
+    OptimizationConstraints, OptimizationResult,
+    mean_variance_optimization, risk_parity_optimization,
+    black_litterman_optimization, compute_efficient_frontier,
+    RebalancingConfig, RebalancingTrade, RebalancingResult,
+    calculate_rebalancing_trades, apply_rebalancing_schedule, threshold_rebalance,
+    RiskDecomposition, StressTestResult,
+    decompose_risk, factor_risk_decomposition, run_stress_test, monte_carlo_var,
+    equal_weights, normalize_weight_scores, inverse_volatility_weights, inverse_covariance_weights,
 )
 
 # 策略系统
 from .strategies import (
     BaseStrategy, EqualWeightStrategy, MarketCapWeightStrategy,
     MomentumStrategy, MeanReversionStrategy,
+    MultiFactorLayeredStrategy, RegimeAwareStrategy, SignalTimingStrategy, TopKRankStrategy,
+    StrategyRegistry, StrategyMetadata,
+    SearchConfig, SearchResult, random_search, forward_selection, enumerate_templates,
+    FactorProfile, ProfileManager, profile_to_strategy,
+)
+
+# 可视化
+from .visualization import (
+    plot_ic_timeseries, plot_ic_decay, plot_group_returns,
+    plot_correlation_heatmap, plot_factor_radar, plot_equity_curve,
+    plot_rolling_metrics, plot_ic_distribution,
+    FactorTearSheet, generate_mining_report, generate_comparison_report, generate_full_report,
 )
 
 __all__ = [
@@ -155,70 +196,65 @@ __all__ = [
     # 指标模块
     "indicators",
     # 常用指标
-    "ma",
-    "ema",
-    "macd",
-    "boll",
-    "rsi",
-    "kdj",
-    "atr",
-    "volatility",
-    "obv",
-    "mfi",
-    "cross_up",
-    "cross_down",
-    "bias",
-    "roc",
-    "momentum",
-    "adx",
+    "ma", "ema", "macd", "boll", "rsi", "kdj", "atr", "volatility",
+    "obv", "mfi", "cross_up", "cross_down", "bias", "roc", "momentum", "adx",
     # 因子计算
     "FactorAPI",
     # 信号检测
     "SignalDetector",
     # 风控指标
-    "compute_volatility_summary",
-    "compute_drawdown",
-    "kelly_criterion",
+    "compute_volatility_summary", "compute_drawdown", "kelly_criterion",
     # 因子评估与分析
-    "Evaluator",
-    "EvaluationResult",
-    "FactorScorer",
-    "FactorSelector",
-    "QualityGate",
-    "FactorMonitor",
-    "FDRController",
-    "OverfittingDetector",
-    "FactorRegistry",
-    "create_tear_sheet",
-    "create_summary_table",
-    "ic_half_life",
-    "align_panels",
+    "Evaluator", "EvaluationResult", "FactorScorer", "FactorSelector",
+    "QualityGate", "FactorMonitor", "FDRController", "OverfittingDetector",
+    "FactorRegistry", "create_tear_sheet", "create_summary_table",
+    "ic_half_life", "align_panels",
+    # 时序评分
+    "TemporalScoreConfig", "FactorScore", "CompositeScoreResult",
+    "percentile_normalize", "zscore_normalize", "compute_temporal_score",
     # 回测引擎 (可选)
-    "single_factor_backtest",
-    "multi_factor_backtest",
-    "compare_strategies",
-    "BacktestMetrics",
-    "BacktestResult",
+    "single_factor_backtest", "multi_factor_backtest", "compare_strategies",
+    "strategies_to_dataframe", "run_batch_backtest", "BatchResult",
+    "BacktestMetrics", "BacktestResult", "PeriodBreakdown", "RollingMetrics",
+    "calculate_metrics", "calculate_period_breakdown", "calculate_rolling_metrics",
+    "RoundTrip", "TradeAnalysisResult", "rebuild_round_trips", "analyze_trades",
+    "SignificanceResult", "bootstrap_sharpe_ci", "bootstrap_annual_return_ci",
+    "calculate_significance", "sensitivity_analysis",
+    "BacktestValidator", "ValidationError",
+    "PositionAnalysisResult", "analyze_positions_from_trades", "compute_holdings_snapshot",
     # 因子挖掘 (可选)
-    "GeneticMiner",
-    "mine_and_evaluate",
-    "mine_with_fdr",
-    # 因子生成
-    "FactorGenerator",
+    "GeneticMiner", "RobustGeneticMiner", "FactorGenerator",
+    "mine_and_evaluate", "mine_with_fdr",
+    "run_mining_pipeline", "search_and_promote",
+    "ChampionRegistry", "ChampionFactor",
+    "detect_regime", "evaluate_ic", "discover_recent_factors", "dedup_by_correlation",
+    "evaluate_mined_factors", "WalkForwardEvalResult",
+    "build_factor_panel",
     # 公式编译器
-    "compile_formula",
-    "validate_formula",
-    "get_available_functions",
-    "compute_formula",
+    "compile_formula", "validate_formula", "get_available_functions", "compute_formula",
     # 组合分析
-    "calculate_industry_exposure",
-    "calculate_factor_exposure",
-    "optimize_weights",
-    "calculate_concentration",
+    "calculate_industry_exposure", "calculate_factor_exposure", "optimize_weights",
+    "calculate_concentration", "calculate_shannon_entropy", "calculate_gini_coefficient",
+    "calculate_industry_rotation", "calculate_diversification_metrics",
+    "StructureEvolution", "calculate_hhi_time_series", "calculate_structure_evolution",
+    "OptimizationConstraints", "OptimizationResult",
+    "mean_variance_optimization", "risk_parity_optimization",
+    "black_litterman_optimization", "compute_efficient_frontier",
+    "RebalancingConfig", "RebalancingTrade", "RebalancingResult",
+    "calculate_rebalancing_trades", "apply_rebalancing_schedule", "threshold_rebalance",
+    "RiskDecomposition", "StressTestResult",
+    "decompose_risk", "factor_risk_decomposition", "run_stress_test", "monte_carlo_var",
+    "equal_weights", "normalize_weight_scores", "inverse_volatility_weights", "inverse_covariance_weights",
     # 策略系统
-    "BaseStrategy",
-    "EqualWeightStrategy",
-    "MarketCapWeightStrategy",
-    "MomentumStrategy",
-    "MeanReversionStrategy",
+    "BaseStrategy", "EqualWeightStrategy", "MarketCapWeightStrategy",
+    "MomentumStrategy", "MeanReversionStrategy",
+    "MultiFactorLayeredStrategy", "RegimeAwareStrategy", "SignalTimingStrategy", "TopKRankStrategy",
+    "StrategyRegistry", "StrategyMetadata",
+    "SearchConfig", "SearchResult", "random_search", "forward_selection", "enumerate_templates",
+    "FactorProfile", "ProfileManager", "profile_to_strategy",
+    # 可视化
+    "plot_ic_timeseries", "plot_ic_decay", "plot_group_returns",
+    "plot_correlation_heatmap", "plot_factor_radar", "plot_equity_curve",
+    "plot_rolling_metrics", "plot_ic_distribution",
+    "FactorTearSheet", "generate_mining_report", "generate_comparison_report", "generate_full_report",
 ]

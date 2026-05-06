@@ -109,8 +109,8 @@ class DownsideRiskFactor(FactorBase):
 
         returns = safe_divide(df["close"], df["close"].shift(1))
         with np.errstate(divide="ignore", invalid="ignore"):
-            returns = np.where(returns > 0, np.log(returns), np.nan)
-        returns = pd.Series(returns, index=df.index)
+            log_returns = np.log(returns)
+        returns = pd.Series(log_returns, index=df.index)
 
         def _downside_std(x):
             negative = x[x < 0]
@@ -143,8 +143,8 @@ class VaR95_20Factor(FactorBase):
 
         returns = safe_divide(df["close"], df["close"].shift(1))
         with np.errstate(divide="ignore", invalid="ignore"):
-            returns = np.where(returns > 0, np.log(returns), np.nan)
-        returns = pd.Series(returns, index=df.index)
+            log_returns = np.log(returns)
+        returns = pd.Series(log_returns, index=df.index)
         
         def _safe_quantile(x):
             valid = x[~pd.isna(x)]

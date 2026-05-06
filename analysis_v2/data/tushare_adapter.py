@@ -158,6 +158,9 @@ class TushareDataSource(AbstractDataSource):
             for col in ["open", "high", "low", "close", "volume", "amount"]:
                 if col in df.columns:
                     df[col] = pd.to_numeric(df[col], errors="coerce")
+            # Tushare 的 amount 单位为千元，统一转换为元
+            if "amount" in df.columns:
+                df["amount"] = df["amount"] * 1000
             if count is not None:
                 df = df.tail(count)
             return df

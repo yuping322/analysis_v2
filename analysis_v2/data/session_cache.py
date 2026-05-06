@@ -53,6 +53,14 @@ class SessionDataSource:
         self._ds = base_ds
         self._daily: Dict[str, pd.DataFrame] = {}
         self._valuation: Dict[str, pd.DataFrame] = {}
+        self._finance_indicators: Dict[str, pd.DataFrame] = {}
+        self._money_flow: Dict[str, pd.DataFrame] = {}
+        self._north_holdings: Dict[str, pd.DataFrame] = {}
+        self._shareholder: Dict[str, pd.DataFrame] = {}
+        self._analyst_forecast: Dict[str, pd.DataFrame] = {}
+        self._financial_income: Dict[str, pd.DataFrame] = {}
+        self._financial_balance: Dict[str, pd.DataFrame] = {}
+        self._industry: Dict[str, dict] = {}
         self._end_date = end_date
 
         if hasattr(base_ds, "_manager") and hasattr(base_ds._manager, "base_dir"):
@@ -66,6 +74,7 @@ class SessionDataSource:
 
         self._preload_daily(symbols, lookback_start, end_date, max_daily_count)
         self._preload_valuation(symbols, lookback_start, end_date)
+        self._preload_raw_data(symbols, end_date, lookback_start)
 
     # ── 预加载 ────────────────────────────────────────────────────────
 
@@ -163,6 +172,131 @@ class SessionDataSource:
             df.memory_usage(deep=True).sum() / 1024 / 1024,
         )
 
+    @staticmethod
+    def _glob_all_files(base: str) -> list:
+        import glob
+        files = sorted(glob.glob(f"{base}/**/*.parquet", recursive=True))
+        return [f for f in files if "part_remaining" not in f]
+
+    @staticmethod
+    def _batch_query(paths_str: str, cols: str, table_alias: str,
+                     sym_filter: str, date_col: str, start: str, end: str,
+                     extra_where: str = "") -> pd.DataFrame:
+        sql = f"""SELECT {cols} FROM read_parquet([{paths_str}], hive_partitioning=true, union_by_name=true)
+                   WHERE {date_col} >= '{start}' AND {date_col} <= '{end}'
+                     AND symbol IN ({sym_filter}) {extra_where}
+                   ORDER BY symbol, {date_col}"""
+        con = duckdb.connect()
+        try:
+            return con.execute(sql).fetchdf()
+        finally:
+            con.close()
+
+    def _preload_raw_data(self, symbols, end_date, lookback_start):
+        sym_filter = self._symbol_filter(symbols)
+        base = self._base_dir
+
+        # finance_indicators: quarterly, single file, indexed by report_date
+        p = f"{base}/quarterly/finance_indicators"
+        if self._path_exists(p):
+            files = self._glob_all_files(p)
+            if files:
+                ps = ", ".join(f"'{x}'" for x in files)
+                df = self._batch_query(ps, "*", "fi", sym_filter, "report_date", lookback_start, end_date)
+                if not df.empty:
+                    for sym, g in df.groupby("symbol"):
+                        g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
+                        self._finance_indicators[str(sym)] = g
+
+        # money_flow: daily, partitioned by date
+        p = f"{base}/daily/money_flow"
+        if self._path_exists(p):
+            files = self._glob_all_files(p)
+            if files:
+                ps = ", ".join(f"'{x}'" for x in files)
+                df = self._batch_query(ps, "*", "mf", sym_filter, "date", lookback_start, end_date)
+                if not df.empty:
+                    for sym, g in df.groupby("symbol"):
+                        g = g.sort_values("date").set_index(pd.to_datetime(g["date"]))
+                        self._money_flow[str(sym)] = g
+
+        # north_holdings: daily, partitioned by date
+        p = f"{base}/daily/north_holdings"
+        if self._path_exists(p):
+            files = self._glob_all_files(p)
+            if files:
+                ps = ", ".join(f"'{x}'" for x in files)
+                df = self._batch_query(ps, "*", "nh", sym_filter, "date", lookback_start, end_date)
+                if not df.empty:
+                    for sym, g in df.groupby("symbol"):
+                        g = g.sort_values("date").set_index(pd.to_datetime(g["date"]))
+                        self._north_holdings[str(sym)] = g
+
+        # shareholder: quarterly
+        p = f"{base}/quarterly/shareholder"
+        if self._path_exists(p):
+            files = self._glob_all_files(p)
+            if files:
+                ps = ", ".join(f"'{x}'" for x in files)
+                df = self._batch_query(ps, "*", "sh", sym_filter, "report_date", lookback_start, end_date)
+                if not df.empty:
+                    for sym, g in df.groupby("symbol"):
+                        g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
+                        self._shareholder[str(sym)] = g
+
+        # analyst_forecast: quarterly, single file
+        p = f"{base}/quarterly/analyst_forecast"
+        if self._path_exists(p):
+            files = self._glob_all_files(p)
+            if files:
+                ps = ", ".join(f"'{x}'" for x in files)
+                df = self._batch_query(ps, "*", "af", sym_filter, "report_date", lookback_start, end_date)
+                if not df.empty:
+                    for sym, g in df.groupby("symbol"):
+                        g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
+                        self._analyst_forecast[str(sym)] = g
+
+        # financial_income / balance: quarterly (may be empty)
+        for tbl, cache in [("financial_income", "_financial_income"), ("financial_balance", "_financial_balance")]:
+            p = f"{base}/quarterly/{tbl}"
+            if self._path_exists(p):
+                files = self._glob_all_files(p)
+                if files:
+                    ps = ", ".join(f"'{x}'" for x in files)
+                    extra = "AND report_type = 'quarterly'"
+                    df = self._batch_query(ps, "*", tbl, sym_filter, "report_date", lookback_start, end_date, extra)
+                    if not df.empty:
+                        for sym, g in df.groupby("symbol"):
+                            g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
+                            getattr(self, cache)[str(sym)] = g
+
+        # industry: meta table (small, read all at once)
+        p = f"{base}/meta/industry"
+        if self._path_exists(p):
+            files = self._glob_all_files(p)
+            if files:
+                ps = ", ".join(f"'{x}'" for x in files[:1])
+                con = duckdb.connect()
+                try:
+                    df = con.execute(
+                        f"SELECT * FROM read_parquet([{ps}], union_by_name=true)"
+                    ).fetchdf()
+                except Exception:
+                    df = pd.DataFrame()
+                finally:
+                    con.close()
+                if not df.empty:
+                    for _, r in df.iterrows():
+                        self._industry[str(r["symbol"])] = {
+                            "industry": r.get("industry_l1", ""),
+                            "industry_code": r.get("industry_code", ""),
+                        }
+
+        n_cached = sum(1 for d in [self._finance_indicators, self._money_flow, self._north_holdings,
+                                    self._shareholder, self._analyst_forecast,
+                                    self._financial_income, self._financial_balance] if d)
+        logger.info("Cached %d raw data tables for %d symbols", n_cached, len(symbols))
+
     # ── 缓存读取 ──────────────────────────────────────────────────────
 
     def get_stock_daily(
@@ -208,8 +342,84 @@ class SessionDataSource:
             return df
         return self._ds.get_valuation(symbol, start_date, end_date)
 
+    # ── raw 数据缓存读取 ─────────────────────────────────────────────
+
+    def get_finance_indicators(self, symbol, start_date=None, end_date=None):
+        sym_str = str(symbol)
+        cached = self._finance_indicators.get(sym_str)
+        if cached is not None:
+            df = cached.copy()
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            return df
+        return self._ds.get_finance_indicators(symbol, start_date, end_date)
+
+    def get_money_flow(self, symbol, start_date=None, end_date=None):
+        sym_str = str(symbol)
+        cached = self._money_flow.get(sym_str)
+        if cached is not None:
+            df = cached.copy()
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            return df
+        return self._ds.get_money_flow(symbol, start_date, end_date)
+
+    def get_north_money_holdings(self, symbol, start_date=None, end_date=None):
+        sym_str = str(symbol)
+        cached = self._north_holdings.get(sym_str)
+        if cached is not None:
+            df = cached.copy()
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            return df
+        return self._ds.get_north_money_holdings(symbol, start_date, end_date)
+
+    def get_shareholder_data(self, symbol, start_date=None, end_date=None):
+        sym_str = str(symbol)
+        cached = self._shareholder.get(sym_str)
+        if cached is not None:
+            df = cached.copy()
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            return df
+        return self._ds.get_shareholder_data(symbol, start_date, end_date)
+
+    def get_analyst_forecast(self, symbol, start_date=None, end_date=None):
+        sym_str = str(symbol)
+        cached = self._analyst_forecast.get(sym_str)
+        if cached is not None:
+            df = cached.copy()
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            return df
+        return self._ds.get_analyst_forecast(symbol, start_date, end_date)
+
+    def get_financial(self, symbol, table, period="quarterly"):
+        cache_map = {"income": "_financial_income", "balance": "_financial_balance"}
+        cache_key = cache_map.get(table)
+        if cache_key:
+            cached = getattr(self, cache_key, {}).get(str(symbol))
+            if cached is not None:
+                df = cached.copy()
+                if period != "ttm":
+                    df = df[df["report_type"] == period] if "report_type" in df.columns else df
+                return df
+        return self._ds.get_financial(symbol, table, period)
+
     def get_stock_industry(self, symbol: str) -> dict:
-        """get_stock_industry 返回 dict，不缓存"""
+        cached = self._industry.get(str(symbol))
+        if cached is not None:
+            return dict(cached)
         return self._ds.get_stock_industry(symbol)
 
     # ── 其余方法透传 ──────────────────────────────────────────────────

@@ -38,32 +38,46 @@ class BaoStockDataSource(AbstractDataSource):
     def __init__(self):
         self._bs = None
         self._connected = False
+        self._login_attempted = False
 
     def is_available(self) -> bool:
-        """检查 BaoStock 是否可用"""
-        try:
-            import baostock
-            return True
-        except ImportError:
-            return False
+        return self._connected
 
     def _ensure_connected(self):
-        if not self._connected:
+        if self._connected:
+            return True
+        if self._login_attempted:
+            return False
+        self._login_attempted = True
+
+        import threading
+        result = {"bs": None, "error": None}
+
+        def _login():
             try:
                 import baostock as bs
-                self._bs = bs
                 import socket
-                old_timeout = socket.getdefaulttimeout()
                 socket.setdefaulttimeout(10)
-                try:
-                    bs.login()
-                finally:
-                    socket.setdefaulttimeout(old_timeout)
-                self._connected = True
-            except ImportError:
-                raise RuntimeError("baostock is not installed. Run: pip install baostock")
+                bs.login()
+                result["bs"] = bs
             except Exception as e:
-                raise RuntimeError(f"baostock login failed: {e}")
+                result["error"] = e
+
+        t = threading.Thread(target=_login, daemon=True)
+        t.start()
+        t.join(timeout=20)
+
+        if t.is_alive():
+            logger.warning("BaoStock login timed out after 20s")
+            return False
+
+        if result["error"]:
+            logger.warning(f"BaoStock login failed: {result['error']}")
+            return False
+
+        self._bs = result["bs"]
+        self._connected = True
+        return True
 
     # ==================== 辅助方法 ====================
 
@@ -107,7 +121,8 @@ class BaoStockDataSource(AbstractDataSource):
         if isinstance(symbol, list):
             return {s: self.get_stock_daily(s, start_date, end_date, count, adjust) for s in symbol}
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             adjust_map = {"qfq": "2", "hfq": "1", "none": "3"}
             adj = adjust_map.get(adjust, "2")
@@ -145,7 +160,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_stock_minute(self, symbol: str, date: str, freq: MinuteFreq = "5min") -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             freq_map = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
             frequency = freq_map.get(freq, "5")
@@ -174,7 +190,8 @@ class BaoStockDataSource(AbstractDataSource):
         if isinstance(symbol, list):
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             # BaoStock only supports peTTM and psTTM fields
             # pb and pcfTTM fields return error_code 10004012
@@ -221,7 +238,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_financial(self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly") -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             now = pd.Timestamp.today()
 
@@ -330,7 +348,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_finance_indicators(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             now = pd.Timestamp.today()
 
@@ -421,7 +440,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_dividend(self, symbol: str) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             now = pd.Timestamp.today()
             all_data = []
@@ -459,7 +479,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_index_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_index_symbol(symbol)
             fields = "date,open,high,low,close,volume,amount"
             result = self._bs.query_history_k_data_plus(
@@ -482,7 +503,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_index_components(self, index_symbol: str, date: str) -> List[str]:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             code = index_symbol
             if "." in code:
                 code = code.split(".")[0]
@@ -522,7 +544,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_industry_classification(self, symbols: List[str], level: IndustryLevel = "sw_l1") -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             result = self._bs.query_stock_industry()
             df = _bs_result_to_df(result)
             if df.empty:
@@ -560,7 +583,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_macro_indicator(self, indicator_type: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             indicator_type = indicator_type.lower()
             if indicator_type in ["deposit_rate"]:
                 result = self._bs.query_deposit_rate_data(start_date=start_date or "", end_date=end_date or "")
@@ -603,7 +627,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_trading_calendar(self, start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None) -> pd.DatetimeIndex:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             # If count is specified, estimate start_date
             if count is not None and start_date is None:
                 from datetime import datetime, timedelta
@@ -632,7 +657,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_stock_info(self, symbol: str) -> Dict:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             result = self._bs.query_stock_basic(bs_symbol)
             df = _bs_result_to_df(result)
@@ -672,7 +698,8 @@ class BaoStockDataSource(AbstractDataSource):
     def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
     def get_performance_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             start = start_date or "1990-01-01"
             end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -701,7 +728,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_performance_express(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             start = start_date or "1990-01-01"
             end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -752,7 +780,8 @@ class BaoStockDataSource(AbstractDataSource):
         raise NotImplementedError("BaoStock does not support get_lof_list")
     def get_cpi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             import baostock.macroscopic.economic_data as macro_module
             result = macro_module.query_cpi_data(start_date=start_date or "", end_date=end_date or "")
             df = _bs_result_to_df(result)
@@ -769,7 +798,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_ppi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             import baostock.macroscopic.economic_data as macro_module
             result = macro_module.query_ppi_data(start_date=start_date or "", end_date=end_date or "")
             df = _bs_result_to_df(result)
@@ -786,7 +816,8 @@ class BaoStockDataSource(AbstractDataSource):
 
     def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             import baostock.macroscopic.economic_data as macro_module
             result = macro_module.query_pmi_data(start_date=start_date or "", end_date=end_date or "")
             df = _bs_result_to_df(result)
@@ -802,7 +833,8 @@ class BaoStockDataSource(AbstractDataSource):
             return pd.DataFrame()
     def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             result = self._bs.query_money_supply_data_month(start_date=start_date or "", end_date=end_date or "")
             df = _bs_result_to_df(result)
             if df.empty:
@@ -824,7 +856,8 @@ class BaoStockDataSource(AbstractDataSource):
     def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
     def get_shibor_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         try:
-            self._ensure_connected()
+            if not self._ensure_connected():
+                return pd.DataFrame()
             result = self._bs.query_loan_rate_data(start_date=start_date or "", end_date=end_date or "")
             df = _bs_result_to_df(result)
             if df.empty:

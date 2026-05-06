@@ -43,6 +43,10 @@ IS_PROD = ENV == "prod"
 # 设置为 false 可绕过系统代理
 TRUST_ENV = get_env("TRUST_ENV", "true").lower() == "true"
 
+if not TRUST_ENV:
+    for _key in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        os.environ.pop(_key, None)
+
 # =====================================================================
 # 1. 路径与存储
 # =====================================================================

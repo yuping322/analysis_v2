@@ -160,6 +160,8 @@ def main():
                         help="Process only first N dates (for testing)")
     parser.add_argument("--skip-alpha", action="store_true",
                         help="Skip alpha factors (alpha101/alpha191) for faster computation")
+    parser.add_argument("--max-symbols", type=int, default=0,
+                        help="Limit symbol universe to top N most traded stocks")
     args = parser.parse_args()
 
     logger.info("=" * 60)
@@ -183,6 +185,8 @@ def main():
         syms = _get_symbols_with_data("data_cache/market_data",
                                       min_days=args.min_days)
         symbols = [s["symbol"] for s in syms]
+    if args.max_symbols > 0 and len(symbols) > args.max_symbols:
+        symbols = symbols[:args.max_symbols]
     logger.info("Symbol universe: %d stocks", len(symbols))
 
     # 3. 日期范围

@@ -1,0 +1,13 @@
+{
+  "train": {
+    "avg_hit_rate": 0
+  },
+  "test": {
+    "avg_hit_rate": 0
+  },
+  "vote": {
+    "hit_rate": 0.0,
+    "sharpe": 0,
+    "decisions": 1
+  }
+}

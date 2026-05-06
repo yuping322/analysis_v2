@@ -430,6 +430,8 @@ class LixingerDataSource(AbstractDataSource):
                                 result[s] = pd.DataFrame()
                             else:
                                 result[s] = self._set_datetime_index(result[s], "date")
+                                if not result[s].empty:
+                                    result[s].index = result[s].index.normalize()
                                 result[s] = self._to_numeric_cols(result[s], ["pe_ratio","pb_ratio","ps_ratio","pcf_ratio","market_cap","circulating_market_cap"])
                                 if start_date:
                                     result[s] = result[s][result[s].index >= pd.Timestamp(start_date)]
@@ -480,6 +482,8 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
+            if not df.empty:
+                df.index = df.index.normalize()
             df = self._to_numeric_cols(df, ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "market_cap", "circulating_market_cap"])
 
             if start_date:

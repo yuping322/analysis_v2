@@ -16,6 +16,34 @@ from collections import defaultdict
 from unittest.mock import MagicMock
 
 # ==============================================================================
+# STEP 0: Mock EARLY imports that happen before our main mock block
+# ==============================================================================
+
+# pyarrow - imported early in store/parquet.py and pandas
+pa_mock = MagicMock()
+pa_mock.__version__ = "15.0.0"
+pa_mock.parquet = MagicMock()
+pa_mock.Table = MagicMock()
+pa_mock.compute = MagicMock()
+pa_mock.types = MagicMock()
+pa_mock.util = MagicMock()
+pa_mock.feather = MagicMock()
+pa_mock.csv = MagicMock()
+pa_mock.json = MagicMock()
+pa_mock.hdfs = MagicMock()
+pa_mock.ipc = MagicMock()
+sys.modules['pyarrow'] = pa_mock
+sys.modules['pyarrow.parquet'] = pa_mock.parquet
+sys.modules['pyarrow.compute'] = pa_mock.compute
+sys.modules['pyarrow.types'] = pa_mock.types
+sys.modules['pyarrow.util'] = pa_mock.util
+sys.modules['pyarrow.feather'] = pa_mock.feather
+sys.modules['pyarrow.csv'] = pa_mock.csv
+sys.modules['pyarrow.json'] = pa_mock.json
+sys.modules['pyarrow.hdfs'] = pa_mock.hdfs
+sys.modules['pyarrow.ipc'] = pa_mock.ipc
+
+# ==============================================================================
 # STEP 1: Mock ALL missing/optional modules BEFORE any project imports
 # ==============================================================================
 
@@ -81,7 +109,7 @@ for m in ['akshare', 'duckdb', 'jk2bt', 'ta', 'openpyxl', 'sklearn', 'joblib',
         sys.modules[m] = MagicMock()
 
 # ==============================================================================
-# STEP 2: Import project modules
+# STEP 2: Import numpy and pandas FIRST, then project modules
 # ==============================================================================
 import numpy as np
 import pandas as pd

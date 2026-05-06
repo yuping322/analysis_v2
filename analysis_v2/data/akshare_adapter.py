@@ -324,7 +324,7 @@ class AKShareDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"_fetch_sina_daily for {symbol}", e)
+            logger.debug("_fetch_sina_daily for %s failed, will try fallback: %s", symbol, e)
             return pd.DataFrame()
 
     def _fetch_tx_minute(
@@ -445,6 +445,9 @@ class AKShareDataSource(AbstractDataSource):
                 self._warn_non_trading_day(end_date)
 
             df = self._fetch_sina_daily(symbol, start_date, end_date, adjust)
+
+            if df.empty:
+                df = self._fetch_tx_daily(symbol, start_date, end_date, adjust)
 
             if count is not None and not df.empty:
                 df = df.tail(count)
@@ -702,11 +705,14 @@ class AKShareDataSource(AbstractDataSource):
 
             # 调用对应的东方财富 API
             if table == "income":
-                df = ak.stock_profit_sheet_by_report_em(symbol=em_symbol)
+                with bypass_proxy():
+                    df = ak.stock_profit_sheet_by_report_em(symbol=em_symbol)
             elif table == "balance":
-                df = ak.stock_balance_sheet_by_report_em(symbol=em_symbol)
+                with bypass_proxy():
+                    df = ak.stock_balance_sheet_by_report_em(symbol=em_symbol)
             elif table == "cashflow":
-                df = ak.stock_cash_flow_sheet_by_report_em(symbol=em_symbol)
+                with bypass_proxy():
+                    df = ak.stock_cash_flow_sheet_by_report_em(symbol=em_symbol)
             else:
                 logger.error(f"未知的财务报表类型: {table}")
                 return pd.DataFrame()
@@ -871,7 +877,8 @@ class AKShareDataSource(AbstractDataSource):
                     ak_symbol = ak_symbol + '.SZ'
 
             # Use East Money API which has better data coverage
-            df = ak.stock_financial_analysis_indicator_em(symbol=ak_symbol, indicator="按报告期")
+            with bypass_proxy():
+                df = ak.stock_financial_analysis_indicator_em(symbol=ak_symbol, indicator="按报告期")
 
             if df is None or df.empty:
                 logger.warning(f"AKShare stock_financial_analysis_indicator_em 返回空数据: {symbol}")

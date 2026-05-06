@@ -1,7 +1,7 @@
 {
   "symbol": "000001",
   "pipeline_version": "1.0",
-  "timestamp": "2026-05-06T09:08:55.368017",
+  "timestamp": "2026-05-06T09:23:23.808834",
   "parameters": {
     "days_minute": 5,
     "days_daily": 3,
@@ -194,6 +194,6 @@
     "anti_minute": 7,
     "predictive_daily": 3,
     "anti_daily": 0,
-    "total_time_s": 57.7
+    "total_time_s": 15.1
   }
 }

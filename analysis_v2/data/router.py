@@ -139,7 +139,7 @@ _METHOD_PRIORITY = {
     "get_index_daily": ["eastmoney", "akshare", "baostock"],
 
     "get_valuation": ["eastmoney"],
-    "get_financial": ["eastmoney"],
+    "get_financial": ["eastmoney", "akshare"],
     "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
 
     "get_north_money": ["eastmoney"],
@@ -164,6 +164,79 @@ _METHOD_PRIORITY = {
     "get_news_data": ["newsnow"],
     "get_news_sources": ["newsnow"],
 }
+
+# Explicit primary/backup strategy for each method.
+# - primary: the trusted source for production (first tried)
+# - backup: fallback sources used only when primary fails
+# - degrade_gracefully: if True, log warning but continue when primary fails
+_METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
+    "get_stock_daily": {
+        "primary": ["eastmoney"],
+        "backup": ["tushare", "baostock", "akshare"],
+        "degrade_gracefully": True,
+    },
+    "get_valuation": {
+        "primary": ["eastmoney"],
+        "backup": ["tushare", "lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_financial": {
+        "primary": ["eastmoney"],
+        "backup": ["akshare"],
+        "degrade_gracefully": True,
+    },
+    "get_finance_indicators": {
+        "primary": ["eastmoney"],
+        "backup": ["akshare", "baostock"],
+        "degrade_gracefully": True,
+    },
+    "get_index_daily": {
+        "primary": ["eastmoney"],
+        "backup": ["akshare", "baostock"],
+        "degrade_gracefully": True,
+    },
+    "get_north_money": {
+        "primary": ["eastmoney"],
+        "backup": [],
+        "degrade_gracefully": True,
+    },
+    "get_money_flow": {
+        "primary": ["eastmoney"],
+        "backup": [],
+        "degrade_gracefully": True,
+    },
+}
+
+# Track primary source failure rates for monitoring
+_PRIMARY_FAILURE_COUNTS: Dict[str, int] = {}
+_PRIMARY_SUCCESS_COUNTS: Dict[str, int] = {}
+
+
+def _record_source_outcome(method_name: str, source_name: str, success: bool):
+    """Record whether a primary source succeeded or failed for a method."""
+    key = f"{method_name}:{source_name}"
+    if success:
+        _PRIMARY_SUCCESS_COUNTS[key] = _PRIMARY_SUCCESS_COUNTS.get(key, 0) + 1
+    else:
+        _PRIMARY_FAILURE_COUNTS[key] = _PRIMARY_FAILURE_COUNTS.get(key, 0) + 1
+
+
+def get_source_health(method_name: str) -> Dict[str, dict]:
+    """Return source health summary for a method. Used by trust matrix."""
+    health = {}
+    for key in set(list(_PRIMARY_SUCCESS_COUNTS.keys()) + list(_PRIMARY_FAILURE_COUNTS.keys())):
+        if not key.startswith(f"{method_name}:"):
+            continue
+        src = key.split(":", 1)[1]
+        succ = _PRIMARY_SUCCESS_COUNTS.get(key, 0)
+        fail = _PRIMARY_FAILURE_COUNTS.get(key, 0)
+        total = succ + fail
+        health[src] = {
+            "success": succ,
+            "failure": fail,
+            "rate": succ / total if total > 0 else 1.0,
+        }
+    return health
 
 
 class AutoDataSource(AbstractDataSource):
@@ -256,7 +329,17 @@ class AutoDataSource(AbstractDataSource):
     def init_errors(self):
         return self._init_errors
 
-    def _get_sources_for_method(self, method_name: str, data_type: str):
+    def _get_sources_for_method(self, method_name: str, data_type: str) -> List[str]:
+        # Use explicit strategy if defined
+        strategy = _METHOD_SOURCE_STRATEGY.get(method_name)
+        if strategy:
+            primary = [s for s in strategy.get("primary", [])
+                       if s in self._sources]
+            backup = [s for s in strategy.get("backup", [])
+                      if s in self._sources and s not in primary]
+            return primary + backup
+
+        # Fall back to priority list
         if method_name in _METHOD_PRIORITY:
             return _METHOD_PRIORITY[method_name]
         return self._priority.get(data_type, ["akshare"])
@@ -308,14 +391,20 @@ class AutoDataSource(AbstractDataSource):
             backoff_factor = retry_config["backoff_factor"]
             result_type = kwargs.pop("_result_type", pd.DataFrame)
 
+            # Identify primary sources from strategy
+            strategy = _METHOD_SOURCE_STRATEGY.get(func_name, {})
+            primary_sources = set(strategy.get("primary", sources[:1] if sources else []))
+
             fast_source = self._first_working_source.get((data_type, func_name))
             if fast_source is not None and fast_source in sources:
                 if not self._circuit_breaker.is_open(fast_source):
                     result = self._try_single_source(fast_source, func_name, max_retries, backoff, backoff_factor, *args, **kwargs)
                     if result is not None and self._is_valid_result(result):
+                        _record_source_outcome(func_name, fast_source, True)
                         self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
                         self._populate_individual_caches(func_name, result, args, kwargs)
                         return result
+                    _record_source_outcome(func_name, fast_source, False)
                     del self._first_working_source[(data_type, func_name)]
 
             for source_name in sources:
@@ -325,13 +414,24 @@ class AutoDataSource(AbstractDataSource):
                     logger.debug(f"{source_name} circuit breaker open, skipping")
                     continue
 
+                is_primary = source_name in primary_sources
                 result = self._try_single_source(source_name, func_name, max_retries, backoff, backoff_factor, *args, **kwargs)
                 if result is not None and self._is_valid_result(result):
+                    _record_source_outcome(func_name, source_name, True)
+                    if not is_primary:
+                        # Log fallback to backup source (degradation)
+                        degrade = strategy.get("degrade_gracefully", True)
+                        level = logger.debug if degrade else logger.warning
+                        level(
+                            f"{func_name}: primary sources {primary_sources} failed, "
+                            f"using backup '{source_name}'"
+                        )
                     self._first_working_source[(data_type, func_name)] = source_name
                     self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
                     self._populate_individual_caches(func_name, result, args, kwargs)
                     return result
 
+                _record_source_outcome(func_name, source_name, False)
                 self._circuit_breaker.record_failure(source_name)
 
             return self._empty_result(result_type)
