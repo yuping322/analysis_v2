@@ -50,34 +50,41 @@ class BaoStockDataSource(AbstractDataSource):
             return False
         self._login_attempted = True
 
-        import threading
-        result = {"bs": None, "error": None}
+        from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
         def _login():
+            import baostock as bs
+            import socket
+            # Patch the underlying socket used by baostock with an explicit timeout
+            from baostock.util import socketutil
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(10)
             try:
-                import baostock as bs
-                import socket
-                socket.setdefaulttimeout(10)
-                bs.login()
-                result["bs"] = bs
+                sock.connect(("www.baostock.com", 10030))
+            except Exception:
+                print("服务器连接失败，请稍后再试。")
+                return None
+            import baostock.common.context as ctx
+            setattr(ctx, "default_socket", sock)
+            bs.login()
+            return bs
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(_login)
+            try:
+                bs_module = future.result(timeout=15)
+                if bs_module is None:
+                    logger.warning("BaoStock login failed: socket connection error")
+                    return False
+                self._bs = bs_module
+                self._connected = True
+                return True
+            except FutureTimeout:
+                logger.warning("BaoStock login timed out after 15s")
+                return False
             except Exception as e:
-                result["error"] = e
-
-        t = threading.Thread(target=_login, daemon=True)
-        t.start()
-        t.join(timeout=20)
-
-        if t.is_alive():
-            logger.warning("BaoStock login timed out after 20s")
-            return False
-
-        if result["error"]:
-            logger.warning(f"BaoStock login failed: {result['error']}")
-            return False
-
-        self._bs = result["bs"]
-        self._connected = True
-        return True
+                logger.warning(f"BaoStock login failed: {e}")
+                return False
 
     # ==================== 辅助方法 ====================
 

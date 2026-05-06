@@ -25,7 +25,13 @@ logger = logging.getLogger("recompute")
 # 抑制底层日志
 logging.getLogger("duckdb").setLevel(logging.WARNING)
 logging.getLogger("analysis_v2").setLevel(logging.WARNING)
+logging.getLogger("py_mini_racer").setLevel(logging.ERROR)
+import warnings
+warnings.filterwarnings("ignore", category=UserWarning)
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 
+import os
+os.environ["TQDM_DISABLE"] = "1"
 import pyarrow.parquet as pq
 import glob
 
@@ -40,6 +46,8 @@ from analysis_v2.core.cache import FactorStore
 from analysis_v2.factors.base import FactorRegistry
 from analysis_v2.factor_compute.raw_formatter import format_raw_data
 from analysis_v2.factor_compute.config import POSTPROCESS
+from analysis_v2.data.session_cache import SessionDataSource
+from analysis_v2.data.abstract_data_source import DataSourceContext
 
 
 def get_full_factor_set() -> list[str]:
@@ -84,12 +92,17 @@ def compute_date_factors(args: tuple) -> dict:
                 "time": 0}
 
     try:
-        # 初始化数据源
-        init_data_source("data_cache/market_data")
+        # 初始化数据源 + 会话缓存层（预加载数据到内存，消除重复 Parquet IO）
+        base_ds = init_data_source("data_cache/market_data")
+        session = SessionDataSource(base_ds, symbols, end_date=date)
+        DataSourceContext.set_data_source(session)
 
-        # 计算缺失因子
-        computer = FactorComputer(factor_names=needed, postprocess=POSTPROCESS)
-        result = computer.compute(date, symbols)
+        try:
+            # 计算缺失因子
+            computer = FactorComputer(factor_names=needed, postprocess=POSTPROCESS)
+            result = computer.compute(date, symbols)
+        finally:
+            DataSourceContext.set_data_source(base_ds)
 
         if result.df.empty:
             logger.warning("[%s] No factors computed", date)

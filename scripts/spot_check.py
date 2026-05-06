@@ -27,10 +27,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from scripts.lib.data_quality import (
+from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
     ComparisonSummary,
     FetchResult,
@@ -100,14 +97,22 @@ def spot_check_valuation(
     sources: List[str],
     date: str,
 ) -> Dict[str, Any]:
-    """Spot check: compare valuation data across sources."""
+    """Spot check: compare valuation data across sources.
+
+    Uses a 5-day range to ensure at least one trading day is covered,
+    avoiding empty results when the anchor date is a non-trading day.
+    """
     results: List[ComparisonSummary] = []
     anomalies: List[str] = []
     config = ALL_CONFIGS["valuation"]()
 
+    date_dt = pd.Timestamp(date)
+    start = (date_dt - pd.Timedelta(days=5)).strftime("%Y-%m-%d")
+    end = date
+
     for sym in symbols:
         fr = fetch_from_sources(sources, config.method, sym,
-                                start_date=date, end_date=date)
+                                start_date=start, end_date=end)
         summary = compare_sources(fr, config, symbol=sym)
         results.append(summary)
 
@@ -118,7 +123,7 @@ def spot_check_valuation(
                 f"(通过率 {summary.pass_rate:.2%})"
             )
 
-    return {"title": f"估值抽测 ({date})",
+    return {"title": f"估值抽测 ({start} ~ {end})",
             "results": results, "anomalies": anomalies}
 
 

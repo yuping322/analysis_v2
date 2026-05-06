@@ -1,36 +1,11 @@
 """VotingAggregator - 投票聚合决策引擎"""
 
-from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any
 import logging
-import pandas as pd
+
+from ..core.types import TradingDecision, VoteSummary
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class VoteSummary:
-    symbol: str
-    total_signals: int
-    buy_count: int
-    sell_count: int
-    hold_count: int
-    buy_weighted_score: float
-    sell_weighted_score: float
-    buy_signals: List[Dict[str, Any]] = field(default_factory=list)
-    sell_signals: List[Dict[str, Any]] = field(default_factory=list)
-    hold_signals: List[Dict[str, Any]] = field(default_factory=list)
-    signal_breakdown: Dict[str, str] = field(default_factory=dict)
-
-
-@dataclass
-class TradingDecision:
-    direction: str
-    confidence: float
-    reasons: List[str] = field(default_factory=list)
-    warnings: List[str] = field(default_factory=list)
-    top_buy: List[Dict[str, Any]] = field(default_factory=list)
-    top_sell: List[Dict[str, Any]] = field(default_factory=list)
 
 
 class VotingAggregator:

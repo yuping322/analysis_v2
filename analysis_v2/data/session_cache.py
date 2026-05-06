@@ -314,11 +314,12 @@ class SessionDataSource:
         sym_str = str(symbol)
         cached = self._daily.get(sym_str)
         if cached is not None:
-            df = cached.copy()
-            if count is not None and len(df) > count:
-                df = df.tail(count)
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+            if count is not None and len(cached) > count:
+                df = cached.tail(count)
+            elif start_date:
+                df = cached[cached.index >= pd.Timestamp(start_date)]
+            else:
+                df = cached
             return df
         return self._ds.get_stock_daily(symbol, start_date, end_date, count, adjust)
 
@@ -334,11 +335,12 @@ class SessionDataSource:
         sym_str = str(symbol)
         cached = self._valuation.get(sym_str)
         if cached is not None:
-            df = cached.copy()
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+                df = cached[cached.index <= pd.Timestamp(end_date)]
+            elif start_date:
+                df = cached[cached.index >= pd.Timestamp(start_date)]
+            else:
+                df = cached
             return df
         return self._ds.get_valuation(symbol, start_date, end_date)
 
@@ -348,11 +350,12 @@ class SessionDataSource:
         sym_str = str(symbol)
         cached = self._finance_indicators.get(sym_str)
         if cached is not None:
-            df = cached.copy()
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+                df = cached[cached.index <= pd.Timestamp(end_date)]
+            elif start_date:
+                df = cached[cached.index >= pd.Timestamp(start_date)]
+            else:
+                df = cached
             return df
         return self._ds.get_finance_indicators(symbol, start_date, end_date)
 
@@ -360,11 +363,12 @@ class SessionDataSource:
         sym_str = str(symbol)
         cached = self._money_flow.get(sym_str)
         if cached is not None:
-            df = cached.copy()
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+                df = cached[cached.index <= pd.Timestamp(end_date)]
+            elif start_date:
+                df = cached[cached.index >= pd.Timestamp(start_date)]
+            else:
+                df = cached
             return df
         return self._ds.get_money_flow(symbol, start_date, end_date)
 
@@ -372,11 +376,12 @@ class SessionDataSource:
         sym_str = str(symbol)
         cached = self._north_holdings.get(sym_str)
         if cached is not None:
-            df = cached.copy()
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+                df = cached[cached.index <= pd.Timestamp(end_date)]
+            elif start_date:
+                df = cached[cached.index >= pd.Timestamp(start_date)]
+            else:
+                df = cached
             return df
         return self._ds.get_north_money_holdings(symbol, start_date, end_date)
 
@@ -384,11 +389,12 @@ class SessionDataSource:
         sym_str = str(symbol)
         cached = self._shareholder.get(sym_str)
         if cached is not None:
-            df = cached.copy()
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+                df = cached[cached.index <= pd.Timestamp(end_date)]
+            elif start_date:
+                df = cached[cached.index >= pd.Timestamp(start_date)]
+            else:
+                df = cached
             return df
         return self._ds.get_shareholder_data(symbol, start_date, end_date)
 
@@ -396,11 +402,12 @@ class SessionDataSource:
         sym_str = str(symbol)
         cached = self._analyst_forecast.get(sym_str)
         if cached is not None:
-            df = cached.copy()
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+                df = cached[cached.index <= pd.Timestamp(end_date)]
+            elif start_date:
+                df = cached[cached.index >= pd.Timestamp(start_date)]
+            else:
+                df = cached
             return df
         return self._ds.get_analyst_forecast(symbol, start_date, end_date)
 
@@ -410,9 +417,10 @@ class SessionDataSource:
         if cache_key:
             cached = getattr(self, cache_key, {}).get(str(symbol))
             if cached is not None:
-                df = cached.copy()
                 if period != "ttm":
-                    df = df[df["report_type"] == period] if "report_type" in df.columns else df
+                    df = cached[cached["report_type"] == period] if "report_type" in cached.columns else cached
+                else:
+                    df = cached
                 return df
         return self._ds.get_financial(symbol, table, period)
 

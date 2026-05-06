@@ -1378,7 +1378,7 @@ class DataSourceContext:
             with DataSourceContext.temporary_data_source(my_ds):
                 ...  # 此范围内使用 my_ds
         """
-        original = cls._data_source
+        original = getattr(cls._local, '_data_source', None)
         try:
             cls.set_data_source(data_source)
             yield

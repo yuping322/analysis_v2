@@ -35,6 +35,22 @@ from .types import (
     FactorValue,
     VolatilityResult,
     DrawdownResult,
+    # Engine types
+    SignalResult,
+    VoteSummary,
+    TradingDecision,
+    ScanResult,
+    ResonanceResult,
+    Position,
+    PositionUpdate,
+    VoteThresholds,
+    PositionRule,
+    # Real-time types
+    TickEvent,
+    BarEvent,
+    QuoteEvent,
+    # Enums
+    EventType,
 )
 
 # 工具函数

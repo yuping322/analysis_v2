@@ -1,22 +1,11 @@
 """CrossValidator - 共振信号检测 for real-time market timing engine."""
 
-from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple, Any
 import logging
 
+from ..core.types import ResonanceResult
+
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class ResonanceResult:
-    pair_name: str
-    signal_a: str
-    signal_b: str
-    direction: str
-    confidence: float
-    description: str = ""
-    detail_a: Dict[str, Any] = field(default_factory=dict)
-    detail_b: Dict[str, Any] = field(default_factory=dict)
 
 
 class CrossValidator:

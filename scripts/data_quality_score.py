@@ -26,10 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from scripts.lib.data_quality import (
+from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
     fetch_from_sources,
     available_sources,
@@ -132,7 +129,11 @@ def score_completeness() -> Dict[str, Any]:
     # Score calculation
     # Completeness = how many tables have data
     expected_tables = {"stock_daily", "stock_valuation", "index_daily",
-                       "stock_info", "trading_calendar", "finance_indicators"}
+                       "stock_info", "trading_calendar", "finance_indicators",
+                       "financial_income", "financial_balance", "financial_cashflow",
+                       "analyst_forecast", "north_holdings", "money_flow",
+                       "margin_trading", "dragon_tiger", "bond_yield",
+                       "industry_daily", "index_valuation", "north_money"}
     found_tables = set(table_stats.keys())
     coverage = len(found_tables & expected_tables) / len(expected_tables)
 
@@ -155,8 +156,6 @@ def score_accuracy(
     n_samples: int = 10,
 ) -> Dict[str, Any]:
     """Score 2: 准确性 — 多源交叉比对."""
-    from scripts.lib.data_quality import create_source
-
     import os
     _TOKEN_SOURCES = {"tushare": "ANALYSIS_TUSHARE_TOKEN", "lixinger": "ANALYSIS_LIXINGER_TOKEN"}
     def _has_token(s):
@@ -307,9 +306,9 @@ def score_availability() -> Dict[str, Any]:
     # baostock login hangs, exclude from availability test
     _HANGING_SOURCES = {"baostock"}
 
-    sources = [s for s in available_sources()
-               if s not in _HANGING_SOURCES
-               and (s not in _TOKEN_SOURCES or os.environ.get(_TOKEN_SOURCES[s]))]
+    # Include all sources in availability test regardless of token,
+    # so we can track which ones fail.
+    sources = [s for s in available_sources() if s not in _HANGING_SOURCES]
     if not sources:
         return {"score": 0.0, "weight": 0.10, "error": "无可用数据源"}
 

@@ -8,8 +8,23 @@ analysis_v2.ml — ML 模型层
 入口点:
     bridge.export_factors_to_csv()  — FactorAPI → ML 数据格式
     ml_config.MLConfig              — 统一配置
+    factor_combo.*                  — LightGBM factor combination
 """
 
 from analysis_v2.ml.ml_config import MLConfig
+from analysis_v2.ml.factor_combo import (
+    build_features,
+    build_prediction_panel,
+    compute_rank_ic_metrics,
+    linear_composite,
+    load_data,
+)
 
-__all__ = ["MLConfig"]
+__all__ = [
+    "MLConfig",
+    "build_features",
+    "build_prediction_panel",
+    "compute_rank_ic_metrics",
+    "linear_composite",
+    "load_data",
+]

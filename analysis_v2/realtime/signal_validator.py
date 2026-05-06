@@ -15,6 +15,8 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -199,7 +201,6 @@ class SignalValidator:
                 continue
             if is_dir:
                 directional_total += 1
-            directional_total += 1
             rets = compute_forward_returns(bars, ev, lookaheads)
             trigger_idx = None
             for i, b in enumerate(bars):

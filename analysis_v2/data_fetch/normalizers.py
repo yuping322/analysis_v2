@@ -51,9 +51,12 @@ class DataNormalizer:
             if "date" in result.columns:
                 result["date"] = result["date"].dt.date
 
-        # 1b. 如果 schema 有 report_date 但源数据只有 date，自动重命名
-        if "report_date" in schema_def.schema and "date" in result.columns and "report_date" not in result.columns:
-            result = result.rename(columns={"date": "report_date"})
+        # 1b. 日期列自动重命名（adapter可能返回date但schema用其他名字）
+        date_aliases = {"report_date": "report_date", "announce_date": "announce_date", "release_date": "release_date"}
+        for target_col, _ in date_aliases.items():
+            if target_col in schema_def.schema and "date" in result.columns and target_col not in result.columns:
+                result = result.rename(columns={"date": target_col})
+                break
 
         # 2. 从上下文补全缺失的 PK 列
         for pk_col in schema_def.primary_key:

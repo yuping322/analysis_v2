@@ -48,7 +48,7 @@ def calibrate_and_report(events, bars, label, min_ev=5):
             'anti': r.is_anti_predictive,
         }
     # Inverted
-    inv = [SignalEvent(e.signal_name, 'sell' if e.direction=='buy' else 'buy' if e.direction=='sell' else e.direction,
+    inv = [SignalEvent(e.signal_name, invert_direction(e.direction),
                        e.strength, e.bar_time, e.bar_close) for e in events]
     v2 = SignalValidator()
     for e in inv: v2.add_signal(e)

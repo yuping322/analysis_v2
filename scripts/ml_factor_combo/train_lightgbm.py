@@ -11,6 +11,9 @@ Usage:
         --train-end 2026-03-01 \\
         --test-end 2026-04-30 \\
         --n-estimators 200
+
+注意: 因子评估指标 (load_data, compute_rank_ic_metrics, linear_composite,
+      build_prediction_panel) 已标准化为 analysis_v2.ml.factor_combo。
 """
 import os, sys, pickle, json, argparse, warnings
 from pathlib import Path
@@ -28,95 +31,22 @@ except ImportError:
     print("lightgbm not installed. Install with: pip install lightgbm")
     sys.exit(1)
 
+from analysis_v2.ml.factor_combo import (
+    load_data as _load_data,
+    compute_rank_ic_metrics as _compute_metrics,
+    linear_composite as _linear,
+    build_prediction_panel as _build_panel,
+)
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 OUT_DIR = os.path.join(PROJECT_ROOT, 'evaluation_results', 'factor_pool_scan')
 DATA_PATH = os.path.join(OUT_DIR, 'composite_data.pkl')
 
-
-def load_data():
-    data = pickle.load(open(DATA_PATH, 'rb'))
-    zscore_panels = data['zscore_panels']
-    weights = data['weights']
-    selected = data['selected']
-    rets = data['rets']
-
-    ranked = {}
-    for name in selected:
-        ranked[name] = zscore_panels[name].rank(axis=1, pct=True)
-
-    X = pd.DataFrame(index=zscore_panels[selected[0]].stack().index)
-    X.index.names = ['date', 'symbol']
-
-    for name in selected:
-        X[name] = ranked[name].stack()
-
-    y_panel = rets.rank(axis=1, pct=True) - 0.5
-    y_series = y_panel.stack()
-    y_series.name = 'target'
-
-    df = X.join(y_series).dropna()
-    df = df.sort_index(level='date')
-
-    return df, weights, selected, rets, zscore_panels
-
-
-def compute_rank_ic_metrics(panel, returns, min_dates=10):
-    common_d = panel.index.intersection(returns.index)
-    common_s = panel.columns.intersection(returns.columns)
-    p = panel.loc[common_d, common_s]
-    r = returns.loc[common_d, common_s]
-
-    if len(p) < min_dates or p.shape[1] < 30:
-        return None
-
-    rank_ic = p.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
-
-    if len(rank_ic) < min_dates:
-        return None
-
-    ic_mean = float(rank_ic.mean())
-    ic_std = float(rank_ic.std(ddof=1))
-    ic_ir = ic_mean / ic_std if ic_std > 1e-10 else 0.0
-    ic_pos = float((rank_ic > 0).mean())
-
-    q = p.rank(axis=1, pct=True)
-    q1 = q.apply(lambda x: x <= 0.2).astype(float).replace(0, np.nan)
-    q5 = q.apply(lambda x: x > 0.8).astype(float).replace(0, np.nan)
-    q1r = (r * q1).sum(axis=1) / q1.sum(axis=1)
-    q5r = (r * q5).sum(axis=1) / q5.sum(axis=1)
-    spread = (q5r - q1r).dropna()
-    spr_mean = float(spread.mean())
-    spr_se = spread.std(ddof=1) / np.sqrt(len(spread)) if len(spread) > 1 else 1.0
-    spr_t = float(spr_mean / spr_se) if spr_se > 1e-10 else 0.0
-
-    return {
-        'ic_mean': round(ic_mean, 6),
-        'ic_std': round(ic_std, 6),
-        'ic_ir': round(ic_ir, 6),
-        'ic_pos_ratio': round(ic_pos, 4),
-        'spread_t_stat': round(spr_t, 4),
-        'daily_ic': rank_ic.values.tolist(),
-        'n_dates': len(rank_ic),
-        'n_stocks': p.shape[1],
-    }
-
-
-def linear_composite(zscore_panels, factor_names, weights, scheme='ew'):
-    ws = [weights[n][scheme] for n in factor_names]
-    total_w = sum(ws)
-    result = None
-    for name, w in zip(factor_names, ws):
-        z = zscore_panels[name] * w
-        result = z.copy() if result is None else result + z
-    return result / total_w
-
-
-def build_prediction_panel(model, X_df, feature_cols):
-    predictions = model.predict(X_df[feature_cols].values)
-    panel_df = X_df[['date', 'symbol']].copy()
-    panel_df['pred'] = predictions
-    return panel_df.pivot_table(index='date', columns='symbol', values='pred')
+load_data = lambda: _load_data(DATA_PATH)
+compute_rank_ic_metrics = _compute_metrics
+linear_composite = _linear
+build_prediction_panel = _build_panel
 
 
 def main():

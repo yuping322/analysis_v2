@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from .signal_validator import SignalValidator, SignalEvent
+from ..core.utils import invert_direction
 from ..timing_engine.voting import VotingAggregator
 from ..timing_engine.config import VoteThresholds
 
@@ -36,7 +37,7 @@ def evaluate_approach_a_invert(
     """Approach A: Invert signal directions (buy→sell, sell→buy)."""
     inverted = []
     for ev in events:
-        new_dir = "sell" if ev.direction == "buy" else ("buy" if ev.direction == "sell" else ev.direction)
+        new_dir = invert_direction(ev.direction)
         inverted.append(SignalEvent(ev.signal_name, new_dir, ev.strength, ev.bar_time, ev.bar_close))
     v = SignalValidator()
     for e in inverted:

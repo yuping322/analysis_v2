@@ -19,6 +19,12 @@ warnings.filterwarnings('ignore')
 import numpy as np
 import pandas as pd
 
+from analysis_v2.ml.factor_combo import (
+    compute_rank_ic_metrics as _compute_metrics,
+    build_features as _build_features,
+    linear_composite as _linear,
+)
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 OUT_DIR = os.path.join(PROJECT_ROOT, 'evaluation_results', 'factor_pool_scan')
@@ -29,74 +35,14 @@ LINEAR_CSV = os.path.join(OUT_DIR, 'expanded_composite_results.csv')
 
 
 def load_data():
-    data = pickle.load(open(DATA_PATH, 'rb'))
-    return data['zscore_panels'], data['weights'], data['selected'], data['rets']
+    from analysis_v2.ml.factor_combo import load_data as _ld
+    df, weights, selected, rets, zscore_panels = _ld(DATA_PATH)
+    return zscore_panels, weights, selected, rets
 
 
-def build_features(zscore_panels, selected, dates, symbols):
-    ranked = {}
-    for name in selected:
-        ranked[name] = zscore_panels[name].rank(axis=1, pct=True)
-
-    panels = []
-    for name in selected:
-        s = ranked[name].stack()
-        s.name = name
-        panels.append(s)
-    X = pd.concat(panels, axis=1)
-    X = X.loc[X.index.get_level_values('date').isin(dates)]
-    X = X.loc[X.index.get_level_values('symbol').isin(symbols)]
-    return X
-
-
-def compute_rank_ic_metrics(panel, returns, min_dates=10):
-    common_d = panel.index.intersection(returns.index)
-    common_s = panel.columns.intersection(returns.columns)
-    p = panel.loc[common_d, common_s]
-    r = returns.loc[common_d, common_s]
-
-    if len(p) < min_dates or p.shape[1] < 30:
-        return None
-
-    rank_ic = p.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
-
-    if len(rank_ic) < min_dates:
-        return None
-
-    ic_mean = float(rank_ic.mean())
-    ic_std = float(rank_ic.std(ddof=1))
-    ic_ir = ic_mean / ic_std if ic_std > 1e-10 else 0.0
-    ic_pos = float((rank_ic > 0).mean())
-
-    q = p.rank(axis=1, pct=True)
-    q1 = q.apply(lambda x: x <= 0.2).astype(float).replace(0, np.nan)
-    q5 = q.apply(lambda x: x > 0.8).astype(float).replace(0, np.nan)
-    q1r = (r * q1).sum(axis=1) / q1.sum(axis=1)
-    q5r = (r * q5).sum(axis=1) / q5.sum(axis=1)
-    spread = (q5r - q1r).dropna()
-    spr_mean = float(spread.mean())
-    spr_se = spread.std(ddof=1) / np.sqrt(len(spread)) if len(spread) > 1 else 1.0
-    spr_t = float(spr_mean / spr_se) if spr_se > 1e-10 else 0.0
-
-    return {
-        'ic_mean': round(ic_mean, 6),
-        'ic_ir': round(ic_ir, 6),
-        'ic_pos_ratio': round(ic_pos, 4),
-        'spread_t_stat': round(spr_t, 4),
-        'daily_ic': rank_ic.values.tolist(),
-        'n_dates': len(rank_ic),
-        'n_stocks': p.shape[1],
-    }
-
-
-def build_linear_composite(zscore_panels, factor_names, weights, scheme):
-    ws = [weights[n][scheme] for n in factor_names]
-    total_w = sum(ws)
-    result = None
-    for name, w in zip(factor_names, ws):
-        z = zscore_panels[name] * w
-        result = z.copy() if result is None else result + z
-    return result / total_w
+build_features = _build_features
+compute_rank_ic_metrics = _compute_metrics
+build_linear_composite = _linear
 
 
 def main():

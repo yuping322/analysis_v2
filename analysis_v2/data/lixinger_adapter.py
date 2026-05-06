@@ -272,7 +272,13 @@ class LixingerDataSource(AbstractDataSource):
 
     def _query(self, api_suffix: str, params: dict) -> dict:
         try:
-            return self._client.query_api(api_suffix, params)
+            resp = self._client.query_api(api_suffix, params)
+            if resp.get("code") != 1:
+                err = resp.get("error", {})
+                msg = err.get("message", "") if isinstance(err, dict) else str(err)
+                logger.warning("Lixinger API %s returned code=%s: %s",
+                              api_suffix, resp.get("code"), msg or "no data")
+            return resp
         except Exception as e:
             logger.warning("Lixinger API %s failed: %s", api_suffix, e)
             return {"code": -1, "data": []}
@@ -1735,9 +1741,9 @@ class LixingerDataSource(AbstractDataSource):
                 "tradingPrice": "price",
                 "tradingAmount": "amount",
                 "tradingVolume": "volume",
-                "buyBranch": "buy_branch",
-                "sellBranch": "sell_branch",
-                "discountRate": "discount_rate",
+                "buyBranch": "buyer_broker",
+                "sellBranch": "seller_broker",
+                "discountRate": "premium_rate",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
@@ -1745,8 +1751,12 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            num_cols = ["price", "amount", "volume", "discount_rate"]
+            num_cols = ["price", "amount", "volume", "premium_rate"]
             df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
+
+            # premium_rate: discount is negative premium
+            if "premium_rate" in df.columns:
+                df["premium_rate"] = -df["premium_rate"].abs()
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -1816,12 +1826,12 @@ class LixingerDataSource(AbstractDataSource):
             df = pd.json_normalize(data)
 
             col_map = {
-                "date": "date",
+                "date": "announce_date",
                 "pledgor": "pledgor",
                 "pledgee": "pledgee",
                 "pledgeMatters": "pledge_matters",
                 "pledgeSharesNature": "shares_nature",
-                "pledgeAmount": "pledge_amount",
+                "pledgeAmount": "pledge_shares",
                 "pledgePercentageOfTotalEquity": "pledge_ratio",
                 "pledgeStartDate": "pledge_start_date",
                 "pledgeEndDate": "pledge_end_date",
@@ -1829,16 +1839,16 @@ class LixingerDataSource(AbstractDataSource):
                 "pledgeDischargeExplanation": "discharge_explanation",
                 "pledgeDischargeAmount": "discharge_amount",
                 "isPledgeRepurchaseTransactions": "is_repurchase",
-                "accumulatedPledgePercentageOfTotalEquity": "accumulated_pledge_ratio",
+                "accumulatedPledgePercentageOfTotalEquity": "total_pledge_ratio",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
-            if "date" not in df.columns:
+            if "announce_date" not in df.columns:
                 return pd.DataFrame()
 
-            df = self._set_datetime_index(df, "date")
-            num_cols = ["pledge_amount", "pledge_ratio", "discharge_amount",
-                        "accumulated_pledge_ratio"]
+            df = self._set_datetime_index(df, "announce_date")
+            num_cols = ["pledge_shares", "pledge_ratio", "discharge_amount",
+                        "total_pledge_ratio"]
             df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
 
             if start_date:
@@ -1915,19 +1925,59 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_restricted_release failed: %s", e)
             return pd.DataFrame()
 
-    def get_goodwill_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_goodwill_data(
+        self,
+        symbol: str | List[str],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame | List[pd.DataFrame]:
         self._require_available()
         try:
-            code = self._normalize_symbol(symbol)
+            if isinstance(symbol, list):
+                dfs = []
+                codes = [self._normalize_symbol(s) for s in symbol]
+                # fs/non_financial supports up to 100 stockCodes per call
+                batch_size = 100
+                for i in range(0, len(codes), batch_size):
+                    batch = codes[i:i+batch_size]
+                    params = {"stockCodes": batch, "metricsList": ["q.bs.g.t", "q.bs.ta.t", "q.bs.tl.t"]}
+                    if start_date:
+                        params["startDate"] = start_date
+                    if end_date:
+                        params["endDate"] = end_date
+                    if not start_date and not end_date:
+                        params["date"] = "latest"
 
-            metrics_list = [
-                "q.bs.g.t",
-                "q.bs.ta.t",
-                "q.bs.tl.t",
-            ]
+                    resp = self._query("cn/company/fs/non_financial", params)
+                    if resp.get("code") == 1 and resp.get("data"):
+                        batch_df = pd.json_normalize(resp["data"])
+                        col_map = {
+                            "date": "date",
+                            "stockCode": "symbol",
+                            "q.bs.g.t": "goodwill",
+                            "q.bs.ta.t": "total_assets",
+                            "q.bs.tl.t": "total_liabilities",
+                        }
+                        batch_df = batch_df.rename(columns={k: v for k, v in col_map.items() if k in batch_df.columns})
+                        dfs.append(batch_df)
+
+                if not dfs:
+                    return pd.DataFrame()
+                df = pd.concat(dfs, ignore_index=True)
+                if "date" not in df.columns:
+                    return pd.DataFrame()
+                df = self._set_datetime_index(df, "date")
+                df = self._to_numeric_cols(df, ["goodwill", "total_assets", "total_liabilities"])
+                if start_date:
+                    df = df[df.index >= pd.Timestamp(start_date)]
+                if end_date:
+                    df = df[df.index <= pd.Timestamp(end_date)]
+                return df.sort_index()
+
+            code = self._normalize_symbol(symbol)
             params = {
                 "stockCodes": [code],
-                "metricsList": metrics_list,
+                "metricsList": ["q.bs.g.t", "q.bs.ta.t", "q.bs.tl.t"],
             }
             if start_date:
                 params["startDate"] = start_date
@@ -2981,18 +3031,23 @@ class LixingerDataSource(AbstractDataSource):
             col_map = {
                 "date": "date",
                 "name": "shareholder_name",
-                "holdings": "holdings",
-                "property": "property_type",
+                "holdings": "holding_shares",
+                "property": "shareholder_type",
                 "capitalization": "total_capital",
-                "proportionOfCapitalization": "capital_proportion",
+                "proportionOfCapitalization": "holding_ratio",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+            # Add rank column if not present
+            if "holding_shares" in df.columns and "rank" not in df.columns:
+                df = df.sort_values("holding_shares", ascending=False)
+                df["rank"] = range(1, len(df) + 1)
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["holdings", "total_capital", "capital_proportion"])
+            df = self._to_numeric_cols(df, ["holding_shares", "total_capital", "holding_ratio", "rank"])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -3072,14 +3127,14 @@ class LixingerDataSource(AbstractDataSource):
 
             col_map = {
                 "date": "date",
-                "fundCode": "fund_code",
-                "name": "fund_name",
-                "holdings": "holdings",
+                "fundCode": "institution_code",
+                "name": "institution_name",
+                "holdings": "holding_shares",
                 "marketCap": "market_cap",
                 "marketCapRank": "market_cap_rank",
                 "netValueRatio": "net_value_ratio",
                 "outstandingSharesA": "float_shares",
-                "proportionOfCapitalization": "capital_proportion",
+                "proportionOfCapitalization": "holding_ratio",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
@@ -3087,7 +3142,7 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["holdings", "market_cap", "market_cap_rank", "net_value_ratio", "float_shares", "capital_proportion"])
+            df = self._to_numeric_cols(df, ["holding_shares", "market_cap", "market_cap_rank", "net_value_ratio", "float_shares", "holding_ratio"])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -3120,24 +3175,24 @@ class LixingerDataSource(AbstractDataSource):
             df = pd.json_normalize(data)
 
             col_map = {
-                "date": "date",
-                "shareholderName": "shareholder_name",
-                "changeQuantity": "change_quantity",
+                "date": "announce_date",
+                "shareholderName": "shareholder",
+                "changeQuantity": "change_shares",
                 "sharesChangeRatio": "change_ratio",
                 "priceFloor": "price_min",
                 "priceCeiling": "price_max",
                 "avgPrice": "avg_price",
-                "quantityHeldAfterChange": "shares_after_change",
+                "quantityHeldAfterChange": "after_shares",
                 "sharesHeldAfterChange": "proportion_after_change",
                 "sharesChangeAmount": "change_amount",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
-            if "date" not in df.columns:
+            if "announce_date" not in df.columns:
                 return pd.DataFrame()
 
-            df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["change_quantity", "change_ratio", "price_min", "price_max", "avg_price", "shares_after_change", "proportion_after_change", "change_amount"])
+            df = self._set_datetime_index(df, "announce_date")
+            df = self._to_numeric_cols(df, ["change_shares", "change_ratio", "price_min", "price_max", "avg_price", "after_shares", "proportion_after_change", "change_amount"])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]

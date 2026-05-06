@@ -23,13 +23,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
 import numpy as np
 import pandas as pd
 
-from scripts.lib.data_quality import (
+from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
     available_sources,
     fetch_from_sources,

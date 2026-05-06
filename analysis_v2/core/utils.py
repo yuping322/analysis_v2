@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
-from typing import Optional, Union
+from datetime import datetime, timedelta
+from typing import List, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -502,6 +502,131 @@ def keep_columns(
                 df[col] = np.nan
     existing_cols = [col for col in columns if col in df.columns]
     return df[existing_cols]
+
+
+def invert_direction(direction: str) -> str:
+    """反转信号方向。
+
+    Args:
+        direction: "buy", "sell", 或 "hold"
+
+    Returns:
+        反转后的方向
+    """
+    if direction == "buy":
+        return "sell"
+    elif direction == "sell":
+        return "buy"
+    return direction
+
+
+def trading_days(start: str, end: str) -> List[str]:
+    """生成 YYYYMMDD 格式的交易日列表（简单跳过周末）。
+
+    Args:
+        start: 起始日期 "YYYYMMDD"
+        end: 结束日期 "YYYYMMDD"
+
+    Returns:
+        YYYYMMDD 格式日期列表
+    """
+    days: List[str] = []
+    cur = datetime.strptime(start, '%Y%m%d')
+    deadline = datetime.strptime(end, '%Y%m%d')
+    while cur <= deadline:
+        if cur.weekday() < 5:
+            days.append(cur.strftime('%Y%m%d'))
+        cur += timedelta(days=1)
+    return days
+
+
+def parse_tick_row(row: pd.Series, symbol: str):
+    """将 mootdx 交易数据行转换为 TickEvent。
+
+    统一处理四种不同格式的 tick 数据行：
+    - time 为 int HHMMSS (tick_buffer)
+    - time 为 string "HH:MM:SS" (replay_verifier)
+    - 有 DatetimeIndex 索引 (bar_builder)
+    - time 为 "HH:MM" (demo)
+
+    Args:
+        row: DataFrame 的一行
+        symbol: 股票代码
+
+    Returns:
+        TickEvent 或 None（解析失败）
+    """
+    from .types import TickEvent
+    try:
+        ts = None
+
+        has_dt_index = isinstance(getattr(row, 'name', None), pd.Timestamp)
+        if has_dt_index and not pd.isna(row.name):
+            ts = row.name.to_pydatetime()
+
+        if ts is None:
+            time_val = row.get("time")
+            if time_val is not None and not pd.isna(time_val):
+                time_str = str(time_val).strip()
+                if ":" in time_str:
+                    parts = time_str.split(":")
+                    h = int(parts[0])
+                    m = int(parts[1])
+                    s = int(parts[2]) if len(parts) > 2 else 0
+                else:
+                    t = int(float(time_str))
+                    h, m, s = t // 10000, (t // 100) % 100, t % 100
+                ts = datetime.now().replace(hour=h, minute=m, second=s, microsecond=0)
+
+        if ts is None:
+            return None
+
+        price = float(row.get("price", 0))
+        vol_col = "volume" if "volume" in row.index else ("vol" if "vol" in row.index else None)
+        volume = int(float(row[vol_col])) if vol_col else 0
+        amount = float(row.get("amount", 0)) if "amount" in row.index else price * volume
+
+        dir_col = "direction" if "direction" in row.index else ("buyorsell" if "buyorsell" in row.index else None)
+        direction = "neutral"
+        if dir_col:
+            d = int(row[dir_col])
+            if d == 1:
+                direction = "buy"
+            elif d == 2:
+                direction = "sell"
+
+        return TickEvent(
+            symbol=symbol,
+            price=price,
+            volume=volume,
+            amount=amount,
+            timestamp=ts,
+            direction=direction,
+        )
+    except (ValueError, TypeError, KeyError):
+        return None
+
+
+def bar_to_dataframe(bar) -> pd.DataFrame:
+    """将 BarEvent 转换为单行 DataFrame。
+
+    Args:
+        bar: BarEvent 或具有 open/high/low/close/volume/amount/timestamp 属性的对象
+
+    Returns:
+        包含 OHLCV 数据的单行 DataFrame，以 bar.timestamp 为索引
+    """
+    return pd.DataFrame(
+        [{
+            "open": bar.open,
+            "high": bar.high,
+            "low": bar.low,
+            "close": bar.close,
+            "volume": bar.volume,
+            "amount": bar.amount,
+        }],
+        index=pd.DatetimeIndex([bar.timestamp]),
+    )
 
 
 def merge_on_date(

@@ -177,14 +177,20 @@ def main():
 
     hot_update = args.hot_update
 
+    if args.date or (args.start_date and args.end_date):
+        if args.symbols:
+            symbols = args.symbols
+        else:
+            available = _get_symbols_with_data(args.data_dir, min_days=args.min_days)
+            symbols = [s["symbol"] for s in available] if available else DEFAULT_SYMBOLS
+            logger.info("Auto-detected %d symbols with >=%d days of data", len(symbols), args.min_days)
+
     if args.date:
-        symbols = args.symbols or DEFAULT_SYMBOLS
         result = compute_factors(args.date, symbols, force=args.force, hot_update=hot_update)
         logger.info("Result: %s", result)
         return 0 if result["status"] == "success" else 1
 
     elif args.start_date and args.end_date:
-        symbols = args.symbols or DEFAULT_SYMBOLS
         dates = _generate_date_range(args.start_date, args.end_date)
         for date in dates:
             result = compute_factors(date, symbols, force=args.force, hot_update=hot_update)

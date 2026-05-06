@@ -2,41 +2,48 @@
 Step 2: 因子去重 (相关性聚类) + Step 3: 扩大复合扫描
 
 从 fast_factor_pool 的结果中:
-  a. |IC_IR| > threshold 的因子纳入候选池
-  b. 负 IC_IR 取反 (乘 -1)
-  c. 计算截面 rank 相关矩阵 → 层次聚类 → 每簇取最优
-  d. 在精简池上跑全量 composite 枚举
+   a. |IC_IR| > threshold 的因子纳入候选池
+   b. 负 IC_IR 取反 (乘 -1)
+   c. 计算截面 rank 相关矩阵 → 层次聚类 → 每簇取最优
+   d. 在精简池上跑全量 composite 枚举
 
 用法:
     python scripts/cluster_and_composite.py
     python scripts/cluster_and_composite.py --icir-threshold 0.1 --max-clusters 25
+
+注意:
+  因子 panels 的加载 (load_panels) 仍保留在此脚本中以兼容现有数据格式;
+  新的因子计算应通过 FactorAPI (analysis_v2.factors) 获取, 避免重复实现。
 """
 import sys, os, time, glob, pickle, itertools, argparse, logging, gc
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pandas as pd
 import numpy as np
-from scipy import stats, cluster
-from scipy.spatial.distance import squareform
+from scipy import stats
 import logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
 logger = logging.getLogger('cluster_composite')
 
+from analysis_v2.evaluation.composite import (
+    compute_correlation,
+    cluster_factors,
+    run_enumeration,
+    fast_ic_eval_single,
+    build_composite as build_composite_panel,
+)
+
 OUT = os.path.join(os.path.dirname(__file__), '..', 'evaluation_results', 'factor_pool_scan')
 os.makedirs(OUT, exist_ok=True)
 
-# Cached from Step 1
 ALL_IC_CSV = os.path.join(OUT, 'all_factors_ic.csv')
-PANEL_CACHE = os.path.join(OUT, 'panels.pkl')
 
 
 def load_panels(cache_dir, start, end):
-    """重新加载因子 panels (与 fast_factor_pool 相同逻辑)"""
+    """加载因子 panels (兼容旧格式, 新项目应使用 FactorAPI)."""
     t0 = time.time()
     base = Path(cache_dir) / "market_data" / "daily"
 
-    # OHLCV
     sdirs = sorted(glob.glob(str(base / "stock_daily" / f"date=[{start[0]}]*")))
     sdirs = [d for d in sdirs if start <= d.split("date=")[1] <= end]
     logger.info(f"Loading {len(sdirs)} stock_daily dirs...")
@@ -50,7 +57,6 @@ def load_panels(cache_dir, start, end):
             dfs.append(df)
     ohlcv = pd.concat(dfs, ignore_index=True)
 
-    # Valuation
     vdirs = sorted(glob.glob(str(base / "stock_valuation" / f"date=[{start[0]}]*")))
     vdirs = [d for d in vdirs if start <= d.split("date=")[1] <= end]
     vdfs = []
@@ -79,8 +85,8 @@ def load_panels(cache_dir, start, end):
     pe = pivot(val, "pe_ratio").reindex(index=c.index, columns=c.columns) if val is not None and "pe_ratio" in val.columns else None
     mc = pivot(val, "market_cap").reindex(index=c.index, columns=c.columns) if val is not None and "market_cap" in val.columns else None
 
-    # Build panels (same as fast_factor_pool)
     panels = {}
+
     def reg(name, panel):
         if panel is None: return
         if not isinstance(panel, pd.DataFrame):
@@ -200,7 +206,6 @@ def load_panels(cache_dir, start, end):
         reg('pe_inv', (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
         reg('pe_log', np.log(pe.replace(0, np.nan).clip(lower=1)).fillna(0))
 
-    # Also load cached factor parquets
     base_f = Path(cache_dir) / "factors"
     if base_f.exists():
         yr_dirs = sorted(glob.glob(str(base_f / "2025/0[5-9]*/factors.parquet")) +
@@ -232,91 +237,35 @@ def load_panels(cache_dir, start, end):
     return panels
 
 
-def compute_correlation(panels, invert_list):
-    """向量化计算因子截面相关矩阵 (按日期取秩后计算 Pearson 相关, 再平均)"""
-    logger.info(f"Computing correlation matrix ({len(panels)} factors)...")
-    t0 = time.time()
-    names = sorted(panels.keys())
-    n = len(names)
-
-    # 采样日期和股票加速
-    sample_dates = sorted(panels[names[0]].index)[::3]  # 每 3 天取 1 天
-    sample_stocks = min(400, panels[names[0]].shape[1])
-
-    # 收集所有 panel 的 rank 值 (date × stocks, stacked per factor)
-    rank_mats = []
-    for ni in names:
-        pi = panels[ni].loc[sample_dates]
-        pi = -pi if ni in invert_list else pi
-        # 只取前 sample_stocks 个常见股票
-        common = pi.notna().sum().nlargest(sample_stocks).index
-        r = pi[common].rank(axis=1)
-        rank_mats.append(r.values)  # (n_dates, n_stocks)
-
-    # 向量化计算: 对每个日期计算因子相关矩阵
-    n_dates = len(sample_dates)
-    corr_sum = np.zeros((n, n))
-    for d in range(n_dates):
-        x = np.array([rm[d] for rm in rank_mats])  # (n_factors, n_stocks)
-        # Pearson correlation on ranks = Spearman
-        x_std = (x - x.mean(axis=1, keepdims=True)) / (x.std(axis=1, keepdims=True) + 1e-10)
-        corr_sum += x_std @ x_std.T / (x.shape[1] - 1)
-
-    corr = corr_sum / n_dates
-    np.fill_diagonal(corr, 1.0)
-
-    logger.info(f"Correlation matrix computed ({time.time()-t0:.1f}s)")
-    return names, corr
-
-
-def cluster_factors(names, corr, threshold=0.5):
-    """层次聚类, threshold=1-correlation 作为链接距离"""
-    dist = 1 - np.abs(corr)
-    dist = np.clip(dist, 0, 2)
-    np.fill_diagonal(dist, 0)
-    condensed = squareform(dist)
-    linkage = cluster.hierarchy.average(condensed)
-    clusters = cluster.hierarchy.fcluster(linkage, 1 - threshold, criterion='distance')
-    return clusters, linkage
-
-
 def run_composite_research(cache_dir, start, end, icir_threshold=0.1, corr_threshold=0.5, max_k=4):
     """Run composite factor research: cluster + enumerate.
 
     Returns (results_df, selected_factors_df)
     """
-    # 1. Load evaluation results
     if not os.path.exists(ALL_IC_CSV):
         logger.error(f"Run fast_factor_pool.py first — no results at {ALL_IC_CSV}")
         return None, None
     ev = pd.read_csv(ALL_IC_CSV)
     logger.info(f"Loaded {len(ev)} evaluation results")
 
-    # 2. Filter candidates
     candidates = ev[ev.ic_ir.abs() > icir_threshold].copy()
     logger.info(f"Candidates with |IC_IR|>{icir_threshold}: {len(candidates)}")
 
-    # 3. Load factor panels
     panels = load_panels(cache_dir, start, end)
 
-    # 4. Build candidate panels
     factor_names = [c for c in candidates.factor.tolist() if c in panels]
     logger.info(f"Available in panels: {len(factor_names)}/{len(candidates)}")
     invert_set = {c for c in factor_names if ev[ev.factor == c].ic_ir.values[0] < 0}
     logger.info(f"Factors to invert: {len(invert_set)}")
 
-    # 5. Correlation matrix
     names_list = factor_names
     panel_subset = {n: panels[n] for n in names_list}
     names, corr_mat = compute_correlation(panel_subset, invert_set)
 
-    # 6. Clustering
     clusters, linkage = cluster_factors(names, corr_mat, corr_threshold)
     n_clusters = len(set(clusters))
     logger.info(f"Clusters at threshold={corr_threshold}: {n_clusters}")
 
-    # 7. Select 1 factor per cluster (keep ALL clusters)
-    ic_map = {ev[ev.factor == n].ic_ir.abs().values[0]: n for n in names}
     cluster_map = {}
     for cl in sorted(set(clusters)):
         members = [names[i] for i in range(len(names)) if clusters[i] == cl]
@@ -325,7 +274,6 @@ def run_composite_research(cache_dir, start, end, icir_threshold=0.1, corr_thres
     selected = sorted([cluster_map[cl][0] for cl in cluster_map])
     logger.info(f"Selected {len(selected)} factors (1 per cluster, {n_clusters} total)")
 
-    # Save selected factors
     sel_df = pd.DataFrame({'factor': selected, 'cluster': [cl for cl in sorted(cluster_map) for _ in cluster_map[cl] if _ in selected]})
     sel_df.to_csv(f'{OUT}/selected_factors.csv', index=False)
     logger.info(f"Saved selected factors to {OUT}/selected_factors.csv")
@@ -334,7 +282,6 @@ def run_composite_research(cache_dir, start, end, icir_threshold=0.1, corr_thres
         members = cluster_map[cl]
         logger.info(f"  Cluster {cl:2d} ({len(members)}): top={members[0]} |IC_IR|={abs(float(ev[ev.factor==members[0]].ic_ir.values[0])):.3f}")
 
-    # 8. Prepare z-score panels + weights for composite enumeration
     logger.info("Pre-computing z-score panels...")
     def xz(dfx):
         return dfx.subtract(dfx.mean(axis=1), axis=0).div(dfx.std(axis=1).replace(0, np.nan), axis=0).fillna(0)
@@ -351,7 +298,6 @@ def run_composite_research(cache_dir, start, end, icir_threshold=0.1, corr_thres
             dfs.append(_df)
     c_panel = pd.concat(dfs, ignore_index=True).pivot_table(index="date", columns="symbol", values="close").sort_index().astype(float)
     rets1 = c_panel.pct_change().shift(-1)
-    # Downsample stocks for speed (top 400 by market cap)
     avg_c = c_panel.mean().sort_values(ascending=False)
     rets1 = rets1[avg_c.head(400).index.intersection(rets1.columns)]
 
@@ -373,9 +319,27 @@ def run_composite_research(cache_dir, start, end, icir_threshold=0.1, corr_thres
                 open(f'{OUT}/composite_data.pkl', 'wb'), protocol=4)
     logger.info(f"Saved composite data ({len(selected)} factors, {rets1.shape[1]} stocks)")
 
-    # 9. Run enumeration
-    results_df = run_enumeration(selected, zscore_panels, weights, rets1, ev, max_k)
+    # 9. Run enumeration (via analysis_v2.evaluation.composite — no factor recomputation)
+    results_df = run_enumeration(selected, zscore_panels, weights, rets1, max_k=max_k)
 
+    # Save enumeration results
+    if results_df is not None and len(results_df) > 0:
+        results_df.to_csv(f'{OUT}/expanded_composite_results.csv', index=False)
+        results_df.head(100).to_csv(f'{OUT}/expanded_composite_top100.csv', index=False)
+        best_by_k = results_df.loc[results_df.groupby(['k', 'weight_scheme'])['score'].idxmax()]
+        best_by_k.to_csv(f'{OUT}/expanded_composite_best_by_k.csv', index=False)
+
+        cols = ['combination', 'k', 'weight_scheme', 'ic_mean', 'ic_ir', 'ic_pos_ratio', 'annualized_spread', 'spread_t_stat', 'turnover', 'score']
+        pd.set_option('display.max_columns', 20)
+        pd.set_option('display.width', 250)
+        print(f"\nTop 20 by Score:")
+        print(results_df[cols].head(20).to_string(index=False))
+        print(f"\nSummary:")
+        print(f"  Positive IC_IR: {(results_df.ic_ir > 0).sum()} / {len(results_df)}")
+        print(f"  Best IC_IR: {results_df.ic_ir.max():.4f}")
+        print(f"  Best Score: {results_df.score.max():.1f}")
+
+    print(f"\nSaved to {OUT}/")
     return results_df, sel_df
 
 
@@ -397,156 +361,7 @@ def main():
 
 
 def build_composite(combo, scheme, zscore_panels, weights):
-    ws = [weights[n][scheme] for n in combo]
-    total_w = sum(ws)
-    result = None
-    for name, w in zip(combo, ws):
-        z = zscore_panels[name] * w
-        result = z.copy() if result is None else result + z
-    return result / total_w
-
-
-# ── ProcessPoolExecutor worker globals ──
-_WORKER_ZS = None
-_WORKER_W = None
-_WORKER_RETS = None
-_WORKER_RR = None
-
-def _init_worker(zs, w, rets, rr):
-    global _WORKER_ZS, _WORKER_W, _WORKER_RETS, _WORKER_RR
-    _WORKER_ZS = zs
-    _WORKER_W = w
-    _WORKER_RETS = rets
-    _WORKER_RR = rr
-
-def _eval_worker(args):
-    combo, scheme, k = args
-    zs, w, rets, rr = _WORKER_ZS, _WORKER_W, _WORKER_RETS, _WORKER_RR
-    name_str = '+'.join(combo)
-    try:
-        ws = [w[n][scheme] for n in combo]
-        tw = sum(ws)
-        cp = None
-        for name, wx in zip(combo, ws):
-            z = zs[name] * wx
-            cp = z.copy() if cp is None else cp + z
-        cp = cp / tw
-        return fast_ic_eval_single(cp, rets, rr, name_str, k, scheme)
-    except Exception:
-        return None
-
-
-def run_enumeration(selected, zscore_panels, weights, rets1, ev, max_k=4):
-    """Composite enumeration with parallel execution"""
-    from concurrent.futures import ProcessPoolExecutor, as_completed
-    import itertools
-
-    logger.info("Pre-ranking returns...")
-    ranked_rets = rets1.rank(axis=1)
-
-    tasks = []
-    for k in range(2, max_k + 1):
-        for combo in itertools.combinations(selected, k):
-            for scheme in ['ew', 'icir', 'ir']:
-                tasks.append((list(combo), scheme, k))
-
-    total = len(tasks)
-    logger.info(f"Enumeration: {total} combos (k=2~{max_k}, 3 schemes, {len(selected)} factors)")
-
-    results = []
-    t_start = time.time()
-    n_workers = min(os.cpu_count() or 4, 10)
-    logger.info(f"Using {n_workers} worker processes...")
-    with ProcessPoolExecutor(max_workers=n_workers, initializer=_init_worker,
-                             initargs=(zscore_panels, weights, rets1, ranked_rets)) as ex:
-        fut_map = {ex.submit(_eval_worker, t): t for t in tasks}
-        for i, fut in enumerate(as_completed(fut_map), 1):
-            r = fut.result()
-            if r:
-                results.append(r)
-            if i % 2000 == 0 or i == total or i == 1:
-                pct = i / total * 100
-                rate = i / (time.time() - t_start)
-                logger.info(f"  [{i}/{total}] {pct:.0f}% ({rate:.0f}/s, {len(results)} OK)")
-
-    df = pd.DataFrame(results)
-    if len(df) > 0:
-        df = df.sort_values('score', ascending=False).reset_index(drop=True)
-        df.to_csv(f'{OUT}/expanded_composite_results.csv', index=False)
-        df.head(100).to_csv(f'{OUT}/expanded_composite_top100.csv', index=False)
-        best_by_k = df.loc[df.groupby(['k', 'weight_scheme'])['score'].idxmax()]
-        best_by_k.to_csv(f'{OUT}/expanded_composite_best_by_k.csv', index=False)
-
-    elapsed = time.time() - t_start
-    print(f"\n{'='*90}")
-    print(f"EXPANDED COMPOSITE — {len(df)} combos in {elapsed:.0f}s")
-    print(f"{'='*90}")
-    if len(df) > 0:
-        cols = ['combination', 'k', 'weight_scheme', 'ic_mean', 'ic_ir', 'ic_pos_ratio', 'annualized_spread', 'spread_t_stat', 'turnover', 'score']
-        pd.set_option('display.max_columns', 20)
-        pd.set_option('display.width', 250)
-        print(f"\nTop 20 by Score:")
-        print(df[cols].head(20).to_string(index=False))
-        print(f"\nTop 10 by IC_IR (positive):")
-        pos = df[df.ic_ir > 0].nlargest(10, 'ic_ir')
-        print(pos[cols].to_string(index=False))
-        print(f"\nSummary:")
-        print(f"  Positive IC_IR: {(df.ic_ir > 0).sum()} / {len(df)}")
-        print(f"  IC_IR > 0.1: {(df.ic_ir > 0.1).sum()} / {len(df)}")
-        print(f"  IC_IR > 0.2: {(df.ic_ir > 0.2).sum()} / {len(df)}")
-        print(f"  Best IC_IR: {df.ic_ir.max():.4f}")
-        print(f"  Best Score: {df.score.max():.1f}")
-    print(f"\nSaved to {OUT}/")
-    return df
-
-
-def fast_ic_eval_single(panel, returns, ranked_rets=None, name_str='', k=0, scheme='', min_dates=10):
-    """Evaluate a single composite panel (ranked_rets pre-computed for speed)"""
-    common_d = panel.index.intersection(returns.index)
-    common_s = panel.columns.intersection(returns.columns)
-    f = panel.loc[common_d, common_s]
-    r = returns.loc[common_d, common_s]
-    if len(f) < min_dates or f.shape[1] < 30:
-        return None
-    if ranked_rets is not None:
-        rr = ranked_rets.loc[common_d, common_s]
-        rank_ic = f.rank(axis=1).corrwith(rr, axis=1).dropna()
-    else:
-        rank_ic = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
-    if len(rank_ic) < min_dates:
-        return None
-
-    ic_mean = float(rank_ic.mean()); ic_std = float(rank_ic.std(ddof=1))
-    ic_ir = ic_mean / ic_std if ic_std > 1e-10 else 0.0
-    ic_pos = float((rank_ic > 0).mean()); ic_sig = float(stats.ttest_1samp(rank_ic, 0)[1])
-    ic_decay = float(rank_ic.autocorr()) if len(rank_ic) > 5 else 0.0
-
-    try:
-        q = f.rank(axis=1, pct=True)
-        q1m = q.apply(lambda x: x <= 0.2).astype(float).replace(0, np.nan)
-        q5m = q.apply(lambda x: x > 0.8).astype(float).replace(0, np.nan)
-        q1r = (r * q1m).sum(axis=1) / q1m.sum(axis=1)
-        q5r = (r * q5m).sum(axis=1) / q5m.sum(axis=1)
-        spread = (q5r - q1r).dropna()
-        spr_mean = float(spread.mean()); spr_ann = spr_mean * 252
-        spr_se = spread.std(ddof=1) / np.sqrt(len(spread))
-        spr_t = float(spr_mean / spr_se) if spr_se > 1e-10 else 0.0
-        max_dd = float((1 + spread).cumprod().div((1 + spread).cumprod().cummax()).sub(1).min())
-    except Exception:
-        spr_mean = spr_ann = spr_t = max_dd = 0.0
-
-    roll_ic_std = float(rank_ic.rolling(60).std().mean()) if len(rank_ic) >= 60 else float(rank_ic.std(ddof=1))
-    pos_mean = f.abs().mean(axis=1).mean()
-    turnover = float(f.diff().abs().mean(axis=1).mean() / pos_mean) if pos_mean > 1e-10 else 0.0
-    score = min(100, max(0, abs(ic_mean)*200*0.35 + abs(ic_ir)/0.3*100*0.30 + abs(spr_mean)*10000*0.20 + max(0, 100-roll_ic_std*200)*0.15))
-
-    return {'combination': name_str, 'k': k, 'weight_scheme': scheme,
-        'ic_mean': round(ic_mean, 6), 'ic_ir': round(ic_ir, 6), 'ic_pos_ratio': round(ic_pos, 4),
-        'ic_pvalue': round(ic_sig, 6), 'spread_return': round(spr_mean, 8),
-        'annualized_spread': round(spr_ann, 6), 'spread_t_stat': round(spr_t, 4),
-        'max_drawdown': round(max_dd, 6), 'ic_decay': round(ic_decay, 6),
-        'turnover': round(turnover, 4), 'n_dates': len(rank_ic), 'n_stocks': f.shape[1],
-        'score': round(score, 4)}
+    return build_composite_panel(combo, scheme, zscore_panels, weights)
 
 
 if __name__ == '__main__':

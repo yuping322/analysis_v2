@@ -15,6 +15,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from ..core.utils import invert_direction, trading_days
 from .signal_validator import SignalValidator, SignalEvent
 from .signal_selector import SignalSelector, GoldenSignals
 from .trading_simulator import TradingSimulator
@@ -38,17 +39,6 @@ def _ensure_ds():
 def _get_engine():
     from ..timing_engine.engine import TimingEngine
     return TimingEngine()
-
-
-def _trading_days(start: str, end: str) -> List[str]:
-    days = []
-    cur = datetime.strptime(start, '%Y%m%d')
-    deadline = datetime.strptime(end, '%Y%m%d')
-    while cur <= deadline:
-        if cur.weekday() < 5:
-            days.append(cur.strftime('%Y%m%d'))
-        cur += timedelta(days=1)
-    return days
 
 
 def _collect_minute(engine, ds, dates: List[str], max_days: int,
@@ -159,7 +149,7 @@ def _calibrate(events, bars, label: str, min_events: int = 5) -> dict:
         orig_hr, orig_n = _eval(evs)
         inv = [SignalEvent(
             e.signal_name,
-            'sell' if e.direction == 'buy' else 'buy' if e.direction == 'sell' else e.direction,
+            invert_direction(e.direction),
             e.strength, e.bar_time, e.bar_close) for e in evs]
         inv_hr, inv_n = _eval(inv)
 

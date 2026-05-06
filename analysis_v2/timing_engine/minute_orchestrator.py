@@ -22,7 +22,7 @@ from ..signals.minute_signals import (
     MinuteMACrossSignal, MinuteRSISignal, MinuteMACDSignal,
     MinuteBollingerBreakoutSignal, MinuteVolumeBreakoutSignal,
 )
-from .orchestrator import SignalResult
+from ..core.types import SignalResult
 
 logger = logging.getLogger(__name__)
 

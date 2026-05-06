@@ -2,11 +2,11 @@
 批量信号执行编排器
 """
 
-from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any
 import logging
 import pandas as pd
 
+from ..core.types import SignalResult
 from ..signals import SignalDetector
 from ..signals import (
     MACrossSignal, MACDSignal, RSISignal, EMACrossSignal, VMACDCrossSignal,
@@ -33,17 +33,6 @@ from ..signals import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class SignalResult:
-    symbol: str
-    signal_name: str
-    signal_type: str
-    direction: str
-    strength: float
-    date: Any
-    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 class SignalOrchestrator:

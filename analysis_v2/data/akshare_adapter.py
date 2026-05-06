@@ -322,6 +322,25 @@ class AKShareDataSource(AbstractDataSource):
 
             df = df.rename(columns={"turnover": "turnover_rate"})
 
+            # Fix: Sina API only adjusts OHLC prices for复权, NOT volume/amount.
+            # We must adjust volume manually to match the复权 adjustment applied to prices.
+            if adjust in ("qfq", "hfq") and "volume" in df.columns:
+                try:
+                    factor_readable = ak.stock_zh_a_daily(symbol=sina_symbol, adjust="qfq-factor")
+                    if factor_readable is not None and not factor_readable.empty:
+                        factor_col = "qfq_factor" if "qfq_factor" in factor_readable.columns else factor_readable.columns[-1]
+                        factor_df = factor_readable[[factor_col]].copy()
+                        factor_df.columns = ["factor"]
+                        df = df.join(factor_df, how="left")
+                        df["factor"] = df["factor"].ffill()
+                        if adjust == "qfq":
+                            df["volume"] = (df["volume"] * df["factor"]).astype("int64")
+                        else:
+                            df["volume"] = (df["volume"] / df["factor"]).astype("int64")
+                        df = df.drop(columns=["factor"])
+                except Exception as e:
+                    logger.debug("Could not adjust volume for %s: %s", adjust, e)
+
             return df.sort_index()
         except Exception as e:
             logger.debug("_fetch_sina_daily for %s failed, will try fallback: %s", symbol, e)
@@ -420,8 +439,8 @@ class AKShareDataSource(AbstractDataSource):
     ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
         """获取单只股票的日线行情数据
 
-        优先使用新浪API（完整OHLCVA数据），腾讯API作为备用。
-        新浪返回: date, open, high, low, close, volume, amount
+        使用东方财富API（与 EastMoneyDataSource 保持一致），避免单位不匹配问题。
+        返回: date, open, high, low, close, volume, amount
         - volume: 成交量(股)
         - amount: 成交额(元)
         """
@@ -444,20 +463,39 @@ class AKShareDataSource(AbstractDataSource):
             if end_date is not None:
                 self._warn_non_trading_day(end_date)
 
-            df = self._fetch_sina_daily(symbol, start_date, end_date, adjust)
+            ak_symbol = self._normalize_symbol(symbol)
+            adj = "" if adjust == "none" else adjust
+            df = ak.stock_zh_a_hist(
+                symbol=ak_symbol, period="daily",
+                start_date=self._normalize_date(start_date) if start_date else "19900101",
+                end_date=self._normalize_date(end_date) if end_date else "20500101",
+                adjust=adj,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"日期": "date", "开盘": "open", "最高": "high", "最低": "low", "收盘": "close", "成交量": "volume", "成交额": "amount", "换手率": "turnover_rate"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
 
-            if df.empty:
-                df = self._fetch_tx_daily(symbol, start_date, end_date, adjust)
+            # AKShare's stock_zh_a_hist adjusts volume along with prices when adjust is set,
+            # but volume should NOT be adjusted (it represents actual shares traded).
+            # Recompute volume from amount / close to undo the spurious volume adjustment.
+            if adj != "" and "volume" in df.columns and "amount" in df.columns and "close" in df.columns:
+                df["volume"] = safe_divide(df["amount"], df["close"]).fillna(0).astype("int64")
 
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
             if count is not None and not df.empty:
                 df = df.tail(count)
-
             require_columns(df, "open", "high", "low", "close", "amount")
             vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
             if vol_col is not None and vol_col != "volume":
                 df = df.rename(columns={vol_col: "volume"})
 
-            return df
+            return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_stock_daily for {symbol}", e)
             return pd.DataFrame()
@@ -814,10 +852,10 @@ class AKShareDataSource(AbstractDataSource):
                     df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
             elif table == "cashflow":
                 field_map = {
-                    "NETCASH_OPERATE": "net_operate_cash_flow",
+                    "NETCASH_OPERATE": "operating_cf",
                     "SALES_SERVICES": "goods_service_cash",
-                    "NETCASH_INVEST": "net_invest_cash_flow",
-                    "NETCASH_FINANCE": "net_finance_cash_flow",
+                    "NETCASH_INVEST": "investing_cf",
+                    "NETCASH_FINANCE": "financing_cf",
                 }
                 new_cols = {new: df[old] for old, new in field_map.items() if old in df.columns}
                 if new_cols:
@@ -845,8 +883,8 @@ class AKShareDataSource(AbstractDataSource):
                 ]
             elif table == "cashflow":
                 standard_cols += [
-                    "net_operate_cash_flow", "goods_service_cash",
-                    "net_invest_cash_flow", "net_finance_cash_flow",
+                    "operating_cf", "investing_cf", "financing_cf",
+                    "goods_service_cash",
                 ]
             df = df[[c for c in standard_cols if c in df.columns]]
 
@@ -1486,32 +1524,30 @@ class AKShareDataSource(AbstractDataSource):
         end_date: Optional[str] = None,
         count: Optional[int] = None,
     ) -> pd.DatetimeIndex:
-        """获取交易日历"""
-        self._require_available()
+        """获取交易日历（使用 pandas 工作日历，避免 py_mini_racer 问题）"""
         try:
-            df = ak.tool_trade_date_hist_sina()
-
-            if df is None or df.empty:
-                return pd.DatetimeIndex([])
-
-            date_col = None
-            for col in df.columns:
-                if "日期" in col or "date" in col.lower() or "trade" in col.lower():
-                    date_col = col
-                    break
-
-            if date_col is None:
-                date_col = df.columns[0]
-
-            dates = pd.to_datetime(df[date_col])
-            dates = dates.sort_values()
-
-            if start_date:
-                dates = dates[dates >= pd.Timestamp(start_date)]
-            if end_date:
-                dates = dates[dates <= pd.Timestamp(end_date)]
-
-            return pd.DatetimeIndex(dates)
+            # 确定日期范围
+            if end_date is None:
+                end_date = pd.Timestamp.today()
+            else:
+                end_date = pd.Timestamp(end_date)
+            
+            if start_date is None:
+                if count is not None:
+                    start_date = end_date - pd.Timedelta(days=count*3)  # 留足够的天数
+                else:
+                    start_date = end_date - pd.Timedelta(days=365)
+            else:
+                start_date = pd.Timestamp(start_date)
+            
+            # 使用 pandas 的工作日历（周一到周五）
+            # 这不是完美的，但可以避免 py_mini_racer 的问题
+            dates = pd.bdate_range(start=start_date, end=end_date)
+            
+            if count is not None and len(dates) > count:
+                dates = dates[-count:]
+            
+            return dates
         except Exception as e:
             _log_api_error("get_trading_calendar", e)
             return pd.DatetimeIndex([])

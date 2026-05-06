@@ -5,13 +5,16 @@ TimingEngine - 实时择时引擎主控制器
 统一 scan() 入口，不区分 daemon/live 模式。
 """
 
-from dataclasses import dataclass, field
 import datetime
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
+from ..core.types import (
+    Position, PositionUpdate, ResonanceResult,
+    ScanResult, SignalResult, TradingDecision, VoteSummary, VoteThresholds,
+)
 from .config import (
     DEFAULT_WATCHLIST,
     INTRADAY_SIGNALS,
@@ -20,58 +23,15 @@ from .config import (
     PRE_MARKET_SIGNALS,
     RESONANCE_PAIRS,
     SIGNAL_WEIGHTS,
-    VoteThresholds,
     vote_thresholds as default_thresholds,
 )
-from .cross_validator import CrossValidator, ResonanceResult
+from .cross_validator import CrossValidator
 from .minute_orchestrator import MinuteSignalOrchestrator
-from .orchestrator import SignalOrchestrator, SignalResult
-from .position_monitor import Position, PositionMonitor, PositionUpdate
-from .voting import TradingDecision, VoteSummary, VotingAggregator
+from .orchestrator import SignalOrchestrator
+from .position_monitor import PositionMonitor
+from .voting import VotingAggregator
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class ScanResult:
-    """统一扫描结果：合并分钟级和日线级两份投票。"""
-    symbol: str
-    timestamp: str                         # "YYYY-MM-DD HH:MM"
-    # 分钟信号
-    minute_signals: List[SignalResult] = field(default_factory=list)
-    minute_summary: Optional[VoteSummary] = None
-    minute_decision: Optional[TradingDecision] = None
-    # 日线信号
-    daily_signals: List[SignalResult] = field(default_factory=list)
-    daily_summary: Optional[VoteSummary] = None
-    daily_decision: Optional[TradingDecision] = None
-    # 持仓动作
-    position_updates: List[PositionUpdate] = field(default_factory=list)
-    # 合并决策（由 calc_direction 生成）
-    direction: str = "neutral"             # "bullish" | "bearish" | "neutral"
-    confidence: float = 0.0
-
-    def calc_direction(self) -> None:
-        """将分钟和日线两个决策合并为一个方向。"""
-        minute_dir = self.minute_decision.direction if self.minute_decision else "neutral"
-        daily_dir = self.daily_decision.direction if self.daily_decision else "neutral"
-
-        dir_score = {"bullish": 1, "bearish": -1, "neutral": 0}
-        total = dir_score.get(minute_dir, 0) + dir_score.get(daily_dir, 0)
-
-        if total > 0:
-            self.direction = "bullish"
-        elif total < 0:
-            self.direction = "bearish"
-        else:
-            self.direction = "neutral"
-
-        conf_values = []
-        if self.minute_decision and self.minute_decision.direction != "neutral":
-            conf_values.append(self.minute_decision.confidence)
-        if self.daily_decision and self.daily_decision.direction != "neutral":
-            conf_values.append(self.daily_decision.confidence)
-        self.confidence = sum(conf_values) / len(conf_values) if conf_values else 0.0
 
 
 class TimingEngine:
@@ -266,10 +226,7 @@ class TimingEngine:
             return None
         sr = self.scan(target, date=date, time=upto_time, run_minute=True)
         decision = sr.minute_decision or TradingDecision("neutral", 0.0)
-        summary = sr.minute_summary or VoteSummary(
-            symbol=target, total_signals=0, buy_count=0, sell_count=0, hold_count=0,
-            buy_weighted_score=0, sell_weighted_score=0,
-        )
+        summary = sr.minute_summary or VoteSummary.empty(target)
         return summary, decision, sr.position_updates
 
     def run_intraday_scan(
@@ -284,10 +241,7 @@ class TimingEngine:
         sr = self.scan(target, date=date_str, time=timestamp[-5:] if timestamp and len(timestamp) >= 16 else None,
                        run_daily=True)
         decision = sr.daily_decision or TradingDecision("neutral", 0.0)
-        summary = sr.daily_summary or VoteSummary(
-            symbol=target, total_signals=0, buy_count=0, sell_count=0, hold_count=0,
-            buy_weighted_score=0, sell_weighted_score=0,
-        )
+        summary = sr.daily_summary or VoteSummary.empty(target)
         return summary, decision, sr.position_updates
 
     def run_pre_market_scan(
@@ -296,10 +250,7 @@ class TimingEngine:
         results = self.scan_pre_market(date)
         return {
             sym: (
-                sr.daily_summary or VoteSummary(
-                    symbol=sym, total_signals=0, buy_count=0, sell_count=0, hold_count=0,
-                    buy_weighted_score=0, sell_weighted_score=0,
-                ),
+                sr.daily_summary or VoteSummary.empty(sym),
                 sr.daily_decision or TradingDecision("neutral", 0.0),
             )
             for sym, sr in results.items()

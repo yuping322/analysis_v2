@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from ..core.utils import invert_direction, trading_days
 from .signal_validator import SignalValidator, SignalEvent, CalibrationEntry
 from ..timing_engine.voting import VotingAggregator
 from ..timing_engine.orchestrator import SignalResult
@@ -21,15 +22,7 @@ from ..timing_engine.config import VoteThresholds
 logger = logging.getLogger(__name__)
 
 
-def generate_weekdays(start: str, end: str) -> List[str]:
-    dates = []
-    cur = datetime.strptime(start, '%Y%m%d')
-    end_dt = datetime.strptime(end, '%Y%m%d')
-    while cur <= end_dt:
-        if cur.weekday() < 5:
-            dates.append(cur.strftime('%Y%m%d'))
-        cur += timedelta(days=1)
-    return dates
+generate_weekdays = trading_days
 
 
 def collect_data(
@@ -95,7 +88,7 @@ def run_evaluation(
 
     # Inverted
     inv_events = [
-        SignalEvent(e.signal_name, 'sell' if e.direction == 'buy' else 'buy' if e.direction == 'sell' else e.direction,
+        SignalEvent(e.signal_name, invert_direction(e.direction),
                     e.strength, e.bar_time, e.bar_close)
         for e in events
     ]
@@ -127,7 +120,7 @@ def run_voting_evaluation(
         if idx is None:
             continue
         key = (idx, ev.signal_name, ev.direction)
-        dir_inv = 'sell' if ev.direction == 'buy' else 'buy' if ev.direction == 'sell' else ev.direction
+        dir_inv = invert_direction(ev.direction)
         bar_groups[idx].append(SignalResult(
             symbol='000001', signal_name=ev.signal_name + '_inv',
             signal_type='intraday', direction=dir_inv,

@@ -205,6 +205,58 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
         "backup": [],
         "degrade_gracefully": True,
     },
+
+    # Missing tables — lixinger as fallback when eastmoney returns no data
+    "get_block_deal": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_dragon_tiger_summary": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_ah_premium": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_equity_pledge": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_restricted_release": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_shareholder_changes": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_goodwill_data": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_top_shareholders": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_institution_holdings": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_st_stocks": {
+        "primary": ["eastmoney"],
+        "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
 }
 
 # Track primary source failure rates for monitoring

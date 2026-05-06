@@ -172,6 +172,13 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
+
+            # AKShare's stock_zh_a_hist adjusts volume along with prices when adjust is set,
+            # but volume should NOT be adjusted (it represents actual shares traded).
+            # Recompute volume from amount / close to undo the spurious volume adjustment.
+            if adj != "" and "volume" in df.columns and "amount" in df.columns and "close" in df.columns:
+                df["volume"] = safe_divide(df["amount"], df["close"]).fillna(0).astype("int64")
+
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -700,9 +707,9 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["net_inflow", "buy_amount", "sell_amount"])
-            if start_date:
+            if start_date is not None:
                 df = df[df.index >= pd.Timestamp(start_date)]
-            if end_date:
+            if end_date is not None:
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
@@ -843,25 +850,29 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 6. 辅助数据 ====================
 
     def get_trading_calendar(self, start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None) -> pd.DatetimeIndex:
-        self._require_available()
         try:
-            df = ak.tool_trade_date_hist_sina()
-            if df is None or df.empty:
-                return pd.DatetimeIndex([])
-            date_col = None
-            for col in df.columns:
-                if "日期" in col or "date" in col.lower() or "trade" in col.lower():
-                    date_col = col
-                    break
-            if date_col is None:
-                date_col = df.columns[0]
-            dates = pd.to_datetime(df[date_col])
-            dates = dates.sort_values()
-            if start_date:
-                dates = dates[dates >= pd.Timestamp(start_date)]
-            if end_date:
-                dates = dates[dates <= pd.Timestamp(end_date)]
-            return pd.DatetimeIndex(dates)
+            # 确定日期范围
+            if end_date is None:
+                end_date = pd.Timestamp.today()
+            else:
+                end_date = pd.Timestamp(end_date)
+            
+            if start_date is None:
+                if count is not None:
+                    start_date = end_date - pd.Timedelta(days=count*3)  # 留足够的天数
+                else:
+                    start_date = end_date - pd.Timedelta(days=365)
+            else:
+                start_date = pd.Timestamp(start_date)
+            
+            # 使用 pandas 的工作日历（周一到周五）
+            # 这不是完美的，但可以避免 py_mini_racer 的问题
+            dates = pd.bdate_range(start=start_date, end=end_date)
+            
+            if count is not None and len(dates) > count:
+                dates = dates[-count:]
+            
+            return dates
         except Exception as e:
             _log_api_error("get_trading_calendar", e)
             return pd.DatetimeIndex([])
@@ -1436,10 +1447,23 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
+
+            # AKShare's stock_zh_a_hist adjusts volume along with prices when adjust is set,
+            # but volume should NOT be adjusted (it represents actual shares traded).
+            # Recompute volume from amount / close to undo the spurious volume adjustment.
+            if adj != "" and "volume" in df.columns and "amount" in df.columns and "close" in df.columns:
+                df["volume"] = safe_divide(df["amount"], df["close"]).fillna(0).astype("int64")
+
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
                 df = df[df.index <= pd.Timestamp(end_date)]
+            if count is not None:
+                df = df.tail(count)
+            require_columns(df, "open", "high", "low", "close", "amount")
+            vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
+            if vol_col is not None and vol_col != "volume":
+                df = df.rename(columns={vol_col: "volume"})
             return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_etf_hist for {symbol}", e)

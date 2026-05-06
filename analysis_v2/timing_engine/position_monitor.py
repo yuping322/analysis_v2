@@ -1,30 +1,12 @@
 """PositionMonitor - 持仓状态跟踪 for real-time market timing engine."""
 
 import threading
-from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any
 import logging
 
+from ..core.types import Position, PositionUpdate
+
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class Position:
-    symbol: str
-    entry_price: float = 0.0
-    entry_date: str = ""
-    quantity: float = 0.0
-    current_price: float = 0.0
-
-
-@dataclass
-class PositionUpdate:
-    symbol: str
-    action: str
-    reason: str = ""
-    confidence: float = 0.0
-    triggered_signals: List[Dict[str, Any]] = field(default_factory=list)
-    current_state: str = "normal"
 
 
 class PositionMonitor:
