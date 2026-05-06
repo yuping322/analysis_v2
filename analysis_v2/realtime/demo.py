@@ -485,6 +485,14 @@ if __name__ == "__main__":
         symbol = sys.argv[2] if len(sys.argv) > 2 else "000001"
         date = sys.argv[3] if len(sys.argv) > 3 else "20260428"
         replay_history(symbol=symbol, date=date)
+    elif mode == "calibrate":
+        from .calibrate_pipeline import run_pipeline
+        days = int(sys.argv[2]) if len(sys.argv) > 2 else 20
+        run_pipeline(symbol=sys.argv[3] if len(sys.argv) > 3 else "000001",
+                     days=days, quick="--quick" in sys.argv)
+    elif mode == "calibrate-quick":
+        from .calibrate_pipeline import run_pipeline
+        run_pipeline(days=5, quick=True)
     else:
         duration = int(sys.argv[2]) if len(sys.argv) > 2 else 30
         run_demo(mode=mode, duration=duration)

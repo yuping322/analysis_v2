@@ -1,0 +1,199 @@
+{
+  "symbol": "000001",
+  "pipeline_version": "1.0",
+  "timestamp": "2026-05-06T09:08:55.368017",
+  "parameters": {
+    "days_minute": 5,
+    "days_daily": 3,
+    "quick": true
+  },
+  "collection": {
+    "minute_events": 34045,
+    "daily_events": 420,
+    "regime": "trending",
+    "regime_adx": 33.3,
+    "regime_atr_pct": 0.19
+  },
+  "golden_minute": [
+    {
+      "name": "intraday_breakout",
+      "hit_rate": 0.3571,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 72,
+      "tier": "anti",
+      "weight": 0.5
+    },
+    {
+      "name": "intraday_liquidity",
+      "hit_rate": 0.0,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 0,
+      "tier": "anti",
+      "weight": 0.5
+    },
+    {
+      "name": "intraday_momentum",
+      "hit_rate": 0.6471,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 17,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "intraday_mtf",
+      "hit_rate": 0.4286,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 7,
+      "tier": "anti",
+      "weight": 0.5
+    },
+    {
+      "name": "intraday_opening_gap",
+      "hit_rate": 1.0,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 1,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "intraday_pullback",
+      "hit_rate": 0.4545,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 11,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "intraday_time_pattern",
+      "hit_rate": 0.3636,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 12,
+      "tier": "anti",
+      "weight": 0.5
+    },
+    {
+      "name": "intraday_volume_spike",
+      "hit_rate": 0.5,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 2,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "minute_bollinger_breakout",
+      "hit_rate": 0.4,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 6,
+      "tier": "anti",
+      "weight": 0.5
+    },
+    {
+      "name": "minute_ma_cross",
+      "hit_rate": 0.6,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 5,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "minute_macd",
+      "hit_rate": 0.5,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 8,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "minute_rsi",
+      "hit_rate": 0.6,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 5,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "minute_volume_breakout",
+      "hit_rate": 0.3333,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 4,
+      "tier": "anti",
+      "weight": 0.5
+    },
+    {
+      "name": "volume_profile",
+      "hit_rate": 0.0,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 0,
+      "tier": "anti",
+      "weight": 0.5
+    },
+    {
+      "name": "vwap",
+      "hit_rate": 0.5385,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 14,
+      "tier": "noise",
+      "weight": 1.0
+    }
+  ],
+  "golden_daily": [
+    {
+      "name": "ema_cross",
+      "hit_rate": 0.7143,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 7,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "macd_cross",
+      "hit_rate": 0.5556,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 9,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "mtf_macd",
+      "hit_rate": 0.5455,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 22,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "super_trend",
+      "hit_rate": 1.0,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 2,
+      "tier": "predictive",
+      "weight": 1.5
+    }
+  ],
+  "summary": {
+    "predictive_minute": 4,
+    "anti_minute": 7,
+    "predictive_daily": 3,
+    "anti_daily": 0,
+    "total_time_s": 57.7
+  }
+}

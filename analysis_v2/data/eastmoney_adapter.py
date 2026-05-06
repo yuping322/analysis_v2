@@ -395,7 +395,8 @@ class EastMoneyDataSource(AbstractDataSource):
             start_year = "2015"
             if start_date:
                 start_year = pd.Timestamp(start_date).strftime('%Y')
-            df = ak.stock_financial_analysis_indicator(symbol=ak_symbol, start_year=start_year)
+            with bypass_proxy():
+                df = ak.stock_financial_analysis_indicator(symbol=ak_symbol, start_year=start_year)
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {"日期": "date", "净资产收益率(%)": "roe", "总资产利润率(%)": "roa", "销售毛利率(%)": "gross_profit_margin", "销售净利率(%)": "net_profit_margin", "资产负债率(%)": "debt_to_asset", "流动比率": "current_ratio", "速动比率": "quick_ratio", "总资产周转率(次)": "asset_turnover", "存货周转率(次)": "inventory_turnover", "应收账款周转率(次)": "receivables_turnover", "摊薄每股收益(元)": "eps", "加权每股收益(元)": "eps_weighted", "每股收益_调整后(元)": "eps_adjusted", "扣除非经常性损益后的每股收益(元)": "eps_deducted", "基本每股收益(元)": "eps", "基本每股收益": "eps", "每股净资产(元)": "bps", "每股净资产": "bps", "营业总收入(元)": "revenue", "营业总收入": "revenue", "净利润(元)": "net_profit", "净利润": "net_profit"}
