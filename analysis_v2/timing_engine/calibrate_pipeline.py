@@ -108,8 +108,9 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
                              daily_signal_names=list(INTRADAY_SIGNALS))
             ddf = daily_ds.get_stock_daily(symbol, end_date=iso, count=60)
             if isinstance(ddf, dict) or ddf.empty:
-                logger.info("  [daily] %s: no daily data", date)
+                logger.info("  [daily] %s: no daily data from EastMoney", date)
                 continue
+            n_signals = len(sr.daily_signals)
             bars = [{'time': idx.to_pydatetime(), 'close': float(row['close'])}
                     for idx, row in ddf.iterrows()]
             for sig in sr.daily_signals:
@@ -119,9 +120,9 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
                 c = next((b['close'] for b in bars if b['time'] <= t), bars[-1]['close'])
                 all_events.append(SignalEvent(sig.signal_name, sig.direction, sig.strength, t, c))
             done += 1
-            _report_progress("daily", date, len(sr.daily_signals), done, max_days, t0)
+            _report_progress("daily", date, n_signals, done, max_days, t0)
         except Exception as e:
-            logger.warning("Skipping %s: %s", date, e)
+            logger.warning("Skipping %s: %s (%s)", date, e, type(e).__name__)
 
     # Restore the router
     DataSourceContext.set_data_source(ds)

@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+from pathlib import Path
 
 from ._utils import _print_table
 
@@ -118,8 +119,55 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
         return 1
 
 
+# ═══ Data Quality (P1) ═══════════════════════════════════════
+
+def _cmd_quality(args: argparse.Namespace) -> int:
+    """Five-dimension data quality scorecard."""
+    import sys, os
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+    from scripts.data_quality_score import main as run_quality
+    run_quality()
+    return 0
+
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    """Scheduled data quality validation."""
+    import os
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+    from scripts.run_validation import main as run_val
+    run_val()
+    return 0
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    """Multi-source cross-comparison."""
+    import sys, os
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+    from scripts.compare_data_sources import main as run_compare
+    run_compare()
+    return 0
+
+
+def _cmd_test(args: argparse.Namespace) -> int:
+    """Test all data source adaptors across all interfaces."""
+    import sys, os
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+    from scripts.test_all_data_sources import main as run_test
+    run_test()
+    return 0
+
+
+def _cmd_spot_check(args: argparse.Namespace) -> int:
+    """Random spot-check of data quality."""
+    import sys, os
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+    from scripts.spot_check import main as run_spot
+    run_spot()
+    return 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
-    p = subparsers.add_parser("data", help="数据相关：列出数据源/获取数据")
+    p = subparsers.add_parser("data", help="数据相关：列出数据源/获取数据/质量评估/跨源对比")
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")
     sub = p.add_subparsers(dest="action", required=True)
 
@@ -138,3 +186,23 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pf.add_argument("--start", type=str, help="起始日期")
     pf.add_argument("--end", type=str, help="截止日期")
     pf.set_defaults(handler=_cmd_fetch)
+
+    # P1: quality
+    pq = sub.add_parser("quality", help="五维数据质量评分卡")
+    pq.set_defaults(handler=_cmd_quality)
+
+    # P1: validate
+    pv = sub.add_parser("validate", help="数据质量定时校验")
+    pv.set_defaults(handler=_cmd_validate)
+
+    # P1: compare
+    pc = sub.add_parser("compare", help="多源交叉对比")
+    pc.set_defaults(handler=_cmd_compare)
+
+    # P1: test
+    pt = sub.add_parser("test", help="全适配器健康检测")
+    pt.set_defaults(handler=_cmd_test)
+
+    # extra: spot-check
+    ps = sub.add_parser("spot-check", help="随机数据抽查")
+    ps.set_defaults(handler=_cmd_spot_check)

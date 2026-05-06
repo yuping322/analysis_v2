@@ -2,49 +2,41 @@
 """
 analysis_v2 CLI - Main entry point
 
-Usage:
-    # 因子域
-    analysis-v2 factor list
-    analysis-v2 factor cache --status
-    analysis-v2 factor api --symbols 000001.SZ --factors ma_5,rsi_14
-    analysis-v2 factor series --name ma_5 --symbol 000001.SZ
-    analysis-v2 factor compute --date 2026-05-06
-    analysis-v2 factor evaluate --quick
-    analysis-v2 factor expr compile "MA(CLOSE,5)"
-    analysis-v2 factor validate
+5 domains organized by research chain:
 
-    # 信号域
-    analysis-v2 signal list
-    analysis-v2 signal detect --name MACrossSignal --symbol 000001.SZ
-    analysis-v2 signal scan --symbol 000001.SZ
+  select    因子选股 (因子池/回测/组合/风控/评估)
+    analysis-v2 select pool                  # 因子池: 向量化90+因子+IC排名
+    analysis-v2 select composite             # 因子组合: 聚类去重+枚举寻优
+    analysis-v2 select recompute             # 增量补算缺失因子列
+    analysis-v2 select list                  # 列出所有因子
+    analysis-v2 select compute --date ...    # 离线批量算因子
+    analysis-v2 select evaluate --quick      # 因子评估
+    analysis-v2 select expr compile "SMA(CLOSE,5)"  # 公式编译
+    analysis-v2 select backtest --factor ma_5   # 单因子回测
+    analysis-v2 select optimize --method risk_parity   # 组合优化
+    analysis-v2 select risk drawdown         # 风控分析
+    analysis-v2 select strategy --list       # 策略管理
 
-    # 回测域
-    analysis-v2 backtest single --factor ma_5 --symbols 000001.SZ
-    analysis-v2 backtest batch --factors ma_5,rsi_14
-    analysis-v2 backtest compare --factor1 ma_5 --factor2 rsi_14
-    analysis-v2 backtest walk-forward --factor ma_5
+  time      信号择时 (信号检测/扫描/实盘/回放)
+    analysis-v2 time signal list             # 列出信号
+    analysis-v2 time scan --scan-type pre_market  # 单次扫描
+    analysis-v2 time live                    # 持续扫描
 
-    # 挖掘域
-    analysis-v2 mining run --population 200 --generations 50
-    analysis-v2 mining champions --top 20
+  research  研究挖掘 (周度管道/GA挖掘/报告)
+    analysis-v2 research weekly              # 周度因子研究
+    analysis-v2 research mine --generations 50  # GA因子挖掘
+    analysis-v2 research tear-sheet --factor rsi_14  # Tear Sheet
+    analysis-v2 research report --input result.json  # 回测报告
 
-    # 组合域
-    analysis-v2 portfolio optimize --returns returns.csv
-    analysis-v2 portfolio analyze --holdings holdings.csv
-    analysis-v2 portfolio risk drawdown --returns returns.csv
-    analysis-v2 portfolio strategy --list
-
-    # 数据域
+  data      数据管理
     analysis-v2 data list-sources
     analysis-v2 data fetch --type daily --symbols 000001.SZ
 
-    # 可视化域
-    analysis-v2 viz tear-sheet --factor rsi_14
+  viz       可视化 (图表)
     analysis-v2 viz chart equity-curve --input result.csv
-    analysis-v2 viz report --input result.json
 
-    # timing_engine (独立入口)
-    python -m analysis_v2.timing_engine --mode once --scan-type pre_market
+Shortcut:
+    python -m analysis_v2.timing_engine  →  runs 'time' subcommands
 """
 
 import argparse

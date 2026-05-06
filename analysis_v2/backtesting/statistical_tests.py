@@ -40,17 +40,15 @@ def bootstrap_sharpe_ci(
         return (0.0, 0.0)
 
     rng = np.random.default_rng(seed)
-    sharpe_values = np.empty(n_samples)
-    daily_rf = risk_free_rate / annual_trading_days
     n = len(returns)
+    daily_rf = risk_free_rate / annual_trading_days
 
-    for i in range(n_samples):
-        idx = rng.integers(0, n, size=n)
-        sample = returns.iloc[idx]
-        excess = sample - daily_rf
-        mu = excess.mean() * annual_trading_days
-        sigma = sample.std() * np.sqrt(annual_trading_days)
-        sharpe_values[i] = mu / sigma if sigma > 0 else 0.0
+    idx = rng.integers(0, n, size=(n_samples, n))
+    samples = returns.values[idx]
+    excess = samples - daily_rf
+    mu = excess.mean(axis=1) * annual_trading_days
+    sigma = samples.std(axis=1, ddof=1) * np.sqrt(annual_trading_days)
+    sharpe_values = np.divide(mu, sigma, out=np.zeros_like(mu), where=sigma > 0)
 
     alpha = 1 - confidence_level
     lower = float(np.percentile(sharpe_values, alpha / 2 * 100))
@@ -71,15 +69,12 @@ def bootstrap_annual_return_ci(
         return (0.0, 0.0)
 
     rng = np.random.default_rng(seed)
-    ann_values = np.empty(n_samples)
     n = len(returns)
 
-    for i in range(n_samples):
-        idx = rng.integers(0, n, size=n)
-        sample = returns.iloc[idx]
-        total_ret = float((1 + sample).prod() - 1)
-        ann_ret = (1 + total_ret) ** (annual_trading_days / n) - 1
-        ann_values[i] = ann_ret
+    idx = rng.integers(0, n, size=(n_samples, n))
+    samples = returns.values[idx]
+    total_ret = np.prod(1 + samples, axis=1) - 1
+    ann_values = (1 + total_ret) ** (annual_trading_days / n) - 1
 
     alpha = 1 - confidence_level
     lower = float(np.percentile(ann_values, alpha / 2 * 100))

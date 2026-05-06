@@ -300,6 +300,65 @@ class PositionRule:
 # Integration Types (formerly in types_integration.py)
 # =====================================================================
 
+# ── Sub-dataclasses for BacktestResult ──────────────────────────────
+
+@dataclass
+class BenchmarkMetrics:
+    alpha: float = 0.0
+    beta: float = 0.0
+    information_ratio: float = 0.0
+    tracking_error: float = 0.0
+    up_capture: float = 0.0
+    down_capture: float = 0.0
+    treynor_ratio: float = 0.0
+    relative_drawdown: float = 0.0
+    benchmark_returns: list[float] = field(default_factory=list)
+
+
+@dataclass
+class PeriodBreakdownMetrics:
+    monthly_returns: dict[str, float] = field(default_factory=dict)
+    yearly_returns: dict[str, float] = field(default_factory=dict)
+    monthly_win_rate: float = 0.0
+    best_month: tuple[str, float] = ("", 0.0)
+    worst_month: tuple[str, float] = ("", 0.0)
+
+
+@dataclass
+class RollingMetricsResult:
+    rolling_sharpe: list[float] = field(default_factory=list)
+    rolling_volatility: list[float] = field(default_factory=list)
+    rolling_drawdown: list[float] = field(default_factory=list)
+    rolling_win_rate: list[float] = field(default_factory=list)
+    rolling_dates: list[str] = field(default_factory=list)
+
+
+@dataclass
+class TradeAnalysisMetrics:
+    trade_analysis: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class StatisticalMetrics:
+    sharpe_ci_lower: float = 0.0
+    sharpe_ci_upper: float = 0.0
+    annual_return_ci_lower: float = 0.0
+    annual_return_ci_upper: float = 0.0
+    return_t_stat: float = 0.0
+    return_p_value: float = 0.0
+
+
+@dataclass
+class BacktestConfigData:
+    initial_capital: float = 1_000_000
+    commission: float = 0.0003
+    slippage: float = 0.0
+    n_quantiles: int = 5
+    direction: str = "long"
+    size: float = 0.1
+    risk_free_rate: float = 0.03
+
+
 # ── Result Dataclasses ─────────────────────────────────────────────────
 
 @dataclass
@@ -315,58 +374,343 @@ class BacktestResult:
     volatility: float = 0.0
     metrics: dict[str, float] = field(default_factory=dict)
 
-    # Benchmark comparison
-    benchmark_returns: list[float] = field(default_factory=list)
-    alpha: float = 0.0
-    beta: float = 0.0
-    information_ratio: float = 0.0
-    tracking_error: float = 0.0
-    up_capture: float = 0.0
-    down_capture: float = 0.0
-    treynor_ratio: float = 0.0
-    relative_drawdown: float = 0.0
-
-    # Period breakdown
-    monthly_returns: dict[str, float] = field(default_factory=dict)
-    yearly_returns: dict[str, float] = field(default_factory=dict)
-    monthly_win_rate: float = 0.0
-    best_month: tuple[str, float] = ("", 0.0)
-    worst_month: tuple[str, float] = ("", 0.0)
-
-    # Rolling metrics
-    rolling_sharpe: list[float] = field(default_factory=list)
-    rolling_volatility: list[float] = field(default_factory=list)
-    rolling_drawdown: list[float] = field(default_factory=list)
-    rolling_win_rate: list[float] = field(default_factory=list)
-    rolling_dates: list[str] = field(default_factory=list)
-
-    # Trade analysis
-    trade_analysis: dict[str, Any] = field(default_factory=dict)
+    # Composed sub-dataclasses
+    benchmark: BenchmarkMetrics = field(default_factory=BenchmarkMetrics)
+    period: PeriodBreakdownMetrics = field(default_factory=PeriodBreakdownMetrics)
+    rolling: RollingMetricsResult = field(default_factory=RollingMetricsResult)
+    trade: TradeAnalysisMetrics = field(default_factory=TradeAnalysisMetrics)
+    stats: StatisticalMetrics = field(default_factory=StatisticalMetrics)
+    config_data: BacktestConfigData = field(default_factory=BacktestConfigData)
 
     # Monitoring alerts
     monitoring_alerts: list[dict[str, Any]] = field(default_factory=list)
 
-    # Statistical tests
-    sharpe_ci_lower: float = 0.0
-    sharpe_ci_upper: float = 0.0
-    annual_return_ci_lower: float = 0.0
-    annual_return_ci_upper: float = 0.0
-    return_t_stat: float = 0.0
-    return_p_value: float = 0.0
-
     # Metadata
     backtest_id: str = ""
     timestamp: str = ""
-    run_config: dict[str, Any] = field(default_factory=dict)
     equity_dates: list[str] = field(default_factory=list)
+    run_config: dict[str, Any] = field(default_factory=dict)
+
+    # ── Backward-compatible flat field accessors ──
+
+    @property
+    def benchmark_returns(self) -> list[float]:
+        return self.benchmark.benchmark_returns
+
+    @benchmark_returns.setter
+    def benchmark_returns(self, value: list[float]) -> None:
+        self.benchmark.benchmark_returns = value
+
+    @property
+    def alpha(self) -> float:
+        return self.benchmark.alpha
+
+    @alpha.setter
+    def alpha(self, value: float) -> None:
+        self.benchmark.alpha = value
+
+    @property
+    def beta(self) -> float:
+        return self.benchmark.beta
+
+    @beta.setter
+    def beta(self, value: float) -> None:
+        self.benchmark.beta = value
+
+    @property
+    def information_ratio(self) -> float:
+        return self.benchmark.information_ratio
+
+    @information_ratio.setter
+    def information_ratio(self, value: float) -> None:
+        self.benchmark.information_ratio = value
+
+    @property
+    def tracking_error(self) -> float:
+        return self.benchmark.tracking_error
+
+    @tracking_error.setter
+    def tracking_error(self, value: float) -> None:
+        self.benchmark.tracking_error = value
+
+    @property
+    def up_capture(self) -> float:
+        return self.benchmark.up_capture
+
+    @up_capture.setter
+    def up_capture(self, value: float) -> None:
+        self.benchmark.up_capture = value
+
+    @property
+    def down_capture(self) -> float:
+        return self.benchmark.down_capture
+
+    @down_capture.setter
+    def down_capture(self, value: float) -> None:
+        self.benchmark.down_capture = value
+
+    @property
+    def treynor_ratio(self) -> float:
+        return self.benchmark.treynor_ratio
+
+    @treynor_ratio.setter
+    def treynor_ratio(self, value: float) -> None:
+        self.benchmark.treynor_ratio = value
+
+    @property
+    def relative_drawdown(self) -> float:
+        return self.benchmark.relative_drawdown
+
+    @relative_drawdown.setter
+    def relative_drawdown(self, value: float) -> None:
+        self.benchmark.relative_drawdown = value
+
+    @property
+    def monthly_returns(self) -> dict[str, float]:
+        return self.period.monthly_returns
+
+    @monthly_returns.setter
+    def monthly_returns(self, value: dict[str, float]) -> None:
+        self.period.monthly_returns = value
+
+    @property
+    def yearly_returns(self) -> dict[str, float]:
+        return self.period.yearly_returns
+
+    @yearly_returns.setter
+    def yearly_returns(self, value: dict[str, float]) -> None:
+        self.period.yearly_returns = value
+
+    @property
+    def monthly_win_rate(self) -> float:
+        return self.period.monthly_win_rate
+
+    @monthly_win_rate.setter
+    def monthly_win_rate(self, value: float) -> None:
+        self.period.monthly_win_rate = value
+
+    @property
+    def best_month(self) -> tuple[str, float]:
+        return self.period.best_month
+
+    @best_month.setter
+    def best_month(self, value: tuple[str, float]) -> None:
+        self.period.best_month = value
+
+    @property
+    def worst_month(self) -> tuple[str, float]:
+        return self.period.worst_month
+
+    @worst_month.setter
+    def worst_month(self, value: tuple[str, float]) -> None:
+        self.period.worst_month = value
+
+    @property
+    def rolling_sharpe(self) -> list[float]:
+        return self.rolling.rolling_sharpe
+
+    @rolling_sharpe.setter
+    def rolling_sharpe(self, value: list[float]) -> None:
+        self.rolling.rolling_sharpe = value
+
+    @property
+    def rolling_volatility(self) -> list[float]:
+        return self.rolling.rolling_volatility
+
+    @rolling_volatility.setter
+    def rolling_volatility(self, value: list[float]) -> None:
+        self.rolling.rolling_volatility = value
+
+    @property
+    def rolling_drawdown(self) -> list[float]:
+        return self.rolling.rolling_drawdown
+
+    @rolling_drawdown.setter
+    def rolling_drawdown(self, value: list[float]) -> None:
+        self.rolling.rolling_drawdown = value
+
+    @property
+    def rolling_win_rate(self) -> list[float]:
+        return self.rolling.rolling_win_rate
+
+    @rolling_win_rate.setter
+    def rolling_win_rate(self, value: list[float]) -> None:
+        self.rolling.rolling_win_rate = value
+
+    @property
+    def rolling_dates(self) -> list[str]:
+        return self.rolling.rolling_dates
+
+    @rolling_dates.setter
+    def rolling_dates(self, value: list[str]) -> None:
+        self.rolling.rolling_dates = value
+
+    @property
+    def trade_analysis(self) -> dict[str, Any]:
+        return self.trade.trade_analysis
+
+    @trade_analysis.setter
+    def trade_analysis(self, value: dict[str, Any]) -> None:
+        self.trade.trade_analysis = value
+
+    @property
+    def sharpe_ci_lower(self) -> float:
+        return self.stats.sharpe_ci_lower
+
+    @sharpe_ci_lower.setter
+    def sharpe_ci_lower(self, value: float) -> None:
+        self.stats.sharpe_ci_lower = value
+
+    @property
+    def sharpe_ci_upper(self) -> float:
+        return self.stats.sharpe_ci_upper
+
+    @sharpe_ci_upper.setter
+    def sharpe_ci_upper(self, value: float) -> None:
+        self.stats.sharpe_ci_upper = value
+
+    @property
+    def annual_return_ci_lower(self) -> float:
+        return self.stats.annual_return_ci_lower
+
+    @annual_return_ci_lower.setter
+    def annual_return_ci_lower(self, value: float) -> None:
+        self.stats.annual_return_ci_lower = value
+
+    @property
+    def annual_return_ci_upper(self) -> float:
+        return self.stats.annual_return_ci_upper
+
+    @annual_return_ci_upper.setter
+    def annual_return_ci_upper(self, value: float) -> None:
+        self.stats.annual_return_ci_upper = value
+
+    @property
+    def return_t_stat(self) -> float:
+        return self.stats.return_t_stat
+
+    @return_t_stat.setter
+    def return_t_stat(self, value: float) -> None:
+        self.stats.return_t_stat = value
+
+    @property
+    def return_p_value(self) -> float:
+        return self.stats.return_p_value
+
+    @return_p_value.setter
+    def return_p_value(self, value: float) -> None:
+        self.stats.return_p_value = value
+
+    # ── Serialization ──
 
     def to_dict(self) -> dict[str, Any]:
-        from dataclasses import asdict
-        return asdict(self)
+        return {
+            "total_return": self.total_return,
+            "annual_return": self.annual_return,
+            "sharpe_ratio": self.sharpe_ratio,
+            "max_drawdown": self.max_drawdown,
+            "win_rate": self.win_rate,
+            "equity_curve": self.equity_curve,
+            "trades": self.trades,
+            "calmar_ratio": self.calmar_ratio,
+            "volatility": self.volatility,
+            "metrics": self.metrics,
+            "backtest_id": self.backtest_id,
+            "timestamp": self.timestamp,
+            "equity_dates": self.equity_dates,
+            "run_config": self.run_config,
+            "monitoring_alerts": self.monitoring_alerts,
+            "benchmark_returns": self.benchmark.benchmark_returns,
+            "alpha": self.benchmark.alpha,
+            "beta": self.benchmark.beta,
+            "information_ratio": self.benchmark.information_ratio,
+            "tracking_error": self.benchmark.tracking_error,
+            "up_capture": self.benchmark.up_capture,
+            "down_capture": self.benchmark.down_capture,
+            "treynor_ratio": self.benchmark.treynor_ratio,
+            "relative_drawdown": self.benchmark.relative_drawdown,
+            "monthly_returns": self.period.monthly_returns,
+            "yearly_returns": self.period.yearly_returns,
+            "monthly_win_rate": self.period.monthly_win_rate,
+            "best_month": list(self.period.best_month) if self.period.best_month[0] else ("", 0.0),
+            "worst_month": list(self.period.worst_month) if self.period.worst_month[0] else ("", 0.0),
+            "rolling_sharpe": self.rolling.rolling_sharpe,
+            "rolling_volatility": self.rolling.rolling_volatility,
+            "rolling_drawdown": self.rolling.rolling_drawdown,
+            "rolling_win_rate": self.rolling.rolling_win_rate,
+            "rolling_dates": self.rolling.rolling_dates,
+            "trade_analysis": self.trade.trade_analysis,
+            "sharpe_ci_lower": self.stats.sharpe_ci_lower,
+            "sharpe_ci_upper": self.stats.sharpe_ci_upper,
+            "annual_return_ci_lower": self.stats.annual_return_ci_lower,
+            "annual_return_ci_upper": self.stats.annual_return_ci_upper,
+            "return_t_stat": self.stats.return_t_stat,
+            "return_p_value": self.stats.return_p_value,
+        }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> BacktestResult:
-        return cls(**data)
+        core_keys = {
+            "total_return", "annual_return", "sharpe_ratio", "max_drawdown",
+            "win_rate", "equity_curve", "trades", "calmar_ratio", "volatility",
+            "metrics", "backtest_id", "timestamp", "equity_dates", "run_config",
+            "monitoring_alerts",
+        }
+        core_fields = {k: v for k, v in data.items() if k in core_keys}
+
+        if "best_month" in data and isinstance(data["best_month"], list):
+            data["best_month"] = tuple(data["best_month"])
+        if "worst_month" in data and isinstance(data["worst_month"], list):
+            data["worst_month"] = tuple(data["worst_month"])
+
+        core_fields["benchmark"] = BenchmarkMetrics(
+            benchmark_returns=data.get("benchmark_returns", []),
+            alpha=data.get("alpha", 0.0),
+            beta=data.get("beta", 0.0),
+            information_ratio=data.get("information_ratio", 0.0),
+            tracking_error=data.get("tracking_error", 0.0),
+            up_capture=data.get("up_capture", 0.0),
+            down_capture=data.get("down_capture", 0.0),
+            treynor_ratio=data.get("treynor_ratio", 0.0),
+            relative_drawdown=data.get("relative_drawdown", 0.0),
+        )
+        core_fields["period"] = PeriodBreakdownMetrics(
+            monthly_returns=data.get("monthly_returns", {}),
+            yearly_returns=data.get("yearly_returns", {}),
+            monthly_win_rate=data.get("monthly_win_rate", 0.0),
+            best_month=data.get("best_month", ("", 0.0)),
+            worst_month=data.get("worst_month", ("", 0.0)),
+        )
+        core_fields["rolling"] = RollingMetricsResult(
+            rolling_sharpe=data.get("rolling_sharpe", []),
+            rolling_volatility=data.get("rolling_volatility", []),
+            rolling_drawdown=data.get("rolling_drawdown", []),
+            rolling_win_rate=data.get("rolling_win_rate", []),
+            rolling_dates=data.get("rolling_dates", []),
+        )
+        core_fields["trade"] = TradeAnalysisMetrics(
+            trade_analysis=data.get("trade_analysis", {}),
+        )
+        core_fields["stats"] = StatisticalMetrics(
+            sharpe_ci_lower=data.get("sharpe_ci_lower", 0.0),
+            sharpe_ci_upper=data.get("sharpe_ci_upper", 0.0),
+            annual_return_ci_lower=data.get("annual_return_ci_lower", 0.0),
+            annual_return_ci_upper=data.get("annual_return_ci_upper", 0.0),
+            return_t_stat=data.get("return_t_stat", 0.0),
+            return_p_value=data.get("return_p_value", 0.0),
+        )
+        cfg = data.get("run_config", {})
+        core_fields["config_data"] = BacktestConfigData(
+            initial_capital=cfg.get("initial_capital", 1_000_000),
+            commission=cfg.get("commission", 0.0003),
+            slippage=cfg.get("slippage", 0.0),
+            n_quantiles=cfg.get("n_quantiles", 5),
+            direction=cfg.get("direction", "long"),
+            size=cfg.get("size", 0.1),
+            risk_free_rate=cfg.get("risk_free_rate", 0.03),
+        )
+
+        return cls(**core_fields)
 
     def save(self, path: str | Path, fmt: str = "json") -> None:
         import json

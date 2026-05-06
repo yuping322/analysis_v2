@@ -61,6 +61,7 @@ class EastMoneyDataSource(AbstractDataSource):
 
     def __init__(self):
         self._available = True
+        self._daily_cache: Dict[str, pd.DataFrame] = {}
 
     def is_available(self) -> bool:
         return self._available
@@ -134,9 +135,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     f"using nearest trading day data (nearest: {nearest_str})"
                 )
         except Exception as e:
-            logger.debug("_warn_non_trading_day: calendar check failed for %s: %s", date_str, e)
-
-    # ==================== 1. 行情数据 ====================
+            pass
 
     def _exchange_prefix(self, symbol: str) -> str:
         code = self._normalize_symbol(symbol)
@@ -147,19 +146,22 @@ class EastMoneyDataSource(AbstractDataSource):
     def _fetch_daily_from_tencent(self, symbol: str, start_date: str = None, end_date: str = None, count: int = None) -> pd.DataFrame:
         tencent_symbol = f"{self._exchange_prefix(symbol)}{self._normalize_symbol(symbol)}"
         url = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
-        params = {"param": f"{tencent_symbol},day,,,{count or 60},qfq"}
+        fetch_count = max(count or 120, 500)
+        params = {"param": f"{tencent_symbol},day,,,{fetch_count},qfq"}
         headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
         try:
             with bypass_proxy():
                 r = requests.get(url, params=params, headers=headers, timeout=15)
             r.raise_for_status()
             data = r.json()
-            rows = data.get("data", {}).get(tencent_symbol, {}).get("qfqday", [])
+            rows_raw = data.get("data", {}).get(tencent_symbol, {}).get("qfqday", [])
+            rows = [r[:6] for r in rows_raw]
             if not rows:
                 return pd.DataFrame()
             df = pd.DataFrame(rows, columns=["date", "open", "close", "high", "low", "volume"])
             for col in ["open", "close", "high", "low", "volume"]:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
+            df["amount"] = (df["close"] * df["volume"]).round(2)
             df["date"] = pd.to_datetime(df["date"])
             df = df.set_index("date").sort_index()
             if start_date:
@@ -170,7 +172,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df.tail(count)
             return df
         except Exception as e:
-            logger.debug("tencent daily fallback failed: %s", e)
+            logger.debug("tencent fallback: %s", e)
             return pd.DataFrame()
 
     def get_stock_daily(self, symbol: str | List[str], start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None, adjust: AdjustType = "qfq") -> pd.DataFrame | Dict[str, pd.DataFrame]:
@@ -199,6 +201,12 @@ class EastMoneyDataSource(AbstractDataSource):
                 self._warn_non_trading_day(end_date)
             ak_symbol = self._normalize_symbol(symbol)
             adj = "" if adjust == "none" else adjust
+
+            cache_key = f"{symbol}:{end_date}:{count}"
+            cached = self._daily_cache.get(cache_key)
+            if cached is not None:
+                return cached
+
             df = ak.stock_zh_a_hist(
                 symbol=ak_symbol, period="daily",
                 start_date=self._normalize_date(start_date) if start_date else "19900101",
@@ -220,13 +228,17 @@ class EastMoneyDataSource(AbstractDataSource):
                 vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
                 if vol_col is not None and vol_col != "volume":
                     df = df.rename(columns={vol_col: "volume"})
-                return df.sort_index()
+                df = df.sort_index()
+                self._daily_cache[cache_key] = df
+                return df
         except Exception as e:
             _log_api_error(f"get_stock_daily for {symbol}", e)
 
         logger.warning("eastmoney daily API failed, falling back to Tencent for %s", symbol)
+        cache_key = f"{symbol}:{end_date}:{count}"
         df = self._fetch_daily_from_tencent(symbol, start_date, end_date, count)
         if not df.empty:
+            self._daily_cache[cache_key] = df
             return df
         return pd.DataFrame()
 

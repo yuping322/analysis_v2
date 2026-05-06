@@ -117,9 +117,12 @@ class FactorBase(ABC):
         computed = {}
         errors = []
         error_lock = threading.Lock()
+        from ..data.abstract_data_source import DataSourceContext
+        _main_ds = DataSourceContext.get_data_source()
 
         def _compute_one(sym: str):
             try:
+                DataSourceContext.set_data_source(_main_ds)
                 return sym, self.compute(sym, end_date=end_date, **kwargs), None
             except Exception as e:
                 with error_lock:
@@ -745,9 +748,12 @@ class FactorRegistry:
         results = {}
         errors = []
         err_lock = threading.Lock()
+        from ..data.abstract_data_source import DataSourceContext
+        _main_ds = DataSourceContext.get_data_source()
 
         def _factor_job(name: str):
             try:
+                DataSourceContext.set_data_source(_main_ds)
                 return name, cls.compute_batch(name, symbols, end_date=end_date, **kwargs), None
             except Exception as e:
                 with err_lock:

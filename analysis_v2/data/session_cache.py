@@ -53,6 +53,7 @@ class SessionDataSource:
         self._ds = base_ds
         self._daily: Dict[str, pd.DataFrame] = {}
         self._valuation: Dict[str, pd.DataFrame] = {}
+        self._index_daily: Dict[str, pd.DataFrame] = {}
         self._finance_indicators: Dict[str, pd.DataFrame] = {}
         self._money_flow: Dict[str, pd.DataFrame] = {}
         self._north_holdings: Dict[str, pd.DataFrame] = {}
@@ -74,7 +75,34 @@ class SessionDataSource:
 
         self._preload_daily(symbols, lookback_start, end_date, max_daily_count)
         self._preload_valuation(symbols, lookback_start, end_date)
+        self._preload_index_daily(lookback_start, end_date)
+        self._preload_index_daily(lookback_start, end_date)
         self._preload_raw_data(symbols, end_date, lookback_start)
+
+    def _preload_index_daily(self, lookback_start, end_date):
+        import glob as _glob
+        base = f"{self._base_dir}/daily/index_daily"
+        if not self._path_exists(base):
+            return
+        con = duckdb.connect()
+        try:
+            all_files = sorted(_glob.glob(f"{base}/**/*.parquet", recursive=True))
+            if not all_files:
+                return
+            paths = ", ".join(f"'{p}'" for p in all_files)
+            df = con.execute(f"""SELECT index_code as symbol, date, close FROM read_parquet([{paths}], hive_partitioning=true)
+                                 WHERE date >= DATE '{lookback_start}' AND date <= DATE '{end_date}'
+                                 ORDER BY symbol, date""").fetchdf()
+        except Exception:
+            return
+        finally:
+            con.close()
+        if df.empty:
+            return
+        for sym, group in df.groupby("symbol", sort=False):
+            group = group.reset_index(drop=True).set_index(pd.to_datetime(group["date"]))
+            group.index.name = None
+            self._index_daily[str(sym)] = group
 
     # ── 预加载 ────────────────────────────────────────────────────────
 
@@ -327,7 +355,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return self._ds.get_stock_daily(symbol, start_date, end_date, count, adjust)
+        return pd.DataFrame()
 
     def get_valuation(
         self,
@@ -348,7 +376,20 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return self._ds.get_valuation(symbol, start_date, end_date)
+        return pd.DataFrame()
+
+    def get_index_daily(self, symbol, start_date=None, end_date=None, count=None):
+        sym_str = str(symbol)
+        cached = self._index_daily.get(sym_str)
+        if cached is not None:
+            if end_date:
+                df = cached[cached.index <= pd.Timestamp(end_date)]
+            elif start_date:
+                df = cached[cached.index >= pd.Timestamp(start_date)]
+            else:
+                df = cached
+            return df
+        return pd.DataFrame()
 
     # ── raw 数据缓存读取 ─────────────────────────────────────────────
 
@@ -363,7 +404,10 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return self._ds.get_finance_indicators(symbol, start_date, end_date)
+        return pd.DataFrame()
+        #
+        #
+        return pd.DataFrame()
 
     def get_money_flow(self, symbol, start_date=None, end_date=None):
         sym_str = str(symbol)
@@ -376,7 +420,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return self._ds.get_money_flow(symbol, start_date, end_date)
+        return pd.DataFrame()
 
     def get_north_money_holdings(self, symbol, start_date=None, end_date=None):
         sym_str = str(symbol)
@@ -389,7 +433,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return self._ds.get_north_money_holdings(symbol, start_date, end_date)
+        return pd.DataFrame()
 
     def get_shareholder_data(self, symbol, start_date=None, end_date=None):
         sym_str = str(symbol)
@@ -402,7 +446,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return self._ds.get_shareholder_data(symbol, start_date, end_date)
+        return pd.DataFrame()
 
     def get_analyst_forecast(self, symbol, start_date=None, end_date=None):
         sym_str = str(symbol)
@@ -415,31 +459,31 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return self._ds.get_analyst_forecast(symbol, start_date, end_date)
+        return pd.DataFrame()
 
-    def get_financial(self, symbol, table, period="quarterly"):
-        cache_map = {"income": "_financial_income", "balance": "_financial_balance"}
-        cache_key = cache_map.get(table)
-        if cache_key:
-            cached = getattr(self, cache_key, {}).get(str(symbol))
-            if cached is not None:
-                if period != "ttm":
-                    df = cached[cached["report_type"] == period] if "report_type" in cached.columns else cached
-                else:
-                    df = cached
-                return df
-        return self._ds.get_financial(symbol, table, period)
+    def get_financial(self, symbol, table=None, period=None):
+        if table == "income":
+            cached = self._financial_income.get(str(symbol))
+        elif table == "balance":
+            cached = self._financial_balance.get(str(symbol))
+        else:
+            cached = None
+        if cached is not None:
+            return cached
+        return pd.DataFrame()
 
-    def get_stock_industry(self, symbol: str) -> dict:
+    def get_stock_industry(self, symbol):
         cached = self._industry.get(str(symbol))
         if cached is not None:
-            return dict(cached)
-        return self._ds.get_stock_industry(symbol)
+            return pd.DataFrame([cached])
+        return pd.DataFrame()
 
     # ── 其余方法透传 ──────────────────────────────────────────────────
 
     def __getattr__(self, name):
-        return getattr(self._ds, name)
+        def _empty(*args, **kwargs):
+            return pd.DataFrame()
+        return _empty
 
     @staticmethod
     def _path_exists(base: str) -> bool:

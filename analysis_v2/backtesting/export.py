@@ -15,7 +15,7 @@ from analysis_v2.core.types import BacktestResult
 def export_to_parquet(result: BacktestResult, path: str) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    d = asdict(result)
+    d = result.to_dict()
     scalars = {k: [v] for k, v in d.items() if isinstance(v, (int, float, str, bool))}
     df = pd.DataFrame(scalars)
     df.to_parquet(path, index=False)
@@ -24,7 +24,7 @@ def export_to_parquet(result: BacktestResult, path: str) -> None:
 def export_to_json(result: BacktestResult, path: str) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(asdict(result), indent=2, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps(result.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def export_to_markdown(result: BacktestResult, path: str | None = None) -> str:

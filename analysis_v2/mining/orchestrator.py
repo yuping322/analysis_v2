@@ -195,8 +195,22 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
         top_k=len(deduped_factors),
     )
 
+    # Also register into the runtime FactorRegistry so champions are
+    # immediately usable in batch compute, signals, backtesting, etc.
+    factor_registry_registered = 0
+    try:
+        from analysis_v2.factors.champion_factors import sync_champions_to_factors
+
+        factor_registry_registered = sync_champions_to_factors(storage_path)
+        logger.info(
+            "Synced %d champions to FactorRegistry", factor_registry_registered
+        )
+    except Exception as exc:
+        logger.warning("Failed to sync champions to FactorRegistry: %s", exc)
+
     pipeline_result["steps"]["registration"] = {
         "registered_count": len(registered),
+        "factor_registry_synced": factor_registry_registered,
         "champions": [c.to_dict() for c in registered],
     }
 

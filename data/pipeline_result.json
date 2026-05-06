@@ -1,7 +1,7 @@
 {
   "symbol": "000001",
   "pipeline_version": "1.0",
-  "timestamp": "2026-05-06T14:51:47.518254",
+  "timestamp": "2026-05-06T15:40:59.275308",
   "parameters": {
     "days_minute": 30,
     "days_daily": 10,
@@ -9,7 +9,7 @@
   },
   "collection": {
     "minute_events": 203910,
-    "daily_events": 10,
+    "daily_events": 1466,
     "regime": "quiet",
     "regime_adx": 0.0,
     "regime_atr_pct": 0.19
@@ -21,6 +21,15 @@
       "use_inverted": true,
       "direction": "inv",
       "n_events": 64,
+      "tier": "anti",
+      "weight": 0.5
+    },
+    {
+      "name": "intraday_liquidity",
+      "hit_rate": 0.0,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 0,
       "tier": "anti",
       "weight": 0.5
     },
@@ -135,20 +144,83 @@
   ],
   "golden_daily": [
     {
-      "name": "mtf_rsi",
-      "hit_rate": 0.6667,
+      "name": "boll_breakout",
+      "hit_rate": 1.0,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 1,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "ema_cross",
+      "hit_rate": 0.5,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 19,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "ma_cross",
+      "hit_rate": 0.5,
       "use_inverted": false,
       "direction": "orig",
-      "n_events": 9,
+      "n_events": 2,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "macd_cross",
+      "hit_rate": 0.6842,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 19,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "mtf_macd",
+      "hit_rate": 0.5806,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 31,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "mtf_rsi",
+      "hit_rate": 0.5833,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 12,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "rsi_signal",
+      "hit_rate": 1.0,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 2,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "super_trend",
+      "hit_rate": 1.0,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 1,
       "tier": "predictive",
       "weight": 1.5
     }
   ],
   "summary": {
     "predictive_minute": 2,
-    "anti_minute": 5,
-    "predictive_daily": 1,
+    "anti_minute": 6,
+    "predictive_daily": 6,
     "anti_daily": 0,
-    "total_time_s": 102.1
+    "total_time_s": 113.5
   }
 }

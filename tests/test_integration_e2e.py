@@ -8,9 +8,9 @@ from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest
 from analysis_v2.mining.generator import FactorGenerator
 from analysis_v2.backtesting.analyzer import calculate_industry_exposure, calculate_factor_exposure
-from analysis_v2.strategies.templates import MomentumStrategy, EqualWeightStrategy
-from analysis_v2.expression.compiler import compile_formula, validate_formula
-from analysis_v2.expression.compute import compute_formula
+from analysis_v2.mining.strategies.templates import MomentumStrategy, EqualWeightStrategy
+from analysis_v2.factors.expression.compiler import compile_formula, validate_formula
+from analysis_v2.factors.expression.compute import compute_formula
 
 
 class TestFactorHubIntegration:

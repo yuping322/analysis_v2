@@ -1,5 +1,3 @@
-"""Trade-level analysis — FIFO round-trip reconstruction and trade metrics."""
-
 from __future__ import annotations
 
 from collections import deque
@@ -8,6 +6,8 @@ from datetime import datetime
 
 import numpy as np
 import pandas as pd
+
+from analysis_v2.backtesting.types import TradeRecord
 
 
 @dataclass
@@ -49,7 +49,7 @@ class TradeAnalysisResult:
     avg_loss_position_size: float = 0.0
 
     def to_dict(self) -> dict:
-        result = {
+        return {
             "total_trades": self.total_trades,
             "win_count": self.win_count,
             "loss_count": self.loss_count,
@@ -71,39 +71,38 @@ class TradeAnalysisResult:
             "avg_win_position_size": self.avg_win_position_size,
             "avg_loss_position_size": self.avg_loss_position_size,
         }
-        return result
 
 
 def rebuild_round_trips(
-    trade_log: list[dict],
+    trade_log: list[dict] | list[TradeRecord],
 ) -> list[RoundTrip]:
     from collections import defaultdict
+
+    records = [TradeRecord.from_dict(t) if isinstance(t, dict) else t for t in trade_log]
+    records.sort(key=lambda r: r.date if hasattr(r.date, "strftime") else str(r.date))
 
     buys: dict[str, deque[tuple[datetime, float, int]]] = defaultdict(deque)
     trips: list[RoundTrip] = []
 
-    for t in sorted(trade_log, key=lambda x: x.get("date", "")):
-        code = t.get("code", "")
-        action = t.get("action", "").upper()
-        size = abs(int(t.get("size", 0)))
-        price = float(t.get("price", 0.0))
-        date = t.get("date")
+    for t in records:
+        code = t.code
+        date = t.date
         if isinstance(date, str):
             date = datetime.strptime(date[:10], "%Y-%m-%d")
 
-        if action == "BUY":
-            buys[code].append((date, price, size))
-        elif action == "SELL":
-            remaining = size
+        if t.action == "BUY":
+            buys[code].append((date, t.price, t.size))
+        elif t.action == "SELL":
+            remaining = t.size
             while remaining > 0 and buys[code]:
                 buy_date, buy_price, buy_size = buys[code].popleft()
                 matched = min(buy_size, remaining)
-                pnl = (price - buy_price) * matched
-                pnl_pct = (price - buy_price) / buy_price
+                pnl = (t.price - buy_price) * matched
+                pnl_pct = (t.price - buy_price) / buy_price
                 holding_days = (date - buy_date).days
                 trips.append(RoundTrip(
                     code=code, buy_date=buy_date, sell_date=date,
-                    buy_price=buy_price, sell_price=price, shares=matched,
+                    buy_price=buy_price, sell_price=t.price, shares=matched,
                     pnl=pnl, pnl_pct=pnl_pct, holding_days=holding_days,
                 ))
                 remaining -= matched
@@ -111,33 +110,6 @@ def rebuild_round_trips(
                     leftover = buy_size - matched
                     buys[code].appendleft((buy_date, buy_price, leftover))
     return trips
-
-
-def compute_turnover_from_holdings(
-    daily_holdings: list[dict],
-) -> pd.Series:
-    if not daily_holdings or len(daily_holdings) < 2:
-        return pd.Series(dtype=float)
-
-    dates = []
-    turnovers = []
-    prev_weights: dict[str, float] = {}
-
-    for entry in daily_holdings:
-        date = entry.get("date")
-        holdings = entry.get("holdings", [])
-        current = {h["code"]: h.get("weight", 0.0) for h in holdings}
-        if prev_weights:
-            all_codes = set(prev_weights) | set(current)
-            turnover = sum(
-                abs(current.get(c, 0.0) - prev_weights.get(c, 0.0))
-                for c in all_codes
-            ) / 2.0
-            dates.append(date)
-            turnovers.append(turnover)
-        prev_weights = current
-
-    return pd.Series(turnovers, index=pd.to_datetime(dates), name="turnover")
 
 
 def analyze_positions(

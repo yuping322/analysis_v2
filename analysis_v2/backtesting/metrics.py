@@ -104,15 +104,10 @@ def _populate_position_fields(
 def calculate_turnover(weights_history: pd.DataFrame) -> float:
     if weights_history.empty or len(weights_history) < 2:
         return 0.0
-    turnovers = []
-    prev = weights_history.iloc[0]
-    for i in range(1, len(weights_history)):
-        curr = weights_history.iloc[i]
-        combined = prev.index.union(curr.index)
-        diff = (curr.reindex(combined, fill_value=0.0) - prev.reindex(combined, fill_value=0.0)).abs().sum() / 2.0
-        turnovers.append(diff)
-        prev = curr
-    return float(np.mean(turnovers)) if turnovers else 0.0
+    aligned = weights_history.fillna(0.0)
+    diffs = aligned.diff().abs().iloc[1:]
+    turnovers = diffs.sum(axis=1) / 2.0
+    return float(turnovers.mean()) if not turnovers.empty else 0.0
 
 
 def calculate_active_share(portfolio_weights: pd.Series, benchmark_weights: pd.Series) -> float:

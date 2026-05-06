@@ -1,4 +1,3 @@
-"""Multi-factor backtesting — combine multiple factors."""
 from __future__ import annotations
 
 from typing import Any
@@ -6,12 +5,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.backtesting.data_prep import extract_close_from_ohlcv
 from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.core.types import BacktestResult
 
 try:
     from analysis_v2.evaluation.quality_gate import QualityGate
     from analysis_v2.evaluation.data import build_factor_panel, build_returns_panel
+
     EVAL_AVAILABLE = True
 except ImportError:
     EVAL_AVAILABLE = False
@@ -29,22 +30,6 @@ def multi_factor_backtest(
     benchmark: pd.Series | None = None,
     **kwargs,
 ) -> BacktestResult:
-    """Run multi-factor composite backtest.
-
-    Args:
-        ohlcv: OHLCV data
-        factors: Dict of factor name -> DataFrame (index=date, columns=symbols)
-        factor_names: List of factor names to combine
-        initial_capital: Starting capital
-        commission: Commission rate
-        slippage: Slippage rate
-        weight_scheme: 'equal', 'ic_ir' (old proxy), 'ic_ir_v2' (real IC-IR from evaluation), or 'custom'
-        direction: Trading direction
-        benchmark: Benchmark return series (optional)
-
-    Returns:
-        BacktestResult
-    """
     factor_dfs: dict[str, pd.DataFrame] = {}
     for name in factor_names:
         if name in factors:
@@ -78,7 +63,7 @@ def multi_factor_backtest(
         weights = normalize_weight_scores(scores)
     elif weight_scheme == "ic_ir_v2" and EVAL_AVAILABLE:
         try:
-            close = _extract_close(ohlcv)
+            close = extract_close_from_ohlcv(ohlcv)
             weights = _ic_ir_weights_v2(factor_dfs, close)
         except Exception:
             weights = equal_weights(list(normalized.keys()))
@@ -88,7 +73,6 @@ def multi_factor_backtest(
     ref = next(iter(normalized.values()))
     index = ohlcv.index if not isinstance(ohlcv.index, pd.MultiIndex) else ref.index
     composite = pd.DataFrame(0.0, index=index, columns=ref.columns)
-    composite = composite * 0.0
     for name, w in weights.items():
         if name in normalized:
             composite = composite.add(normalized[name] * w, fill_value=0.0)
@@ -106,22 +90,11 @@ def multi_factor_backtest(
     )
 
 
-def _extract_close(ohlcv: pd.DataFrame) -> pd.DataFrame:
-    if isinstance(ohlcv.index, pd.MultiIndex):
-        if "close" in ohlcv.columns:
-            return ohlcv["close"].unstack(level="symbol")
-        return pd.DataFrame()
-    if "close" in ohlcv.columns:
-        return ohlcv[["close"]]
-    return ohlcv
-
-
 def _ic_ir_weights_v2(
     factors: dict[str, pd.DataFrame],
     close_data: pd.DataFrame,
     periods: list[int] = (5,),
 ) -> dict[str, float]:
-    """Compute IC-IR weights using the evaluation module's QualityGate."""
     from .weights import equal_weights
     from analysis_v2.evaluation.data import build_factor_panel, build_returns_panel
 

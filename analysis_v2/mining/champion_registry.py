@@ -222,11 +222,22 @@ class ChampionRegistry:
             return
         try:
             data = json.loads(self._registry_file.read_text(encoding="utf-8"))
-            snapshot = ChampionRegistrySnapshot(**data)
-            self._champions = {c.name: c for c in snapshot.champions}
+            champions_list = data.get("champions", [])
+            # Convert dict to ChampionFactor objects
+            champions = []
+            for c_data in champions_list:
+                if isinstance(c_data, dict):
+                    champions.append(ChampionFactor.from_dict(c_data))
+                else:
+                    champions.append(c_data)
+            self._champions = {c.name: c for c in champions}
             logger.info("Loaded %d champions from registry", len(self._champions))
         except Exception as exc:
             logger.error("Failed to load champion registry: %s", exc)
+    
+    def list_top(self, top_k: int = 20, sort_by: str = "IC_IR") -> list[ChampionFactor]:
+        """List top K champions sorted by specified metric."""
+        return self.get_leaderboard(sort_by=sort_by)[:top_k]
 
     def _save(self) -> None:
         if not self._dirty:

@@ -54,7 +54,7 @@ def parse_args():
     p.add_argument("--train-window-months", type=int, default=24, help="训练窗口（月）")
     p.add_argument("--gap-months", type=int, default=1, help="训练/测试间隔（月）")
     p.add_argument("--retrain-freq", default="M", choices=["M", "Q"], help="重训频率（M=月，Q=季）")
-    p.add_argument("--model-type", default="ridge", choices=["ridge", "gbm"], help="模型类型")
+    p.add_argument("--model-type", default="ridge", choices=["ridge", "gbm", "lightgbm"], help="模型类型")
     p.add_argument("--top-k", type=int, default=50, help="持仓数量")
     p.add_argument("--ema-halflife", type=int, default=3, help="EMA 半衰期（天）")
     p.add_argument("--min-holding-days", type=int, default=5, help="最小持有期（天）")
@@ -214,6 +214,22 @@ def train_model_fold(
     if model_type == "ridge":
         from sklearn.linear_model import Ridge
         model = Ridge(alpha=1.0)
+    elif model_type == "lightgbm":
+        import lightgbm as lgb
+        model = lgb.LGBMRegressor(
+            n_estimators=300,
+            learning_rate=0.05,
+            max_depth=6,
+            num_leaves=31,
+            min_child_samples=20,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            reg_alpha=0.1,
+            reg_lambda=1.0,
+            random_state=42,
+            n_jobs=-1,
+            verbose=-1,
+        )
     else:
         from sklearn.ensemble import GradientBoostingRegressor
         model = GradientBoostingRegressor(

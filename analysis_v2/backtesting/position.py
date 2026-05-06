@@ -1,4 +1,3 @@
-"""Portfolio-level position analysis — holdings time series, concentration, turnover, exposure."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -8,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.trade_analyzer import RoundTrip
+from analysis_v2.backtesting.types import HoldingEntry, HoldingSnapshot, TradeRecord
 
 
 @dataclass
@@ -28,66 +28,74 @@ class PositionAnalysisResult:
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
-        for k in ("avg_position_count", "avg_concentration", "avg_turnover",
-                   "max_concentration", "max_top5_concentration", "sector_concentration"):
+        for k in (
+            "avg_position_count",
+            "avg_concentration",
+            "avg_turnover",
+            "max_concentration",
+            "max_top5_concentration",
+            "sector_concentration",
+        ):
             result[k] = getattr(self, k)
         return result
 
 
 def compute_holdings_snapshot(
-    trade_log: list[dict],
-) -> list[dict]:
+    trade_log: list[dict] | list[TradeRecord],
+) -> list[HoldingSnapshot]:
+    records = [TradeRecord.from_dict(t) if isinstance(t, dict) else t for t in trade_log]
+    records.sort(key=lambda r: r.date if hasattr(r.date, "strftime") else str(r.date))
+
     dates: dict[str, dict[str, float]] = {}
-    for t in sorted(trade_log, key=lambda x: x.get("date", "")):
-        date = str(t.get("date", ""))[:10]
+    for t in records:
+        date = str(t.date)[:10] if hasattr(t.date, "strftime") else str(t.date)[:10]
         if not date:
             continue
         if date not in dates:
             dates[date] = {}
-        code = t.get("code", "")
-        action = t.get("action", "").upper()
-        size = abs(int(t.get("size", 0)))
-        if action == "BUY":
+        code = t.code
+        size = t.size
+        if t.action == "BUY":
             dates[date][code] = dates[date].get(code, 0.0) + size
-        elif action == "SELL":
+        elif t.action == "SELL":
             dates[date][code] = dates[date].get(code, 0.0) - size
             if dates[date][code] <= 0:
                 dates[date].pop(code, None)
-    snapshots = []
+
+    snapshots: list[HoldingSnapshot] = []
     for date, holdings in sorted(dates.items()):
         total = sum(abs(v) for v in holdings.values())
         if total == 0:
             continue
-        snapshots.append({
-            "date": date,
-            "holdings": [{"code": k, "weight": abs(v) / total, "shares": abs(v)} for k, v in holdings.items()],
-        })
+        snapshots.append(HoldingSnapshot(
+            date=date,
+            holdings=[HoldingEntry(code=k, weight=abs(v) / total, shares=abs(v)) for k, v in holdings.items()],
+        ))
     return snapshots
 
 
 def compute_position_count(
-    holdings_snapshots: list[dict],
+    holdings_snapshots: list[HoldingSnapshot],
 ) -> pd.Series:
     dates = []
     counts = []
     for s in holdings_snapshots:
-        dates.append(s["date"])
-        counts.append(len(s.get("holdings", [])))
+        dates.append(s.date)
+        counts.append(len(s.holdings))
     return pd.Series(counts, index=pd.to_datetime(dates), name="position_count")
 
 
 def compute_concentration_series(
-    holdings_snapshots: list[dict],
+    holdings_snapshots: list[HoldingSnapshot],
 ) -> tuple[pd.Series, pd.Series]:
     dates = []
     hhi_vals = []
     eff_n_vals = []
     for s in holdings_snapshots:
-        holdings = s.get("holdings", [])
-        weights = np.array([h.get("weight", 0.0) for h in holdings])
+        weights = np.array([h.weight for h in s.holdings])
         if len(weights) == 0:
             continue
-        dates.append(s["date"])
+        dates.append(s.date)
         hhi = float((weights**2).sum())
         hhi_vals.append(hhi)
         eff_n = 1.0 / hhi if hhi > 0 else 0.0
@@ -100,7 +108,7 @@ def compute_concentration_series(
 
 
 def compute_turnover_series(
-    holdings_snapshots: list[dict],
+    holdings_snapshots: list[HoldingSnapshot],
 ) -> pd.Series:
     if len(holdings_snapshots) < 2:
         return pd.Series(dtype=float, name="turnover")
@@ -108,44 +116,39 @@ def compute_turnover_series(
     turnovers = []
     prev_weights: dict[str, float] = {}
     for s in holdings_snapshots:
-        date = s["date"]
-        current = {h["code"]: h.get("weight", 0.0) for h in s.get("holdings", [])}
+        current = {h.code: h.weight for h in s.holdings}
         if prev_weights:
             all_codes = set(prev_weights) | set(current)
-            turnover = sum(
-                abs(current.get(c, 0.0) - prev_weights.get(c, 0.0))
-                for c in all_codes
-            ) / 2.0
-            dates.append(date)
+            turnover = sum(abs(current.get(c, 0.0) - prev_weights.get(c, 0.0)) for c in all_codes) / 2.0
+            dates.append(s.date)
             turnovers.append(turnover)
         prev_weights = current
     return pd.Series(turnovers, index=pd.to_datetime(dates), name="turnover")
 
 
 def compute_top_n_concentration(
-    holdings_snapshots: list[dict],
+    holdings_snapshots: list[HoldingSnapshot],
     n: int = 5,
 ) -> pd.Series:
     dates = []
     conc = []
     for s in holdings_snapshots:
-        holdings = sorted(s.get("holdings", []), key=lambda h: h.get("weight", 0.0), reverse=True)
-        top_n_weight = sum(h.get("weight", 0.0) for h in holdings[:n])
-        dates.append(s["date"])
+        sorted_holdings = sorted(s.holdings, key=lambda h: h.weight, reverse=True)
+        top_n_weight = sum(h.weight for h in sorted_holdings[:n])
+        dates.append(s.date)
         conc.append(top_n_weight)
     return pd.Series(conc, index=pd.to_datetime(dates), name=f"top{n}_concentration")
 
 
 def compute_exposure_series(
-    holdings_snapshots: list[dict],
+    holdings_snapshots: list[HoldingSnapshot],
 ) -> tuple[pd.Series, pd.Series]:
     dates = []
     gross = []
     net = []
     for s in holdings_snapshots:
-        holdings = s.get("holdings", [])
-        total_weight = sum(h.get("weight", 0.0) for h in holdings)
-        dates.append(s["date"])
+        total_weight = sum(h.weight for h in s.holdings)
+        dates.append(s.date)
         gross.append(total_weight)
         net.append(total_weight)
     idx = pd.to_datetime(dates)
@@ -156,7 +159,7 @@ def compute_exposure_series(
 
 
 def analyze_positions_from_snapshots(
-    holdings_snapshots: list[dict],
+    holdings_snapshots: list[HoldingSnapshot],
     sector_map: dict[str, str] | None = None,
 ) -> PositionAnalysisResult:
     if not holdings_snapshots:
@@ -170,11 +173,11 @@ def analyze_positions_from_snapshots(
 
     sector_conc = 0.0
     if sector_map and holdings_snapshots:
-        last = holdings_snapshots[-1].get("holdings", [])
+        last = holdings_snapshots[-1].holdings
         sector_weights: dict[str, float] = {}
         for h in last:
-            sector = sector_map.get(h["code"], "unknown")
-            sector_weights[sector] = sector_weights.get(sector, 0.0) + h.get("weight", 0.0)
+            sector = sector_map.get(h.code, "unknown")
+            sector_weights[sector] = sector_weights.get(sector, 0.0) + h.weight
         weights_arr = np.array(list(sector_weights.values()))
         if len(weights_arr) > 0:
             sector_conc = float((weights_arr**2).sum())
@@ -198,7 +201,7 @@ def analyze_positions_from_snapshots(
 
 def analyze_positions_from_trades(
     round_trips: list[RoundTrip],
-    trade_log: list[dict],
+    trade_log: list[dict] | list[TradeRecord],
     portfolio_values: pd.Series | None = None,
     sector_map: dict[str, str] | None = None,
 ) -> PositionAnalysisResult:

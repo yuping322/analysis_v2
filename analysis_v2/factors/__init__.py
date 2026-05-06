@@ -78,6 +78,10 @@ from . import intraday_price_volume
 from . import signal_factors
 # AI-Gen 插件因子（从 CSV 读取预计算值）
 from . import ai_gen_factors
+# 复合表达式因子（支持引用其他因子）
+from . import compound
+# 冠军因子桥接（GA 挖掘因子自动注册到 FactorRegistry）
+from . import champion_factors
 # 工厂模块（对外暴露）
 from .factory import (
     IndicatorFactor,
