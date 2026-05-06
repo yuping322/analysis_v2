@@ -68,18 +68,18 @@ PRE_MARKET_SIGNALS: List[str] = [
     "ma_cross", "ema_cross", "macd_cross", "vmacd_cross",
     "adx_trend", "dmi_cross", "sar_reversal", "super_trend",
     "aroon_signal", "donchian",
-    "breakout", "bollinger_breakout", "volume_breakout",
-    "high_low_signal",
+    "breakout", "boll_breakout", "volume_breakout",
+    "new_high_low",
     "rsi_divergence", "macd_divergence",
     "rsi_signal", "bias_extreme", "kdj_signal", "cci_signal",
     "obv_divergence", "mfi_extreme", "volume_climax",
     "golden_cross", "death_cross",
     "doji", "hammer", "engulfing", "morning_star", "evening_star",
-    "support_bounce", "resistance_break", "pivot_point",
-    "vol_regime", "rvol_signal", "vol_breakout", "tail_risk",
-    "advance_decline", "mcclellan_osc", "stocks_above_ma",
-    "new_high_low_ratio",
-    "crowding_ratio", "gisi_signal",
+    "support_bounce", "resistance_break", "pivot_points",
+    "vol_regime", "relative_vol", "vol_breakout", "tail_risk",
+    "adl_divergence", "mcclellan", "above_ma_ratio",
+    "nhl_ratio",
+    "crowding_ratio", "gisi",
     "mtf_rsi", "mtf_macd",
 ]
 
@@ -87,7 +87,7 @@ PRE_MARKET_SIGNALS: List[str] = [
 INTRADAY_SIGNALS: List[str] = [
     "ma_cross", "ema_cross", "macd_cross", "rsi_signal",
     "sar_reversal", "super_trend", "volume_breakout",
-    "volume_climax", "bollinger_breakout",
+    "volume_climax", "boll_breakout",
     "mtf_rsi", "mtf_macd",
 ]
 
@@ -181,7 +181,7 @@ SIGNAL_WEIGHTS: Dict[str, float] = {
     "kdj_signal": 0.7,
     "cci_signal": 0.7,
     "breakout": 0.9,
-    "bollinger_breakout": 0.9,
+    "boll_breakout": 0.9,
     "sar_reversal": 0.9,
     "donchian": 0.8,
     "aroon_signal": 0.8,
@@ -189,23 +189,7 @@ SIGNAL_WEIGHTS: Dict[str, float] = {
 }
 
 
-# =========================================================================
-# 投票决策阈值
-# =========================================================================
-
-@dataclass
-class VoteThresholds:
-    """投票决策阈值"""
-    # buy > sell * MULTIPLIER → BULLISH
-    bullish_multiplier: float = 2.0
-    # sell > buy * MULTIPLIER → BEARISH
-    bearish_multiplier: float = 2.0
-    # 至少需要 N 个信号触发才出判断
-    min_buy_signals: int = 3
-    min_sell_signals: int = 3
-    # 信号 strength 需高于此值才计入投票
-    strength_threshold: float = 0.3
-
+from ..core.types import VoteThresholds
 
 # =========================================================================
 # 默认全局配置

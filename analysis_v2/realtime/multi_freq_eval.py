@@ -4,6 +4,7 @@ import json, logging, time
 from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
+from ..core.utils import invert_direction
 from .signal_validator import SignalValidator, SignalEvent
 logger = logging.getLogger(__name__)
 

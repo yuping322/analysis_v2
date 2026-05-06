@@ -1,5 +1,9 @@
 """
-批量信号执行编排器
+Unified SignalOrchestrator — single class for all timeframes.
+
+Replaces both SignalOrchestrator and MinuteSignalOrchestrator.
+Signal selection is done by passing signal_names, eliminating the
+duplication between daily and minute pipelines.
 """
 
 from typing import Dict, List, Optional, Any
@@ -7,107 +11,47 @@ import logging
 import pandas as pd
 
 from ..core.types import SignalResult
-from ..signals import SignalDetector
-from ..signals import (
-    MACrossSignal, MACDSignal, RSISignal, EMACrossSignal, VMACDCrossSignal,
-    BreakoutSignal, BollingerBreakoutSignal, VolumeBreakoutSignal, HighLowSignal,
-    RSIDivergenceSignal, MACDDivergenceSignal,
-    BIASExtremeSignal, KDJSignal, WRSignal, CCISignal,
-    ADXTrendSignal, DMICrossSignal, SARReversalSignal, TRIXSignal,
-    AroonSignal, SuperTrendSignal, IchimokuSignal, DonchianChannelSignal,
-    OBVDivergenceSignal, MFIExtremeSignal, CMFSignal,
-    VolumePriceTrendSignal, AccumDistSignal, VolumeClimaxSignal,
-    VolumeRatioSignal, TurnoverAnomalySignal,
-    GoldenCrossSignal, DeathCrossSignal,
-    DojiSignal, HammerSignal, EngulfingSignal,
-    MorningStarSignal, EveningStarSignal,
-    SupportBounceSignal, ResistanceBreakSignal, PivotPointSignal,
-    VolatilityRegimeSignal, VIXStyleSignal, VolatilityTermSignal,
-    RVOLSignal, VolatilityBreakoutSignal, TailRiskSignal,
-    AdvanceDeclineSignal, McClellanOscSignal, StocksAboveMASignal,
-    NewHighLowRatioSignal,
-    CrowdingRatioSignal, GISISignal,
-    RegimeVolatilitySignal, RegimeTrendSignal,
-    MTFRSISignal, MTFMACDSignal,
-    EnsembleSignal, MultiSignalConfirmSignal,
-)
+from ..signals import SignalDetector, SignalRegistry
 
 logger = logging.getLogger(__name__)
 
 
 class SignalOrchestrator:
 
-    def __init__(self, detector=None, signal_weights: Optional[Dict[str, float]] = None):
-        self._detector = detector
-        self._signal_weights = signal_weights or {}
-
-    def _ensure_detector(self):
-        if self._detector is not None:
-            return
-        detector = SignalDetector()
-        instances = [
-            MACrossSignal(5, 20), EMACrossSignal(12, 26), MACDSignal(), VMACDCrossSignal(),
-            RSISignal(), BreakoutSignal(), BollingerBreakoutSignal(), VolumeBreakoutSignal(),
-            HighLowSignal(), RSIDivergenceSignal(), MACDDivergenceSignal(),
-            BIASExtremeSignal(), KDJSignal(), WRSignal(), CCISignal(),
-            ADXTrendSignal(), DMICrossSignal(), SARReversalSignal(), TRIXSignal(),
-            AroonSignal(), SuperTrendSignal(), IchimokuSignal(), DonchianChannelSignal(),
-            OBVDivergenceSignal(), MFIExtremeSignal(), CMFSignal(),
-            VolumePriceTrendSignal(), AccumDistSignal(), VolumeClimaxSignal(),
-            VolumeRatioSignal(), TurnoverAnomalySignal(),
-            GoldenCrossSignal(), DeathCrossSignal(),
-            DojiSignal(), HammerSignal(), EngulfingSignal(),
-            MorningStarSignal(), EveningStarSignal(),
-            SupportBounceSignal(), ResistanceBreakSignal(), PivotPointSignal(),
-            VolatilityRegimeSignal(), VIXStyleSignal(), VolatilityTermSignal(),
-            RVOLSignal(), VolatilityBreakoutSignal(), TailRiskSignal(),
-            AdvanceDeclineSignal(), McClellanOscSignal(), StocksAboveMASignal(),
-            NewHighLowRatioSignal(),
-            CrowdingRatioSignal(), GISISignal(),
-            RegimeVolatilitySignal(), RegimeTrendSignal(),
-            MTFRSISignal(), MTFMACDSignal(),
-        ]
-        for inst in instances:
-            detector.register(inst)
-        self._detector = detector
+    def __init__(self, signal_names: List[str], data_source=None):
+        self._detector = SignalDetector.from_registry(signal_names, data_source=data_source)
+        self._signal_names = list(signal_names)
 
     @property
     def detector(self) -> SignalDetector:
-        self._ensure_detector()
-        assert self._detector is not None
         return self._detector
+
+    @property
+    def signal_names(self) -> List[str]:
+        return list(self._signal_names)
 
     def detect_all(self, symbols: List[str],
                    signal_names: Optional[List[str]] = None,
                    end_date: Optional[str] = None) -> Dict[str, List[SignalResult]]:
+        names = signal_names or self._signal_names
         result_map: Dict[str, List[SignalResult]] = {}
         for symbol in symbols:
-            results = self._detect_symbol(symbol, signal_names, end_date)
+            results = self._detect_symbol(symbol, names, end_date)
             result_map[symbol] = results
         return result_map
 
     def _detect_symbol(self, symbol: str,
-                       signal_names: Optional[List[str]] = None,
+                       signal_names: List[str],
                        end_date: Optional[str] = None) -> List[SignalResult]:
         results: List[SignalResult] = []
-        if signal_names:
-            for name in signal_names:
-                try:
-                    df = self.detector.detect(name, symbol, end_date)
-                    if df is not None and not df.empty:
-                        for _, row in df.iterrows():
-                            results.append(self._row_to_result(row, name, symbol))
-                except Exception as e:
-                    logger.debug("Signal %s failed for %s: %s", name, symbol, e)
-        else:
+        for name in signal_names:
             try:
-                df = self.detector.detect_all(symbol, end_date)
+                df = self._detector.detect(name, symbol, end_date)
                 if df is not None and not df.empty:
                     for _, row in df.iterrows():
-                        name = str(row.get("signal_name", "unknown"))
                         results.append(self._row_to_result(row, name, symbol))
             except Exception as e:
-                logger.warning("detect_all failed for %s: %s", symbol, e)
+                logger.debug("Signal %s failed for %s: %s", name, symbol, e)
         return results
 
     def _row_to_result(self, row, signal_name: str, symbol: str) -> SignalResult:
@@ -120,6 +64,3 @@ class SignalOrchestrator:
             date=row.get("date"),
             metadata=row.get("metadata", {}) if isinstance(row.get("metadata"), dict) else {},
         )
-
-    def get_weight(self, signal_name: str) -> float:
-        return self._signal_weights.get(signal_name, 1.0)

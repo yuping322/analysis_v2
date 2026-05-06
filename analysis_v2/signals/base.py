@@ -2,7 +2,7 @@
 信号检测基类
 """
 from abc import ABC, abstractmethod
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Type
 import logging
 import pandas as pd
 
@@ -11,71 +11,106 @@ from ..data.abstract_data_source import AbstractDataSource
 logger = logging.getLogger(__name__)
 
 
+# =====================================================================
+# SignalRegistry - 全局信号注册表
+# =====================================================================
+
+class SignalRegistry:
+    """全局信号注册表。
+
+    所有继承 SignalBase 的类自动注册到此注册表。
+    支持按名称、时间框架、标签等条件查询。
+    """
+    _registry: Dict[str, Type["SignalBase"]] = {}
+
+    @classmethod
+    def register(cls, signal_cls: Type["SignalBase"]) -> Type["SignalBase"]:
+        name = getattr(signal_cls, 'name', None)
+        if name:
+            cls._registry[name] = signal_cls
+        return signal_cls
+
+    @classmethod
+    def get(cls, name: str) -> Type["SignalBase"]:
+        if name not in cls._registry:
+            raise KeyError(f"Signal '{name}' not registered. "
+                           f"Available: {', '.join(sorted(cls._registry.keys()))}")
+        return cls._registry[name]
+
+    @classmethod
+    def list_all(cls) -> List[str]:
+        return sorted(cls._registry.keys())
+
+    @classmethod
+    def list_by_type(cls, signal_type: str) -> List[str]:
+        return sorted(
+            n for n, c in cls._registry.items()
+            if getattr(c, 'signal_type', '') == signal_type
+        )
+
+    @classmethod
+    def list_by_timeframe(cls, timeframe: str) -> List[str]:
+        return sorted(
+            n for n, c in cls._registry.items()
+            if getattr(c, 'timeframe', 'daily') == timeframe
+        )
+
+    @classmethod
+    def list_by_tags(cls, *tags: str) -> List[str]:
+        return sorted(
+            n for n, c in cls._registry.items()
+            if set(tags).issubset(set(getattr(c, 'tags', [])))
+        )
+
+    @classmethod
+    def by_timeframe(cls, timeframe: str) -> List[Type["SignalBase"]]:
+        return [c for c in cls._registry.values()
+                if getattr(c, 'timeframe', 'daily') == timeframe]
+
+
+# =====================================================================
+# SignalBase - 信号基类
+# =====================================================================
+
 class SignalBase(ABC):
     """
     信号基类
-    
+
     所有信号都应继承此类并实现 detect 方法。
-    
-    使用示例:
-        class MACrossSignal(SignalBase):
-            name = "ma_cross"
-            signal_type = "cross"
-            description = "均线交叉信号"
-            
-            def __init__(self, fast=5, slow=20, data_source=None):
-                super().__init__(data_source)
-                self.fast = fast
-                self.slow = slow
-            
-            def detect(self, symbol, end_date=None):
-                from ..indicators import ma, cross_up, cross_down
-                
-                df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.slow + 10)
-                fast_ma = ma(df['close'], self.fast)
-                slow_ma = ma(df['close'], self.slow)
-                
-                buy_signals = cross_up(fast_ma, slow_ma)
-                sell_signals = cross_down(fast_ma, slow_ma)
-                ...
+    自动注册到 SignalRegistry。
     """
-    
+
     name: str = ""
     signal_type: str = ""
     description: str = ""
-    
+    timeframe: str = "daily"
+    tags: List[str] = []
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        SignalRegistry.register(cls)
+
     def __init__(self, data_source: Optional[AbstractDataSource] = None):
-        """
-        初始化信号
-        
-        Args:
-            data_source: 数据源（可选，用于依赖注入）
-        """
         self._data_source = data_source
-    
+
     @abstractmethod
     def detect(
         self,
         symbol: str,
         end_date: Optional[str] = None
     ) -> pd.DataFrame:
-        """
-        检测信号
-        
-        Args:
-            symbol: 股票代码
-            end_date: 结束日期
-        
-        Returns:
-            信号DataFrame，包含列: date, type, direction, strength, metadata
-        """
         pass
-    
+
     @property
     def data_source(self) -> AbstractDataSource:
-        """获取数据源"""
         if self._data_source is None:
             from ..data.abstract_data_source import DataSourceContext
+            import warnings
+            warnings.warn(
+                "SignalBase.data_source falling back to DataSourceContext. "
+                "Pass data_source explicitly via constructor.",
+                DeprecationWarning, stacklevel=2,
+            )
             return DataSourceContext.get_data_source()
         return self._data_source
 
@@ -165,3 +200,20 @@ class SignalDetector:
     def list_signals(self) -> List[str]:
         """列出所有已注册的信号"""
         return list(self._signals.keys())
+
+    @classmethod
+    def from_registry(cls, names: List[str], data_source=None) -> "SignalDetector":
+        """从 SignalRegistry 创建 SignalDetector 并注册指定名称的信号。
+
+        Args:
+            names: 信号名称列表
+            data_source: 可选的数据源
+
+        Returns:
+            包含指定信号实例的 SignalDetector
+        """
+        detector = cls()
+        for name in names:
+            signal_cls = SignalRegistry.get(name)
+            detector.register(signal_cls(data_source=data_source))
+        return detector

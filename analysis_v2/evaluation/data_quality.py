@@ -382,9 +382,8 @@ def _to_float(v: Any) -> float:
 _SOURCE_RELIABILITY: Dict[str, Dict[str, dict]] = {
     "akshare": {
         "get_stock_daily": {
-            "status": "unreliable",
-            "reason": "volume/amount units differ by ~85% from eastmoney/tushare (likely 股 vs 手 mismatch)",
-            "affected_fields": ["volume", "amount"],
+            "status": "reliable",
+            "reason": "now uses eastmoney API (stock_zh_a_hist), consistent with EastMoneyDataSource",
         },
         "get_valuation": {
             "status": "unreliable",

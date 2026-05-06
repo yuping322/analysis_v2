@@ -15,6 +15,7 @@ class IntradayVWAPSignal(SignalBase):
     name = "vwap"
     signal_type = "intraday"
     description = "VWAP + deviation bands signal"
+    timeframe = "intraday"
 
     def __init__(self, std_multiplier: float = 2.0, lookback: int = 20, data_source=None):
         super().__init__(data_source)
@@ -80,6 +81,7 @@ class IntradayMomentumSignal(SignalBase):
     name = "intraday_momentum"
     signal_type = "intraday"
     description = "Intraday rate-of-change momentum signal"
+    timeframe = "intraday"
 
     def __init__(self, window: int = 12, overbought: float = 0.02,
                  oversold: float = -0.02, data_source=None):
@@ -131,6 +133,7 @@ class VolumeProfileSignal(SignalBase):
     name = "volume_profile"
     signal_type = "intraday"
     description = "Volume profile POC shift signal"
+    timeframe = "intraday"
 
     def __init__(self, bins: int = 15, value_area_pct: float = 0.70,
                  lookback: int = 12, data_source=None):
@@ -206,6 +209,7 @@ class IntradayBreakoutSignal(SignalBase):
     name = "intraday_breakout"
     signal_type = "intraday"
     description = "Donchian + ATR breakout signal"
+    timeframe = "intraday"
 
     def __init__(self, donchian_window: int = 20, atr_window: int = 14,
                  atr_multiplier: float = 2.0, data_source=None):
@@ -253,6 +257,7 @@ class IntradayMTFSignal(SignalBase):
     name = "intraday_mtf"
     signal_type = "intraday"
     description = "Multi-frequency RSI confirmation signal"
+    timeframe = "intraday"
 
     def __init__(self, rsi_window: int = 14, oversold: int = 30,
                  overbought: int = 70, data_source=None):
@@ -302,6 +307,7 @@ class IntradayOpeningGapSignal(SignalBase):
     name = "intraday_opening_gap"
     signal_type = "intraday"
     description = "Opening gap + non-fill confirmation signal"
+    timeframe = "intraday"
 
     def __init__(self, gap_threshold: float = 0.003, confirm_bars: int = 2, data_source=None):
         super().__init__(data_source)
@@ -348,6 +354,7 @@ class IntradayVolumeSpikeSignal(SignalBase):
     name = "intraday_volume_spike"
     signal_type = "intraday"
     description = "Volume spike detection with price direction confirmation"
+    timeframe = "intraday"
 
     def __init__(self, lookback: int = 12, multiplier: float = 2.5, data_source=None):
         super().__init__(data_source)
@@ -379,6 +386,7 @@ class IntradayTimePatternSignal(SignalBase):
     name = "intraday_time_pattern"
     signal_type = "intraday"
     description = "A-share session time effects signal"
+    timeframe = "intraday"
 
     def __init__(self, data_source=None):
         super().__init__(data_source)
@@ -435,6 +443,7 @@ class IntradayPullbackSignal(SignalBase):
     name = "intraday_pullback"
     signal_type = "intraday"
     description = "Pullback after strong rise signal"
+    timeframe = "intraday"
 
     def __init__(self, up_threshold: float = 0.005, pullback_pct: float = 0.002,
                  min_bars: int = 3, cooldown: int = 5, data_source=None):
@@ -467,6 +476,7 @@ class IntradayAmihudLiquiditySignal(SignalBase):
     name = "intraday_liquidity"
     signal_type = "intraday"
     description = "Amihud illiquidity change with price confirmation"
+    timeframe = "intraday"
 
     def __init__(self, lookback: int = 6, data_source=None):
         super().__init__(data_source)

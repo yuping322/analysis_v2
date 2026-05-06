@@ -1930,7 +1930,7 @@ class LixingerDataSource(AbstractDataSource):
         symbol: str | List[str],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-    ) -> pd.DataFrame | List[pd.DataFrame]:
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             if isinstance(symbol, list):

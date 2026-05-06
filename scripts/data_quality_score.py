@@ -161,9 +161,9 @@ def score_accuracy(
     def _has_token(s):
         env_var = _TOKEN_SOURCES.get(s)
         return env_var is None or bool(os.environ.get(env_var))
-    # Exclude baostock (login hangs), akshare (stock_daily broken by py_mini_racer)
+    # Exclude baostock (login hangs in headless), lixinger/tushare (require tokens)
     sources = [s for s in available_sources()
-               if s in ("eastmoney", "tushare") and _has_token(s)]
+               if s in ("eastmoney", "akshare", "tushare") and _has_token(s)]
     if len(sources) < 2:
         return {"score": 0.5, "weight": 0.35, "error": "数据源不足，无法交叉比对"}
 

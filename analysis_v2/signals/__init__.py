@@ -4,7 +4,7 @@ Signals 模块 - 信号检测
 信号是择时用的离散值，如金叉、死叉、突破、背离等。
 """
 
-from .base import SignalBase, SignalDetector
+from .base import SignalBase, SignalDetector, SignalRegistry
 
 from .cross import MACrossSignal, MACDSignal, RSISignal, EMACrossSignal, VMACDCrossSignal
 from .breakthrough import (
@@ -122,6 +122,7 @@ from .minute_signals import (
 __all__ = [
     "SignalBase",
     "SignalDetector",
+    "SignalRegistry",
     # Cross 信号
     "MACrossSignal",
     "MACDSignal",

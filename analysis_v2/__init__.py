@@ -139,9 +139,9 @@ try:
 except ImportError:
     pass
 
-# 通达信公式编译器
-from .formula.compiler import compile_formula, validate_formula, get_available_functions
-from .formula.compute import compute_formula
+# 通达信公式编译器 (已合并到 expression/)
+from .expression.compiler import compile_formula, validate_formula, get_available_functions
+from .expression.compute import compute_formula
 
 # 组合分析
 from .portfolio import (

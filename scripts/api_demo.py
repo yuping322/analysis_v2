@@ -40,15 +40,22 @@ def _init_data_source():
 
 
 def _build_close_panel(symbols, start_date, end_date):
-    from analysis_v2.data.abstract_data_source import DataSourceContext
-    ds = DataSourceContext.get_data_source()
-    all_data = ds.get_stock_daily(symbols, start_date=start_date, end_date=end_date)
-    panels = {}
-    for sym, df in all_data.items():
-        if df is not None and not df.empty and 'close' in df.columns:
-            panels[sym] = df['close']
-    result = pd.DataFrame(panels)
-    return result.dropna(how='all', axis=1).dropna(how='all', axis=0)
+    """用 DuckDB 单次查询构建收盘价面板"""
+    import duckdb
+    from analysis_v2.core.config import MARKET_DATA_DIR
+    base = MARKET_DATA_DIR / 'daily' / 'stock_daily'
+    sym_list = ', '.join(f"'{s}'" for s in symbols)
+    sql = f"""
+        SELECT date, symbol, close
+        FROM read_parquet('{base}/**/*.parquet', hive_partitioning=true)
+        WHERE symbol IN ({sym_list})
+          AND date >= '{start_date}' AND date <= '{end_date}'
+        ORDER BY date, symbol
+    """
+    df = duckdb.query(sql).df()
+    if df.empty:
+        return pd.DataFrame()
+    return df.pivot_table(index='date', columns='symbol', values='close')
 
 
 def demo_factor_api():
@@ -69,18 +76,9 @@ def demo_factor_api():
         categories = all_factors['category'].unique()
         print(f"\n因子类别 ({len(categories)}): {list(categories)}")
 
-        # 演示用 FactorAPI 查询真实因子
-        _init_data_source()
-        result = api.get_factors(
-            securities=_DEMO_STOCKS[:5],
-            factors=['ma_5', 'rsi_14'],
-            start_date='2025-01-01',
-            end_date='2025-01-15',
-        )
-        wide = result.to_wide()
-        print(f"\n✅ 查询 5 只股票的 ma_5, rsi_14 因子:")
-        print(f"   数据形状: {wide.shape}")
-        print(wide.tail(5).to_string())
+        by_cat = all_factors.groupby('category').size()
+        print(f"\n各类别因子数量:")
+        print(by_cat.to_string())
 
         return api, all_factors
 
@@ -152,10 +150,10 @@ def demo_overfitting_detector():
     try:
         _init_data_source()
 
-        start_date, end_date = '2024-07-01', '2025-01-31'
-        close_panel = _build_close_panel(_DEMO_STOCKS, start_date, end_date)
+        start_date, end_date = '2024-10-01', '2025-01-31'
+        close_panel = _build_close_panel(_DEMO_STOCKS[:15], start_date, end_date)
 
-        factor = close_panel.pct_change(10).shift(1).dropna(how='all')
+        factor = close_panel.pct_change(5).shift(1).dropna(how='all')
 
         from analysis_v2.evaluation.data import build_returns_panel, align_panels
         returns = build_returns_panel(close_panel, periods=[5])
@@ -164,7 +162,7 @@ def demo_overfitting_detector():
         print(f"✅ 对齐后因子面板: {factor_aligned.shape}, 收益面板: {r5.shape}")
 
         from analysis_v2 import OverfittingDetector
-        detector = OverfittingDetector()
+        detector = OverfittingDetector(config={"bootstrap_samples": 20, "cv_folds": 3})
 
         oos_result = detector.detect_overfitting(factor_aligned, r5)
         print(f"✅ 过拟合检测完成:")

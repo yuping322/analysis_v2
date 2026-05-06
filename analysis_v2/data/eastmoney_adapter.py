@@ -172,13 +172,6 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
-
-            # AKShare's stock_zh_a_hist adjusts volume along with prices when adjust is set,
-            # but volume should NOT be adjusted (it represents actual shares traded).
-            # Recompute volume from amount / close to undo the spurious volume adjustment.
-            if adj != "" and "volume" in df.columns and "amount" in df.columns and "close" in df.columns:
-                df["volume"] = safe_divide(df["amount"], df["close"]).fillna(0).astype("int64")
-
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -850,29 +843,20 @@ class EastMoneyDataSource(AbstractDataSource):
     # ==================== 6. 辅助数据 ====================
 
     def get_trading_calendar(self, start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None) -> pd.DatetimeIndex:
+        """获取交易日历（使用 exchange_calendars，包含真实 A 股休市日）"""
         try:
-            # 确定日期范围
-            if end_date is None:
-                end_date = pd.Timestamp.today()
-            else:
-                end_date = pd.Timestamp(end_date)
-            
-            if start_date is None:
-                if count is not None:
-                    start_date = end_date - pd.Timedelta(days=count*3)  # 留足够的天数
-                else:
-                    start_date = end_date - pd.Timedelta(days=365)
-            else:
-                start_date = pd.Timestamp(start_date)
-            
-            # 使用 pandas 的工作日历（周一到周五）
-            # 这不是完美的，但可以避免 py_mini_racer 的问题
-            dates = pd.bdate_range(start=start_date, end=end_date)
-            
-            if count is not None and len(dates) > count:
-                dates = dates[-count:]
-            
-            return dates
+            import exchange_calendars as ec
+            xshg = ec.get_calendar("XSHG")
+            sessions = xshg.schedule.index
+
+            if start_date:
+                sessions = sessions[sessions >= pd.Timestamp(start_date)]
+            if end_date:
+                sessions = sessions[sessions <= pd.Timestamp(end_date)]
+            if count is not None and len(sessions) > count:
+                sessions = sessions[-count:]
+
+            return pd.DatetimeIndex(sessions)
         except Exception as e:
             _log_api_error("get_trading_calendar", e)
             return pd.DatetimeIndex([])
@@ -1447,13 +1431,6 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
-
-            # AKShare's stock_zh_a_hist adjusts volume along with prices when adjust is set,
-            # but volume should NOT be adjusted (it represents actual shares traded).
-            # Recompute volume from amount / close to undo the spurious volume adjustment.
-            if adj != "" and "volume" in df.columns and "amount" in df.columns and "close" in df.columns:
-                df["volume"] = safe_divide(df["amount"], df["close"]).fillna(0).astype("int64")
-
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:

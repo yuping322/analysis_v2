@@ -134,20 +134,26 @@ class SessionDataSource:
             return
 
         import glob as _glob
-        all_files = sorted(_glob.glob(f"{base}/**/*.parquet", recursive=True))
-        all_files = [f for f in all_files if "part_remaining" not in f]
-        if not all_files:
-            logger.warning("No stock_valuation parquet files found")
-            return
-
+        import os as _os
         sym_filter = self._symbol_filter(symbols)
         con = duckdb.connect()
         try:
             cols = ", ".join(VALUATION_COLS)
-            paths = ", ".join(f"'{p}'" for p in all_files)
-            sql = f"""SELECT {cols} FROM read_parquet([{paths}], hive_partitioning=true, union_by_name=true)
-                       WHERE date >= '{lookback_start}' AND date <= '{end_date}'
-                         AND symbol IN ({sym_filter})
+            start_dt = pd.Timestamp(lookback_start)
+            end_dt = pd.Timestamp(end_date)
+            parts = []
+            for d in pd.date_range(start_dt, end_dt, freq='D'):
+                dkey = f"date={d.strftime('%Y-%m-%d')}"
+                dp = _os.path.join(base, dkey)
+                if _os.path.isdir(dp):
+                    files = sorted(_glob.glob(f"{dp}/*.parquet"))
+                    files = [f for f in files if "part_remaining" not in f]
+                    parts.extend(files)
+            if not parts:
+                return
+            paths = ", ".join(f"'{p}'" for p in parts)
+            sql = f"""SELECT {cols} FROM read_parquet([{paths}], union_by_name=true)
+                       WHERE symbol IN ({sym_filter})
                        ORDER BY symbol, date"""
             df = con.execute(sql).fetchdf()
         except Exception as e:

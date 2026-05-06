@@ -2,7 +2,6 @@
 
 from .engine import TimingEngine, ScanResult
 from .orchestrator import SignalOrchestrator, SignalResult
-from .minute_orchestrator import MinuteSignalOrchestrator
 from .voting import VotingAggregator, VoteSummary, TradingDecision
 from .cross_validator import CrossValidator, ResonanceResult
 from .position_monitor import PositionMonitor, Position, PositionUpdate
@@ -28,7 +27,6 @@ from .config import (
 __all__ = [
     "TimingEngine", "ScanResult",
     "SignalOrchestrator", "SignalResult",
-    "MinuteSignalOrchestrator",
     "VotingAggregator", "VoteSummary", "TradingDecision",
     "CrossValidator", "ResonanceResult",
     "PositionMonitor", "Position", "PositionUpdate",

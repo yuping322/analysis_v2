@@ -199,8 +199,8 @@ def evaluate_formula(
     Returns:
         因子值序列
     """
-    from ..formula.lexer import tokenize as _tokenize
-    from ..formula.parser import parse as _parse
+    from .lexer import tokenize as _tokenize
+    from .parser import parse as _parse
 
     tokens = _tokenize(formula)
     ast_node = _parse(tokens)

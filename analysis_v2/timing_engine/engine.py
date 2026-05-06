@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
+from ..core.strategy_config import StrategyConfig
 from ..core.types import (
     Position, PositionUpdate, ResonanceResult,
     ScanResult, SignalResult, TradingDecision, VoteSummary, VoteThresholds,
@@ -26,7 +27,6 @@ from .config import (
     vote_thresholds as default_thresholds,
 )
 from .cross_validator import CrossValidator
-from .minute_orchestrator import MinuteSignalOrchestrator
 from .orchestrator import SignalOrchestrator
 from .position_monitor import PositionMonitor
 from .voting import VotingAggregator
@@ -42,6 +42,7 @@ class TimingEngine:
 
     def __init__(
         self,
+        strategy: Optional[StrategyConfig] = None,
         watchlist: Optional[List[str]] = None,
         pre_market_signals: Optional[List[str]] = None,
         intraday_signals: Optional[List[str]] = None,
@@ -49,33 +50,63 @@ class TimingEngine:
         thresholds: Optional[VoteThresholds] = None,
         resonance_pairs: Optional[List[Tuple[str, str, str]]] = None,
     ):
+        if strategy is not None:
+            if pre_market_signals is None and strategy.pre_market_signals:
+                pre_market_signals = strategy.pre_market_signals
+            if intraday_signals is None and strategy.intraday_signals:
+                intraday_signals = strategy.intraday_signals
+            if signal_weights is None and strategy.signal_weights:
+                signal_weights = strategy.signal_weights
+            if thresholds is None:
+                thresholds = strategy.vote_thresholds
+            if resonance_pairs is None and strategy.resonance_pairs:
+                resonance_pairs = strategy.resonance_pairs
+            if watchlist is None and strategy.watchlist:
+                watchlist = strategy.watchlist
+
         self._watchlist = list(watchlist) if watchlist is not None else list(DEFAULT_WATCHLIST)
         self._pre_market_signals = pre_market_signals or list(PRE_MARKET_SIGNALS)
         self._intraday_signals = intraday_signals or list(INTRADAY_SIGNALS)
+        self._minute_signals = list(MINUTE_SIGNALS)
         self._signal_weights = signal_weights or dict(SIGNAL_WEIGHTS)
 
-        self._orchestrator = SignalOrchestrator(signal_weights=self._signal_weights)
+        self._daily_orchestrator = SignalOrchestrator(
+            self._pre_market_signals, data_source=None,
+        )
+        if strategy is not None and strategy.minute_signals:
+            self._minute_signals = list(strategy.minute_signals)
+        self._minute_orchestrator = SignalOrchestrator(
+            self._minute_signals, data_source=None,
+        )
         self._voter = VotingAggregator(
             signal_weights=self._signal_weights,
             thresholds=thresholds or default_thresholds,
+        )
+        self._minute_voter = VotingAggregator(
+            signal_weights=dict(MINUTE_SIGNAL_WEIGHTS),
         )
         self._cross_validator = CrossValidator(
             resonance_pairs=list(resonance_pairs) if resonance_pairs is not None else list(RESONANCE_PAIRS),
         )
         self._position_monitor = PositionMonitor()
 
-        self._minute_orchestrator: Optional[MinuteSignalOrchestrator] = None
-        self._minute_voter: Optional[VotingAggregator] = None
-
     # ── 属性 ────────────────────────────────────────────
 
     @property
-    def orchestrator(self) -> SignalOrchestrator:
-        return self._orchestrator
+    def daily_orchestrator(self) -> SignalOrchestrator:
+        return self._daily_orchestrator
+
+    @property
+    def minute_orchestrator(self) -> SignalOrchestrator:
+        return self._minute_orchestrator
 
     @property
     def voter(self) -> VotingAggregator:
         return self._voter
+
+    @property
+    def minute_voter(self) -> VotingAggregator:
+        return self._minute_voter
 
     @property
     def cross_validator(self) -> CrossValidator:
@@ -92,20 +123,6 @@ class TimingEngine:
     @watchlist.setter
     def watchlist(self, symbols: List[str]) -> None:
         self._watchlist = symbols
-
-    @property
-    def minute_orchestrator(self) -> MinuteSignalOrchestrator:
-        if self._minute_orchestrator is None:
-            self._minute_orchestrator = MinuteSignalOrchestrator()
-        return self._minute_orchestrator
-
-    @property
-    def minute_voter(self) -> VotingAggregator:
-        if self._minute_voter is None:
-            self._minute_voter = VotingAggregator(
-                signal_weights=dict(MINUTE_SIGNAL_WEIGHTS),
-            )
-        return self._minute_voter
 
     # ── 统一扫描入口 ────────────────────────────────────
 
@@ -147,7 +164,7 @@ class TimingEngine:
             try:
                 raw = self.minute_orchestrator.detect_all(
                     [symbol],
-                    signal_names=minute_signal_names or list(MINUTE_SIGNALS),
+                    signal_names=minute_signal_names or self._minute_signals,
                     end_date=date,
                 )
                 signals = raw.get(symbol, [])
@@ -169,7 +186,7 @@ class TimingEngine:
         if run_daily:
             try:
                 end = f"{date} {time}" if time else date
-                raw = self._orchestrator.detect_all(
+                raw = self._daily_orchestrator.detect_all(
                     [symbol],
                     signal_names=daily_signal_names or self._intraday_signals,
                     end_date=end,
@@ -270,7 +287,7 @@ class TimingEngine:
         if pairs is not None:
             validator = CrossValidator(resonance_pairs=pairs)
 
-        results = validator.validate(self._orchestrator, target, end_date=date)
+        results = validator.validate(self._daily_orchestrator, target, end_date=date)
         for r in results:
             logger.info("Resonance %s: %s %s (%.2f%%)",
                         r.pair_name, r.direction, r.description, r.confidence * 100)

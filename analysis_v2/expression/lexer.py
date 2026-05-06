@@ -1,0 +1,49 @@
+"""MyLanguage formula lexer — tokenize formula expressions."""
+from __future__ import annotations
+
+import re
+
+FUNCTIONS = {
+    "REF", "SMA", "EMA", "HHV", "LLV", "SUM", "AVE", "STD",
+    "RSI", "MACD", "BBANDS", "ADX", "ATR", "MAX", "MIN",
+    "ABS", "POW", "SQRT", "LOG",
+    "MA", "DMA", "DIFF", "SLOPE", "COUNT", "EVERY", "EXIST",
+    "CROSS", "UP", "DOWN", "IF", "BETWEEN",
+    "BARSLAST", "BARSLASTCOUNT", "LN",
+    "OBV", "CCI", "KDJ", "WR",
+}
+
+TOKEN_SPEC = [
+    ("NUMBER", r"\d+(\.\d*)?([eE][+\-]?\d+)?"),
+    ("FUNC", "|".join(rf"\b{fn}\b" for fn in sorted(FUNCTIONS, key=len, reverse=True))),
+    ("COLUMN", r"[A-Z_][A-Z_0-9]*"),
+    ("OP", r">=|<=|==|!=|&&|\|\||[+\-*/<>!&|]"),
+    ("COMMA", r","),
+    ("LPAREN", r"\("),
+    ("RPAREN", r"\)"),
+    ("WS", r"\s+"),
+    ("MISMATCH", r"."),
+]
+
+TOKEN_RE = re.compile("|".join(f"(?P<{name}>{pattern})" for name, pattern in TOKEN_SPEC))
+
+
+def tokenize(expression: str) -> list[tuple[str, str]]:
+    """Tokenize a MyLanguage formula expression.
+
+    Args:
+        expression: Formula string
+
+    Returns:
+        List of (token_type, token_value) tuples
+    """
+    tokens: list[tuple[str, str]] = []
+    for match in TOKEN_RE.finditer(expression):
+        kind = match.lastgroup
+        value = match.group()
+        if kind == "WS":
+            continue
+        if kind == "MISMATCH":
+            raise ValueError(f"Unexpected character: {value!r}")
+        tokens.append((kind, value))
+    return tokens

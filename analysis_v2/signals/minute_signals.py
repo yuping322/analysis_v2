@@ -16,6 +16,7 @@ class MinuteMACrossSignal(SignalBase):
     name = "minute_ma_cross"
     signal_type = "intraday"
     description = "MA Cross on 5-min bars"
+    timeframe = "minute"
 
     def __init__(self, fast: int = 5, slow: int = 20, data_source=None):
         super().__init__(data_source)
@@ -48,6 +49,7 @@ class MinuteRSISignal(SignalBase):
     name = "minute_rsi"
     signal_type = "intraday"
     description = "RSI on 5-min bars"
+    timeframe = "minute"
 
     def __init__(self, window: int = 14, overbought: int = 70,
                  oversold: int = 30, data_source=None):
@@ -87,6 +89,7 @@ class MinuteMACDSignal(SignalBase):
     name = "minute_macd"
     signal_type = "intraday"
     description = "MACD on 5-min bars"
+    timeframe = "minute"
 
     def __init__(self, fast: int = 12, slow: int = 26, signal: int = 9, data_source=None):
         super().__init__(data_source)
@@ -123,6 +126,7 @@ class MinuteBollingerBreakoutSignal(SignalBase):
     name = "minute_bollinger_breakout"
     signal_type = "intraday"
     description = "Bollinger Band breakout on 5-min bars"
+    timeframe = "minute"
 
     def __init__(self, window: int = 20, num_std: float = 2.0, data_source=None):
         super().__init__(data_source)
@@ -158,6 +162,7 @@ class MinuteVolumeBreakoutSignal(SignalBase):
     name = "minute_volume_breakout"
     signal_type = "intraday"
     description = "Volume breakout on 5-min bars"
+    timeframe = "minute"
 
     def __init__(self, window: int = 20, multiplier: float = 2.0, data_source=None):
         super().__init__(data_source)
