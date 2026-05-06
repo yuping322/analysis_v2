@@ -315,49 +315,11 @@ def calc_ttm(series: pd.Series) -> pd.Series:
     return discrete.rolling(window=4, min_periods=4).sum()
 
 
-def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    对截面数据进行排名（百分比排名）
-
-    委托给 factors.preprocess 模块的统一实现。
-
-    Args:
-        df: 因子矩阵 (index=Date, columns=Symbols)
-
-    Returns:
-        百分比排名矩阵 [0, 1]
-    """
-    from ..factors.preprocess import cross_sectional_rank as _csr
-
-    return _csr(df)
-
-
 def trim_result(result, count):
     """Trim result to requested count (return only the last `count` rows)."""
     if count is not None and count > 0:
         return result.tail(count)
     return result
-
-
-def neutralize(
-    factor_df: pd.DataFrame, industry_series: pd.Series, size_df: pd.DataFrame
-) -> pd.DataFrame:
-    """
-    因子的截面中性化（行业 + 市值对冲）
-
-    委托给 factors.preprocess 模块的统一实现。
-
-    Args:
-        factor_df: 待中性化的因子矩阵 (index=Date, columns=Symbols)
-        industry_series: 股票所属行业序列 (index=Symbols, values=IndustryName)
-        size_df: 市值矩阵 (index=Date, columns=Symbols)
-
-    Returns:
-        中性化后的因子矩阵
-    """
-    from ..factors.preprocess import neutralize_cross_section
-
-    return neutralize_cross_section(factor_df, industry_series, size_df)
 
 
 def forward_fill_to_calendar(

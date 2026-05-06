@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from analysis_v2.types_integration import MiningResult
+from analysis_v2.core.types import MiningResult
 
 logger = logging.getLogger(__name__)
 

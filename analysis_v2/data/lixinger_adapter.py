@@ -1811,9 +1811,9 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
-            params = {"stockCode": code, "startDate": start_date or "2000-01-01"}
-            if end_date:
-                params["endDate"] = end_date
+            _today = pd.Timestamp.today().strftime("%Y-%m-%d")
+            _ten_years_ago = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            params = {"stockCode": code, "startDate": start_date or _ten_years_ago, "endDate": end_date or _today}
 
             resp = self._query("cn/company/pledge", params)
             if resp.get("code") != 1:
@@ -1861,13 +1861,16 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_equity_pledge failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_restricted_release(self, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_restricted_release(self, symbol: str | None = None, start_date=None, end_date=None) -> pd.DataFrame:
         self._require_available()
         try:
+            if not symbol:
+                return pd.DataFrame()
+            code = self._normalize_symbol(symbol)
             if not start_date:
-                start_date = "2000-01-01"
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
             params = {
-                "stockCode": "all",
+                "stockCode": code,
                 "startDate": start_date,
             }
             if end_date:
@@ -1891,28 +1894,20 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             col_map = {
-                "date": "date",
+                "date": "release_date",
+                "stockCode": "symbol",
                 "declarationDate": "declaration_date",
                 "changeReason": "change_reason",
-                "capitalization": "total_shares",
-                "outstandingSharesA": "float_shares_a",
-                "limitedSharesA": "restricted_shares_a",
-                "outstandingSharesH": "float_shares_h",
-                "capitalizationChangeRatio": "total_shares_change_ratio",
-                "outstandingSharesAChangeRatio": "float_shares_a_change_ratio",
-                "limitedSharesAChangeRatio": "restricted_shares_a_change_ratio",
-                "outstandingSharesHChangeRatio": "float_shares_h_change_ratio",
+                "capitalization": "release_shares",
+                "outstandingSharesAChangeRatio": "release_ratio",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
-            if "date" not in df.columns:
+            if "release_date" not in df.columns:
                 return pd.DataFrame()
 
-            df = self._set_datetime_index(df, "date")
-            num_cols = ["total_shares", "float_shares_a", "restricted_shares_a",
-                         "float_shares_h", "total_shares_change_ratio",
-                         "float_shares_a_change_ratio", "restricted_shares_a_change_ratio",
-                         "float_shares_h_change_ratio"]
+            df = self._set_datetime_index(df, "release_date")
+            num_cols = ["release_shares", "release_ratio"]
             df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
 
             if start_date:
@@ -1922,7 +1917,7 @@ class LixingerDataSource(AbstractDataSource):
 
             return df.sort_index()
         except Exception as e:
-            logger.error("get_restricted_release failed: %s", e)
+            logger.error("get_restricted_release failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
     def get_goodwill_data(

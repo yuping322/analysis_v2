@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ..types_integration import BacktestResult
+from ..core.types import BacktestResult
 
 logger = logging.getLogger(__name__)
 

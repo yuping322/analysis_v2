@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from analysis_v2.types_integration import BacktestResult
+from analysis_v2.core.types import BacktestResult
 
 
 class MarkdownReportGenerator:

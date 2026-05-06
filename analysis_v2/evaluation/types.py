@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Optional
 
 import pandas as pd
 
@@ -174,8 +174,8 @@ class OverfittingResult:
     is_overfitted: bool
     confidence_level: float
     performance_comparison: PerformanceComparison
-    feature_stability: FeatureStability
-    economic_robustness: EconomicRobustness
+    feature_stability: Optional[FeatureStability] = None
+    economic_robustness: Optional[EconomicRobustness] = None
     test_results: dict[str, Any] = field(default_factory=dict)
     recommendations: list[str] = field(default_factory=list)
 

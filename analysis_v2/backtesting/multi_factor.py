@@ -7,8 +7,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.engine import single_factor_backtest
-from analysis_v2.portfolio.weights import equal_weights, normalize_weight_scores
-from analysis_v2.types_integration import BacktestResult
+from analysis_v2.core.types import BacktestResult
 
 try:
     from analysis_v2.evaluation.quality_gate import QualityGate
@@ -66,6 +65,8 @@ def multi_factor_backtest(
         std = f.std()
         normalized[name] = (f - mean) / std.replace(0, np.nan)
 
+    from analysis_v2.portfolio.weights import equal_weights, normalize_weight_scores
+
     if weight_scheme == "equal":
         weights = equal_weights(list(normalized.keys()))
     elif weight_scheme == "ic_ir":
@@ -121,6 +122,7 @@ def _ic_ir_weights_v2(
     periods: list[int] = (5,),
 ) -> dict[str, float]:
     """Compute IC-IR weights using the evaluation module's QualityGate."""
+    from analysis_v2.portfolio.weights import equal_weights
     from analysis_v2.evaluation.data import build_factor_panel, build_returns_panel
 
     qg = QualityGate()

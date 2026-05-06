@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.types_integration import BacktestResult
+from analysis_v2.core.types import BacktestResult
 
 
 def export_to_parquet(result: BacktestResult, path: str) -> None:
@@ -28,7 +28,7 @@ def export_to_json(result: BacktestResult, path: str) -> None:
 
 
 def export_to_markdown(result: BacktestResult, path: str | None = None) -> str:
-    from analysis_v2.reporting.markdown_report import MarkdownReportGenerator
+    from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
     equity = pd.Series(result.equity_curve)
     returns = equity.pct_change().dropna()
     var_95 = float(returns.quantile(0.05)) if len(returns) >= 2 else 0.0

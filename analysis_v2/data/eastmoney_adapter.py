@@ -718,7 +718,8 @@ class EastMoneyDataSource(AbstractDataSource):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_hsgt_individual_em(symbol=ak_symbol)
+            with bypass_proxy():
+                df = ak.stock_hsgt_individual_em(symbol=ak_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {"持股日期": "date", "日期": "date", "持股数量": "hold_shares", "持股市值": "hold_amount", "持股数量占A股百分比": "hold_ratio", "持股比例": "hold_ratio"}

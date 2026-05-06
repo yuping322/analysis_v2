@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+from tqdm import tqdm
 
 from analysis_v2.evaluation import Evaluator
 
@@ -254,7 +255,7 @@ class EvaluationEngine:
         factor_panels = self.loader.load_factor_panels(factor_names)
 
         rows = []
-        for fname in factor_names:
+        for fname in tqdm(factor_names, desc="Evaluating", unit="factor"):
             fp = factor_panels.get(fname)
             if fp is None or fp.empty:
                 continue
@@ -302,7 +303,7 @@ class EvaluationEngine:
     ) -> list[dict[str, Any] | None]:
         """串行执行评估"""
         results = []
-        for fname in factor_names:
+        for fname in tqdm(factor_names, desc="Evaluating", unit="factor"):
             fp = factor_panels.get(fname)
             if fp is None or fp.empty:
                 results.append(None)

@@ -645,16 +645,16 @@ class TestEngineIntegration:
         assert len(e.watchlist) == 0, "Empty watchlist should stay empty"
 
     def test_all_minute_signal_names_resolve(self):
-        from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
+        from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
         from analysis_v2.timing_engine.config import MINUTE_SIGNALS
-        orch = MinuteSignalOrchestrator()
+        orch = SignalOrchestrator(MINUTE_SIGNALS)
         for name in MINUTE_SIGNALS:
             sig = orch.detector._signals.get(name)
             assert sig is not None, f"Signal '{name}' not registered"
 
     def test_minute_orchestrator_15_signals(self):
-        from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
-        orch = MinuteSignalOrchestrator()
+        from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
+        orch = SignalOrchestrator(MINUTE_SIGNALS)
         sigs = orch.detector.list_signals()
         assert len(sigs) == 15
         assert "intraday_opening_gap" in sigs

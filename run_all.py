@@ -1,15 +1,17 @@
-"""全量因子计算 — 分批防 OOM"""
+"""全量因子计算 — 分批计算，跳过后处理"""
 import gc, json, logging, time
 from pathlib import Path
+
+import pandas as pd
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logging.getLogger("duckdb").setLevel(logging.WARNING)
 
 from analysis_v2.factor_compute.data import init_data_source
-from analysis_v2.factor_compute.config import ALL_FACTORS, POSTPROCESS
+from analysis_v2.factors.base import FactorRegistry
+from analysis_v2.factor_compute.config import ALL_FACTORS
 from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.data.session_cache import SessionDataSource
-from analysis_v2.factor_compute.computer import FactorComputer
 
 init_data_source("data_cache/market_data")
 
@@ -26,55 +28,62 @@ ds = DataSourceContext.get_data_source()
 session = SessionDataSource(ds, symbols, end_date="2024-06-03")
 DataSourceContext.set_data_source(session)
 
-# 禁用后处理（winsorize/neutralize/standardize）以减少内存和回归耗时
-pp = {"winsorize": {"enabled": False}, "standardize": {"enabled": False}, "neutralize": {"enabled": False}}
 BATCH = 100
+from analysis_v2.factor_compute.computer import FactorComputer
 
-all_results = {}
+all_frames = []
 errors = []
 t0 = time.time()
 n_batches = (len(ALL_FACTORS) - 1) // BATCH + 1
+
+# FactorComputer._merge_results 需要实例，但不用它 compute
+dummy = FactorComputer(factor_names=[])
 
 for i in range(0, len(ALL_FACTORS), BATCH):
     batch = ALL_FACTORS[i:i+BATCH]
     bt0 = time.time()
     try:
-        comp = FactorComputer(factor_names=batch, postprocess=pp, lookback_days=300)
-        res = comp.compute("2024-06-03", symbols)
-        if res.df is not None and not res.df.empty:
-            for col in res.df.columns:
-                if col not in ("date", "symbol"):
-                    all_results[col] = res.df[col].values
+        results = FactorRegistry.compute_factors_batch(
+            names=batch, symbols=symbols, end_date="2024-06-03"
+        )
+        if results:
+            merged = dummy._merge_results(results, "2024-06-03", symbols)
+            if not merged.empty:
+                all_frames.append(merged.drop(columns=["date", "symbol"]))
         bt = time.time() - bt0
         done = i + len(batch)
+        per_factor = (bt / len(batch)) if batch else 0
         print(f"  [{done}/{len(ALL_FACTORS)}] batch {i//BATCH+1}/{n_batches}: "
-              f"{len(batch)} factors, {bt:.0f}s ({bt/len(batch):.2f}s/factor)")
+              f"{len(batch)} factors, {bt:.0f}s ({per_factor:.2f}s/factor)")
     except Exception as e:
-        errors.append({"batch_idx": i, "error": str(e)})
+        errors.append({"batch_idx": i, "names": batch, "error": str(e)})
         print(f"  [BATCH {i//BATCH+1} FAILED] {e}")
     finally:
-        del comp
+        del results
         gc.collect()
 
 t1 = time.time()
-print(f"\nDone: {(t1-t0)/60:.1f} min, factors={len(all_results)}, errors={len(errors)}")
+print(f"\nDone: {(t1-t0)/60:.1f} min, errors={len(errors)}")
 
-# ── 写出 ──
-import pandas as pd
+# ── 合并批次结果 ──
+if all_frames:
+    result = pd.concat([pd.DataFrame({"date": "2024-06-03", "symbol": symbols})] + all_frames, axis=1)
+else:
+    result = pd.DataFrame({"date": "2024-06-03", "symbol": symbols})
+
+result = result.sort_values("symbol").reset_index(drop=True)
+n_factors = len([c for c in result.columns if c not in ("date", "symbol")])
+
 from analysis_v2.core.config import CACHE_DIR
 out_dir = Path(CACHE_DIR / "factors" / "2024" / "2024-06-03")
 out_dir.mkdir(parents=True, exist_ok=True)
-df = pd.DataFrame({"date": "2024-06-03", "symbol": symbols})
-for col, vals in all_results.items():
-    df[col] = vals
-df = df.sort_values("symbol").reset_index(drop=True)
 out_path = out_dir / "factors.parquet"
-df.to_parquet(out_path, index=False)
+result.to_parquet(out_path, index=False)
 meta = {
     "date": "2024-06-03", "symbol_count": len(symbols),
-    "factor_count": len(all_results), "row_count": len(df),
+    "factor_count": n_factors, "row_count": len(result),
     "computed_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
 }
 (out_dir / "_meta.json").write_text(json.dumps(meta, indent=2))
 fsize = out_path.stat().st_size / 1024 / 1024
-print(f"Written: {out_path} ({len(df)} rows, {len(all_results)} factors, {fsize:.1f} MB)")
+print(f"Written: {out_path} ({len(result)} rows, {n_factors} factors, {fsize:.1f} MB)")

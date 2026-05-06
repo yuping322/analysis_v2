@@ -17,7 +17,7 @@ from analysis_v2.backtesting.statistical_tests import calculate_significance
 from analysis_v2.backtesting.trade_analyzer import analyze_trades, rebuild_round_trips
 from analysis_v2.backtesting.validation import BacktestValidator
 from analysis_v2.risk.benchmark import calculate_benchmark_comparison
-from analysis_v2.types_integration import BacktestResult
+from analysis_v2.core.types import BacktestResult
 
 try:
     from analysis_v2.evaluation.monitoring import FactorMonitor

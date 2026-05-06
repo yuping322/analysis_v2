@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.evaluation.ic_core import cross_sectional_ic
-from analysis_v2.types_integration import MiningResult
+from analysis_v2.core.types import MiningResult
 
 try:
     from deap import base, creator, tools

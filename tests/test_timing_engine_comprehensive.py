@@ -27,7 +27,6 @@ from analysis_v2.timing_engine.orchestrator import SignalResult
 from analysis_v2.timing_engine.voting import VoteSummary, TradingDecision, VotingAggregator
 from analysis_v2.timing_engine.position_monitor import PositionMonitor, Position, PositionUpdate
 from analysis_v2.timing_engine.output import OutputBus, OutputEvent, PrintHandler, JSONHandler
-from analysis_v2.timing_engine.scheduler import TimeBasedScheduler, SchedulerEvent
 from analysis_v2.timing_engine.config import (
     DEFAULT_WATCHLIST, PRE_MARKET_SIGNALS, INTRADAY_SIGNALS,
     MINUTE_SIGNALS, SIGNAL_WEIGHTS, MINUTE_SIGNAL_WEIGHTS,
@@ -73,12 +72,11 @@ class TestTimingEngineInit:
 
     def test_orchestrator_property(self):
         engine = TimingEngine()
-        assert engine.orchestrator is not None
-        assert engine.orchestrator is engine.orchestrator  # singleton
+        assert engine.daily_orchestrator is not None
+        assert engine.daily_orchestrator is engine.daily_orchestrator  # singleton
 
     def test_minute_orchestrator_lazy(self):
         engine = TimingEngine()
-        assert engine._minute_orchestrator is None
         mo = engine.minute_orchestrator
         assert mo is not None
         assert engine._minute_orchestrator is mo
@@ -89,7 +87,6 @@ class TestTimingEngineInit:
 
     def test_minute_voter_lazy(self):
         engine = TimingEngine()
-        assert engine._minute_voter is None
         mv = engine.minute_voter
         assert mv is not None
         assert engine._minute_voter is mv
@@ -131,7 +128,7 @@ class TestTimingEngineScan:
         daily_signals = daily_signals or []
         pmin = patch.object(engine.minute_orchestrator, "detect_all",
                             return_value={"600519.SH": minute_signals})
-        pday = patch.object(engine.orchestrator, "detect_all",
+        pday = patch.object(engine.daily_orchestrator, "detect_all",
                             return_value={"600519.SH": daily_signals})
         pmin.start()
         pday.start()
@@ -339,7 +336,7 @@ class TestTimingEngineBackwardCompat:
     def test_run_intraday_scan_returns_tuple(self):
         engine = TimingEngine(watchlist=["600519.SH"])
         sr1 = SignalResult("600519.SH", "macd_cross", "cross", "buy", 0.8, "2026-05-05")
-        with patch.object(engine.orchestrator, "detect_all") as m:
+        with patch.object(engine.daily_orchestrator, "detect_all") as m:
             m.return_value = {"600519.SH": [sr1]}
             result = engine.run_intraday_scan("600519.SH", "2026-05-05 10:00")
         assert result is not None
@@ -350,7 +347,7 @@ class TestTimingEngineBackwardCompat:
     def test_run_pre_market_scan_returns_dict(self):
         engine = TimingEngine(watchlist=["600519.SH"])
         sr1 = SignalResult("600519.SH", "ma_cross", "cross", "buy", 0.8, "2026-05-05")
-        with patch.object(engine.orchestrator, "detect_all") as m:
+        with patch.object(engine.daily_orchestrator, "detect_all") as m:
             m.return_value = {"600519.SH": [sr1]}
             results = engine.run_pre_market_scan("2026-05-05")
         assert isinstance(results, dict)
@@ -362,7 +359,7 @@ class TestTimingEngineBackwardCompat:
     def test_run_cross_validate_returns_list(self):
         engine = TimingEngine(watchlist=["600519.SH"])
         sr1 = SignalResult("600519.SH", "ma_cross", "cross", "buy", 0.8, "2026-05-05")
-        with patch.object(engine.orchestrator, "detect_all") as m:
+        with patch.object(engine.daily_orchestrator, "detect_all") as m:
             m.return_value = {"600519.SH": [sr1]}
             results = engine.run_cross_validate("600519.SH", date="2026-05-05")
         assert isinstance(results, list)
@@ -735,7 +732,7 @@ class TestOutputBus:
 # H. HybridDataSource — K线注入
 # =========================================================================
 
-from analysis_v2.realtime import BarEvent, RealtimeSignalRunner, HybridDataSource
+from analysis_v2.timing_engine import BarEvent, RealtimeSignalRunner, HybridDataSource
 
 
 class _MockHybridBase:
@@ -950,46 +947,6 @@ class TestEngineRunner:
 # I. Scheduler（简化版）
 # =========================================================================
 
-class TestTimeBasedScheduler:
-    """纯时间检查。"""
-
-    def test_pre_market_trigger(self):
-        sched = TimeBasedScheduler()
-        e = sched.check_trigger(datetime(2026, 5, 5, 9, 15))
-        assert e is not None
-        assert e.event_type == "pre_market"
-
-    def test_non_trading_day(self):
-        sched = TimeBasedScheduler()
-        e = sched.check_trigger(datetime(2026, 5, 3, 10, 0))  # Sunday
-        assert e is None
-
-    def test_after_hours(self):
-        sched = TimeBasedScheduler()
-        sched._pre_market_done = True
-        e = sched.check_trigger(datetime(2026, 5, 5, 16, 0))
-        assert e is not None
-        assert e.event_type == "after_hours"
-
-    def test_intraday_first(self):
-        sched = TimeBasedScheduler()
-        sched._pre_market_done = True
-        e = sched.check_trigger(datetime(2026, 5, 5, 9, 35))
-        assert e is not None
-        assert e.event_type == "intraday"
-
-    def test_reset(self):
-        sched = TimeBasedScheduler()
-        sched.check_trigger(datetime(2026, 5, 5, 9, 15))
-        assert sched._pre_market_done is True
-        sched.reset()
-        assert sched._pre_market_done is False
-
-
-# =========================================================================
-# J. 边缘场景
-# =========================================================================
-
 class TestTimingEngineEdgeCases:
     """空 watchlist / None 日期 / 空信号列表。"""
 
@@ -1000,7 +957,7 @@ class TestTimingEngineEdgeCases:
 
     def test_empty_pre_market_signals(self):
         engine = TimingEngine(watchlist=["A"], pre_market_signals=[])
-        with patch.object(engine.orchestrator, "detect_all") as m:
+        with patch.object(engine.daily_orchestrator, "detect_all") as m:
             m.return_value = {"A": []}
             results = engine.scan_pre_market("2026-05-05")
             assert len(results) == 1
@@ -1130,8 +1087,8 @@ class TestTimingEngineIntegration:
         assert 0.0 <= sr.confidence <= 1.0
 
     def test_vote_aggregator_integration(self):
-        from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
-        orch = MinuteSignalOrchestrator()
+        from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
+        orch = SignalOrchestrator(list(MINUTE_SIGNALS))
         raw = orch.detect_all(["000001"], end_date="2026-04-30")
         signals = raw["000001"]
         voter = VotingAggregator(signal_weights=dict(MINUTE_SIGNAL_WEIGHTS))
@@ -1141,8 +1098,8 @@ class TestTimingEngineIntegration:
         assert decision.direction in ("bullish", "bearish", "neutral")
 
     def test_minute_orchestrator_list_all_signals(self):
-        from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
-        orch = MinuteSignalOrchestrator()
+        from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
+        orch = SignalOrchestrator(list(MINUTE_SIGNALS))
         names = orch.detector.list_signals()
         assert len(names) == 15
         expected = {"vwap", "intraday_momentum", "volume_profile", "intraday_breakout",

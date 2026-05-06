@@ -46,6 +46,7 @@ class TimingEngine:
         watchlist: Optional[List[str]] = None,
         pre_market_signals: Optional[List[str]] = None,
         intraday_signals: Optional[List[str]] = None,
+        minute_signals: Optional[List[str]] = None,
         signal_weights: Optional[Dict[str, float]] = None,
         thresholds: Optional[VoteThresholds] = None,
         resonance_pairs: Optional[List[Tuple[str, str, str]]] = None,
@@ -55,6 +56,8 @@ class TimingEngine:
                 pre_market_signals = strategy.pre_market_signals
             if intraday_signals is None and strategy.intraday_signals:
                 intraday_signals = strategy.intraday_signals
+            if minute_signals is None and strategy.minute_signals:
+                minute_signals = strategy.minute_signals
             if signal_weights is None and strategy.signal_weights:
                 signal_weights = strategy.signal_weights
             if thresholds is None:
@@ -67,14 +70,12 @@ class TimingEngine:
         self._watchlist = list(watchlist) if watchlist is not None else list(DEFAULT_WATCHLIST)
         self._pre_market_signals = pre_market_signals or list(PRE_MARKET_SIGNALS)
         self._intraday_signals = intraday_signals or list(INTRADAY_SIGNALS)
-        self._minute_signals = list(MINUTE_SIGNALS)
+        self._minute_signals = minute_signals or list(MINUTE_SIGNALS)
         self._signal_weights = signal_weights or dict(SIGNAL_WEIGHTS)
 
         self._daily_orchestrator = SignalOrchestrator(
             self._pre_market_signals, data_source=None,
         )
-        if strategy is not None and strategy.minute_signals:
-            self._minute_signals = list(strategy.minute_signals)
         self._minute_orchestrator = SignalOrchestrator(
             self._minute_signals, data_source=None,
         )
@@ -186,7 +187,7 @@ class TimingEngine:
         if run_daily:
             try:
                 end = f"{date} {time}" if time else date
-                raw = self._daily_orchestrator.detect_all(
+                raw = self.daily_orchestrator.detect_all(
                     [symbol],
                     signal_names=daily_signal_names or self._intraday_signals,
                     end_date=end,
@@ -287,7 +288,7 @@ class TimingEngine:
         if pairs is not None:
             validator = CrossValidator(resonance_pairs=pairs)
 
-        results = validator.validate(self._daily_orchestrator, target, end_date=date)
+        results = validator.validate(self.daily_orchestrator, target, end_date=date)
         for r in results:
             logger.info("Resonance %s: %s %s (%.2f%%)",
                         r.pair_name, r.direction, r.description, r.confidence * 100)

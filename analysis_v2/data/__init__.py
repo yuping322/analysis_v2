@@ -72,13 +72,9 @@ from .provider_registry import (
     auto_build_priority,
 )
 
-# 数据源适配器
-from .storage import StorageDataSource
-from .akshare_adapter import AKShareDataSource
-from .eastmoney_adapter import EastMoneyDataSource
-from .baostock_adapter import BaoStockDataSource
-from .tushare_adapter import TushareDataSource
-from .efinance_adapter import EFinanceDataSource
+# 数据源适配器 - 懒加载（避免 akshare/py_mini_racer 在 ARM macOS 崩溃）
+# 实际 import 由 __getattr__ 或 _ensure_initialized 按需触发
+from .storage import StorageDataSource  # 唯一非懒加载的（纯 parquet 读取，无 akshare 依赖）
 
 # JoinQuant 适配器（如果 jqdatasdk/jqdata 可用）
 try:
@@ -92,8 +88,12 @@ try:
 except ImportError:
     JoinQuantCLIAdapter = None  # type: ignore
 
-# NewsNow 新闻适配器
-from .newsnow_adapter import NewsNowDataSource
+# Lixinger / BigQuant / Mootdx / THSQuant — 懒加载
+LixingerDataSource = None
+BigQuantDataSource = None
+MootdxDataSource = None
+THSQuantDataSource = None
+NewsNowDataSource = None
 
 # BigQuant 适配器（通过 CLI）
 try:
@@ -121,6 +121,16 @@ except ImportError:
 
 # RiceQuant 适配器（通过 JS CLI 调用 Notebook）
 # from .ricequant_adapter import RiceQuantDataSource
+
+# 数据源适配器（懒加载 - 避免导入 akshare 触发 py_mini_racer dlsym 崩溃）
+_ADAPTER_CLASSES = {
+    "AKShareDataSource": "akshare_adapter",
+    "EastMoneyDataSource": "eastmoney_adapter",
+    "BaoStockDataSource": "baostock_adapter",
+    "TushareDataSource": "tushare_adapter",
+    "EFinanceDataSource": "efinance_adapter",
+    "NewsNowDataSource": "newsnow_adapter",
+}
 
 # 自动初始化数据源（延迟到首次调用 API 时执行）
 from ..core.config import DEFAULT_DATA_SOURCE
@@ -203,12 +213,16 @@ _API_METHODS = [
 
 
 def __getattr__(name: str):
-    """Lazy binding: route API calls to current data source."""
+    """Lazy binding: route API calls + lazy adapter imports."""
     if name in _API_METHODS:
         _ensure_initialized()
         ds = DataSourceContext.get_data_source()
         if ds is not None and hasattr(ds, name):
             return getattr(ds, name)
+    if name in _ADAPTER_CLASSES:
+        import importlib
+        module = importlib.import_module(f".{_ADAPTER_CLASSES[name]}", __package__)
+        return getattr(module, name)
     raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 
 
@@ -243,7 +257,7 @@ __all__ = [
     "get_provider_methods",
     "list_providers",
     "auto_build_priority",
-    # 适配器
+    # 适配器（懒加载）
     "StorageDataSource",
     "AKShareDataSource",
     "EastMoneyDataSource",
@@ -256,6 +270,8 @@ __all__ = [
     "BigQuantDataSource",
     "MootdxDataSource",
     "NewsNowDataSource",
+    "LixingerDataSource",
+    "THSQuantDataSource",
     "get_news_data",
     "get_news_sources",
 ] + _API_METHODS

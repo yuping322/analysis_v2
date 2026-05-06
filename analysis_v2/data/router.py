@@ -689,8 +689,8 @@ class AutoDataSource(AbstractDataSource):
     def get_equity_pledge(self, symbol, start_date=None, end_date=None):
         return self._try_sources("auxiliary", "get_equity_pledge", symbol, start_date, end_date)
 
-    def get_restricted_release(self, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_restricted_release", start_date, end_date)
+    def get_restricted_release(self, symbol=None, start_date=None, end_date=None):
+        return self._try_sources("auxiliary", "get_restricted_release", symbol, start_date, end_date)
 
     def get_goodwill_data(self, symbol, start_date=None, end_date=None):
         return self._try_sources("financials", "get_goodwill_data", symbol, start_date, end_date)

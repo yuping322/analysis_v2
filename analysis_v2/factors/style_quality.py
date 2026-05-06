@@ -516,11 +516,11 @@ class AccountReceivableTurnoverRateFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(
-    "accounts_payable_turnover_days",
-    aliases=["accounts_payable_turnover_days"],
+    "quality_accounts_payable_turnover_days",
+    aliases=["quality_accounts_payable_turnover_days"],
 )
-class AccountsPayableTurnoverDaysFactor(FactorBase):
-    name = "accounts_payable_turnover_days"
+class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
+    name = "quality_accounts_payable_turnover_days"
     category = "quality"
     description = "应付账款周转天数 = 360 / 应付账款周转率"
 
@@ -2323,11 +2323,11 @@ class ROETTM8YFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(
-    "roic_ttm",
-    aliases=["roic_ttm", "投资资本回报率TTM", "roic"],
+    "quality_roic_ttm",
+    aliases=["quality_roic_ttm", "投资资本回报率TTM"],
 )
 class ROICTTMQualityFactor(FactorBase):
-    name = "roic_ttm"
+    name = "quality_roic_ttm"
     category = "quality"
     description = "投资资本回报率TTM = 归母股东净利润(TTM) / 前4季度投资资本均值"
 
@@ -2515,7 +2515,7 @@ class TotalProfitToCostRatioFactor(FactorBase):
 
 __all__ = [
     # 周转率类
-    "AccountsPayableTurnoverDaysFactor",
+    "QualityAccountsPayableTurnoverDaysFactor",
     "AccountReceivableTurnoverDaysFactor",
     "InventoryTurnoverDaysFactor",
     "InventoryTurnoverRateFactor",

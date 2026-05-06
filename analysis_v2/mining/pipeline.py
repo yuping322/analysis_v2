@@ -9,7 +9,7 @@ import pandas as pd
 
 from analysis_v2.evaluation.ic_core import cross_sectional_ic
 from analysis_v2.mining.genetic import GeneticMiner
-from analysis_v2.types_integration import MiningResult
+from analysis_v2.core.types import MiningResult
 
 
 def mine_and_evaluate(

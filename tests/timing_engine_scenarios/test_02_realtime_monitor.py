@@ -76,7 +76,7 @@ def demo_realtime_monitor():
     trigger.start(runner._on_trigger_event)  # 注册回调
 
     # 用 patch 避免日线信号被空数据拉低
-    with patch.object(engine.orchestrator, "detect_all") as mock_daily:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_daily:
         mock_daily.side_effect = lambda symbols, **kw: {
             s: FAKE_DAILY.get(s, []) for s in symbols
         }
@@ -140,12 +140,12 @@ def test_realtime_monitor():
     mock_sig = SignalResult("600519.SH", "ma_cross", "cross", "buy", 0.75, "2026-04-30")
 
     now = datetime.datetime(2026, 4, 30, 9, 0)
-    with patch.object(engine.orchestrator, "detect_all",
+    with patch.object(engine.daily_orchestrator, "detect_all",
                        return_value={"600519.SH": [mock_sig]}):
         trigger.dispatch("pre_market", now)
     assert len(events) >= 1, "pre_market event should produce output"
 
-    with patch.object(engine.orchestrator, "detect_all",
+    with patch.object(engine.daily_orchestrator, "detect_all",
                        return_value={"600519.SH": [mock_sig]}):
         trigger.dispatch("bar", now.replace(hour=9, minute=35), symbol="600519.SH")
     assert len(events) >= 2, "bar event should produce output"

@@ -1,4 +1,9 @@
-"""Public API for the timing_engine module."""
+"""Public API for the timing_engine module.
+
+Unified timing engine + real-time data pipeline (merged from realtime/).
+"""
+
+from ..core.types import TickEvent, BarEvent, QuoteEvent
 
 from .engine import TimingEngine, ScanResult
 from .orchestrator import SignalOrchestrator, SignalResult
@@ -8,6 +13,12 @@ from .position_monitor import PositionMonitor, Position, PositionUpdate
 from .formatter import OutputFormatter
 from .output import OutputBus, OutputEvent, PrintHandler, JSONHandler
 from .runner import EngineRunner, TimerTrigger, BarTrigger, ReplayTrigger, TriggerEvent
+
+from .tick_buffer import TickBuffer
+from .bar_builder import BarBuilder
+from .signal_runner import RealtimeSignalRunner, HybridDataSource
+from .accumulating_data_source import AccumulatingDataSource
+from .replay_verifier import ReplayVerifier, ComparisonReport
 from .config import (
     LiveConfig,
     ScheduleConfig,
@@ -38,4 +49,10 @@ __all__ = [
     "DEFAULT_WATCHLIST", "PRE_MARKET_SIGNALS", "INTRADAY_SIGNALS",
     "MINUTE_SIGNALS", "MINUTE_SIGNAL_WEIGHTS", "MINUTE_RESONANCE_PAIRS",
     "SIGNAL_WEIGHTS", "RESONANCE_PAIRS",
+    # From realtime/ merge
+    "TickEvent", "BarEvent", "QuoteEvent",
+    "TickBuffer", "BarBuilder",
+    "RealtimeSignalRunner", "HybridDataSource",
+    "AccumulatingDataSource",
+    "ReplayVerifier", "ComparisonReport",
 ]

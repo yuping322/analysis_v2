@@ -215,7 +215,7 @@ def run_replay(args):
     date_str = (args.date or date.today().isoformat()).replace("-", "")
 
     from ..data.mootdx_adapter import MootdxDataSource
-    from ..realtime.replay_verifier import ReplayVerifier
+    from .replay_verifier import ReplayVerifier
 
     verifier = ReplayVerifier(symbol, date_str, max_ticks=args.max_ticks)
     verifier.run_baseline()

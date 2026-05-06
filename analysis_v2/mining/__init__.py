@@ -12,6 +12,10 @@ from analysis_v2.mining.walk_forward_eval import (
     evaluate_mined_factors, WalkForwardEvalResult, WalkForwardFactorResult,
 )
 from analysis_v2.mining.factor_panel import build_factor_panel, list_available_factors_in_range
+from analysis_v2.mining.search_strategy import (
+    SearchConfig, SearchResult,
+    random_search, forward_selection, enumerate_templates,
+)
 
 __all__ = [
     "FactorGenerator",
@@ -33,4 +37,9 @@ __all__ = [
     "WalkForwardFactorResult",
     "build_factor_panel",
     "list_available_factors_in_range",
+    "SearchConfig",
+    "SearchResult",
+    "random_search",
+    "forward_selection",
+    "enumerate_templates",
 ]

@@ -65,7 +65,7 @@ def _generate_ticks(n_ticks=200, seed=42):
 
 def demo_replay():
     """端到端回放验证演示"""
-    from analysis_v2.realtime import BarBuilder, BarEvent
+    from analysis_v2.timing_engine import BarBuilder, BarEvent
 
     print("=" * 60)
     print("  场景5: 回放验证 — 逐笔回放+K线合成")
@@ -95,7 +95,7 @@ def demo_replay():
     # 3. 喂入逐笔
     print("\n  回放逐笔 → 合成 5min K 线...")
     for tick in ticks:
-        from analysis_v2.realtime import TickEvent
+        from analysis_v2.timing_engine import TickEvent
         te = TickEvent(
             symbol=tick["symbol"],
             price=tick["price"],
@@ -118,7 +118,7 @@ def demo_replay():
                 ts = bar.timestamp.strftime("%Y-%m-%d")
                 tm = bar.timestamp.strftime("%H:%M")
                 # 用 patch 模拟日线信号
-                with patch.object(engine.orchestrator, "detect_all") as mock_d:
+                with patch.object(engine.daily_orchestrator, "detect_all") as mock_d:
                     mock_d.return_value = {"600519.SH": []}
                     sr = engine.scan(
                         "600519.SH",
@@ -162,7 +162,7 @@ if __name__ == "__main__":
 # ── pytest 入口 ──────────────────────────────────────────
 
 def test_replay_pipeline():
-    from analysis_v2.realtime import BarBuilder, TickEvent
+    from analysis_v2.timing_engine import BarBuilder, TickEvent
 
     ticks = _generate_ticks(50)
     bars = []

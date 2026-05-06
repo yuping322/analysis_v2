@@ -50,7 +50,7 @@ class DataLoader:
         Returns:
             pd.DataFrame: index=date, columns=symbols, values=close
         """
-        pattern = str(self.market_dir / "date=*" / "data.parquet")
+        pattern = str(self.market_dir / "date=*" / "data_*.parquet")
         date_dirs = sorted(glob.glob(pattern))
 
         close_series: dict[str, pd.Series] = {}

@@ -12,8 +12,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import pandas as pd
+
 from ..data.abstract_data_source import AbstractDataSource, DataSourceContext
-from ..realtime import BarBuilder, BarEvent, HybridDataSource, RealtimeSignalRunner
 
 from .config import ScheduleConfig, LiveConfig
 from .engine import TimingEngine, ScanResult
@@ -166,6 +167,8 @@ class BarTrigger(Trigger):
         self._running = False
 
     def start(self, on_event: Callable[[TriggerEvent], None]) -> None:
+        from . import BarBuilder, HybridDataSource, RealtimeSignalRunner
+
         self._on_event = on_event
         logger.info("BarTrigger starting: %d symbols, 5min bars", len(self._watchlist))
 
@@ -256,7 +259,7 @@ class ReplayTrigger(Trigger):
         self._bar_builder: Optional[BarBuilder] = None
 
     def start(self, on_event: Callable[[TriggerEvent], None]) -> None:
-        from ..realtime.accumulating_data_source import AccumulatingDataSource
+        from .accumulating_data_source import AccumulatingDataSource
 
         self._on_event = on_event
         logger.info("ReplayTrigger: %s on %s", self.symbol, self.date)
@@ -331,14 +334,13 @@ class ReplayTrigger(Trigger):
 
         if not all_frames:
             return None
-        import pandas as pd
         full = pd.concat(all_frames, ignore_index=True)
         full = full.iloc[::-1].reset_index(drop=True)  # 新→旧 → 旧→新
         logger.info("Fetched %d ticks for %s", len(full), code)
         return full
 
     def _row_to_tick(self, row):
-        from ..realtime import TickEvent
+        from . import TickEvent
         time_val = str(row.get("time", "0")).strip()
         if ":" in time_val:
             parts = time_val.split(":")

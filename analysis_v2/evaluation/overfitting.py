@@ -71,19 +71,17 @@ class OverfittingDetector:
         # 1. 样本内外性能对比
         performance_comp = self._compare_performance(factor_panel, returns_panel)
 
-        # 2. 特征稳定性检查
+        # 2. 特征稳定性检查（仅在有特征重要性数据时执行）
+        feature_stability = None
         if feature_importance:
             feature_stability = self._check_feature_stability(factor_panel, feature_importance)
-        else:
-            feature_stability = FeatureStability(0, 0, 0, 0)
 
-        # 3. 经济周期鲁棒性测试
+        # 3. 经济周期鲁棒性测试（仅在有经济指标数据时执行）
+        economic_robustness = None
         if economic_indicators is not None:
             economic_robustness = self._test_economic_robustness(
                 factor_panel, returns_panel, economic_indicators
             )
-        else:
-            economic_robustness = EconomicRobustness(0, 0, 0, 0)
 
         # 综合判断
         is_overfitted, confidence = self._assess_overfitting(
@@ -140,9 +138,9 @@ class OverfittingDetector:
         is_ic = self._calculate_ic(is_panel, is_returns)
         oos_ic = self._calculate_ic(oos_panel, oos_returns)
 
-        # 性能指标
+        # 性能指标（degradation clamp to 0: OOS 好于 IS 不算衰减）
         performance_ratio = oos_ic / is_ic if is_ic != 0 else 0
-        degradation = (is_ic - oos_ic) / abs(is_ic) if is_ic != 0 else 0
+        degradation = max(0, (is_ic - oos_ic) / abs(is_ic)) if is_ic != 0 else 0
 
         # 显著性检验 (假设IC服从正态分布)
         if len(is_panel) > 10 and len(oos_panel) > 10:
@@ -336,30 +334,32 @@ class OverfittingDetector:
     def _assess_overfitting(
         self,
         performance_comp: PerformanceComparison,
-        feature_stability: FeatureStability,
-        economic_robustness: EconomicRobustness
+        feature_stability: FeatureStability | None,
+        economic_robustness: EconomicRobustness | None
     ) -> Tuple[bool, float]:
-        """评估是否过拟合"""
-        # 多维度评分
+        """评估是否过拟合。None 维度跳过（无数据时不参与评分）。"""
         scores = []
 
-        # 性能衰减
-        if performance_comp.degradation > self.config["performance_threshold"]:
+        # 性能衰减（clamp 为负时表示 OOS 更好，不算过拟合）
+        degradation = max(0, performance_comp.degradation)
+        if degradation > self.config["performance_threshold"]:
             scores.append(1)
         else:
             scores.append(0)
 
-        # 特征稳定性
-        if feature_stability.importance_stability < self.config["stability_threshold"]:
-            scores.append(1)
-        else:
-            scores.append(0)
+        # 特征稳定性（仅在提供了特征重要性时执行）
+        if feature_stability is not None:
+            if feature_stability.importance_stability < self.config["stability_threshold"]:
+                scores.append(1)
+            else:
+                scores.append(0)
 
-        # 经济鲁棒性
-        if economic_robustness.robustness_score < 0.5:
-            scores.append(1)
-        else:
-            scores.append(0)
+        # 经济鲁棒性（仅在提供了经济指标时执行）
+        if economic_robustness is not None:
+            if economic_robustness.robustness_score < 0.5:
+                scores.append(1)
+            else:
+                scores.append(0)
 
         # 显著性
         if performance_comp.significance < self.config["significance_level"]:
@@ -367,7 +367,10 @@ class OverfittingDetector:
         else:
             scores.append(0)
 
-        # 综合判断
+        # 综合判断。只有至少 2 个维度参与时才判定
+        if len(scores) < 2:
+            return False, 0.5
+
         overfitting_score = np.mean(scores)
         is_overfitted = overfitting_score > 0.5
         confidence = overfitting_score
@@ -377,19 +380,20 @@ class OverfittingDetector:
     def _generate_recommendations(
         self,
         performance_comp: PerformanceComparison,
-        feature_stability: FeatureStability,
-        economic_robustness: EconomicRobustness
+        feature_stability: FeatureStability | None,
+        economic_robustness: EconomicRobustness | None
     ) -> list[str]:
         """生成建议"""
         recommendations = []
 
-        if performance_comp.degradation > 0.3:
+        degradation = max(0, performance_comp.degradation)
+        if degradation > 0.3:
             recommendations.append("OOS性能显著衰减，考虑简化模型或增加正则化")
 
-        if feature_stability.importance_stability < 0.5:
+        if feature_stability is not None and feature_stability.importance_stability < 0.5:
             recommendations.append("特征重要性不稳定，考虑特征选择或降维")
 
-        if economic_robustness.robustness_score < 0.6:
+        if economic_robustness is not None and economic_robustness.robustness_score < 0.6:
             recommendations.append("经济周期鲁棒性不足，考虑周期调整因子")
 
         if performance_comp.significance < 0.1:

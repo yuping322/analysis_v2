@@ -134,7 +134,7 @@ class QuoteEvent:
 
 
 # =====================================================================
-# Timing Engine Types
+# Signal Layer Types
 # =====================================================================
 
 @dataclass
@@ -164,6 +164,10 @@ class SignalResult:
             metadata=self.metadata,
         )
 
+
+# =====================================================================
+# Voting / Decision Types
+# =====================================================================
 
 @dataclass
 class VoteSummary:
@@ -201,6 +205,33 @@ class TradingDecision:
     top_buy: List[Dict[str, Any]] = field(default_factory=list)
     top_sell: List[Dict[str, Any]] = field(default_factory=list)
 
+
+# =====================================================================
+# Position Types
+# =====================================================================
+
+@dataclass
+class Position:
+    symbol: str
+    entry_price: float = 0.0
+    entry_date: str = ""
+    quantity: float = 0.0
+    current_price: float = 0.0
+
+
+@dataclass
+class PositionUpdate:
+    symbol: str
+    action: str
+    reason: str = ""
+    confidence: float = 0.0
+    triggered_signals: List[Dict[str, Any]] = field(default_factory=list)
+    current_state: str = "normal"
+
+
+# =====================================================================
+# Scan Result (moved from timing_engine/engine.py)
+# =====================================================================
 
 @dataclass
 class ScanResult:
@@ -245,25 +276,6 @@ class ResonanceResult:
     description: str = ""
     detail_a: Dict[str, Any] = field(default_factory=dict)
     detail_b: Dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass
-class Position:
-    symbol: str
-    entry_price: float = 0.0
-    entry_date: str = ""
-    quantity: float = 0.0
-    current_price: float = 0.0
-
-
-@dataclass
-class PositionUpdate:
-    symbol: str
-    action: str
-    reason: str = ""
-    confidence: float = 0.0
-    triggered_signals: List[Dict[str, Any]] = field(default_factory=list)
-    current_state: str = "normal"
 
 
 @dataclass
@@ -371,7 +383,7 @@ class BacktestResult:
 
     def report(self) -> str:
         """Generate a markdown report. Requires analysis_v2.reporting."""
-        from analysis_v2.reporting.markdown_report import MarkdownReportGenerator
+        from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
         return MarkdownReportGenerator(self).generate()
 
 

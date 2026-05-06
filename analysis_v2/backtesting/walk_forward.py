@@ -7,7 +7,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from analysis_v2.types_integration import BacktestResult
+from analysis_v2.core.types import BacktestResult
 
 
 @dataclass

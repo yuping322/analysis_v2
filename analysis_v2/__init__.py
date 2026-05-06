@@ -125,6 +125,9 @@ try:
 except ImportError:
     pass
 
+# MiningResult (from core.types, formerly types_integration)
+from .core.types import MiningResult
+
 # 因子挖掘 (可选依赖: DEAP)
 try:
     from .mining import (
@@ -166,16 +169,21 @@ from .strategies import (
     MomentumStrategy, MeanReversionStrategy,
     MultiFactorLayeredStrategy, RegimeAwareStrategy, SignalTimingStrategy, TopKRankStrategy,
     StrategyRegistry, StrategyMetadata,
-    SearchConfig, SearchResult, random_search, forward_selection, enumerate_templates,
     FactorProfile, ProfileManager, profile_to_strategy,
 )
 
-# 可视化
+# 策略参数搜索（从 mining/search_strategy 提供）
+from .mining.search_strategy import (
+    SearchConfig, SearchResult, random_search, forward_selection, enumerate_templates,
+)
+
+# 可视化 (含 Markdown 报告生成，原 reporting/)
 from .visualization import (
     plot_ic_timeseries, plot_ic_decay, plot_group_returns,
     plot_correlation_heatmap, plot_factor_radar, plot_equity_curve,
     plot_rolling_metrics, plot_ic_distribution,
     FactorTearSheet, generate_mining_report, generate_comparison_report, generate_full_report,
+    MarkdownReportGenerator,
 )
 
 __all__ = [
@@ -230,6 +238,7 @@ __all__ = [
     "detect_regime", "evaluate_ic", "discover_recent_factors", "dedup_by_correlation",
     "evaluate_mined_factors", "WalkForwardEvalResult",
     "build_factor_panel",
+    "MiningResult",
     # 公式编译器
     "compile_formula", "validate_formula", "get_available_functions", "compute_formula",
     # 组合分析
@@ -257,4 +266,5 @@ __all__ = [
     "plot_correlation_heatmap", "plot_factor_radar", "plot_equity_curve",
     "plot_rolling_metrics", "plot_ic_distribution",
     "FactorTearSheet", "generate_mining_report", "generate_comparison_report", "generate_full_report",
+    "MarkdownReportGenerator",
 ]

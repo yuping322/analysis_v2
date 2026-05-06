@@ -1,13 +1,16 @@
-"""因子计算器 - 使用 FactorRegistry 注册表
+"""因子计算器 - 使用 FactorRegistry 注册表 + batch_compute 向量化路径
 
-从天级别批量计算所有因子。
-通过 StorageDataSource 从本地 Parquet 读取数据，零 API 调用。
+性能优化：
+- 对技术/量价等可向量化的因子，用 batch_compute（groupby + transform）一次算所有股票
+- 对财务/质量等需要逐股票计算的因子，走 FactorRegistry 传统路径
+- SessionDataSource 预缓存数据，避免重复 Parquet IO
 """
 
 import logging
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+import numpy as np
 import pandas as pd
 
 from ..factors.base import FactorRegistry
@@ -15,6 +18,17 @@ from ..factors.preprocess import Preprocessor, neutralize_cross_section
 from ..factors.industry import INDUSTRY_FACTORS, NEUTRALIZE_SKIP_FACTORS, SKIP_NEUTRALIZE_FACTORS
 
 logger = logging.getLogger(__name__)
+
+# ── batch_compute 因子映射 ──────────────────────────────────────
+# 格式: factor_name → (categroy, has_impl)
+# batch 覆盖的类别: technical, volume, momentum, volatility, return_derived
+_BATCH_CATEGORIES = {"technical", "volume", "momentum", "volatility", "return_derived"}
+
+# 需要额外参数或处理的特例因子
+_BATCH_SPECIAL = {
+    # name → (output_col, func_name, extra_kwargs)
+    # 空表示由 compute_all_technical 统一处理
+}
 
 
 @dataclass
@@ -64,6 +78,12 @@ class FactorComputer:
     ) -> FactorResult:
         """计算所有因子
 
+        流程:
+        1. 将因子分为"batch类别"和"逐因子类别"
+        2. batch类别: 用 batch_compute 向量化计算（groupby + transform）
+        3. 逐因子类别: 用 FactorRegistry 传统路径
+        4. 合并两组结果
+
         Args:
             date: 目标日期 (YYYY-MM-DD)
             symbols: 股票列表
@@ -74,21 +94,57 @@ class FactorComputer:
         logger.info("Computing %d factors for %d symbols on %s",
                     len(self.factor_names), len(symbols), date)
 
-        errors = []
-        try:
-            results = FactorRegistry.compute_factors_batch(
-                names=self.factor_names,
-                symbols=symbols,
-                end_date=date,
-                count=self.lookback_days,
-            )
-        except Exception as e:
-            logger.error("FactorRegistry.compute_factors_batch failed: %s", e)
-            results = {}
-            for name in self.factor_names:
-                errors.append({"factor": name, "error": str(e)})
+        # 1. 按类别分组
+        batch_names = []
+        individual_names = []
+        for name in self.factor_names:
+            inst = FactorRegistry.get(name)
+            if inst is not None and inst.category in _BATCH_CATEGORIES:
+                batch_names.append(name)
+            else:
+                individual_names.append(name)
 
-        merged = self._merge_results(results, date, symbols)
+        errors = []
+
+        # 2. 计算 batch 因子
+        batch_result = None
+        if batch_names:
+            try:
+                batch_result = self._compute_batch_factors(
+                    batch_names, symbols, date,
+                )
+            except Exception as e:
+                logger.error("Batch factor computation failed: %s", e)
+                for name in batch_names:
+                    errors.append({"factor": name, "error": str(e)})
+
+        # 3. 计算逐因子
+        individual_result = None
+        if individual_names:
+            try:
+                results = FactorRegistry.compute_factors_batch(
+                    names=individual_names,
+                    symbols=symbols,
+                    end_date=date,
+                    count=self.lookback_days,
+                )
+                individual_result = self._merge_results(results, date, symbols)
+            except Exception as e:
+                logger.error("Individual factor computation failed: %s", e)
+                for name in individual_names:
+                    errors.append({"factor": name, "error": str(e)})
+
+        # 4. 合并结果
+        if batch_result is not None and individual_result is not None:
+            merged = batch_result.merge(
+                individual_result, on=["date", "symbol"], how="outer",
+            )
+        elif batch_result is not None:
+            merged = batch_result
+        elif individual_result is not None:
+            merged = individual_result
+        else:
+            merged = pd.DataFrame()
 
         if merged.empty and not errors:
             logger.warning("No factor results computed")
@@ -100,9 +156,164 @@ class FactorComputer:
             pp_status = self._apply_postprocess(merged, symbols, date)
 
         logger.info("Factor computation complete: %d rows, %d columns, %d errors",
-                    len(merged), len(merged.columns), len(errors))
+                    len(merged), len(merged.columns) if not merged.empty else 0, len(errors))
 
         return FactorResult(df=merged, errors=errors, postprocess=pp_status)
+
+    def _compute_batch_factors(
+        self,
+        factor_names: List[str],
+        symbols: List[str],
+        date: str,
+    ) -> Optional[pd.DataFrame]:
+        """用 batch_compute 向量化计算因子
+
+        加载所有股票的日线行情，用 groupby + transform 一次算出所有技术因子。
+        """
+        from ..data.abstract_data_source import DataSourceContext
+
+        ds = DataSourceContext.get_data_source()
+        if ds is None:
+            logger.warning("No data source for batch compute")
+            return None
+
+        # 加载日线数据
+        lookback = self.lookback_days
+        import datetime
+        start = (pd.Timestamp(date) - pd.Timedelta(days=int(lookback * 1.5))).strftime("%Y-%m-%d")
+        try:
+            raw = ds.get_stock_daily(
+                symbols, start_date=start, end_date=date,
+            )
+        except Exception as e:
+            logger.error("Failed to load daily data for batch compute: %s", e)
+            return None
+
+        if isinstance(raw, dict):
+            dfs = [v for v in raw.values() if isinstance(v, pd.DataFrame) and not v.empty]
+            if not dfs:
+                return None
+            daily = pd.concat(dfs)
+        elif isinstance(raw, pd.DataFrame) and not raw.empty:
+            daily = raw
+        else:
+            return None
+
+        if daily.empty:
+            return None
+
+        # 规范化: 确保有 date, symbol, open, high, low, close, volume, amount
+        daily = daily.reset_index()
+        for col in ["date", "symbol", "open", "high", "low", "close", "volume", "amount"]:
+            if col not in daily.columns:
+                daily[col] = np.nan
+
+        daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
+
+        # 用 batch_compute
+        from ..factors.batch_compute import (
+            compute_ma, compute_ema, compute_rsi, compute_macd, compute_volatility,
+            compute_momentum, compute_roc, compute_bias, compute_kdj,
+            compute_boll, compute_atr, compute_cci, compute_obv,
+        )
+
+        result = daily[["date", "symbol"]].copy()
+
+        # MA
+        ma_windows = [5, 10, 20, 60, 120]
+        ma_df = compute_ma(daily, windows=ma_windows)
+        for w in ma_windows:
+            if f"ma_{w}" in ma_df.columns:
+                result[f"ma_{w}"] = ma_df[f"ma_{w}"]
+
+        # EMA
+        for w in [5, 12, 26]:
+            ema_df = compute_ema(daily, span=w)
+            if f"ema_{w}" in ema_df.columns:
+                result[f"ema_{w}"] = ema_df[f"ema_{w}"]
+
+        # RSI
+        rsi_df = compute_rsi(daily, windows=[6, 14])
+        for w in [6, 14]:
+            if f"rsi_{w}" in rsi_df.columns:
+                result[f"rsi_{w}"] = rsi_df[f"rsi_{w}"]
+
+        # MACD
+        macd_df = compute_macd(daily)
+        for col in ["macd_dif", "macd_dea", "macd_hist"]:
+            if col in macd_df.columns:
+                result[col] = macd_df[col]
+
+        # KDJ
+        kdj_df = compute_kdj(daily)
+        for col in ["kdj_k", "kdj_d", "kdj_j"]:
+            if col in kdj_df.columns:
+                result[col] = kdj_df[col]
+
+        # Bollinger
+        boll_df = compute_boll(daily)
+        col_map = {"boll_up": "boll_upper", "boll": "boll_mid", "boll_down": "boll_lower"}
+        for src, dst in col_map.items():
+            if src in boll_df.columns:
+                result[dst] = boll_df[src]
+
+        # ATR
+        atr_df = compute_atr(daily, window=14)
+        if "atr_14" in atr_df.columns:
+            result["atr_14"] = atr_df["atr_14"]
+
+        # Volatility
+        for w in [20, 60]:
+            vol_df = compute_volatility(daily, window=w)
+            if f"volatility_{w}" in vol_df.columns:
+                result[f"volatility_{w}"] = vol_df[f"volatility_{w}"]
+
+        # ROC
+        for w in [6, 12, 20]:
+            roc_df = compute_roc(daily, window=w)
+            if f"roc_{w}" in roc_df.columns:
+                result[f"roc_{w}"] = roc_df[f"roc_{w}"]
+
+        # BIAS
+        for w in [5, 10, 20]:
+            bias_df = compute_bias(daily, window=w)
+            if f"bias_{w}" in bias_df.columns:
+                result[f"bias_{w}"] = bias_df[f"bias_{w}"]
+
+        # Momentum
+        for w in [10, 20]:
+            mom_df = compute_momentum(daily, window=w)
+            if f"momentum_{w}" in mom_df.columns:
+                result[f"momentum_{w}"] = mom_df[f"momentum_{w}"]
+
+        # Volume MA
+        for w in [5, 10, 20]:
+            vol_ma = daily.groupby("symbol")["volume"].transform(
+                lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
+            )
+            result[f"vol_ma_{w}"] = vol_ma
+            amt_ma = daily.groupby("symbol")["amount"].transform(
+                lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
+            )
+            result[f"amount_ma_{w}"] = amt_ma
+
+        # 过滤到目标日期
+        target = pd.Timestamp(date)
+        result = result[result["date"] == target].reset_index(drop=True)
+
+        # 只保留 caller 要求的因子列
+        keep_cols = {"date", "symbol"} | set(factor_names)
+        result = result[[c for c in result.columns if c in keep_cols]]
+
+        # 补齐缺失的因子列（batch没算出来的设为NaN）
+        for name in factor_names:
+            if name not in result.columns:
+                result[name] = np.nan
+
+        logger.info("Batch computed %d factors for %d symbols on %s",
+                    len([c for c in result.columns if c not in ("date", "symbol")]),
+                    len(result), date)
+        return result
 
     def _merge_results(self, results: dict, date: str, symbols: List[str]) -> pd.DataFrame:
         """将 FactorRegistry 返回的 dict 合并为一个合并为一个 DataFrame

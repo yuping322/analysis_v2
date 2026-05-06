@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 import pandas as pd
 
-from analysis_v2.strategies.base import BaseStrategy
+from ..strategies.base import BaseStrategy
 
 
 @dataclass

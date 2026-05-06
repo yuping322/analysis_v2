@@ -1,4 +1,7 @@
-"""Factor visualization and reporting module."""
+"""Factor visualization and reporting module.
+
+Includes charts, tear sheets, and markdown report generation (formerly reporting/).
+"""
 from analysis_v2.visualization.charts import (
     plot_correlation_heatmap,
     plot_equity_curve,
@@ -15,6 +18,7 @@ from analysis_v2.visualization.reports import (
     generate_full_report,
     generate_mining_report,
 )
+from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
 
 __all__ = [
     "plot_ic_timeseries",
@@ -29,4 +33,5 @@ __all__ = [
     "generate_mining_report",
     "generate_comparison_report",
     "generate_full_report",
+    "MarkdownReportGenerator",
 ]

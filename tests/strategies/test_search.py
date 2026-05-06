@@ -1,7 +1,7 @@
 """Tests for strategy search."""
 import pandas as pd
 
-from analysis_v2.strategies.search import (
+from analysis_v2.mining.search_strategy import (
     SearchConfig, SearchResult, enumerate_templates,
 )
 

@@ -11,7 +11,7 @@ from analysis_v2.mining.champion_registry import ChampionRegistry
 from analysis_v2.mining.discovery import dedup_by_correlation, evaluate_ic
 from analysis_v2.mining.genetic import GeneticMiner
 from analysis_v2.mining.pipeline import mine_and_evaluate, mine_with_fdr
-from analysis_v2.types_integration import MiningResult
+from analysis_v2.core.types import MiningResult
 
 try:
     from analysis_v2.evaluation.quality_gate import QualityGateResult

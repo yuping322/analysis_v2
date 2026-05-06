@@ -15,7 +15,7 @@ import pandas as pd
 
 from analysis_v2.backtesting.metrics import BacktestMetrics
 from analysis_v2.evaluation.types import EvaluationResult
-from analysis_v2.types_integration import BacktestResult, MiningResult
+from analysis_v2.core.types import BacktestResult, MiningResult
 
 
 class FactorTearSheet:

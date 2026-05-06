@@ -61,7 +61,7 @@ def demo_quant_timing():
     engine = TimingEngine(watchlist=WATCHLIST)
 
     # 用 patch 注入日线信号，分钟级信号走真实 Mock 数据源
-    with patch.object(engine.orchestrator, "detect_all") as mock_daily:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_daily:
         mock_daily.side_effect = lambda symbols, **kw: {
             s: DAILY_SIGNALS.get(s, []) for s in symbols
         }
@@ -120,7 +120,7 @@ if __name__ == "__main__":
 
 def test_quant_timing():
     engine = TimingEngine(watchlist=WATCHLIST)
-    with patch.object(engine.orchestrator, "detect_all") as mock_daily:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_daily:
         mock_daily.side_effect = lambda symbols, **kw: {
             s: DAILY_SIGNALS.get(s, []) for s in symbols
         }

@@ -615,9 +615,11 @@ class StorageDataSource(AbstractDataSource):
         )
 
     def get_restricted_release(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, symbol: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None
     ) -> pd.DataFrame:
         where: dict = {}
+        if symbol:
+            where["symbol"] = symbol
         if end_date:
             where["release_date"] = (None, end_date)
         if start_date:

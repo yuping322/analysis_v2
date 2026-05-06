@@ -65,7 +65,7 @@ def demo_resonance():
     """端到端共振信号验证演示"""
     engine = TimingEngine(watchlist=["600519.SH", "000858.SZ", "002415.SZ"])
 
-    with patch.object(engine.orchestrator, "detect_all") as mock_daily:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_daily:
         mock_daily.side_effect = lambda symbols, **kw: {
             s: ALL_SIGNALS.get(s, []) for s in symbols
         }
@@ -96,7 +96,7 @@ def demo_resonance():
         print("  >> CrossValidator 直接使用:")
         pairs = [("golden_cross", "rsi_divergence", "金叉+RSI底背离共振")]
         validator = CrossValidator(resonance_pairs=pairs)
-        results = validator.validate(engine.orchestrator, "600519.SH", end_date="2026-04-30")
+        results = validator.validate(engine.daily_orchestrator, "600519.SH", end_date="2026-04-30")
         for r in results:
             print(f"    {r.pair_name}: {r.direction} ({r.confidence:.0%}) - {r.description}")
         print()
@@ -112,7 +112,7 @@ if __name__ == "__main__":
 
 def test_resonance():
     engine = TimingEngine(watchlist=["600519.SH", "000858.SZ"])
-    with patch.object(engine.orchestrator, "detect_all") as mock_daily:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_daily:
         mock_daily.side_effect = lambda symbols, **kw: {
             s: ALL_SIGNALS.get(s, []) for s in symbols
         }
@@ -129,6 +129,6 @@ def test_resonance():
         # 手动 CrossValidator
         pairs = [("golden_cross", "rsi_divergence", "test")]
         validator = CrossValidator(resonance_pairs=pairs)
-        r3 = validator.validate(engine.orchestrator, "600519.SH", end_date="2026-04-30")
+        r3 = validator.validate(engine.daily_orchestrator, "600519.SH", end_date="2026-04-30")
         assert len(r3) == 1
         assert r3[0].direction == "buy"

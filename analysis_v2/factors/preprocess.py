@@ -256,6 +256,11 @@ def standardize_cross_section(
     pd.DataFrame
         Standardized matrix.
     """
+    if axis == 1 and df.shape[1] < 2:
+        logger.warning("Only %d column(s), cross-sectional standardization (axis=1) undefined. "
+                       "Falling back to time-series normalization (axis=0).", df.shape[1])
+        axis = 0
+
     effective_winsorize = winsorize_first if winsorize_first is not None else winsorize
 
     def _standardize(s: pd.Series) -> pd.Series:

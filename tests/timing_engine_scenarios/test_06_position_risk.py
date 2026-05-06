@@ -68,7 +68,7 @@ def demo_position_risk():
         ],
     }
 
-    with patch.object(engine.orchestrator, "detect_all") as mock_d:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_d:
         mock_d.side_effect = lambda symbols, **kw: {
             s: round1_signals.get(s, []) for s in symbols
         }
@@ -100,7 +100,7 @@ def demo_position_risk():
         ],
     }
 
-    with patch.object(engine.orchestrator, "detect_all") as mock_d:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_d:
         mock_d.side_effect = lambda symbols, **kw: {
             s: round2_signals.get(s, []) for s in symbols
         }
@@ -166,7 +166,7 @@ def test_position_risk():
 
     # 第1轮: 建立状态
     sigs1 = [SignalResult("600519.SH", "super_trend", "trend", "buy", 0.80, "2026-04-30")]
-    with patch.object(engine.orchestrator, "detect_all") as mock_d:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_d:
         mock_d.return_value = {"600519.SH": sigs1}
         sr = engine.scan("600519.SH", date="2026-04-30", run_daily=True)
         assert len(sr.position_updates) >= 1
@@ -174,7 +174,7 @@ def test_position_risk():
 
     # 第2轮: SuperTrend 反转 → EXIT
     sigs2 = [SignalResult("600519.SH", "super_trend", "trend", "sell", 0.85, "2026-04-30")]
-    with patch.object(engine.orchestrator, "detect_all") as mock_d:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_d:
         mock_d.return_value = {"600519.SH": sigs2}
         sr = engine.scan("600519.SH", date="2026-04-30", run_daily=True)
         actions = {u.action for u in sr.position_updates if u.action != "HOLD"}

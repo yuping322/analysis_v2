@@ -20,14 +20,7 @@ logging.getLogger('analysis_v2.store.duckdb').setLevel(logging.WARNING)
 logging.getLogger('analysis_v2.factors').setLevel(logging.WARNING)
 logging.getLogger('analysis_v2.data_fetch').setLevel(logging.WARNING)
 
-# 常用 A 股代表性股票
-_DEMO_STOCKS = [
-    '000001.SZ', '000002.SZ', '000333.SZ', '000568.SZ', '000651.SZ',
-    '000858.SZ', '002415.SZ', '002475.SZ', '002714.SZ', '300750.SZ',
-    '600036.SH', '600276.SH', '600519.SH', '600585.SH', '600690.SH',
-    '600809.SH', '600887.SH', '600900.SH', '601012.SH', '601166.SH',
-    '601318.SH', '601398.SH', '601857.SH', '603259.SH', '688981.SH',
-]
+
 
 
 def _init_data_source():
@@ -37,6 +30,15 @@ def _init_data_source():
     ds = StorageDataSource(table_registry=TABLES)
     DataSourceContext.set_data_source(ds)
     return ds
+
+
+def _get_stock_universe(n=200):
+    """从行业表动态获取 A 股股票池"""
+    import duckdb
+    from analysis_v2.core.config import MARKET_DATA_DIR
+    base = MARKET_DATA_DIR / 'meta' / 'industry'
+    df = duckdb.query(f"SELECT symbol FROM '{base}/data.parquet' WHERE symbol IS NOT NULL ORDER BY symbol").df()
+    return df['symbol'].tolist()[:n]
 
 
 def _build_close_panel(symbols, start_date, end_date):
@@ -95,8 +97,9 @@ def demo_evaluator():
     try:
         _init_data_source()
 
-        start_date, end_date = '2024-07-01', '2025-01-31'
-        close_panel = _build_close_panel(_DEMO_STOCKS, start_date, end_date)
+        stocks = _get_stock_universe(100)
+        start_date, end_date = '2024-01-01', '2025-01-31'
+        close_panel = _build_close_panel(stocks, start_date, end_date)
         print(f"✅ 收盘价面板: {close_panel.shape[0]} 天 × {close_panel.shape[1]} 只股票")
 
         # 从收盘价计算真实因子（动量、波动率）
@@ -150,10 +153,11 @@ def demo_overfitting_detector():
     try:
         _init_data_source()
 
-        start_date, end_date = '2024-10-01', '2025-01-31'
-        close_panel = _build_close_panel(_DEMO_STOCKS[:15], start_date, end_date)
+        stocks = _get_stock_universe(80)
+        start_date, end_date = '2024-06-01', '2025-01-31'
+        close_panel = _build_close_panel(stocks, start_date, end_date)
 
-        factor = close_panel.pct_change(5).shift(1).dropna(how='all')
+        factor = close_panel.pct_change(10).shift(1).dropna(how='all')
 
         from analysis_v2.evaluation.data import build_returns_panel, align_panels
         returns = build_returns_panel(close_panel, periods=[5])
@@ -190,6 +194,9 @@ def demo_factor_pipeline():
     try:
         _init_data_source()
 
+        from analysis_v2.factors.pipeline import FactorPipeline, PostProcessStep
+        from analysis_v2.factors.preprocess import winsorize_cross_section, standardize_cross_section
+
         from analysis_v2.data.abstract_data_source import DataSourceContext
         ds = DataSourceContext.get_data_source()
 
@@ -197,20 +204,19 @@ def demo_factor_pipeline():
         df = ds.get_stock_daily(sym, start_date='2025-01-01', end_date='2025-01-31')
         print(f"✅ 获取 {sym} 的日线数据: {len(df)} 行")
 
-        from analysis_v2.factors.pipeline import FactorPipeline, PostProcessStep
         pipeline = FactorPipeline()
 
         close = df['close']
         ma5 = close.rolling(5).mean()
         factor_raw = pd.DataFrame({sym: ma5}, index=df.index)
 
-        processed = pipeline.process(factor_raw, steps=[
-            PostProcessStep.WINSORIZE,
-            PostProcessStep.STANDARDIZE,
-        ])
+        win = winsorize_cross_section(factor_raw)
+        processed = standardize_cross_section(win)
+
         print(f"✅ 管道处理完成:")
         print(f"   原始值: mean={factor_raw[sym].mean():.2f}, std={factor_raw[sym].std():.2f}")
-        print(f"   处理后: mean={processed[sym].mean():.4f}, std={processed[sym].std():.4f}")
+        print(f"   去极值后: mean={win[sym].mean():.2f}, std={win[sym].std():.2f}")
+        print(f"   标准化后: mean={processed[sym].mean():.4f}, std={processed[sym].std():.4f} (应接近 mean=0, std=1)")
 
         return pipeline
 
@@ -229,8 +235,9 @@ def demo_visualization():
     try:
         _init_data_source()
 
-        start_date, end_date = '2024-07-01', '2025-01-31'
-        close_panel = _build_close_panel(_DEMO_STOCKS, start_date, end_date)
+        stocks = _get_stock_universe(80)
+        start_date, end_date = '2024-06-01', '2025-01-31'
+        close_panel = _build_close_panel(stocks, start_date, end_date)
 
         factor = close_panel.pct_change(10).shift(1).dropna(how='all')
 
@@ -247,13 +254,14 @@ def demo_visualization():
 
         from analysis_v2 import plot_ic_timeseries, plot_group_returns, plot_correlation_heatmap
 
-        if quality.ic_analysis and quality.ic_analysis.ic_series is not None:
-            fig_ic = plot_ic_timeseries(quality.ic_analysis.ic_series)
+        if quality.ic_analysis and quality.ic_analysis.rolling_ic is not None:
+            fig_ic = plot_ic_timeseries(quality.ic_analysis.rolling_ic)
             fig_ic.savefig(str(out_dir / 'ic_timeseries.png'), bbox_inches='tight')
             print(f"✅ IC 时间序列图 -> {out_dir / 'ic_timeseries.png'}")
 
-        if quality.group_returns is not None:
-            fig_grp = plot_group_returns(quality.group_returns)
+        if quality.group_analysis is not None and quality.group_analysis.q_returns:
+            grp_vals = [quality.group_analysis.q_returns[k] for k in sorted(quality.group_analysis.q_returns)]
+            fig_grp = plot_group_returns(grp_vals)
             fig_grp.savefig(str(out_dir / 'group_returns.png'), bbox_inches='tight')
             print(f"✅ 分组收益图 -> {out_dir / 'group_returns.png'}")
 

@@ -7,7 +7,7 @@ from analysis_v2.backtesting.trade_analyzer import RoundTrip, TradeAnalysisResul
 from analysis_v2.backtesting.statistical_tests import SignificanceResult, bootstrap_sharpe_ci, bootstrap_annual_return_ci, calculate_significance, sensitivity_analysis
 from analysis_v2.backtesting.validation import BacktestValidator, ValidationError
 from analysis_v2.backtesting.position import PositionAnalysisResult, analyze_positions_from_trades, compute_holdings_snapshot
-from analysis_v2.types_integration import BacktestResult
+from analysis_v2.core.types import BacktestResult
 
 __all__ = [
     "single_factor_backtest",

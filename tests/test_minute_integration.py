@@ -4,6 +4,8 @@ Tests the full flow: MockMinuteDataSource -> signal detect -> MinuteSignalOrches
 -> VotingAggregator -> TradingDecision.
 """
 
+from analysis_v2.timing_engine.config import MINUTE_SIGNALS
+
 import pytest
 import pandas as pd
 import numpy as np
@@ -25,8 +27,8 @@ def inject_mock_datasource():
 
 def test_minute_orchestrator_detect_all():
     """Verify MinuteSignalOrchestrator detects signals on mock data."""
-    from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
-    orch = MinuteSignalOrchestrator()
+    from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
+    orch = SignalOrchestrator(MINUTE_SIGNALS)
     results = orch.detect_all(["000001"], end_date="2026-04-30")
     assert "000001" in results
     assert len(results["000001"]) > 0
@@ -34,8 +36,8 @@ def test_minute_orchestrator_detect_all():
 
 def test_minute_orchestrator_specific_signals():
     """Verify orchestrator can run a subset of signals."""
-    from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
-    orch = MinuteSignalOrchestrator()
+    from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
+    orch = SignalOrchestrator(MINUTE_SIGNALS)
     results = orch.detect_all(["000001"], signal_names=["vwap", "minute_rsi"], end_date="2026-04-30")
     assert "000001" in results
     for r in results["000001"]:
@@ -59,8 +61,8 @@ def test_timing_engine_minute_scan():
 
 def test_minute_orchestrator_list_signals():
     """Verify all 10 minute signals are registered."""
-    from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
-    orch = MinuteSignalOrchestrator()
+    from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
+    orch = SignalOrchestrator(MINUTE_SIGNALS)
     signals = orch.detector.list_signals()
     assert len(signals) == 15
     expected = {"vwap", "intraday_momentum", "volume_profile", "intraday_breakout", "intraday_mtf",
@@ -72,8 +74,8 @@ def test_minute_orchestrator_list_signals():
 
 def test_minute_scan_empty_data():
     """Verify minute scan handles gracefully (signals just return no data for empty sources)."""
-    from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
-    orch = MinuteSignalOrchestrator()
+    from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
+    orch = SignalOrchestrator(MINUTE_SIGNALS)
     results = orch.detect_all(["000001"], end_date="2099-01-01")
     assert "000001" in results
 
@@ -89,9 +91,9 @@ def test_config_minute_signals():
 def test_minute_scan_with_voting():
     """Verify full pipeline: detect -> vote -> decide produces consistent output."""
     from analysis_v2.timing_engine import VotingAggregator, MINUTE_SIGNAL_WEIGHTS
-    from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
+    from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
 
-    orch = MinuteSignalOrchestrator()
+    orch = SignalOrchestrator(MINUTE_SIGNALS)
     results = orch.detect_all(["000001"], end_date="2026-04-30")
     assert "000001" in results
     signal_results = results["000001"]
@@ -109,8 +111,8 @@ def test_minute_scan_with_voting():
 
 def test_minute_orchestrator_correct_dtype():
     """Verify signal detect returns proper numeric types, not strings."""
-    from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
-    orch = MinuteSignalOrchestrator()
+    from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
+    orch = SignalOrchestrator(MINUTE_SIGNALS)
     results = orch.detect_all(["000001"], signal_names=["vwap", "minute_rsi"], end_date="2026-04-30")
     for r in results.get("000001", []):
         assert isinstance(r.strength, float)

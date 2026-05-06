@@ -22,7 +22,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from analysis_v2.timing_engine import TimingEngine
-from analysis_v2.timing_engine.minute_orchestrator import MinuteSignalOrchestrator
+from analysis_v2.timing_engine.orchestrator import SignalOrchestrator
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 
 os.makedirs("data", exist_ok=True)

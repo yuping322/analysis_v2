@@ -74,7 +74,7 @@ def demo_batch_analysis():
     WATCHLIST = list(PRE_MARKET_SIGNALS_MOCK.keys())
     engine = TimingEngine(watchlist=WATCHLIST)
 
-    with patch.object(engine.orchestrator, "detect_all") as mock_daily:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_daily:
         mock_daily.side_effect = lambda symbols, **kw: {
             s: PRE_MARKET_SIGNALS_MOCK.get(s, []) for s in symbols
         }
@@ -131,7 +131,7 @@ if __name__ == "__main__":
 def test_batch_analysis():
     WATCHLIST = list(PRE_MARKET_SIGNALS_MOCK.keys())
     engine = TimingEngine(watchlist=WATCHLIST)
-    with patch.object(engine.orchestrator, "detect_all") as mock_daily:
+    with patch.object(engine.daily_orchestrator, "detect_all") as mock_daily:
         mock_daily.side_effect = lambda symbols, **kw: {
             s: PRE_MARKET_SIGNALS_MOCK.get(s, []) for s in symbols
         }

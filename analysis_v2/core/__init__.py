@@ -51,6 +51,17 @@ from .types import (
     QuoteEvent,
     # Enums
     EventType,
+    # Integration types (formerly types_integration)
+    BacktestResult,
+    MiningResult,
+    GenerationResult,
+    CompilationResult,
+    BacktestEngine,
+    FactorMiner,
+    FactorGenerator,
+    FormulaCompiler,
+    StrategyProtocol,
+    DataSourceProtocol,
 )
 
 # 策略配置 + 管道
@@ -129,4 +140,15 @@ __all__ = [
     "STANDARD_COLUMNS",
     "FIELD_UNITS",
     "FIELD_TYPES",
+    # integration types
+    "BacktestResult",
+    "MiningResult",
+    "GenerationResult",
+    "CompilationResult",
+    "BacktestEngine",
+    "FactorMiner",
+    "FactorGenerator",
+    "FormulaCompiler",
+    "StrategyProtocol",
+    "DataSourceProtocol",
 ]

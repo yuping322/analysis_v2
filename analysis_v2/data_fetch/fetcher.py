@@ -612,7 +612,7 @@ class DataFetcher:
     @register_handler("restricted_release")
     def _fetch_restricted_release(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "restricted_release", lambda _: self._ds.get_restricted_release(), None
+            "restricted_release", lambda s: self._ds.get_restricted_release(s), ctx.symbols
         )
 
     @register_handler("goodwill")
