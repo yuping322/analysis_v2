@@ -310,18 +310,6 @@ analysis-v2                        4层架构CLI
 | `research` | Layer 3 应用层 | mining, ml |
 | `viz` | Layer 3 应用层 | visualization |
 
-### 向后兼容
-
-旧命令仍可使用但会提示废弃警告：
-
-| 旧命令 | 新命令 |
-|--------|--------|
-| `analysis-v2 select factor ...` | `analysis-v2 factor ...` |
-| `analysis-v2 select backtest ...` | `analysis-v2 backtest run ...` |
-| `analysis-v2 select optimize ...` | `analysis-v2 backtest optimize ...` |
-| `analysis-v2 time signal ...` | `analysis-v2 signal ...` |
-| `analysis-v2 time scan ...` | `analysis-v2 timing scan ...` |
-
 ## 合并历史
 
 本架构经过以下合并（原17包 → 现14包）：

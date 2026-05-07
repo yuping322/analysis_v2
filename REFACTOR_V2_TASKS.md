@@ -757,32 +757,7 @@ done
 
 ## P6: 清理 & 文档
 
-### T6.1 添加 `daily_job/` deprecated 标记
 
-在 `daily_job/__init__.py` 顶部添加：
-
-```python
-"""
-DEPRECATED: 此模块已被 factor_compute/ 取代。
-
-迁移指南：
-    from analysis_v2.daily_job.runner import run_daily
-    → from analysis_v2.factor_compute.runner import compute_factors
-
-    from analysis_v2.daily_job.data_fetcher import DataFetcher
-    → from analysis_v2.data_fetch.fetcher import DataFetcher
-
-    from analysis_v2.daily_job.store import StoreManager
-    → from analysis_v2.store import StoreManager
-
-此模块将在后续版本中删除。
-"""
-import warnings
-warnings.warn(
-    "daily_job is deprecated, use factor_compute/ instead",
-    DeprecationWarning, stacklevel=2,
-)
-```
 
 ---
 

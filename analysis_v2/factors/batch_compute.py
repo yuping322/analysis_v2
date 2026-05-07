@@ -17,55 +17,28 @@ from ..indicators.indicators import (
     atr,
     atr_norm as atr_norm_func,
     bias,
-    body_ratio,
     boll,
-    breakout_strength,
     cci,
-    close_location_value,
-    close_open_ratio,
     cmf as cmf_func,
-    cmf_20,
-    distance_to_high,
-    distance_to_low,
     downside_risk as downside_risk_func,
     efficiency_ratio as efficiency_ratio_func,
     ema,
-    ema_cross,
-    force_index,
-    garman_klass_vol,
     garman_klass_volatility,
-    high_low_ratio,
     highest,
     kama as kama_func,
     kdj,
-    kurtosis,
-    log_return,
-    lower_shadow_ratio,
     lowest,
     ma,
-    ma_multi_align,
     macd,
-    macd_cross,
-    max_drawdown,
-    momentum_acceleration,
+    momentum,
     obv,
-    parkinson_vol,
     parkinson_volatility,
-    percentile_rank,
-    price_change,
-    price_momentum_strength,
-    reversal,
     roc,
     rogers_satchell_volatility,
     rsi,
-    skewness,
     sortino_ratio as sortino_ratio_func,
-    upper_shadow_ratio,
     var_95 as var_95_func,
-    variance,
     volatility as vol_func,
-    volume_ma_ratio,
-    volume_zscore,
     vwma,
 )
 from ..indicators.indicators import momentum as momentum_func
@@ -705,6 +678,54 @@ def compute_atr_norm(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
     return result
 
 
+def compute_rolling_beta(df: pd.DataFrame, window: int = 18) -> pd.DataFrame:
+    """计算High ~ Low的滚动回归斜率(beta)"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["zscore_slope"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _group(g):
+        h = g["high"].values.astype(float)
+        l = g["low"].values.astype(float)
+        n = len(h)
+        if n < window:
+            return pd.Series(np.nan, index=g.index, dtype=float)
+        h_win = np.lib.stride_tricks.sliding_window_view(h, window)
+        l_win = np.lib.stride_tricks.sliding_window_view(l, window)
+        sum_x = l_win.sum(axis=1)
+        sum_y = h_win.sum(axis=1)
+        sum_xy = (l_win * h_win).sum(axis=1)
+        sum_xx = (l_win * l_win).sum(axis=1)
+        denom = window * sum_xx - sum_x * sum_x
+        beta = np.where(denom != 0, (window * sum_xy - sum_x * sum_y) / denom, np.nan)
+        result_series = pd.Series(index=g.index, dtype=float)
+        result_series.iloc[window - 1:] = beta
+        return result_series
+
+    result["zscore_slope"] = _apply_per_symbol(grouped, _group)
+    return result
+
+
+def compute_zscore(df: pd.DataFrame, window: int = 18) -> pd.DataFrame:
+    """计算RSRS Z-Score"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["zscore"] = pd.Series(dtype=float)
+        return result
+    # First compute beta
+    beta_df = compute_rolling_beta(df, window)
+    beta = beta_df["zscore_slope"]
+    # Z-score normalize per symbol
+    beta_grouped = beta.groupby(df["symbol"])
+    beta_mean = beta_grouped.transform(lambda x: x.rolling(window, min_periods=window // 2).mean())
+    beta_std = beta_grouped.transform(lambda x: x.rolling(window, min_periods=window // 2).std())
+    denom = beta_std.replace(0, np.nan)
+    result["zscore"] = (beta - beta_mean) / denom
+    return result
+
+
 def compute_all_technical(
     df: pd.DataFrame, target_date: Optional[pd.Timestamp] = None, **kwargs
 ) -> pd.DataFrame:
@@ -1073,19 +1094,6 @@ def compute_efficiency_ratio(df: pd.DataFrame, window: int = 20, price_col: str 
     return result
 
 
-def compute_ma_multi_align(df: pd.DataFrame, price_col: str = "close") -> pd.DataFrame:
-    """均线多头排列"""
-    from ..indicators.indicators import ma_multi_align
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result["ma_multi_align"] = pd.Series(dtype=float)
-        return result
-    result["ma_multi_align"] = df.groupby("symbol")[price_col].transform(
-        lambda x: ma_multi_align(x)
-    )
-    return result
-
-
 def compute_force_index(df: pd.DataFrame, price_col: str = "close", vol_col: str = "volume") -> pd.DataFrame:
     """力量指数"""
     from ..indicators.indicators import force_index
@@ -1406,120 +1414,6 @@ def compute_volume_ma_ratio(df, window=20):
     result["volume_ma_ratio"] = df.groupby("symbol")["volume"].transform(lambda x: volume_ma_ratio(x, window))
     return result
 
-def compute_cmf(df):
-    from ..indicators.indicators import cmf_20
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result["cmf_20"] = pd.Series(dtype=float)
-        return result
-    def _func(g):
-        return cmf_20(g["high"], g["low"], g["close"], g["volume"])
-    result["cmf_20"] = df.groupby("symbol").apply(_func).reset_index(level=0, drop=True)
-    return result
 
-def compute_force_index(df):
-    from ..indicators.indicators import force_index
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result["force_index"] = pd.Series(dtype=float)
-        return result
-    def _func(g):
-        return force_index(g["close"], g["volume"])
-    result["force_index"] = df.groupby("symbol").apply(_func).reset_index(level=0, drop=True)
-    return result
 
-def compute_atr_norm(df, window=14):
-    """ATR归一化: ATR / close"""
-    from ..indicators.indicators import atr
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"atr_norm"] = pd.Series(dtype=float)
-        return result
-    def _func(g):
-        return atr(g["high"], g["low"], g["close"], window) / g["close"].replace(0, np.nan)
-    result["atr_norm"] = df.groupby("symbol").apply(_func).reset_index(level=0, drop=True)
-    return result
 
-# ===== Momentum/Returns Group =====
-def compute_log_return(df, window=1):
-    from ..indicators.indicators import log_return
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"log_return_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"log_return_{window}"] = df.groupby("symbol")["close"].transform(lambda x: log_return(x, window))
-    return result
-
-def compute_price_change(df, window=1):
-    from ..indicators.indicators import price_change
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"price_change_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"price_change_{window}"] = df.groupby("symbol")["close"].transform(lambda x: price_change(x, window))
-    return result
-
-def compute_reversal(df, window=10):
-    from ..indicators.indicators import reversal
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"reversal_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"reversal_{window}"] = df.groupby("symbol")["close"].transform(lambda x: reversal(x, window))
-    return result
-
-def compute_momentum_acceleration(df):
-    from ..indicators.indicators import momentum_acceleration
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result["momentum_acceleration"] = pd.Series(dtype=float)
-        return result
-    result["momentum_acceleration"] = df.groupby("symbol")["close"].transform(momentum_acceleration)
-    return result
-
-def compute_price_momentum_strength(df, window=20):
-    from ..indicators.indicators import price_momentum_strength
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"price_momentum_strength"] = pd.Series(dtype=float)
-        return result
-    result[f"price_momentum_strength"] = df.groupby("symbol")["close"].transform(lambda x: price_momentum_strength(x, window))
-    return result
-
-# ===== EMA Cross / MACD Cross =====
-def compute_emac(df, fast=12, slow=26):
-    from ..indicators.indicators import ema_cross
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"emac_{fast}"] = pd.Series(dtype=float)
-        return result
-    result[f"emac_{fast}"] = df.groupby("symbol")["close"].transform(lambda x: ema_cross(x, fast, slow))
-    return result
-
-def compute_macdc(df):
-    from ..indicators.indicators import macd_cross
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result["macdc"] = pd.Series(dtype=float)
-        return result
-    result["macdc"] = df.groupby("symbol")["close"].transform(macd_cross)
-    return result
-
-# ===== Efficiency / MA Align =====
-def compute_efficiency_ratio(df, window=20):
-    from ..indicators.indicators import efficiency_ratio
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"efficiency_ratio_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"efficiency_ratio_{window}"] = df.groupby("symbol")["close"].transform(lambda x: efficiency_ratio(x, window))
-    return result
-
-def compute_ma_multi_align(df):
-    from ..indicators.indicators import ma_multi_align
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result["ma_multi_align"] = pd.Series(dtype=float)
-        return result
-    result["ma_multi_align"] = df.groupby("symbol")["close"].transform(ma_multi_align)
-    return result

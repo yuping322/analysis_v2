@@ -96,9 +96,9 @@ def register_all():
             InventoryTurnoverRateFactor,
             AssetTurnoverTTMFactor,
             QuickRatioFactor,
-            ROETTMFactor,
-            ROATTMFactor,
-            ROICTTMFactor,
+            RoeTTMFactor,
+            RoaTTMFactor,
+            RoicTTMFactor,
         )
     except ImportError as e:
         logger.warning("Mock financial factors not available: %s", e)

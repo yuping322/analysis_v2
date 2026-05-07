@@ -187,13 +187,13 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
         "degrade_gracefully": True,
     },
     "get_financial": {
-        "primary": ["eastmoney"],
-        "backup": ["akshare"],
+        "primary": ["akshare"],
+        "backup": ["eastmoney"],
         "degrade_gracefully": True,
     },
     "get_finance_indicators": {
-        "primary": ["eastmoney"],
-        "backup": ["akshare", "baostock"],
+        "primary": ["akshare"],
+        "backup": ["eastmoney", "baostock"],
         "degrade_gracefully": True,
     },
     "get_index_daily": {

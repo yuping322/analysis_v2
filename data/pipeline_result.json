@@ -1,76 +1,49 @@
 {
-  "symbol": "000001",
+  "symbol": "002594",
   "pipeline_version": "2.0",
-  "timestamp": "2026-05-07T20:42:58.064606",
+  "timestamp": "2026-05-07T21:57:58.835822",
   "parameters": {
-    "days_minute": 5,
-    "days_daily": 3,
-    "quick": true
+    "days_minute": 30,
+    "days_daily": 10,
+    "quick": false
   },
   "collection": {
-    "minute_events": 33502,
-    "daily_events": 244,
+    "minute_events": 171570,
+    "daily_events": 1963,
     "regime": "trending",
-    "regime_adx": 33.3,
-    "regime_atr_pct": 0.19
+    "regime_adx": 29.3,
+    "regime_atr_pct": 0.29
   },
   "golden_minute": [
     {
       "name": "intraday_breakout",
-      "hit_rate": 0.3571,
+      "hit_rate": 0.5,
       "use_inverted": false,
       "direction": "orig",
-      "n_events": 72,
-      "tier": "anti",
-      "weight": 0.5
+      "n_events": 16,
+      "tier": "noise",
+      "weight": 1.0
     },
     {
       "name": "intraday_momentum",
       "hit_rate": 0.6471,
-      "use_inverted": true,
-      "direction": "inv",
+      "use_inverted": false,
+      "direction": "orig",
       "n_events": 17,
       "tier": "predictive",
       "weight": 1.5
     },
     {
       "name": "intraday_mtf",
-      "hit_rate": 0.4286,
+      "hit_rate": 0.5417,
       "use_inverted": false,
       "direction": "orig",
-      "n_events": 7,
-      "tier": "anti",
-      "weight": 0.5
-    },
-    {
-      "name": "intraday_opening_gap",
-      "hit_rate": 1.0,
-      "use_inverted": true,
-      "direction": "inv",
-      "n_events": 1,
-      "tier": "predictive",
-      "weight": 1.5
-    },
-    {
-      "name": "intraday_pullback",
-      "hit_rate": 0.4545,
-      "use_inverted": true,
-      "direction": "inv",
-      "n_events": 11,
+      "n_events": 49,
       "tier": "noise",
       "weight": 1.0
     },
     {
-      "name": "intraday_time_pattern",
-      "hit_rate": 0.3636,
-      "use_inverted": false,
-      "direction": "orig",
-      "n_events": 12,
-      "tier": "anti",
-      "weight": 0.5
-    },
-    {
-      "name": "intraday_volume_spike",
+      "name": "intraday_opening_gap",
       "hit_rate": 0.5,
       "use_inverted": false,
       "direction": "orig",
@@ -79,49 +52,76 @@
       "weight": 1.0
     },
     {
-      "name": "minute_bollinger_breakout",
-      "hit_rate": 0.4,
-      "use_inverted": false,
-      "direction": "orig",
-      "n_events": 6,
-      "tier": "anti",
-      "weight": 0.5
-    },
-    {
-      "name": "minute_ma_cross",
-      "hit_rate": 0.4,
-      "use_inverted": false,
-      "direction": "orig",
-      "n_events": 5,
-      "tier": "anti",
-      "weight": 0.5
-    },
-    {
-      "name": "minute_macd",
-      "hit_rate": 0.5,
+      "name": "intraday_pullback",
+      "hit_rate": 0.625,
       "use_inverted": true,
       "direction": "inv",
       "n_events": 8,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "intraday_time_pattern",
+      "hit_rate": 0.5714,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 22,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "intraday_volume_spike",
+      "hit_rate": 0.5,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 4,
       "tier": "noise",
       "weight": 1.0
     },
     {
-      "name": "minute_rsi",
-      "hit_rate": 0.6,
+      "name": "minute_bollinger_breakout",
+      "hit_rate": 0.5455,
       "use_inverted": true,
       "direction": "inv",
+      "n_events": 11,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "minute_ma_cross",
+      "hit_rate": 0.5,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 4,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "minute_macd",
+      "hit_rate": 0.6,
+      "use_inverted": false,
+      "direction": "orig",
       "n_events": 5,
       "tier": "predictive",
       "weight": 1.5
     },
     {
+      "name": "minute_rsi",
+      "hit_rate": 0.5161,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 31,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
       "name": "minute_volume_breakout",
-      "hit_rate": 0.3333,
-      "use_inverted": false,
-      "direction": "orig",
-      "n_events": 4,
-      "tier": "anti",
-      "weight": 0.5
+      "hit_rate": 0.5556,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 9,
+      "tier": "predictive",
+      "weight": 1.5
     },
     {
       "name": "volume_profile",
@@ -134,12 +134,12 @@
     },
     {
       "name": "vwap",
-      "hit_rate": 0.5385,
-      "use_inverted": true,
-      "direction": "inv",
-      "n_events": 14,
-      "tier": "noise",
-      "weight": 1.0
+      "hit_rate": 0.5833,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 12,
+      "tier": "predictive",
+      "weight": 1.5
     }
   ],
   "golden_daily": [
@@ -148,57 +148,39 @@
       "hit_rate": 1.0,
       "use_inverted": true,
       "direction": "inv",
-      "n_events": 3,
+      "n_events": 5,
       "tier": "predictive",
       "weight": 1.5
     },
     {
       "name": "ema_cross",
+      "hit_rate": 0.625,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 8,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "ma_cross",
+      "hit_rate": 0.75,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 4,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "macd_cross",
       "hit_rate": 0.5455,
-      "use_inverted": false,
-      "direction": "orig",
+      "use_inverted": true,
+      "direction": "inv",
       "n_events": 11,
       "tier": "noise",
       "weight": 1.0
     },
     {
-      "name": "ma_cross",
-      "hit_rate": 0.5,
-      "use_inverted": false,
-      "direction": "orig",
-      "n_events": 5,
-      "tier": "noise",
-      "weight": 1.0
-    },
-    {
-      "name": "macd_cross",
-      "hit_rate": 0.5556,
-      "use_inverted": true,
-      "direction": "inv",
-      "n_events": 9,
-      "tier": "predictive",
-      "weight": 1.5
-    },
-    {
-      "name": "mtf_ma_cross",
-      "hit_rate": 0.5333,
-      "use_inverted": true,
-      "direction": "inv",
-      "n_events": 15,
-      "tier": "noise",
-      "weight": 1.0
-    },
-    {
-      "name": "mtf_macd",
-      "hit_rate": 0.6087,
-      "use_inverted": true,
-      "direction": "inv",
-      "n_events": 23,
-      "tier": "predictive",
-      "weight": 1.5
-    },
-    {
-      "name": "rsi_signal",
+      "name": "mtf_boll",
       "hit_rate": 0.6667,
       "use_inverted": false,
       "direction": "orig",
@@ -207,22 +189,76 @@
       "weight": 1.5
     },
     {
-      "name": "super_trend",
-      "hit_rate": 1.0,
+      "name": "mtf_ma_cross",
+      "hit_rate": 0.5333,
       "use_inverted": true,
       "direction": "inv",
-      "n_events": 2,
-      "tier": "predictive",
-      "weight": 1.5
+      "n_events": 16,
+      "tier": "noise",
+      "weight": 1.0
     },
     {
-      "name": "trix_signal",
+      "name": "mtf_macd",
+      "hit_rate": 0.5,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 27,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "mtf_rsi",
       "hit_rate": 0.5333,
       "use_inverted": false,
       "direction": "orig",
       "n_events": 15,
       "tier": "noise",
       "weight": 1.0
+    },
+    {
+      "name": "rsi_signal",
+      "hit_rate": 0.5333,
+      "use_inverted": false,
+      "direction": "orig",
+      "n_events": 15,
+      "tier": "noise",
+      "weight": 1.0
+    },
+    {
+      "name": "super_trend",
+      "hit_rate": 0.6667,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 3,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "trix_signal",
+      "hit_rate": 0.5714,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 7,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "volume_breakout",
+      "hit_rate": 0.6667,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 3,
+      "tier": "predictive",
+      "weight": 1.5
+    },
+    {
+      "name": "volume_climax",
+      "hit_rate": 1.0,
+      "use_inverted": true,
+      "direction": "inv",
+      "n_events": 3,
+      "tier": "predictive",
+      "weight": 1.5
     }
   ],
   "param_calibration": {
@@ -230,10 +266,10 @@
       "signal_name": "ma_cross",
       "best_params": {
         "fast": 15,
-        "slow": 20,
+        "slow": 50,
         "ma_type": "sma"
       },
-      "best_hit_rate": 3.4545454545454657,
+      "best_hit_rate": 3.3164371081578325,
       "n_events": 2,
       "all_results": [
         {
@@ -242,7 +278,7 @@
             "slow": 20,
             "ma_type": "sma"
           },
-          "hit_rate": 0.35285478595065145,
+          "hit_rate": -1.3427865219577284,
           "n_events": 2
         },
         {
@@ -251,8 +287,8 @@
             "slow": 20,
             "ma_type": "ema"
           },
-          "hit_rate": -0.5215198203743443,
-          "n_events": 4
+          "hit_rate": -0.2724748916199085,
+          "n_events": 12
         },
         {
           "params": {
@@ -260,8 +296,8 @@
             "slow": 30,
             "ma_type": "sma"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.458049356565593,
+          "n_events": 6
         },
         {
           "params": {
@@ -269,8 +305,8 @@
             "slow": 30,
             "ma_type": "ema"
           },
-          "hit_rate": -0.5215198203743443,
-          "n_events": 4
+          "hit_rate": -0.04156462908630291,
+          "n_events": 9
         },
         {
           "params": {
@@ -278,8 +314,8 @@
             "slow": 50,
             "ma_type": "sma"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.2035948707907418,
+          "n_events": 2
         },
         {
           "params": {
@@ -287,8 +323,8 @@
             "slow": 50,
             "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.04163591938686365,
+          "n_events": 7
         },
         {
           "params": {
@@ -296,53 +332,53 @@
             "slow": 20,
             "ma_type": "sma"
           },
-          "hit_rate": -0.13020833333333148,
+          "hit_rate": -0.15233638047101733,
+          "n_events": 8
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 20,
+            "ma_type": "ema"
+          },
+          "hit_rate": 0.11519170827538987,
+          "n_events": 10
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 30,
+            "ma_type": "sma"
+          },
+          "hit_rate": 0.15815299273232303,
+          "n_events": 8
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 30,
+            "ma_type": "ema"
+          },
+          "hit_rate": -0.2766389483285971,
+          "n_events": 7
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 50,
+            "ma_type": "sma"
+          },
+          "hit_rate": -0.04984468653584373,
           "n_events": 2
         },
         {
           "params": {
             "fast": 10,
-            "slow": 20,
-            "ma_type": "ema"
-          },
-          "hit_rate": -0.5670571609936503,
-          "n_events": 4
-        },
-        {
-          "params": {
-            "fast": 10,
-            "slow": 30,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 10,
-            "slow": 30,
-            "ma_type": "ema"
-          },
-          "hit_rate": 0.2965792026427161,
-          "n_events": 4
-        },
-        {
-          "params": {
-            "fast": 10,
-            "slow": 50,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 10,
             "slow": 50,
             "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.8529230908573352,
+          "n_events": 7
         },
         {
           "params": {
@@ -350,8 +386,8 @@
             "slow": 20,
             "ma_type": "sma"
           },
-          "hit_rate": 3.4545454545454657,
-          "n_events": 2
+          "hit_rate": -0.4204091023302056,
+          "n_events": 7
         },
         {
           "params": {
@@ -359,44 +395,44 @@
             "slow": 20,
             "ma_type": "ema"
           },
-          "hit_rate": 0.2965792026427161,
+          "hit_rate": -0.6461796315709248,
+          "n_events": 7
+        },
+        {
+          "params": {
+            "fast": 15,
+            "slow": 30,
+            "ma_type": "sma"
+          },
+          "hit_rate": -0.38500370897135705,
           "n_events": 4
         },
         {
           "params": {
             "fast": 15,
             "slow": 30,
-            "ma_type": "sma"
+            "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.98580460845786,
+          "n_events": 7
         },
         {
           "params": {
             "fast": 15,
-            "slow": 30,
-            "ma_type": "ema"
+            "slow": 50,
+            "ma_type": "sma"
           },
-          "hit_rate": -1.4856081708449431,
+          "hit_rate": 3.3164371081578325,
           "n_events": 2
         },
         {
           "params": {
             "fast": 15,
             "slow": 50,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 15,
-            "slow": 50,
             "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.061424691163025624,
+          "n_events": 5
         }
       ]
     },
@@ -406,56 +442,56 @@
         "fast": 12,
         "slow": 20
       },
-      "best_hit_rate": 0.2965792026427161,
-      "n_events": 4,
+      "best_hit_rate": 0.2006849195455917,
+      "n_events": 12,
       "all_results": [
         {
           "params": {
             "fast": 5,
             "slow": 20
           },
-          "hit_rate": -0.5215198203743443,
-          "n_events": 4
+          "hit_rate": -0.2724748916199085,
+          "n_events": 12
         },
         {
           "params": {
             "fast": 5,
             "slow": 26
           },
-          "hit_rate": -0.5215198203743443,
-          "n_events": 4
+          "hit_rate": -0.0038200561066494628,
+          "n_events": 12
         },
         {
           "params": {
             "fast": 5,
             "slow": 50
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.04163591938686365,
+          "n_events": 7
         },
         {
           "params": {
             "fast": 12,
             "slow": 20
           },
-          "hit_rate": 0.2965792026427161,
-          "n_events": 4
+          "hit_rate": 0.2006849195455917,
+          "n_events": 12
         },
         {
           "params": {
             "fast": 12,
             "slow": 26
           },
-          "hit_rate": 0.2965792026427161,
-          "n_events": 4
+          "hit_rate": -0.6074432605916351,
+          "n_events": 7
         },
         {
           "params": {
             "fast": 12,
             "slow": 50
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.98580460845786,
+          "n_events": 7
         },
         {
           "params": {
@@ -470,28 +506,28 @@
             "fast": 20,
             "slow": 26
           },
-          "hit_rate": -1.4856081708449431,
-          "n_events": 2
+          "hit_rate": -0.6696976183021874,
+          "n_events": 5
         },
         {
           "params": {
             "fast": 20,
             "slow": 50
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.5052070446579515,
+          "n_events": 5
         }
       ]
     },
     "macd_cross": {
       "signal_name": "macd_cross",
       "best_params": {
-        "fast": 8,
-        "slow": 20,
-        "signal_period": 12
+        "fast": 20,
+        "slow": 40,
+        "signal_period": 7
       },
-      "best_hit_rate": 0.0,
-      "n_events": 0,
+      "best_hit_rate": 0.3525675255579598,
+      "n_events": 10,
       "all_results": [
         {
           "params": {
@@ -499,8 +535,8 @@
             "slow": 20,
             "signal_period": 7
           },
-          "hit_rate": -0.614824017179009,
-          "n_events": 6
+          "hit_rate": -0.10015718360696924,
+          "n_events": 12
         },
         {
           "params": {
@@ -508,8 +544,8 @@
             "slow": 20,
             "signal_period": 9
           },
-          "hit_rate": -0.614824017179009,
-          "n_events": 6
+          "hit_rate": -0.34141996608569586,
+          "n_events": 12
         },
         {
           "params": {
@@ -517,8 +553,8 @@
             "slow": 20,
             "signal_period": 12
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.2673849346149493,
+          "n_events": 10
         },
         {
           "params": {
@@ -526,8 +562,8 @@
             "slow": 26,
             "signal_period": 7
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.39117693248712415,
+          "n_events": 12
         },
         {
           "params": {
@@ -535,8 +571,8 @@
             "slow": 26,
             "signal_period": 9
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.48441560260218114,
+          "n_events": 12
         },
         {
           "params": {
@@ -544,8 +580,8 @@
             "slow": 26,
             "signal_period": 12
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.28979026963615595,
+          "n_events": 8
         },
         {
           "params": {
@@ -553,8 +589,8 @@
             "slow": 40,
             "signal_period": 7
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.35973854695220225,
+          "n_events": 12
         },
         {
           "params": {
@@ -562,8 +598,8 @@
             "slow": 40,
             "signal_period": 9
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.5326913885011564,
+          "n_events": 10
         },
         {
           "params": {
@@ -571,8 +607,8 @@
             "slow": 40,
             "signal_period": 12
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.9109996549574242,
+          "n_events": 8
         },
         {
           "params": {
@@ -580,8 +616,8 @@
             "slow": 20,
             "signal_period": 7
           },
-          "hit_rate": -0.614824017179009,
-          "n_events": 6
+          "hit_rate": -0.48441560260218114,
+          "n_events": 12
         },
         {
           "params": {
@@ -589,8 +625,8 @@
             "slow": 20,
             "signal_period": 9
           },
-          "hit_rate": -0.4342098475466812,
-          "n_events": 6
+          "hit_rate": -0.28979026963615595,
+          "n_events": 8
         },
         {
           "params": {
@@ -598,8 +634,8 @@
             "slow": 20,
             "signal_period": 12
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.056015307497775,
+          "n_events": 8
         },
         {
           "params": {
@@ -607,8 +643,8 @@
             "slow": 26,
             "signal_period": 7
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.12303404523434702,
+          "n_events": 10
         },
         {
           "params": {
@@ -616,8 +652,8 @@
             "slow": 26,
             "signal_period": 9
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.7081292858959393,
+          "n_events": 8
         },
         {
           "params": {
@@ -625,8 +661,8 @@
             "slow": 26,
             "signal_period": 12
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.1449536725276792,
+          "n_events": 8
         },
         {
           "params": {
@@ -634,8 +670,8 @@
             "slow": 40,
             "signal_period": 7
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.3940711048630863,
+          "n_events": 8
         },
         {
           "params": {
@@ -643,8 +679,8 @@
             "slow": 40,
             "signal_period": 9
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.1746276782104437,
+          "n_events": 8
         },
         {
           "params": {
@@ -652,40 +688,13 @@
             "slow": 40,
             "signal_period": 12
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.4027687139306624,
+          "n_events": 8
         },
         {
           "params": {
             "fast": 20,
             "slow": 20,
-            "signal_period": 7
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 20,
-            "slow": 20,
-            "signal_period": 9
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 20,
-            "slow": 20,
-            "signal_period": 12
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 20,
-            "slow": 26,
             "signal_period": 7
           },
           "hit_rate": 0.0,
@@ -694,7 +703,7 @@
         {
           "params": {
             "fast": 20,
-            "slow": 26,
+            "slow": 20,
             "signal_period": 9
           },
           "hit_rate": 0.0,
@@ -703,11 +712,38 @@
         {
           "params": {
             "fast": 20,
-            "slow": 26,
+            "slow": 20,
             "signal_period": 12
           },
           "hit_rate": 0.0,
           "n_events": 0
+        },
+        {
+          "params": {
+            "fast": 20,
+            "slow": 26,
+            "signal_period": 7
+          },
+          "hit_rate": -0.8267416566086081,
+          "n_events": 8
+        },
+        {
+          "params": {
+            "fast": 20,
+            "slow": 26,
+            "signal_period": 9
+          },
+          "hit_rate": -0.9081928917227602,
+          "n_events": 8
+        },
+        {
+          "params": {
+            "fast": 20,
+            "slow": 26,
+            "signal_period": 12
+          },
+          "hit_rate": -0.6204955231325804,
+          "n_events": 8
         },
         {
           "params": {
@@ -715,8 +751,8 @@
             "slow": 40,
             "signal_period": 7
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.3525675255579598,
+          "n_events": 10
         },
         {
           "params": {
@@ -724,8 +760,8 @@
             "slow": 40,
             "signal_period": 9
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.1392169114495044,
+          "n_events": 10
         },
         {
           "params": {
@@ -733,67 +769,67 @@
             "slow": 40,
             "signal_period": 12
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.21228505053009078,
+          "n_events": 8
         }
       ]
     },
     "vmacd_cross": {
       "signal_name": "vmacd_cross",
       "best_params": {
-        "fast": 5,
-        "slow": 50
+        "fast": 20,
+        "slow": 26
       },
-      "best_hit_rate": 0.0,
-      "n_events": 0,
+      "best_hit_rate": 0.3476158242696914,
+      "n_events": 5,
       "all_results": [
         {
           "params": {
             "fast": 5,
             "slow": 20
           },
-          "hit_rate": -0.49930536328567043,
-          "n_events": 7
+          "hit_rate": -0.7696786598674115,
+          "n_events": 16
         },
         {
           "params": {
             "fast": 5,
             "slow": 26
           },
-          "hit_rate": -0.7354573810953834,
-          "n_events": 5
+          "hit_rate": -0.6948303305896322,
+          "n_events": 18
         },
         {
           "params": {
             "fast": 5,
             "slow": 50
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.08624455721713692,
+          "n_events": 16
         },
         {
           "params": {
             "fast": 12,
             "slow": 20
           },
-          "hit_rate": -0.7354573810953834,
-          "n_events": 5
+          "hit_rate": -0.7877474868532908,
+          "n_events": 8
         },
         {
           "params": {
             "fast": 12,
             "slow": 26
           },
-          "hit_rate": -0.7354573810953834,
-          "n_events": 5
+          "hit_rate": 0.05000675622726769,
+          "n_events": 11
         },
         {
           "params": {
             "fast": 12,
             "slow": 50
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.10951084943099747,
+          "n_events": 6
         },
         {
           "params": {
@@ -808,130 +844,130 @@
             "fast": 20,
             "slow": 26
           },
-          "hit_rate": -0.5123224060049392,
-          "n_events": 3
+          "hit_rate": 0.3476158242696914,
+          "n_events": 5
         },
         {
           "params": {
             "fast": 20,
             "slow": 50
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.6080399967115643,
+          "n_events": 6
         }
       ]
     },
     "adx_trend": {
       "signal_name": "adx_trend",
       "best_params": {
-        "window": 14,
+        "window": 10,
         "trend_threshold": 30
       },
-      "best_hit_rate": 0.0,
-      "n_events": 15,
+      "best_hit_rate": 0.1989111215607714,
+      "n_events": 76,
       "all_results": [
         {
           "params": {
             "window": 10,
             "trend_threshold": 20
           },
-          "hit_rate": -0.3311257925680655,
-          "n_events": 21
+          "hit_rate": 0.04838027164135043,
+          "n_events": 111
         },
         {
           "params": {
             "window": 10,
             "trend_threshold": 25
           },
-          "hit_rate": -0.3546955012018664,
-          "n_events": 20
+          "hit_rate": 0.04841217501673961,
+          "n_events": 89
         },
         {
           "params": {
             "window": 10,
             "trend_threshold": 30
           },
-          "hit_rate": -1.3309671694764935,
-          "n_events": 17
+          "hit_rate": 0.1989111215607714,
+          "n_events": 76
         },
         {
           "params": {
             "window": 14,
             "trend_threshold": 20
           },
-          "hit_rate": -0.5798044033338168,
-          "n_events": 17
+          "hit_rate": 0.07863913876275358,
+          "n_events": 107
         },
         {
           "params": {
             "window": 14,
             "trend_threshold": 25
           },
-          "hit_rate": -0.5798044033338168,
-          "n_events": 17
+          "hit_rate": 0.1605907984143308,
+          "n_events": 86
         },
         {
           "params": {
             "window": 14,
             "trend_threshold": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 15
+          "hit_rate": 0.03259010305391011,
+          "n_events": 76
         },
         {
           "params": {
             "window": 20,
             "trend_threshold": 20
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.05248416213733812,
+          "n_events": 101
         },
         {
           "params": {
             "window": 20,
             "trend_threshold": 25
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.2895949817219023,
+          "n_events": 88
         },
         {
           "params": {
             "window": 20,
             "trend_threshold": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.19562604209743562,
+          "n_events": 83
         }
       ]
     },
     "dmi_cross": {
       "signal_name": "dmi_cross",
       "best_params": {
-        "window": 20
+        "window": 10
       },
-      "best_hit_rate": 0.0,
-      "n_events": 0,
+      "best_hit_rate": -0.21448272422889272,
+      "n_events": 19,
       "all_results": [
         {
           "params": {
             "window": 10
           },
-          "hit_rate": -0.18045945955753595,
-          "n_events": 8
+          "hit_rate": -0.21448272422889272,
+          "n_events": 19
         },
         {
           "params": {
             "window": 14
           },
-          "hit_rate": -0.31711746625331566,
-          "n_events": 6
+          "hit_rate": -0.6466628756087578,
+          "n_events": 13
         },
         {
           "params": {
             "window": 20
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.5918652315698991,
+          "n_events": 11
         }
       ]
     },
@@ -939,11 +975,11 @@
       "signal_name": "sar_reversal",
       "best_params": {
         "af_start": 0.01,
-        "af_increment": 0.01,
+        "af_increment": 0.02,
         "af_max": 0.15
       },
-      "best_hit_rate": 0.0,
-      "n_events": 0,
+      "best_hit_rate": 1.018567639257295,
+      "n_events": 1,
       "all_results": [
         {
           "params": {
@@ -978,8 +1014,8 @@
             "af_increment": 0.02,
             "af_max": 0.15
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -987,8 +1023,8 @@
             "af_increment": 0.02,
             "af_max": 0.2
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -996,8 +1032,8 @@
             "af_increment": 0.02,
             "af_max": 0.25
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1005,8 +1041,8 @@
             "af_increment": 0.03,
             "af_max": 0.15
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1014,8 +1050,8 @@
             "af_increment": 0.03,
             "af_max": 0.2
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1023,8 +1059,8 @@
             "af_increment": 0.03,
             "af_max": 0.25
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1032,8 +1068,8 @@
             "af_increment": 0.01,
             "af_max": 0.15
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1041,8 +1077,8 @@
             "af_increment": 0.01,
             "af_max": 0.2
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1050,8 +1086,8 @@
             "af_increment": 0.01,
             "af_max": 0.25
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1059,8 +1095,8 @@
             "af_increment": 0.02,
             "af_max": 0.15
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1068,8 +1104,8 @@
             "af_increment": 0.02,
             "af_max": 0.2
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1077,8 +1113,8 @@
             "af_increment": 0.02,
             "af_max": 0.25
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1086,8 +1122,8 @@
             "af_increment": 0.03,
             "af_max": 0.15
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1095,8 +1131,8 @@
             "af_increment": 0.03,
             "af_max": 0.2
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1104,8 +1140,8 @@
             "af_increment": 0.03,
             "af_max": 0.25
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1113,8 +1149,8 @@
             "af_increment": 0.01,
             "af_max": 0.15
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1122,8 +1158,8 @@
             "af_increment": 0.01,
             "af_max": 0.2
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1131,8 +1167,8 @@
             "af_increment": 0.01,
             "af_max": 0.25
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1140,8 +1176,8 @@
             "af_increment": 0.02,
             "af_max": 0.15
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1149,8 +1185,8 @@
             "af_increment": 0.02,
             "af_max": 0.2
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1158,8 +1194,8 @@
             "af_increment": 0.02,
             "af_max": 0.25
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1167,8 +1203,8 @@
             "af_increment": 0.03,
             "af_max": 0.15
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1176,8 +1212,8 @@
             "af_increment": 0.03,
             "af_max": 0.2
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         },
         {
           "params": {
@@ -1185,8 +1221,8 @@
             "af_increment": 0.03,
             "af_max": 0.25
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 1.018567639257295,
+          "n_events": 1
         }
       ]
     },
@@ -1194,82 +1230,82 @@
       "signal_name": "super_trend",
       "best_params": {
         "atr_window": 7,
-        "multiplier": 2.0
+        "multiplier": 4.0
       },
-      "best_hit_rate": 0.0,
-      "n_events": 0,
+      "best_hit_rate": 0.01704254550596862,
+      "n_events": 2,
       "all_results": [
         {
           "params": {
             "atr_window": 7,
             "multiplier": 2.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.132350540909576,
+          "n_events": 6
         },
         {
           "params": {
             "atr_window": 7,
             "multiplier": 3.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.021076303195158297,
+          "n_events": 4
         },
         {
           "params": {
             "atr_window": 7,
             "multiplier": 4.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.01704254550596862,
+          "n_events": 2
         },
         {
           "params": {
             "atr_window": 10,
             "multiplier": 2.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.10635990260156787,
+          "n_events": 6
         },
         {
           "params": {
             "atr_window": 10,
             "multiplier": 3.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.5962217287219407,
+          "n_events": 2
         },
         {
           "params": {
             "atr_window": 10,
             "multiplier": 4.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.2588212017061562,
+          "n_events": 2
         },
         {
           "params": {
             "atr_window": 14,
             "multiplier": 2.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.5261984367020911,
+          "n_events": 6
         },
         {
           "params": {
             "atr_window": 14,
             "multiplier": 3.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.9446152401768715,
+          "n_events": 2
         },
         {
           "params": {
             "atr_window": 14,
             "multiplier": 4.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.2588212017061562,
+          "n_events": 2
         }
       ]
     },
@@ -1277,11 +1313,11 @@
       "signal_name": "aroon_signal",
       "best_params": {
         "window": 25,
-        "upper": 70,
-        "lower": 20
+        "upper": 80,
+        "lower": 30
       },
-      "best_hit_rate": 0.0,
-      "n_events": 0,
+      "best_hit_rate": 0.28000800317245245,
+      "n_events": 22,
       "all_results": [
         {
           "params": {
@@ -1289,8 +1325,8 @@
             "upper": 70,
             "lower": 20
           },
-          "hit_rate": -0.20261695085628528,
-          "n_events": 4
+          "hit_rate": 0.029429847898378162,
+          "n_events": 23
         },
         {
           "params": {
@@ -1298,8 +1334,8 @@
             "upper": 70,
             "lower": 30
           },
-          "hit_rate": -0.2831924489335391,
-          "n_events": 6
+          "hit_rate": -0.14613821619125433,
+          "n_events": 41
         },
         {
           "params": {
@@ -1307,8 +1343,8 @@
             "upper": 80,
             "lower": 20
           },
-          "hit_rate": -0.24012590444501733,
-          "n_events": 3
+          "hit_rate": -0.2505748692468177,
+          "n_events": 17
         },
         {
           "params": {
@@ -1316,8 +1352,8 @@
             "upper": 80,
             "lower": 30
           },
-          "hit_rate": -0.1348864717334003,
-          "n_events": 4
+          "hit_rate": -0.26658432259511694,
+          "n_events": 29
         },
         {
           "params": {
@@ -1325,8 +1361,8 @@
             "upper": 70,
             "lower": 20
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.15455826412606732,
+          "n_events": 20
         },
         {
           "params": {
@@ -1334,8 +1370,8 @@
             "upper": 70,
             "lower": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.049645843699276444,
+          "n_events": 28
         },
         {
           "params": {
@@ -1343,8 +1379,8 @@
             "upper": 80,
             "lower": 20
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.06163773421947442,
+          "n_events": 15
         },
         {
           "params": {
@@ -1352,8 +1388,8 @@
             "upper": 80,
             "lower": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.28000800317245245,
+          "n_events": 22
         },
         {
           "params": {
@@ -1361,8 +1397,8 @@
             "upper": 70,
             "lower": 20
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.1519815948970903,
+          "n_events": 21
         },
         {
           "params": {
@@ -1370,8 +1406,8 @@
             "upper": 70,
             "lower": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.12512776045755167,
+          "n_events": 29
         },
         {
           "params": {
@@ -1379,8 +1415,8 @@
             "upper": 80,
             "lower": 20
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.2620524268771376,
+          "n_events": 18
         },
         {
           "params": {
@@ -1388,8 +1424,8 @@
             "upper": 80,
             "lower": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.06116484715708812,
+          "n_events": 24
         }
       ]
     },
@@ -1398,124 +1434,124 @@
       "best_params": {
         "window": 10
       },
-      "best_hit_rate": 0.3107653798528093,
-      "n_events": 4,
+      "best_hit_rate": -0.2636160074101071,
+      "n_events": 16,
       "all_results": [
         {
           "params": {
             "window": 10
           },
-          "hit_rate": 0.3107653798528093,
-          "n_events": 4
+          "hit_rate": -0.2636160074101071,
+          "n_events": 16
         },
         {
           "params": {
             "window": 20
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.7168857008901743,
+          "n_events": 19
         },
         {
           "params": {
             "window": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.36714963120090705,
+          "n_events": 10
         }
       ]
     },
     "trix_signal": {
       "signal_name": "trix_signal",
       "best_params": {
-        "window": 9,
-        "signal_period": 7
+        "window": 18,
+        "signal_period": 9
       },
-      "best_hit_rate": 1.5233014250753851,
-      "n_events": 4,
+      "best_hit_rate": 0.9296601673899959,
+      "n_events": 7,
       "all_results": [
         {
           "params": {
             "window": 9,
             "signal_period": 7
           },
-          "hit_rate": 1.5233014250753851,
-          "n_events": 4
+          "hit_rate": -0.0118084547764309,
+          "n_events": 9
         },
         {
           "params": {
             "window": 9,
             "signal_period": 9
           },
-          "hit_rate": 1.1909971291351602,
-          "n_events": 4
+          "hit_rate": -0.20059094434498684,
+          "n_events": 7
         },
         {
           "params": {
             "window": 9,
             "signal_period": 12
           },
-          "hit_rate": 0.9211289633264785,
-          "n_events": 4
+          "hit_rate": 0.14009763332138356,
+          "n_events": 7
         },
         {
           "params": {
             "window": 12,
             "signal_period": 7
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.2058285771011256,
+          "n_events": 7
         },
         {
           "params": {
             "window": 12,
             "signal_period": 9
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.09158133414628614,
+          "n_events": 7
         },
         {
           "params": {
             "window": 12,
             "signal_period": 12
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.13312422469499946,
+          "n_events": 7
         },
         {
           "params": {
             "window": 18,
             "signal_period": 7
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.38265738668153176,
+          "n_events": 7
         },
         {
           "params": {
             "window": 18,
             "signal_period": 9
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.9296601673899959,
+          "n_events": 7
         },
         {
           "params": {
             "window": 18,
             "signal_period": 12
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.5577672670210667,
+          "n_events": 7
         }
       ]
     },
     "ichimoku": {
       "signal_name": "ichimoku",
       "best_params": {
-        "tenkan": 7,
-        "kijun": 20,
+        "tenkan": 9,
+        "kijun": 26,
         "senkou": 42
       },
-      "best_hit_rate": 0.0,
-      "n_events": 0,
+      "best_hit_rate": 0.34038469635519975,
+      "n_events": 32,
       "all_results": [
         {
           "params": {
@@ -1523,8 +1559,8 @@
             "kijun": 20,
             "senkou": 42
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.2518684319724863,
+          "n_events": 28
         },
         {
           "params": {
@@ -1532,8 +1568,8 @@
             "kijun": 20,
             "senkou": 52
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.21132539561000194,
+          "n_events": 24
         },
         {
           "params": {
@@ -1541,8 +1577,8 @@
             "kijun": 20,
             "senkou": 62
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.5553795144525313,
+          "n_events": 17
         },
         {
           "params": {
@@ -1550,8 +1586,8 @@
             "kijun": 26,
             "senkou": 42
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.292238619667549,
+          "n_events": 30
         },
         {
           "params": {
@@ -1559,8 +1595,8 @@
             "kijun": 26,
             "senkou": 52
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.2053886349467513,
+          "n_events": 23
         },
         {
           "params": {
@@ -1568,8 +1604,8 @@
             "kijun": 26,
             "senkou": 62
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.022143522045143388,
+          "n_events": 16
         },
         {
           "params": {
@@ -1577,8 +1613,8 @@
             "kijun": 34,
             "senkou": 42
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.20857058151477864,
+          "n_events": 44
         },
         {
           "params": {
@@ -1586,8 +1622,8 @@
             "kijun": 34,
             "senkou": 52
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.11985122011401574,
+          "n_events": 36
         },
         {
           "params": {
@@ -1595,8 +1631,8 @@
             "kijun": 34,
             "senkou": 62
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.06682769434171112,
+          "n_events": 26
         },
         {
           "params": {
@@ -1604,8 +1640,8 @@
             "kijun": 20,
             "senkou": 42
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.24409123579603875,
+          "n_events": 25
         },
         {
           "params": {
@@ -1613,8 +1649,8 @@
             "kijun": 20,
             "senkou": 52
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.3416994807611185,
+          "n_events": 20
         },
         {
           "params": {
@@ -1622,8 +1658,8 @@
             "kijun": 20,
             "senkou": 62
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.5277493304040423,
+          "n_events": 15
         },
         {
           "params": {
@@ -1631,8 +1667,8 @@
             "kijun": 26,
             "senkou": 42
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.34038469635519975,
+          "n_events": 32
         },
         {
           "params": {
@@ -1640,8 +1676,8 @@
             "kijun": 26,
             "senkou": 52
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.17236979067517624,
+          "n_events": 24
         },
         {
           "params": {
@@ -1649,8 +1685,8 @@
             "kijun": 26,
             "senkou": 62
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.1377471136701231,
+          "n_events": 18
         },
         {
           "params": {
@@ -1658,8 +1694,8 @@
             "kijun": 34,
             "senkou": 42
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.24831998545801182,
+          "n_events": 42
         },
         {
           "params": {
@@ -1667,8 +1703,8 @@
             "kijun": 34,
             "senkou": 52
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.08650795169029793,
+          "n_events": 33
         },
         {
           "params": {
@@ -1676,8 +1712,8 @@
             "kijun": 34,
             "senkou": 62
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.020216093762427206,
+          "n_events": 24
         },
         {
           "params": {
@@ -1685,8 +1721,8 @@
             "kijun": 20,
             "senkou": 42
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.040072257731810015,
+          "n_events": 27
         },
         {
           "params": {
@@ -1694,8 +1730,8 @@
             "kijun": 20,
             "senkou": 52
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.41249401399584373,
+          "n_events": 19
         },
         {
           "params": {
@@ -1703,8 +1739,8 @@
             "kijun": 20,
             "senkou": 62
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.3984145106654131,
+          "n_events": 17
         },
         {
           "params": {
@@ -1712,8 +1748,8 @@
             "kijun": 26,
             "senkou": 42
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.3070114515271478,
+          "n_events": 33
         },
         {
           "params": {
@@ -1721,8 +1757,8 @@
             "kijun": 26,
             "senkou": 52
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.13503770372934865,
+          "n_events": 25
         },
         {
           "params": {
@@ -1730,8 +1766,8 @@
             "kijun": 26,
             "senkou": 62
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.09044819279430011,
+          "n_events": 19
         },
         {
           "params": {
@@ -1739,8 +1775,8 @@
             "kijun": 34,
             "senkou": 42
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.31408497375721633,
+          "n_events": 40
         },
         {
           "params": {
@@ -1748,8 +1784,8 @@
             "kijun": 34,
             "senkou": 52
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.16092651505909636,
+          "n_events": 31
         },
         {
           "params": {
@@ -1757,134 +1793,134 @@
             "kijun": 34,
             "senkou": 62
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.07494424139790469,
+          "n_events": 22
         }
       ]
     },
     "breakout": {
       "signal_name": "breakout",
       "best_params": {
-        "window": 20
+        "window": 10
       },
-      "best_hit_rate": 0.7029876977152849,
-      "n_events": 1,
+      "best_hit_rate": -0.15342654735823624,
+      "n_events": 18,
       "all_results": [
         {
           "params": {
             "window": 10
           },
-          "hit_rate": -0.3139897358806043,
-          "n_events": 2
+          "hit_rate": -0.15342654735823624,
+          "n_events": 18
         },
         {
           "params": {
             "window": 20
           },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
+          "hit_rate": -0.5029612017228413,
+          "n_events": 10
         },
         {
           "params": {
             "window": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.35829002933488613,
+          "n_events": 7
         }
       ]
     },
     "boll_breakout": {
       "signal_name": "boll_breakout",
       "best_params": {
-        "window": 10,
-        "num_std": 2.0
+        "window": 30,
+        "num_std": 1.5
       },
-      "best_hit_rate": 0.7029876977152849,
-      "n_events": 1,
+      "best_hit_rate": -0.013920187143256898,
+      "n_events": 24,
       "all_results": [
         {
           "params": {
             "window": 10,
             "num_std": 1.5
           },
-          "hit_rate": 0.2870701507374812,
-          "n_events": 4
+          "hit_rate": -0.28973073951371103,
+          "n_events": 24
         },
         {
           "params": {
             "window": 10,
             "num_std": 2.0
           },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
+          "hit_rate": -0.7419307798196972,
+          "n_events": 5
         },
         {
           "params": {
             "window": 10,
             "num_std": 2.5
           },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 20,
-            "num_std": 1.5
-          },
-          "hit_rate": 0.3220437468242336,
-          "n_events": 4
-        },
-        {
-          "params": {
-            "window": 20,
-            "num_std": 2.0
-          },
-          "hit_rate": 0.3220437468242336,
-          "n_events": 3
-        },
-        {
-          "params": {
-            "window": 20,
-            "num_std": 2.5
-          },
-          "hit_rate": 0.6132739535696818,
+          "hit_rate": -0.7162100196634047,
           "n_events": 2
         },
         {
           "params": {
+            "window": 20,
+            "num_std": 1.5
+          },
+          "hit_rate": -0.5371558352663659,
+          "n_events": 23
+        },
+        {
+          "params": {
+            "window": 20,
+            "num_std": 2.0
+          },
+          "hit_rate": -0.18452113083071234,
+          "n_events": 7
+        },
+        {
+          "params": {
+            "window": 20,
+            "num_std": 2.5
+          },
+          "hit_rate": -0.3809628097155848,
+          "n_events": 4
+        },
+        {
+          "params": {
             "window": 30,
             "num_std": 1.5
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.013920187143256898,
+          "n_events": 24
         },
         {
           "params": {
             "window": 30,
             "num_std": 2.0
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.05082547303456216,
+          "n_events": 12
         },
         {
           "params": {
             "window": 30,
             "num_std": 2.5
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.3910428796745108,
+          "n_events": 4
         }
       ]
     },
     "volume_breakout": {
       "signal_name": "volume_breakout",
       "best_params": {
-        "window": 10,
+        "window": 30,
         "multiplier": 1.5,
         "direction": "both"
       },
-      "best_hit_rate": 0.7344244837740588,
-      "n_events": 5,
+      "best_hit_rate": 0.2450190012952859,
+      "n_events": 31,
       "all_results": [
         {
           "params": {
@@ -1892,53 +1928,53 @@
             "multiplier": 1.5,
             "direction": "both"
           },
-          "hit_rate": 0.7344244837740588,
+          "hit_rate": -0.03938059457692098,
+          "n_events": 19
+        },
+        {
+          "params": {
+            "window": 10,
+            "multiplier": 1.5,
+            "direction": "surge"
+          },
+          "hit_rate": -0.832319610022417,
+          "n_events": 11
+        },
+        {
+          "params": {
+            "window": 10,
+            "multiplier": 2.0,
+            "direction": "both"
+          },
+          "hit_rate": -1.2327434063514553,
           "n_events": 5
         },
         {
           "params": {
             "window": 10,
-            "multiplier": 1.5,
+            "multiplier": 2.0,
             "direction": "surge"
           },
-          "hit_rate": 0.6132739535696818,
+          "hit_rate": -1.2327434063514553,
+          "n_events": 5
+        },
+        {
+          "params": {
+            "window": 10,
+            "multiplier": 3.0,
+            "direction": "both"
+          },
+          "hit_rate": -0.7162100196634047,
           "n_events": 2
         },
         {
           "params": {
             "window": 10,
-            "multiplier": 2.0,
-            "direction": "both"
-          },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
-        },
-        {
-          "params": {
-            "window": 10,
-            "multiplier": 2.0,
-            "direction": "surge"
-          },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
-        },
-        {
-          "params": {
-            "window": 10,
-            "multiplier": 3.0,
-            "direction": "both"
-          },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
-        },
-        {
-          "params": {
-            "window": 10,
             "multiplier": 3.0,
             "direction": "surge"
           },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
+          "hit_rate": -0.7162100196634047,
+          "n_events": 2
         },
         {
           "params": {
@@ -1946,138 +1982,138 @@
             "multiplier": 1.5,
             "direction": "both"
           },
-          "hit_rate": 0.3220437468242336,
+          "hit_rate": 0.14488089784630864,
+          "n_events": 30
+        },
+        {
+          "params": {
+            "window": 20,
+            "multiplier": 1.5,
+            "direction": "surge"
+          },
+          "hit_rate": -0.9325267527631083,
+          "n_events": 15
+        },
+        {
+          "params": {
+            "window": 20,
+            "multiplier": 2.0,
+            "direction": "both"
+          },
+          "hit_rate": -0.795401277392016,
+          "n_events": 6
+        },
+        {
+          "params": {
+            "window": 20,
+            "multiplier": 2.0,
+            "direction": "surge"
+          },
+          "hit_rate": -0.795401277392016,
+          "n_events": 6
+        },
+        {
+          "params": {
+            "window": 20,
+            "multiplier": 3.0,
+            "direction": "both"
+          },
+          "hit_rate": -0.7162100196634047,
+          "n_events": 2
+        },
+        {
+          "params": {
+            "window": 20,
+            "multiplier": 3.0,
+            "direction": "surge"
+          },
+          "hit_rate": -0.7162100196634047,
+          "n_events": 2
+        },
+        {
+          "params": {
+            "window": 30,
+            "multiplier": 1.5,
+            "direction": "both"
+          },
+          "hit_rate": 0.2450190012952859,
+          "n_events": 31
+        },
+        {
+          "params": {
+            "window": 30,
+            "multiplier": 1.5,
+            "direction": "surge"
+          },
+          "hit_rate": -0.8535640992895471,
+          "n_events": 16
+        },
+        {
+          "params": {
+            "window": 30,
+            "multiplier": 2.0,
+            "direction": "both"
+          },
+          "hit_rate": -0.4737620939067647,
+          "n_events": 7
+        },
+        {
+          "params": {
+            "window": 30,
+            "multiplier": 2.0,
+            "direction": "surge"
+          },
+          "hit_rate": -0.6915188008747908,
+          "n_events": 6
+        },
+        {
+          "params": {
+            "window": 30,
+            "multiplier": 3.0,
+            "direction": "both"
+          },
+          "hit_rate": -0.7840793113219502,
           "n_events": 3
         },
         {
           "params": {
-            "window": 20,
-            "multiplier": 1.5,
+            "window": 30,
+            "multiplier": 3.0,
             "direction": "surge"
           },
-          "hit_rate": 0.3220437468242336,
+          "hit_rate": -0.7840793113219502,
           "n_events": 3
-        },
-        {
-          "params": {
-            "window": 20,
-            "multiplier": 2.0,
-            "direction": "both"
-          },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
-        },
-        {
-          "params": {
-            "window": 20,
-            "multiplier": 2.0,
-            "direction": "surge"
-          },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
-        },
-        {
-          "params": {
-            "window": 20,
-            "multiplier": 3.0,
-            "direction": "both"
-          },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
-        },
-        {
-          "params": {
-            "window": 20,
-            "multiplier": 3.0,
-            "direction": "surge"
-          },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
-        },
-        {
-          "params": {
-            "window": 30,
-            "multiplier": 1.5,
-            "direction": "both"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 30,
-            "multiplier": 1.5,
-            "direction": "surge"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 30,
-            "multiplier": 2.0,
-            "direction": "both"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 30,
-            "multiplier": 2.0,
-            "direction": "surge"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 30,
-            "multiplier": 3.0,
-            "direction": "both"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 30,
-            "multiplier": 3.0,
-            "direction": "surge"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
         }
       ]
     },
     "new_high_low": {
       "signal_name": "new_high_low",
       "best_params": {
-        "window": 20
+        "window": 10
       },
-      "best_hit_rate": 0.7029876977152849,
-      "n_events": 1,
+      "best_hit_rate": -0.15342654735823624,
+      "n_events": 18,
       "all_results": [
         {
           "params": {
             "window": 10
           },
-          "hit_rate": -0.3139897358806043,
-          "n_events": 2
+          "hit_rate": -0.15342654735823624,
+          "n_events": 18
         },
         {
           "params": {
             "window": 20
           },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
+          "hit_rate": -0.5029612017228413,
+          "n_events": 10
         },
         {
           "params": {
             "window": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.35829002933488613,
+          "n_events": 7
         }
       ]
     },
@@ -2094,11 +2130,11 @@
     "rsi_signal": {
       "signal_name": "rsi_signal",
       "best_params": {
-        "window": 14,
-        "overbought": 70,
+        "window": 20,
+        "overbought": 80,
         "oversold": 20
       },
-      "best_hit_rate": 0.9033423667569984,
+      "best_hit_rate": 2.0258670024035696,
       "n_events": 1,
       "all_results": [
         {
@@ -2107,8 +2143,8 @@
             "overbought": 70,
             "oversold": 20
           },
-          "hit_rate": 0.22386103465355153,
-          "n_events": 7
+          "hit_rate": 0.0425932145911872,
+          "n_events": 39
         },
         {
           "params": {
@@ -2116,8 +2152,8 @@
             "overbought": 70,
             "oversold": 30
           },
-          "hit_rate": 0.19066444629981666,
-          "n_events": 9
+          "hit_rate": 0.03896384517717837,
+          "n_events": 54
         },
         {
           "params": {
@@ -2125,8 +2161,8 @@
             "overbought": 80,
             "oversold": 20
           },
-          "hit_rate": 0.22386103465355153,
-          "n_events": 7
+          "hit_rate": 0.1419336823210993,
+          "n_events": 22
         },
         {
           "params": {
@@ -2134,8 +2170,8 @@
             "overbought": 80,
             "oversold": 30
           },
-          "hit_rate": 0.19066444629981666,
-          "n_events": 9
+          "hit_rate": 0.09636360220474369,
+          "n_events": 37
         },
         {
           "params": {
@@ -2143,83 +2179,83 @@
             "overbought": 70,
             "oversold": 20
           },
-          "hit_rate": 0.9033423667569984,
+          "hit_rate": -0.60374660125475,
+          "n_events": 12
+        },
+        {
+          "params": {
+            "window": 14,
+            "overbought": 70,
+            "oversold": 30
+          },
+          "hit_rate": -0.5095176635757296,
+          "n_events": 18
+        },
+        {
+          "params": {
+            "window": 14,
+            "overbought": 80,
+            "oversold": 20
+          },
+          "hit_rate": -0.21003452576956239,
+          "n_events": 5
+        },
+        {
+          "params": {
+            "window": 14,
+            "overbought": 80,
+            "oversold": 30
+          },
+          "hit_rate": -0.27059375983217676,
+          "n_events": 11
+        },
+        {
+          "params": {
+            "window": 20,
+            "overbought": 70,
+            "oversold": 20
+          },
+          "hit_rate": -0.7699918404748773,
+          "n_events": 5
+        },
+        {
+          "params": {
+            "window": 20,
+            "overbought": 70,
+            "oversold": 30
+          },
+          "hit_rate": -0.5634658253497636,
+          "n_events": 12
+        },
+        {
+          "params": {
+            "window": 20,
+            "overbought": 80,
+            "oversold": 20
+          },
+          "hit_rate": 2.0258670024035696,
           "n_events": 1
         },
         {
           "params": {
-            "window": 14,
-            "overbought": 70,
-            "oversold": 30
-          },
-          "hit_rate": 0.9033423667569984,
-          "n_events": 1
-        },
-        {
-          "params": {
-            "window": 14,
-            "overbought": 80,
-            "oversold": 20
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 14,
-            "overbought": 80,
-            "oversold": 30
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 20,
-            "overbought": 70,
-            "oversold": 20
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 20,
-            "overbought": 70,
-            "oversold": 30
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "window": 20,
-            "overbought": 80,
-            "oversold": 20
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
             "window": 20,
             "overbought": 80,
             "oversold": 30
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.11072046242740075,
+          "n_events": 8
         }
       ]
     },
     "bias_extreme": {
       "signal_name": "bias_extreme",
       "best_params": {
-        "window": 5,
-        "overbought": 5,
+        "window": 10,
+        "overbought": 8,
         "oversold": -5
       },
-      "best_hit_rate": 0.0,
-      "n_events": 0,
+      "best_hit_rate": 0.8780343902282809,
+      "n_events": 3,
       "all_results": [
         {
           "params": {
@@ -2227,8 +2263,8 @@
             "overbought": 5,
             "oversold": -5
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.6324000413265982,
+          "n_events": 1
         },
         {
           "params": {
@@ -2236,8 +2272,8 @@
             "overbought": 5,
             "oversold": -8
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.6324000413265982,
+          "n_events": 1
         },
         {
           "params": {
@@ -2263,8 +2299,8 @@
             "overbought": 5,
             "oversold": -5
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.6525601812444501,
+          "n_events": 2
         },
         {
           "params": {
@@ -2272,8 +2308,8 @@
             "overbought": 5,
             "oversold": -8
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.6525601812444501,
+          "n_events": 2
         },
         {
           "params": {
@@ -2299,8 +2335,8 @@
             "overbought": 5,
             "oversold": -5
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.19869358349190147,
+          "n_events": 7
         },
         {
           "params": {
@@ -2308,8 +2344,8 @@
             "overbought": 5,
             "oversold": -8
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.0062395637820383,
+          "n_events": 4
         },
         {
           "params": {
@@ -2317,8 +2353,8 @@
             "overbought": 8,
             "oversold": -5
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.8780343902282809,
+          "n_events": 3
         },
         {
           "params": {
@@ -2334,12 +2370,12 @@
     "kdj_signal": {
       "signal_name": "kdj_signal",
       "best_params": {
-        "n": 9,
+        "n": 14,
         "overbought": 80,
         "oversold": 15
       },
-      "best_hit_rate": 0.1773629242298791,
-      "n_events": 5,
+      "best_hit_rate": 0.26652829008548934,
+      "n_events": 30,
       "all_results": [
         {
           "params": {
@@ -2347,8 +2383,8 @@
             "overbought": 80,
             "oversold": 15
           },
-          "hit_rate": -0.1571270403147751,
-          "n_events": 9
+          "hit_rate": 0.14548072625197458,
+          "n_events": 44
         },
         {
           "params": {
@@ -2356,8 +2392,8 @@
             "overbought": 80,
             "oversold": 20
           },
-          "hit_rate": -0.1571270403147751,
-          "n_events": 9
+          "hit_rate": 0.14548072625197458,
+          "n_events": 44
         },
         {
           "params": {
@@ -2365,8 +2401,8 @@
             "overbought": 85,
             "oversold": 15
           },
-          "hit_rate": -0.1571270403147751,
-          "n_events": 9
+          "hit_rate": 0.14548072625197458,
+          "n_events": 44
         },
         {
           "params": {
@@ -2374,8 +2410,8 @@
             "overbought": 85,
             "oversold": 20
           },
-          "hit_rate": -0.1571270403147751,
-          "n_events": 9
+          "hit_rate": 0.14548072625197458,
+          "n_events": 44
         },
         {
           "params": {
@@ -2383,8 +2419,8 @@
             "overbought": 80,
             "oversold": 15
           },
-          "hit_rate": 0.1773629242298791,
-          "n_events": 5
+          "hit_rate": -0.09174020622620184,
+          "n_events": 30
         },
         {
           "params": {
@@ -2392,8 +2428,8 @@
             "overbought": 80,
             "oversold": 20
           },
-          "hit_rate": 0.1773629242298791,
-          "n_events": 5
+          "hit_rate": -0.09174020622620181,
+          "n_events": 30
         },
         {
           "params": {
@@ -2401,8 +2437,8 @@
             "overbought": 85,
             "oversold": 15
           },
-          "hit_rate": 0.1773629242298791,
-          "n_events": 5
+          "hit_rate": -0.09174020622620184,
+          "n_events": 30
         },
         {
           "params": {
@@ -2410,8 +2446,8 @@
             "overbought": 85,
             "oversold": 20
           },
-          "hit_rate": 0.1773629242298791,
-          "n_events": 5
+          "hit_rate": -0.09174020622620184,
+          "n_events": 30
         },
         {
           "params": {
@@ -2419,8 +2455,8 @@
             "overbought": 80,
             "oversold": 15
           },
-          "hit_rate": 0.13365757585893923,
-          "n_events": 5
+          "hit_rate": 0.26652829008548934,
+          "n_events": 30
         },
         {
           "params": {
@@ -2428,8 +2464,8 @@
             "overbought": 80,
             "oversold": 20
           },
-          "hit_rate": 0.13365757585893923,
-          "n_events": 5
+          "hit_rate": 0.2665282900854893,
+          "n_events": 30
         },
         {
           "params": {
@@ -2437,8 +2473,8 @@
             "overbought": 85,
             "oversold": 15
           },
-          "hit_rate": 0.13365757585893923,
-          "n_events": 5
+          "hit_rate": 0.26652829008548934,
+          "n_events": 30
         },
         {
           "params": {
@@ -2446,8 +2482,8 @@
             "overbought": 85,
             "oversold": 20
           },
-          "hit_rate": 0.13365757585893923,
-          "n_events": 5
+          "hit_rate": 0.2665282900854893,
+          "n_events": 30
         }
       ]
     },
@@ -2456,10 +2492,10 @@
       "best_params": {
         "window": 20,
         "overbought": 100,
-        "oversold": -100
+        "oversold": -150
       },
-      "best_hit_rate": 1.1051691737545415,
-      "n_events": 5,
+      "best_hit_rate": 0.21124035932975913,
+      "n_events": 27,
       "all_results": [
         {
           "params": {
@@ -2467,8 +2503,8 @@
             "overbought": 100,
             "oversold": -100
           },
-          "hit_rate": 0.05653473332450504,
-          "n_events": 9
+          "hit_rate": -0.08600027780617388,
+          "n_events": 42
         },
         {
           "params": {
@@ -2476,8 +2512,8 @@
             "overbought": 100,
             "oversold": -150
           },
-          "hit_rate": -0.0912089822509482,
-          "n_events": 5
+          "hit_rate": -0.15101133036923328,
+          "n_events": 26
         },
         {
           "params": {
@@ -2485,8 +2521,8 @@
             "overbought": 150,
             "oversold": -100
           },
-          "hit_rate": 0.3040202986630236,
-          "n_events": 5
+          "hit_rate": -0.02594295198880893,
+          "n_events": 32
         },
         {
           "params": {
@@ -2494,8 +2530,8 @@
             "overbought": 150,
             "oversold": -150
           },
-          "hit_rate": 0.7029876977152849,
-          "n_events": 1
+          "hit_rate": -0.07152858658641542,
+          "n_events": 16
         },
         {
           "params": {
@@ -2503,8 +2539,8 @@
             "overbought": 100,
             "oversold": -100
           },
-          "hit_rate": 0.6833796976995489,
-          "n_events": 8
+          "hit_rate": -0.24047983859071592,
+          "n_events": 40
         },
         {
           "params": {
@@ -2512,8 +2548,8 @@
             "overbought": 100,
             "oversold": -150
           },
-          "hit_rate": 0.3220437468242336,
-          "n_events": 4
+          "hit_rate": -0.04616919506982696,
+          "n_events": 27
         },
         {
           "params": {
@@ -2521,8 +2557,8 @@
             "overbought": 150,
             "oversold": -100
           },
-          "hit_rate": 0.6833796976995489,
-          "n_events": 7
+          "hit_rate": -0.2950712104830187,
+          "n_events": 29
         },
         {
           "params": {
@@ -2530,8 +2566,8 @@
             "overbought": 150,
             "oversold": -150
           },
-          "hit_rate": 0.3220437468242336,
-          "n_events": 3
+          "hit_rate": -0.011527489204014862,
+          "n_events": 16
         },
         {
           "params": {
@@ -2539,8 +2575,8 @@
             "overbought": 100,
             "oversold": -100
           },
-          "hit_rate": 1.1051691737545415,
-          "n_events": 5
+          "hit_rate": 0.20985358238255056,
+          "n_events": 38
         },
         {
           "params": {
@@ -2548,8 +2584,8 @@
             "overbought": 100,
             "oversold": -150
           },
-          "hit_rate": 0.3220437468242336,
-          "n_events": 4
+          "hit_rate": 0.21124035932975913,
+          "n_events": 27
         },
         {
           "params": {
@@ -2557,8 +2593,8 @@
             "overbought": 150,
             "oversold": -100
           },
-          "hit_rate": 1.1051691737545415,
-          "n_events": 5
+          "hit_rate": -0.09732781475793337,
+          "n_events": 26
         },
         {
           "params": {
@@ -2566,20 +2602,20 @@
             "overbought": 150,
             "oversold": -150
           },
-          "hit_rate": 0.3220437468242336,
-          "n_events": 4
+          "hit_rate": -0.32009797415597957,
+          "n_events": 15
         }
       ]
     },
     "wr_signal": {
       "signal_name": "wr_signal",
       "best_params": {
-        "window": 14,
-        "overbought": -20,
+        "window": 20,
+        "overbought": -10,
         "oversold": -80
       },
-      "best_hit_rate": 0.22485637798894953,
-      "n_events": 5,
+      "best_hit_rate": 0.3630732788152898,
+      "n_events": 17,
       "all_results": [
         {
           "params": {
@@ -2587,8 +2623,8 @@
             "overbought": -10,
             "oversold": -80
           },
-          "hit_rate": -0.024652249647507302,
-          "n_events": 6
+          "hit_rate": 0.016103818369027356,
+          "n_events": 41
         },
         {
           "params": {
@@ -2596,8 +2632,8 @@
             "overbought": -10,
             "oversold": -90
           },
-          "hit_rate": -0.06601257207245359,
-          "n_events": 5
+          "hit_rate": -0.009049800745304508,
+          "n_events": 26
         },
         {
           "params": {
@@ -2605,8 +2641,8 @@
             "overbought": -20,
             "oversold": -80
           },
-          "hit_rate": 0.07526816789876434,
-          "n_events": 11
+          "hit_rate": 0.05432471260399478,
+          "n_events": 51
         },
         {
           "params": {
@@ -2614,8 +2650,8 @@
             "overbought": -20,
             "oversold": -90
           },
-          "hit_rate": 0.0633924796122688,
-          "n_events": 10
+          "hit_rate": 0.05102189100168687,
+          "n_events": 36
         },
         {
           "params": {
@@ -2623,8 +2659,8 @@
             "overbought": -10,
             "oversold": -80
           },
-          "hit_rate": 0.12528843417723978,
-          "n_events": 3
+          "hit_rate": 0.030116401686798116,
+          "n_events": 23
         },
         {
           "params": {
@@ -2632,8 +2668,8 @@
             "overbought": -10,
             "oversold": -90
           },
-          "hit_rate": -0.03913365209471942,
-          "n_events": 2
+          "hit_rate": -0.13895726476626483,
+          "n_events": 19
         },
         {
           "params": {
@@ -2641,8 +2677,8 @@
             "overbought": -20,
             "oversold": -80
           },
-          "hit_rate": 0.22485637798894953,
-          "n_events": 5
+          "hit_rate": -0.03061117482395467,
+          "n_events": 31
         },
         {
           "params": {
@@ -2650,8 +2686,8 @@
             "overbought": -20,
             "oversold": -90
           },
-          "hit_rate": 0.14843096841154665,
-          "n_events": 4
+          "hit_rate": -0.1585856181073328,
+          "n_events": 27
         },
         {
           "params": {
@@ -2659,8 +2695,8 @@
             "overbought": -10,
             "oversold": -80
           },
-          "hit_rate": -0.26041666666666297,
-          "n_events": 1
+          "hit_rate": 0.3630732788152898,
+          "n_events": 17
         },
         {
           "params": {
@@ -2668,8 +2704,8 @@
             "overbought": -10,
             "oversold": -90
           },
-          "hit_rate": -0.26041666666666297,
-          "n_events": 1
+          "hit_rate": -0.36322414119477436,
+          "n_events": 13
         },
         {
           "params": {
@@ -2677,8 +2713,8 @@
             "overbought": -20,
             "oversold": -80
           },
-          "hit_rate": 0.1315717713787079,
-          "n_events": 3
+          "hit_rate": 0.2701841458526477,
+          "n_events": 27
         },
         {
           "params": {
@@ -2686,8 +2722,8 @@
             "overbought": -20,
             "oversold": -90
           },
-          "hit_rate": 0.1315717713787079,
-          "n_events": 3
+          "hit_rate": -0.15648641901610888,
+          "n_events": 23
         }
       ]
     },
@@ -2724,11 +2760,11 @@
     "golden_cross": {
       "signal_name": "golden_cross",
       "best_params": {
-        "fast": 5,
-        "slow": 20,
+        "fast": 15,
+        "slow": 50,
         "ma_type": "sma"
       },
-      "best_hit_rate": 0.5235602094240788,
+      "best_hit_rate": 4.96638908397713,
       "n_events": 1,
       "all_results": [
         {
@@ -2737,53 +2773,53 @@
             "slow": 20,
             "ma_type": "sma"
           },
-          "hit_rate": 0.5235602094240788,
+          "hit_rate": -1.210645863630792,
+          "n_events": 6
+        },
+        {
+          "params": {
+            "fast": 5,
+            "slow": 20,
+            "ma_type": "ema"
+          },
+          "hit_rate": -0.831169458065582,
+          "n_events": 6
+        },
+        {
+          "params": {
+            "fast": 5,
+            "slow": 30,
+            "ma_type": "sma"
+          },
+          "hit_rate": 0.08609643177459232,
+          "n_events": 3
+        },
+        {
+          "params": {
+            "fast": 5,
+            "slow": 30,
+            "ma_type": "ema"
+          },
+          "hit_rate": -0.6237735357201579,
+          "n_events": 5
+        },
+        {
+          "params": {
+            "fast": 5,
+            "slow": 50,
+            "ma_type": "sma"
+          },
+          "hit_rate": -0.8997565364666005,
           "n_events": 1
         },
         {
           "params": {
             "fast": 5,
-            "slow": 20,
-            "ma_type": "ema"
-          },
-          "hit_rate": 0.35149384885764245,
-          "n_events": 2
-        },
-        {
-          "params": {
-            "fast": 5,
-            "slow": 30,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 5,
-            "slow": 30,
-            "ma_type": "ema"
-          },
-          "hit_rate": 0.35149384885764245,
-          "n_events": 2
-        },
-        {
-          "params": {
-            "fast": 5,
-            "slow": 50,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 5,
             "slow": 50,
             "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.1105754639106199,
+          "n_events": 4
         },
         {
           "params": {
@@ -2791,53 +2827,53 @@
             "slow": 20,
             "ma_type": "sma"
           },
-          "hit_rate": -0.26041666666666297,
+          "hit_rate": -0.8468563782783795,
+          "n_events": 4
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 20,
+            "ma_type": "ema"
+          },
+          "hit_rate": -0.3707426649246348,
+          "n_events": 5
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 30,
+            "ma_type": "sma"
+          },
+          "hit_rate": -0.6184986439020934,
+          "n_events": 4
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 30,
+            "ma_type": "ema"
+          },
+          "hit_rate": -0.227872457159789,
+          "n_events": 4
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 50,
+            "ma_type": "sma"
+          },
+          "hit_rate": -0.12094335819391455,
           "n_events": 1
         },
         {
           "params": {
             "fast": 10,
-            "slow": 20,
-            "ma_type": "ema"
-          },
-          "hit_rate": 0.35149384885764245,
-          "n_events": 2
-        },
-        {
-          "params": {
-            "fast": 10,
-            "slow": 30,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 10,
-            "slow": 30,
-            "ma_type": "ema"
-          },
-          "hit_rate": 0.35149384885764245,
-          "n_events": 2
-        },
-        {
-          "params": {
-            "fast": 10,
-            "slow": 50,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 10,
             "slow": 50,
             "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.6467544899561445,
+          "n_events": 4
         },
         {
           "params": {
@@ -2845,8 +2881,8 @@
             "slow": 20,
             "ma_type": "sma"
           },
-          "hit_rate": 0.0,
-          "n_events": 1
+          "hit_rate": -0.31780495089668004,
+          "n_events": 4
         },
         {
           "params": {
@@ -2854,44 +2890,44 @@
             "slow": 20,
             "ma_type": "ema"
           },
-          "hit_rate": 0.35149384885764245,
+          "hit_rate": -0.8067800036201056,
+          "n_events": 4
+        },
+        {
+          "params": {
+            "fast": 15,
+            "slow": 30,
+            "ma_type": "sma"
+          },
+          "hit_rate": -0.37170811220765265,
           "n_events": 2
         },
         {
           "params": {
             "fast": 15,
             "slow": 30,
-            "ma_type": "sma"
+            "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.8115084965433061,
+          "n_events": 4
         },
         {
           "params": {
             "fast": 15,
-            "slow": 30,
-            "ma_type": "ema"
+            "slow": 50,
+            "ma_type": "sma"
           },
-          "hit_rate": 0.0,
+          "hit_rate": 4.96638908397713,
           "n_events": 1
         },
         {
           "params": {
             "fast": 15,
             "slow": 50,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 15,
-            "slow": 50,
             "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": 0.641680492892871,
+          "n_events": 3
         }
       ]
     },
@@ -2899,10 +2935,10 @@
       "signal_name": "death_cross",
       "best_params": {
         "fast": 15,
-        "slow": 20,
+        "slow": 50,
         "ma_type": "sma"
       },
-      "best_hit_rate": 3.4545454545454657,
+      "best_hit_rate": 1.6664851323385355,
       "n_events": 1,
       "all_results": [
         {
@@ -2911,53 +2947,53 @@
             "slow": 20,
             "ma_type": "sma"
           },
-          "hit_rate": 0.18214936247722413,
+          "hit_rate": 0.6287687187393831,
+          "n_events": 5
+        },
+        {
+          "params": {
+            "fast": 5,
+            "slow": 20,
+            "ma_type": "ema"
+          },
+          "hit_rate": 0.3979585881148995,
+          "n_events": 6
+        },
+        {
+          "params": {
+            "fast": 5,
+            "slow": 30,
+            "ma_type": "sma"
+          },
+          "hit_rate": 0.8300022813565936,
+          "n_events": 3
+        },
+        {
+          "params": {
+            "fast": 5,
+            "slow": 30,
+            "ma_type": "ema"
+          },
+          "hit_rate": 0.6861965042060159,
+          "n_events": 4
+        },
+        {
+          "params": {
+            "fast": 5,
+            "slow": 50,
+            "ma_type": "sma"
+          },
+          "hit_rate": -1.507433205114883,
           "n_events": 1
         },
         {
           "params": {
             "fast": 5,
-            "slow": 20,
-            "ma_type": "ema"
-          },
-          "hit_rate": -1.394533489606331,
-          "n_events": 2
-        },
-        {
-          "params": {
-            "fast": 5,
-            "slow": 30,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 5,
-            "slow": 30,
-            "ma_type": "ema"
-          },
-          "hit_rate": -1.394533489606331,
-          "n_events": 2
-        },
-        {
-          "params": {
-            "fast": 5,
-            "slow": 50,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 5,
             "slow": 50,
             "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.05028347331147801,
+          "n_events": 3
         },
         {
           "params": {
@@ -2965,53 +3001,53 @@
             "slow": 20,
             "ma_type": "sma"
           },
-          "hit_rate": 0.0,
+          "hit_rate": 0.5421836173363448,
+          "n_events": 4
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 20,
+            "ma_type": "ema"
+          },
+          "hit_rate": 0.7226096747754207,
+          "n_events": 5
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 30,
+            "ma_type": "sma"
+          },
+          "hit_rate": 0.9348046293667395,
+          "n_events": 4
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 30,
+            "ma_type": "ema"
+          },
+          "hit_rate": -0.3416609365536745,
+          "n_events": 3
+        },
+        {
+          "params": {
+            "fast": 10,
+            "slow": 50,
+            "ma_type": "sma"
+          },
+          "hit_rate": 0.021253985122227093,
           "n_events": 1
         },
         {
           "params": {
             "fast": 10,
-            "slow": 20,
-            "ma_type": "ema"
-          },
-          "hit_rate": -1.4856081708449431,
-          "n_events": 2
-        },
-        {
-          "params": {
-            "fast": 10,
-            "slow": 30,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 10,
-            "slow": 30,
-            "ma_type": "ema"
-          },
-          "hit_rate": 0.24166455642778972,
-          "n_events": 2
-        },
-        {
-          "params": {
-            "fast": 10,
-            "slow": 50,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 10,
             "slow": 50,
             "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.127814558725589,
+          "n_events": 3
         },
         {
           "params": {
@@ -3019,8 +3055,8 @@
             "slow": 20,
             "ma_type": "sma"
           },
-          "hit_rate": 3.4545454545454657,
-          "n_events": 1
+          "hit_rate": -0.5572146375749062,
+          "n_events": 3
         },
         {
           "params": {
@@ -3028,44 +3064,44 @@
             "slow": 20,
             "ma_type": "ema"
           },
-          "hit_rate": 0.24166455642778972,
+          "hit_rate": -0.4320458021720171,
+          "n_events": 3
+        },
+        {
+          "params": {
+            "fast": 15,
+            "slow": 30,
+            "ma_type": "sma"
+          },
+          "hit_rate": -0.39829930573506145,
           "n_events": 2
         },
         {
           "params": {
             "fast": 15,
             "slow": 30,
-            "ma_type": "sma"
+            "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -1.2181994243439316,
+          "n_events": 3
         },
         {
           "params": {
             "fast": 15,
-            "slow": 30,
-            "ma_type": "ema"
+            "slow": 50,
+            "ma_type": "sma"
           },
-          "hit_rate": -2.9712163416898862,
+          "hit_rate": 1.6664851323385355,
           "n_events": 1
         },
         {
           "params": {
             "fast": 15,
             "slow": 50,
-            "ma_type": "sma"
-          },
-          "hit_rate": 0.0,
-          "n_events": 0
-        },
-        {
-          "params": {
-            "fast": 15,
-            "slow": 50,
             "ma_type": "ema"
           },
-          "hit_rate": 0.0,
-          "n_events": 0
+          "hit_rate": -0.8089590114317424,
+          "n_events": 2
         }
       ]
     },
@@ -3246,11 +3282,11 @@
     }
   },
   "summary": {
-    "predictive_minute": 3,
-    "anti_minute": 7,
-    "predictive_daily": 5,
+    "predictive_minute": 6,
+    "anti_minute": 1,
+    "predictive_daily": 8,
     "anti_daily": 0,
     "param_signals_calibrated": 23,
-    "total_time_s": 168.6
+    "total_time_s": 562.9
   }
 }

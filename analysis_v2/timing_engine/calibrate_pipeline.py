@@ -38,9 +38,12 @@ def _warm_tushare_cache(ds, symbol: str, dates: List[str]):
     _pipeline_daily_cache.clear()
 
     def _cached_get(symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
-        key = f"{symbol}:{end_date}"
-        if key in _pipeline_daily_cache:
-            return _pipeline_daily_cache[key]
+        end_date_str = str(end_date)[:10] if end_date else end_date
+        key = f"{symbol}:{end_date_str}"
+        cached = _pipeline_daily_cache.get(key)
+        if cached is not None:
+            if count is None or len(cached) >= count:
+                return cached
         raw = _pipeline_orig_get_stock_daily(symbol, start_date, end_date, count, adjust)
         if isinstance(raw, pd.DataFrame) and not raw.empty:
             _pipeline_daily_cache[key] = raw

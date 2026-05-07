@@ -40,7 +40,7 @@ def compute_atr_raw_batch(daily: pd.DataFrame) -> dict:
     
     for w, name in [(6, "ATR6_raw"), (14, "ATR14_raw")]:
         result[name] = daily.groupby("symbol", group_keys=False).apply(
-            lambda g, ww=w: _atr_raw(g, ww)
+            lambda g, ww=w: _atr_raw(g, ww), include_groups=False
         )
     return result
 

@@ -765,21 +765,30 @@ class FactorRegistry:
         """
         results = {}
         errors = []
-        for name in names:
+        _lock = threading.Lock()
+
+        def _comp(name):
             try:
-                results[name] = cls.compute_batch(
-                    name, symbols, end_date=end_date, **kwargs
-                )
+                df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs)
+                with _lock:
+                    results[name] = df
             except Exception as e:
-                logger.warning(
-                    "Factor '%s' compute failed for symbols=%s, end_date=%s",
-                    name,
-                    symbols,
-                    end_date,
-                )
-                results[name] = pd.DataFrame()
-                if collect_errors:
-                    errors.append({"factor": name, "symbol": "ALL", "error": str(e)})
+                with _lock:
+                    results[name] = pd.DataFrame()
+                    if collect_errors:
+                        errors.append({"factor": name, "symbol": "ALL", "error": str(e)})
+
+        n = len(names)
+        if n <= 4:
+            for name in names:
+                _comp(name)
+        else:
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+            nw = min(n, 8)
+            with ThreadPoolExecutor(max_workers=nw) as ex:
+                fs = [ex.submit(_comp, name) for name in names]
+                for f in as_completed(fs):
+                    f.result()
 
         if collect_errors:
             return {"results": results, "errors": errors}

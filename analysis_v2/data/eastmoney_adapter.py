@@ -321,6 +321,10 @@ class EastMoneyDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def get_stock_minute(self, symbol: str, date: str, freq: MinuteFreq = "5min") -> pd.DataFrame:
+        cache_key = f"min_{symbol}:{date}:{freq}"
+        cached = self._daily_cache.get(cache_key)
+        if cached is not None:
+            return cached
         try:
             code = self._normalize_symbol(symbol)
             prefix = "sh" if code.startswith("6") else "sz"
@@ -333,6 +337,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = df.rename(columns={"day": "date", "open": "open", "close": "close", "high": "high", "low": "low", "volume": "volume", "amount": "amount"})
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            self._daily_cache[cache_key] = df
             return df
         except Exception as e:
             _log_api_error(f"get_stock_minute for {symbol}", e)

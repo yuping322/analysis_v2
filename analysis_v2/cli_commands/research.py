@@ -674,6 +674,7 @@ def _cmd_full_run(args: argparse.Namespace) -> int:
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser("research", help="研究挖掘：周度管道 / 遗传挖掘 / 报告")
+    p.add_argument("--json", action="store_true", help="输出 JSON 格式")
     sub = p.add_subparsers(dest="action", required=True)
 
     # Common base parser with --json flag shared across all subcommands
