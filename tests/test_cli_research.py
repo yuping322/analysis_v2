@@ -80,6 +80,7 @@ class TestCLIResearchHelp(CLITestBase):
         # --json should be available in help text
         self.assertIn("--json", out)
 
+    @pytest.mark.slow
     def test_all_subcommands_have_help(self) -> None:
         """Every subcommand must print help without error."""
         commands = [

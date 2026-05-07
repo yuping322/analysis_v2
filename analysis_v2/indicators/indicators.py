@@ -318,7 +318,7 @@ def atr(
     tr2 = abs(high - close.shift(1))
     tr3 = abs(low - close.shift(1))
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-    return ma(tr, window)
+    return ema(tr, window)
 
 
 def volatility(

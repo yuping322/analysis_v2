@@ -36,9 +36,6 @@ analysis_v2 CLI - Main entry point
   viz       Layer 3 · 可视化
     analysis-v2 viz chart equity-curve --input result.csv
 
-Backward compatibility (deprecated):
-    analysis-v2 select ...  →  use factor/backtest instead
-    analysis-v2 time ...    →  use signal/timing instead
 """
 
 import argparse
@@ -47,42 +44,6 @@ import sys
 
 from .core.config import LOG_FORMAT, LOG_LEVEL
 from .cli_commands import DOMAINS
-
-
-def _register_compat(subparsers: argparse._SubParsersAction) -> None:
-    """Register backward-compatible aliases for old 'select' and 'time' domains."""
-    import warnings
-
-    # Alias: select -> factor + backtest
-    p = subparsers.add_parser("select", help="[已废弃] 请使用 'factor' 或 'backtest'")
-    p.add_argument("action", nargs="*")
-    p.set_defaults(handler=lambda args: _compat_select(args))
-
-    # Alias: time -> signal + timing
-    p2 = subparsers.add_parser("time", help="[已废弃] 请使用 'signal' 或 'timing'")
-    p2.add_argument("action", nargs="*")
-    p2.set_defaults(handler=lambda args: _compat_time(args))
-
-    # Also directly register old subcommand names
-    p3 = subparsers.add_parser("pool", help="[已废弃] 请使用 'factor pool'")
-    p3.set_defaults(handler=lambda args: _compat_redirect(args, "factor", "pool"))
-    p5 = subparsers.add_parser("mine", help="[已废弃] 请使用 'research mine'")
-    p5.set_defaults(handler=lambda args: _compat_redirect(args, "research", "mine"))
-
-
-def _compat_select(args: argparse.Namespace) -> int:
-    print("[WARNING] 'select' 已废弃，请使用 'factor' 或 'backtest'", file=sys.stderr)
-    return 1
-
-
-def _compat_time(args: argparse.Namespace) -> int:
-    print("[WARNING] 'time' 已废弃，请使用 'signal' 或 'timing'", file=sys.stderr)
-    return 1
-
-
-def _compat_redirect(args: argparse.Namespace, domain: str, subcommand: str) -> int:
-    print(f"[WARNING] 请使用 'analysis-v2 {domain} {subcommand}' 替代", file=sys.stderr)
-    return 1
 
 
 def main() -> int:
@@ -99,8 +60,6 @@ def main() -> int:
 
     for mod in DOMAINS:
         mod.register(sub)
-
-    _register_compat(sub)
 
     args = parser.parse_args()
     if getattr(args, "verbose", False):

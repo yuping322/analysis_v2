@@ -128,7 +128,49 @@ _BATCH_COMPUTABLE_FACTORS = {
     "gs_rolling_sharpe", "gs_rolling_returns", "gs_rolling_volatility",
     "gs_max_drawdown", "gs_cumulative_returns", "gs_cagr", "gs_drawdown_series",
     # ── Aroon ──
-    "aroon_up_25", "aroon_down_25",
+    "aroon_up_25", "aroon_down_25", "aroon_down",
+    # ── MAC ratio (MA/close) ──
+    "MAC5", "MAC10", "MAC20", "MAC60", "MAC120",
+    # ── ATR raw ──
+    "ATR6_raw", "ATR14_raw",
+    # ── Turnover ──
+    "average_share_turnover_quarterly",
+    # ── Growth ──
+    "earnings_growth", "revenue_growth",
+    "total_profit_growth_rate", "net_asset_growth_rate", "total_asset_growth_rate",
+    "operating_profit_growth_rate", "sales_growth",
+    "np_parent_growth",
+    # ── Commercial alias names ──
+    "VOL5", "VOL10", "VOL20", "VOL60", "VOL120", "VOL240",
+    "DAVOL5", "DAVOL10", "DAVOL20",
+    "VROC6", "VROC12",
+    "VSTD10", "VSTD20",
+    "VEMA5", "VEMA10", "VEMA12", "VEMA26",
+    "VOSC",
+    "TVMA6", "TVMA20",
+    "TVSTD6", "TVSTD20",
+    "TRIX5", "TRIX10",
+    "MASS", "PSY", "VR",
+    "Rank1M",
+    "Price1M", "Price3M", "Price1Y",
+    "Variance20", "Variance60", "Variance120",
+    "Skewness20", "Skewness60", "Skewness120",
+    "Kurtosis20", "Kurtosis60", "Kurtosis120",
+    "BIAS5", "BIAS10", "BIAS20", "BIAS60",
+    "ROC6", "ROC12", "ROC20", "ROC60", "ROC120",
+    "CCI10", "CCI15", "CCI20", "CCI88",
+    "ATR14", "ATR6",
+    "EMA5",
+    "BBIC", "MACDC",
+    "EMAC10", "EMAC12", "EMAC20", "EMAC26", "EMAC60", "EMAC120",
+    "single_day_VPT", "single_day_VPT_6", "single_day_VPT_12",
+    "Volume1M",
+    "circulating_market_cap", "market_cap",
+    "natural_log_of_market_cap", "cube_of_size",
+    "price_no_fq",
+    "arron_up_25", "arron_down_25",
+    # ── RSRS ──
+    "zscore", "zscore_slope",
 }
 
 
@@ -698,6 +740,252 @@ class FactorComputer:
                 result["zscore"] = zscore_df["zscore"]
         except Exception:
             pass
+
+        # ── Rogers-Satchell Volatility ──
+        rs_df = compute_rogers_satchell_volatility(daily, window=20)
+        if "rogers_satchell_vol" in rs_df.columns:
+            result["rogers_satchell_vol"] = rs_df["rogers_satchell_vol"]
+
+        # ── Downside Risk ──
+        dr_df = compute_downside_risk(daily, window=20)
+        if "downside_risk" in dr_df.columns:
+            result["downside_risk"] = dr_df["downside_risk"]
+
+        # ── VaR 95 ──
+        var_df = compute_var_95(daily, window=20)
+        if "var_95_20" in var_df.columns:
+            result["var_95_20"] = var_df["var_95_20"]
+
+        # ── Extended Volatility (120, 250) ──
+        for w in [120, 250]:
+            vol_ext_df = compute_volatility_ext(daily, window=w)
+            if f"volatility_{w}" in vol_ext_df.columns:
+                result[f"volatility_{w}"] = vol_ext_df[f"volatility_{w}"]
+
+        # ── Candlestick ──
+        cs_df = compute_candlestick(daily)
+        for col in ["body_ratio", "upper_shadow_ratio", "lower_shadow_ratio",
+                     "close_location_value", "high_low_ratio", "close_open_ratio"]:
+            if col in cs_df.columns:
+                result[col] = cs_df[col]
+
+        # ── Price Position ──
+        for w in [20, 60]:
+            pctl_df = compute_percentile(daily, window=w)
+            if f"percentile_{w}" in pctl_df.columns:
+                result[f"percentile_{w}"] = pctl_df[f"percentile_{w}"]
+        dth_df = compute_distance_to_high(daily, window=20)
+        if "distance_to_high_20" in dth_df.columns:
+            result["distance_to_high_20"] = dth_df["distance_to_high_20"]
+        dtl_df = compute_distance_to_low(daily, window=20)
+        if "distance_to_low_20" in dtl_df.columns:
+            result["distance_to_low_20"] = dtl_df["distance_to_low_20"]
+        brk_df = compute_breakout_strength(daily, window=20)
+        if "breakout_strength_20" in brk_df.columns:
+            result["breakout_strength_20"] = brk_df["breakout_strength_20"]
+        mdd_df = compute_max_drawdown(daily, window=20)
+        if "max_drawdown_20" in mdd_df.columns:
+            result["max_drawdown_20"] = mdd_df["max_drawdown_20"]
+
+        # ── Volume / Money Flow ──
+        vz_df = compute_volume_zscore(daily, window=20)
+        if "volume_zscore_20" in vz_df.columns:
+            result["volume_zscore_20"] = vz_df["volume_zscore_20"]
+        vmr_df = compute_volume_ma_ratio(daily, window=20)
+        if "volume_ma_ratio" in vmr_df.columns:
+            result["volume_ma_ratio"] = vmr_df["volume_ma_ratio"]
+        cmf_df = compute_cmf(daily, window=20)
+        if "cmf_20" in cmf_df.columns:
+            result["cmf_20"] = cmf_df["cmf_20"]
+        fi_df = compute_force_index(daily)
+        if "force_index" in fi_df.columns:
+            result["force_index"] = fi_df["force_index"]
+        fi_ma_df = compute_force_index_ma(daily)
+        if "force_index_ma" in fi_ma_df.columns:
+            result["force_index_ma"] = fi_ma_df["force_index_ma"]
+
+        # ── VWAP / VWMA / OBV Slope ──
+        vwap_df = compute_vwap(daily, window=20)
+        if "vwap_20" in vwap_df.columns:
+            result["vwap"] = vwap_df["vwap_20"]
+            result["vwma_20"] = vwap_df["vwap_20"]
+            result["price_vwma_ratio"] = daily["close"] / vwap_df["vwap_20"].replace(0, np.nan)
+        obv_df = compute_obv_slope(daily)
+        if "obv_slope" in obv_df.columns:
+            result["obv_slope"] = obv_df["obv_slope"]
+
+        # ── Log Returns / Price Change ──
+        for w in [1, 5]:
+            lr_df = compute_log_return(daily, window=w)
+            if f"log_return_{w}" in lr_df.columns:
+                result[f"log_return_{w}"] = lr_df[f"log_return_{w}"]
+            pc_df = compute_price_change(daily, window=w)
+            if f"price_change_{w}" in pc_df.columns:
+                result[f"price_change_{w}"] = pc_df[f"price_change_{w}"]
+
+        # ── Reversal / Momentum Acceleration / Price Momentum Strength ──
+        rev_df = compute_reversal(daily, window=10)
+        if "reversal_10" in rev_df.columns:
+            result["reversal_10"] = rev_df["reversal_10"]
+        ma_df = compute_momentum_acceleration(daily)
+        if "momentum_acceleration" in ma_df.columns:
+            result["momentum_acceleration"] = ma_df["momentum_acceleration"]
+        pms_df = compute_price_momentum_strength(daily, window=20)
+        if "price_momentum_strength" in pms_df.columns:
+            result["price_momentum_strength"] = pms_df["price_momentum_strength"]
+
+        # ── Efficiency / KAMA / MA Multi-Align ──
+        er_df = compute_efficiency_ratio(daily, window=20)
+        if "efficiency_ratio_20" in er_df.columns:
+            result["efficiency_ratio_20"] = er_df["efficiency_ratio_20"]
+        kr_df = compute_kama_ratio(daily, window=20)
+        if "kama_ratio_20" in kr_df.columns:
+            result["kama_ratio_20"] = kr_df["kama_ratio_20"]
+        mma_df = compute_ma_multi_align(daily)
+        if "ma_multi_align" in mma_df.columns:
+            result["ma_multi_align"] = mma_df["ma_multi_align"]
+
+        # ── Sortino Ratio ──
+        for w in [20, 60, 120]:
+            sr_df = compute_sortino_ratio(daily, window=w)
+            if f"sortino_ratio_{w}" in sr_df.columns:
+                result[f"sortino_ratio_{w}"] = sr_df[f"sortino_ratio_{w}"]
+
+        # ── Extended Volume / Turnover factors ──
+        result["vstd_6"] = daily.groupby("symbol")["volume"].transform(
+            lambda x: x.rolling(6, min_periods=2).std()
+        )
+        roc10_df = compute_roc(daily, window=10)
+        if "roc_10" in roc10_df.columns:
+            result["roc_10"] = roc10_df["roc_10"]
+        for w in [6, 12, 24]:
+            bias_df = compute_bias(daily, window=w)
+            if f"bias_{w}" in bias_df.columns:
+                result[f"bias_{w}"] = bias_df[f"bias_{w}"]
+
+        # ── Fifty-two week close rank / Volume 1M ──
+        _min_252 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(252, min_periods=1).min())
+        _max_252 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(252, min_periods=1).max())
+        result["fifty_two_week_close_rank"] = (daily["close"] - _min_252) / (_max_252 - _min_252).replace(0, np.nan)
+        result["volume_1m"] = daily.groupby("symbol")["volume"].transform(
+            lambda x: x.rolling(21, min_periods=1).sum()
+        )
+
+        # ── Turnover-based averages ──
+        for w, name in [(20, "average_turnover_20d"), (60, "average_turnover_60d"), (120, "average_turnover_120d")]:
+            result[name] = daily.groupby("symbol")["_tr"].transform(
+                lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
+            )
+        result["turnover_volatility"] = daily.groupby("symbol")["_tr"].transform(
+            lambda x: x.rolling(20, min_periods=2).std()
+        )
+        result["average_share_turnover_annual"] = daily.groupby("symbol")["_tr"].transform(
+            lambda x: x.rolling(252, min_periods=1).mean()
+        )
+        result["share_turnover_monthly"] = daily.groupby("symbol")["_tr"].transform(
+            lambda x: x.rolling(21, min_periods=1).mean()
+        )
+
+        # ── MAC ratio: MA/close (commercial standard) ──
+        for w in [5, 10, 20, 60, 120]:
+            ma_val = daily.groupby("symbol")["close"].transform(
+                lambda x, ww=w: x.rolling(ww, min_periods=ww).mean()
+            )
+            result[f"MAC{w}"] = ma_val / daily["close"]
+
+        # ── Alias mapping: our names → commercial column names ──
+        _ALIAS_MAP = {
+            "vol_5": "VOL5", "vol_10": "VOL10", "vol_20": "VOL20",
+            "vol_60": "VOL60", "vol_120": "VOL120", "vol_240": "VOL240",
+            "davol_5": "DAVOL5", "davol_10": "DAVOL10", "davol_20": "DAVOL20",
+            "vroc_6": "VROC6", "vroc_12": "VROC12",
+            "vstd_10": "VSTD10", "vstd_20": "VSTD20",
+            "vema_5": "VEMA5", "vema_10": "VEMA10", "vema_12": "VEMA12", "vema_26": "VEMA26",
+            "vosc": "VOSC",
+            "tvma_6": "TVMA6", "tvma_20": "TVMA20",
+            "tvstd_6": "TVSTD6", "tvstd_20": "TVSTD20",
+            "trix_5": "TRIX5", "trix_10": "TRIX10",
+            "mass": "MASS", "psy": "PSY", "vr": "VR",
+            "rank_1m": "Rank1M",
+            "price_1m": "Price1M", "price_3m": "Price3M", "price_1y": "Price1Y",
+            "variance_20": "Variance20", "variance_60": "Variance60", "variance_120": "Variance120",
+            "skewness_20": "Skewness20", "skewness_60": "Skewness60", "skewness_120": "Skewness120",
+            "kurtosis_20": "Kurtosis20", "kurtosis_60": "Kurtosis60", "kurtosis_120": "Kurtosis120",
+            "sharpe_ratio_20": "sharpe_ratio_20",
+            "sharpe_ratio_60": "sharpe_ratio_60",
+            "sharpe_ratio_120": "sharpe_ratio_120",
+            "bear_power": "bear_power", "bull_power": "bull_power",
+            "bbic": "BBIC", "macdc": "MACDC",
+            "emac_10": "EMAC10", "emac_12": "EMAC12",
+            "emac_20": "EMAC20", "emac_26": "EMAC26",
+            "emac_60": "EMAC60", "emac_120": "EMAC120",
+            "circulating_market_cap": "circulating_market_cap",
+            "market_cap": "market_cap",
+            "natural_log_of_market_cap": "natural_log_of_market_cap",
+            "cube_of_size": "cube_of_size",
+            "fifty_two_week_close_rank": "fifty_two_week_close_rank",
+            "money_flow_20": "money_flow_20",
+            "average_share_turnover_annual": "average_share_turnover_annual",
+            "share_turnover_monthly": "share_turnover_monthly",
+            "single_day_vpt": "single_day_VPT",
+            "single_day_vpt_6": "single_day_VPT_6",
+            "single_day_vpt_12": "single_day_VPT_12",
+            "volume_1m": "Volume1M",
+            "aroon_up_25": "arron_up_25",
+            "aroon_down_25": "arron_down_25",
+            "boll_up": "boll_up", "boll_down": "boll_down",
+            "bias_5": "BIAS5", "bias_10": "BIAS10",
+            "bias_20": "BIAS20", "bias_60": "BIAS60",
+            "roc_6": "ROC6", "roc_12": "ROC12",
+            "roc_20": "ROC20", "roc_60": "ROC60", "roc_120": "ROC120",
+            "cci_10": "CCI10", "cci_15": "CCI15",
+            "cci_20": "CCI20", "cci_88": "CCI88",
+            "atr_14": "ATR14", "atr_6": "ATR6",
+            "atr_norm": "atr_norm",
+            "vol_ratio": "vol_ratio", "amount_ratio": "amount_ratio",
+            "efficiency_ratio_20": "efficiency_ratio_20",
+            "kama_ratio_20": "kama_ratio_20",
+            "ma_multi_align": "ma_multi_align",
+            "vwma_20": "vwma_20", "price_vwma_ratio": "price_vwma_ratio",
+            "obv_slope": "obv_slope", "vwap": "vwap",
+            "rogers_satchell_vol": "rogers_satchell_vol",
+            "downside_risk": "downside_risk",
+            "var_95_20": "var_95_20",
+            "body_ratio": "body_ratio", "upper_shadow_ratio": "upper_shadow_ratio",
+            "lower_shadow_ratio": "lower_shadow_ratio",
+            "close_location_value": "close_location_value",
+            "high_low_ratio": "high_low_ratio", "close_open_ratio": "close_open_ratio",
+            "percentile_20": "percentile_20", "percentile_60": "percentile_60",
+            "distance_to_high_20": "distance_to_high_20",
+            "distance_to_low_20": "distance_to_low_20",
+            "breakout_strength_20": "breakout_strength_20",
+            "max_drawdown_20": "max_drawdown_20",
+            "volume_zscore_20": "volume_zscore_20", "volume_ma_ratio": "volume_ma_ratio",
+            "cmf_20": "cmf_20", "force_index": "force_index",
+            "force_index_ma": "force_index_ma",
+            "log_return_1": "log_return_1", "log_return_5": "log_return_5",
+            "price_change_1": "price_change_1", "price_change_5": "price_change_5",
+            "reversal_10": "reversal_10",
+            "momentum_acceleration": "momentum_acceleration",
+            "price_momentum_strength": "price_momentum_strength",
+            "sortino_ratio_20": "sortino_ratio_20",
+            "sortino_ratio_60": "sortino_ratio_60",
+            "sortino_ratio_120": "sortino_ratio_120",
+            "volatility_120": "volatility_120", "volatility_250": "volatility_250",
+            "vstd_6": "VSTD6",
+            "roc_10": "ROC10",
+            "bias_6": "BIAS6", "bias_12": "BIAS12", "bias_24": "BIAS24",
+            "average_turnover_20d": "average_turnover_20d",
+            "average_turnover_60d": "average_turnover_60d",
+            "average_turnover_120d": "average_turnover_120d",
+            "turnover_volatility": "turnover_volatility",
+            "ema_5": "EMA5",
+            "price_no_fq": "price_no_fq",
+        }
+
+        for our_name, comm_name in _ALIAS_MAP.items():
+            if our_name in result.columns and comm_name not in result.columns:
+                result[comm_name] = result[our_name]
 
         # 只保留目标日期的数据
         result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")
