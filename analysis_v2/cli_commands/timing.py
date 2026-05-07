@@ -235,6 +235,26 @@ def _cmd_live(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_calibrate(args: argparse.Namespace) -> int:
+    """Run the calibration pipeline."""
+    from analysis_v2.timing_engine.calibrate_pipeline import run_pipeline
+    import logging
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(name)s] %(message)s')
+    run_pipeline(symbol=args.symbol, days=args.days, quick=args.quick, output_dir=args.output)
+    return 0
+
+
+def _cmd_golden(args: argparse.Namespace) -> int:
+    """Generate golden engine config from calibration results."""
+    from analysis_v2.timing_engine.golden_config import build_golden_config, print_golden_config
+    import logging
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(name)s] %(message)s')
+    output_path = args.output or "golden_config.json"
+    config = build_golden_config(path=args.input, output_path=output_path)
+    print_golden_config(config)
+    return 0
+
+
 def _cmd_replay(args: argparse.Namespace) -> int:
     """Replay verification mode (was timing_engine --mode replay)."""
     from analysis_v2.timing_engine.replay_verifier import ReplayVerifier
@@ -317,6 +337,20 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pl.add_argument("--no-pre-market", action="store_true")
     pl.add_argument("--no-after-hours", action="store_true")
     pl.set_defaults(handler=_cmd_live)
+
+    # ── calibrate ──
+    pc = sub.add_parser("calibrate", help="信号校准流水线 (collect → calibrate → golden)")
+    pc.add_argument("--symbol", default="000001", help="股票代码")
+    pc.add_argument("--days", type=int, default=20, help="采集天数")
+    pc.add_argument("--quick", action="store_true", help="快速测试 (5天)")
+    pc.add_argument("--output", default="data", help="输出目录")
+    pc.set_defaults(handler=_cmd_calibrate)
+
+    # ── golden-config ──
+    pg = sub.add_parser("golden", help="从校准结果生成引擎配置")
+    pg.add_argument("--input", default="data/pipeline_result.json", help="校准结果路径")
+    pg.add_argument("--output", help="配置输出路径 (默认 golden_config.json)")
+    pg.set_defaults(handler=_cmd_golden)
 
     # ── replay ──
     pr = sub.add_parser("replay", help="回放验证")
