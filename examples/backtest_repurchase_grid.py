@@ -263,14 +263,12 @@ def decompose_returns(strategy_rets: pd.Series, signal_mask: pd.Series, market_r
     mr = market_rets[common]
     sm = signal_mask[common]
 
-    market_return = float(mr.mean()) * 252
-    strategy_return = float(sr.mean()) * 252
+    market_ann = float(mr.mean()) * 252
+    strategy_ann = float(sr.mean()) * 252
+    signal_fraction = float(sm.mean())
 
-    passive_daily = sm.astype(float) * mr.values
-    passive_return = float(passive_daily.mean()) * 252
-
-    timing_return = passive_return - market_return
-    selection_return = strategy_return - passive_return
+    timing_return = market_ann * signal_fraction
+    selection_return = strategy_ann - market_ann * signal_fraction
 
     return {
         "timing_return": timing_return,

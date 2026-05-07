@@ -240,11 +240,15 @@ def csv_signal_backtest(
     entries = pd.DataFrame(False, index=dates, columns=all_stocks)
     exits = pd.DataFrame(False, index=dates, columns=all_stocks)
 
+    all_dates = sorted(entries.index)
     items = sorted(signals.items())
     for i, (date_str, stocks) in enumerate(items):
         dt = pd.Timestamp(date_str)
         if dt not in entries.index:
-            continue
+            next_dates = [d for d in all_dates if d >= dt]
+            if not next_dates:
+                continue
+            dt = next_dates[0]
         avail = [s for s in stocks if s in entries.columns]
         if not avail:
             continue
@@ -262,23 +266,33 @@ def csv_signal_backtest(
     n_per_signal = max(actual_counts) if actual_counts else 1
 
     all_stocks_set = set(all_stocks)
-    # Liquidate last batch on the final date
     if items:
-        last_dt, last_codes = items[-1]
-        if last_dt in entries.index:
-            last_avail = [s for s in last_codes if s in all_stocks_set]
-            if last_avail:
-                exits.loc[dates[-1], last_avail] = True
+        last_codes = items[-1][1]
+        last_avail = [s for s in last_codes if s in all_stocks_set]
+        if last_avail:
+            exits.loc[dates[-1], last_avail] = True
 
-    holdings = pd.DataFrame(0.0, index=dates, columns=all_stocks)
-    for col in all_stocks:
-        entry_days = entries.index[entries[col]]
-        exit_days = exits.index[exits[col]]
-        for entry_day in entry_days:
-            future_exits = exit_days[exit_days >= entry_day]
-            if len(future_exits) > 0:
-                exit_day = future_exits[0]
-                holdings.loc[entry_day:exit_day, col] = 1.0 / n_per_signal
+    # Build holdings directly from signals using items list
+    # This avoids the issue with signal dates not in close.index
+    holdings = pd.DataFrame(np.nan, index=dates, columns=all_stocks)
+    signal_dates_in_index = []
+    for i, (date_str, stocks) in enumerate(items):
+        dt = pd.Timestamp(date_str)
+        if dt not in holdings.index:
+            continue
+        # Clear previous week's holdings first
+        if i > 0:
+            prev_stocks = items[i - 1][1]
+            for s in prev_stocks:
+                if s in holdings.columns:
+                    holdings.loc[dt, s] = np.nan
+        # Set current week's holdings
+        for s in stocks:
+            if s in holdings.columns:
+                holdings.loc[dt, s] = 1.0 / n_per_signal
+        signal_dates_in_index.append((i, dt, stocks))
+
+    holdings = holdings.ffill().fillna(0)
 
     # Calculate daily returns for each stock
     stock_rets = close.pct_change().fillna(0)

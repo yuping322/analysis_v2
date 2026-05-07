@@ -1106,7 +1106,7 @@ class Jk2btDataAdapter(AbstractDataSource):
         return pd.DataFrame()
 
     def get_restricted_release(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, symbol: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 

@@ -549,6 +549,7 @@ class RiceQuantDataSource(AbstractDataSource):
 
     def get_restricted_release(
         self,
+        symbol: Optional[str] = None,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:

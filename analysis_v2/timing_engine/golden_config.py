@@ -92,8 +92,11 @@ def build_golden_config(
     minute_signals = _filter_signal_list(MINUTE_SIGNALS, golden_minute, "minute")
 
     # ── Build weights from golden signals ──
-    weights = dict(SIGNAL_WEIGHTS)
+    active_signals_set = set(intraday_signals) | set(minute_signals)
+    weights = {k: v for k, v in SIGNAL_WEIGHTS.items() if k in active_signals_set}
     for name, info in golden_daily.items():
+        if name not in active_signals_set:
+            continue
         if info.get("tier") == "predictive":
             weights[name] = max(weights.get(name, 1.0), 1.5)
         elif info.get("tier") == "anti":

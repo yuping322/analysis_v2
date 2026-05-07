@@ -700,7 +700,7 @@ class BaoStockDataSource(AbstractDataSource):
     def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_block_deal")
     def get_block_deal_summary(self, date: str) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_block_deal_summary")
     def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_equity_pledge")
-    def get_restricted_release(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_restricted_release")
+    def get_restricted_release(self, symbol: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_restricted_release")
     def get_goodwill_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_goodwill_data")
     def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame: return pd.DataFrame()
     def get_performance_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:

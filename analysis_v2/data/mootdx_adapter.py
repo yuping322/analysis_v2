@@ -672,7 +672,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_equity_pledge(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support equity pledge data")
 
-    def get_restricted_release(self, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_restricted_release(self, symbol=None, start_date=None, end_date=None) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support restricted release data")
 
     def get_goodwill_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:

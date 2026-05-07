@@ -25,11 +25,11 @@ CSV_DIR = ROOT / "data_cache" / "ml" / "output" / "live"
 
 # ── 1. 读取信号 ───────────────────────────────────
 print("=" * 60)
-print("  Step 1: Reading strategy A signals")
+print("  Step 1: Reading strategy C signals (smallcap10)")
 print("=" * 60)
 
-signals, _ = read_strategy_csvs(CSV_DIR, "strategy_A_smallcap5_*.csv")
-files = sorted(Path(CSV_DIR).glob("strategy_A_smallcap5_*.csv"))
+signals, _ = read_strategy_csvs(CSV_DIR, "strategy_C_smallcap10_*.csv")
+files = sorted(Path(CSV_DIR).glob("strategy_C_smallcap10_*.csv"))
 all_stocks = set()
 for f in files:
     for s in pd.read_csv(f)["stock_id"]:
@@ -73,7 +73,7 @@ print(f"  OHLCV: {len(ohlcv)} rows, {len(dates)} trading days")
 # ── 3. 信号频率分析 ──────────────────────────────
 print()
 print("=" * 60)
-print("  Step 3: Signal analysis")
+print("  Step 1: Reading strategy C signals (smallcap10)")
 print("=" * 60)
 
 signal_mask = pd.DataFrame(False, index=dates, columns=["signal"])
@@ -94,7 +94,7 @@ print("=" * 60)
 result = csv_signal_backtest(
     ohlcv=ohlcv,
     csv_dir=CSV_DIR,
-    pattern="strategy_A_smallcap5_*.csv",
+    pattern="strategy_C_smallcap10_*.csv",
     initial_capital=1_000_000,
     commission=0.0003,
     slippage=0.001,
@@ -134,7 +134,7 @@ print("=" * 60)
 print("  SUMMARY")
 print("=" * 60)
 print(f"  Stocks: {len(stocks)}  Weeks: {len(signals)}")
-print(f"  Strategy: ML prediction → Top10% → EPS>0.5 → smallest 5 mcap")
+print(f"  Strategy: Top10% → smallest 10 mcap (no EPS filter)")
 print(f"  Sharpe: {result.sharpe_ratio:.2f}")
 print(f"  Return (ann.): {result.annual_return:+.2%}")
 print(f"  Max DD: {result.max_drawdown:.2%}")

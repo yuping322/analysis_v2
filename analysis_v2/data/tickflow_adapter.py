@@ -1064,7 +1064,7 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support equity pledge data")
         return pd.DataFrame()
 
-    def get_restricted_release(self, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_restricted_release(self, symbol=None, start_date=None, end_date=None) -> pd.DataFrame:
         logger.warning("TickFlow does not support restricted release data")
         return pd.DataFrame()
 

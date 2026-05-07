@@ -1235,7 +1235,7 @@ class EastMoneyDataSource(AbstractDataSource):
             _log_api_error(f"get_equity_pledge for {symbol}", e)
             return pd.DataFrame()
 
-    def get_restricted_release(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_restricted_release(self, symbol: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """限售解禁
 
         东方财富页面: https://data.eastmoney.com/dxf/q/600000.html

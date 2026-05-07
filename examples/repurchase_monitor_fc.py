@@ -1,11 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-回购信号监控 - 阿里云 FC 版（最小改动）
-在原版基础上：
-  1. 保留原版数据格式和目录 /home/data/
-  2. 新增 signals_*.csv 交易信号文件
-  3. 钉钉只返回 signals 信号（可执行）
-"""
 import akshare as ak
 import pandas as pd
 import datetime
@@ -17,9 +10,7 @@ import hashlib
 import base64
 import urllib.parse
 
-import oss2
-
-# ====== 钉钉 webhook 签名（原版） ======
+# ====== 钉钉 webhook 签名 ======
 timestamp = str(round(time.time() * 1000))
 secret = 'SECa6fcfa682656a9cac4291a47b220d6d4b3a1afd66f1f33d8cd458d4aa7ae305d'
 secret_enc = secret.encode('utf-8')
@@ -30,29 +21,12 @@ sign = urllib.parse.quote_plus(base64.b64encode(hmac_code))
 DINGTALK_WEBHOOK = "https://oapi.dingtalk.com/robot/send?access_token=d3e2769e9e19d7d9e8c1596430225873aa78603e2f854c83053ce8bb27ff6546"
 DINGTALK_WEBHOOK = DINGTALK_WEBHOOK + "&timestamp=" + timestamp + "&sign=" + sign
 
-# ====== OSS 配置 ======
-OSS_ACCESS_KEY_ID = 'LTAI5tFiwjo85piXWPyzpLnM'
-OSS_ACCESS_KEY_SECRET = 'LYzMDOa1VxXmiZ7GGZo2mGjg6VSGgD'
-OSS_ENDPOINT = 'https://oss-cn-hangzhou.aliyuncs.com'
-OSS_BUCKET_NAME = 'test123432'
-OSS_PREFIX = 'stock_announcement/'
-
-# ====== 信号参数（回测验证） ======
-SIGNAL_LOOKBACK = 30      # 30天窗口
-SIGNAL_MIN_AMOUNT = 0.05  # 最小0.05亿
-SIGNAL_TOP_PCT = 0.30     # top30%
-SIGNAL_HOLD_DAYS = 5      # 建议持仓5天
-
-
-# ====== 钉钉发送（原版） ======
+# ====== 钉钉发送 Markdown ======
 def send_dingtalk_md(content):
     headers = {"Content-Type": "application/json"}
     payload = {
-        "msgtype": "markdown",
-        "markdown": {
-            "title": "回购交易信号",
-            "text": content
-        }
+        "msgtype": "text",
+        "text": {"content": content}
     }
     try:
         response = requests.post(DINGTALK_WEBHOOK, json=payload, headers=headers, timeout=5)
@@ -61,18 +35,7 @@ def send_dingtalk_md(content):
         print(f"[错误] 发送钉钉通知失败: {e}")
 
 
-# ====== OSS 上传 ======
-def upload_oss(local_path, oss_key):
-    try:
-        auth = oss2.Auth(OSS_ACCESS_KEY_ID, OSS_ACCESS_KEY_SECRET)
-        bucket = oss2.Bucket(auth, OSS_ENDPOINT, OSS_BUCKET_NAME)
-        bucket.put_object_from_file(oss_key, local_path)
-        print(f"[OSS] 上传成功: {oss_key}")
-    except Exception as e:
-        print(f"[OSS] 上传失败: {e}")
-
-
-# ====== 涨跌幅计算（原版） ======
+# ====== 涨跌幅计算 ======
 def get_pct(code, start, end):
     try:
         df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
@@ -85,7 +48,7 @@ def get_pct(code, start, end):
         return 0
 
 
-# ====== 获取回购数据（原版逻辑） ======
+# ====== 获取回购数据并计算占比 ======
 def get_repurchase(days):
     df = ak.stock_repurchase_em()
     df["回购起始时间"] = pd.to_datetime(df["回购起始时间"], errors="coerce")
@@ -103,14 +66,14 @@ def get_repurchase(days):
 
     df2["回购金额(亿)"] = df2.apply(compute_amount, axis=1)
 
-    # 总市值（亿）
+    # 尝试获取最新总市值（亿）
     total_values = []
     for code in df2["股票代码"]:
         try:
             daily_df = ak.stock_zh_a_daily(symbol=code, adjust="qfq")
-            total_value = daily_df["成交额"].iloc[-1] / 1e8
+            total_value = daily_df["成交额"].iloc[-1] / 1e8  # 简化使用成交额近似市值
         except:
-            total_value = 1
+            total_value = 1  # 防止除0
         total_values.append(total_value)
     df2["总市值(亿)"] = total_values
 
@@ -125,35 +88,29 @@ def get_repurchase(days):
     return df2
 
 
-# ====== 生成交易信号（新增） ======
-def generate_signals(df_30d):
-    """基于30天数据生成交易信号"""
-    df = df_30d.copy()
+# ====== 生成交易信号（回测最优参数） ======
+def generate_signals(df):
+    """
+    回测验证的最优参数：
+    - 30d窗口 + top30%金额 + min 0.05亿
+    返回过滤后的DataFrame
+    """
+    df = df.copy()
     
-    # 过滤：最小金额
-    df = df[df["回购金额(亿)"] >= SIGNAL_MIN_AMOUNT]
+    # 最小金额过滤
+    df = df[df["回购金额(亿)"] >= 0.05]
     if df.empty:
         return df
     
-    # 过滤：top30%金额
-    thresh = df["回购金额(亿)"].quantile(1 - SIGNAL_TOP_PCT)
+    # top30%金额过滤
+    thresh = df["回购金额(亿)"].quantile(0.7)
     df = df[df["回购金额(亿)"] >= thresh]
     
-    # 过滤：排除已完成
+    # 排除已完成的
     df = df[~df.get("实施进度", "").astype(str).str.contains("已完成", na=False)]
     
-    # 排序
+    # 按金额排序
     df = df.sort_values("回购金额(亿)", ascending=False)
-    
-    # 标记置信度
-    df["signal_confidence"] = "中"
-    high = (df["回购占比(%)"].fillna(0) > 1.0) & (df["回购金额(亿)"] > 1.0)
-    df.loc[high, "signal_confidence"] = "高"
-    
-    # 标记是否新信号（3天内公告）
-    today = pd.Timestamp.now().normalize()
-    df["最新公告日期"] = pd.to_datetime(df["最新公告日期"], errors="coerce")
-    df["is_new_signal"] = (today - df["最新公告日期"]).dt.days <= 3
     
     return df
 
@@ -161,72 +118,41 @@ def generate_signals(df_30d):
 # ====== 主 handler ======
 def handler(event, context):
     today_str = datetime.datetime.now().strftime("%Y-%m-%d")
-    print(f"========== 回购监控: {today_str} ==========")
     
     df_7 = get_repurchase(7)
     df_30 = get_repurchase(30)
     df_90 = get_repurchase(90)
 
-    # 保存 CSV（原版目录 /home/data/）
+    # 保存 CSV（原版格式不变）
     save_path = "/home/data/"
     os.makedirs(save_path, exist_ok=True)
-    
-    file_7d = f"{save_path}/repurchase_7d_{today_str}.csv"
-    file_30d = f"{save_path}/repurchase_30d_{today_str}.csv"
-    file_90d = f"{save_path}/repurchase_90d_{today_str}.csv"
-    
-    df_7.to_csv(file_7d, index=False)
-    df_30.to_csv(file_30d, index=False)
-    df_90.to_csv(file_90d, index=False)
-    
-    print(f"[保存] 7d={len(df_7)} 30d={len(df_30)} 90d={len(df_90)}")
-    
-    # 上传 OSS
-    upload_oss(file_7d, f"{OSS_PREFIX}repurchase_7d_{today_str}.csv")
-    upload_oss(file_30d, f"{OSS_PREFIX}repurchase_30d_{today_str}.csv")
-    upload_oss(file_90d, f"{OSS_PREFIX}repurchase_90d_{today_str}.csv")
-    
-    # ====== 生成交易信号（新增）======
+    df_7.to_csv(f"{save_path}/repurchase_7d_{today_str}.csv", index=False)
+    df_30.to_csv(f"{save_path}/repurchase_30d_{today_str}.csv", index=False)
+    df_90.to_csv(f"{save_path}/repurchase_90d_{today_str}.csv", index=False)
+
+    # 生成交易信号（30d + top30% + min 0.05亿）
     signals = generate_signals(df_30)
-    file_signals = f"{save_path}/signals_{today_str}.csv"
-    signals.to_csv(file_signals, index=False)
-    upload_oss(file_signals, f"{OSS_PREFIX}signals_{today_str}.csv")
-    print(f"[信号] 生成 {len(signals)} 只 -> {file_signals}")
-    
-    # ====== 钉钉通知（只发信号）======
+
+    # 构建 Markdown（只返回信号）
     md_lines = [f"**【回购交易信号 - {today_str}】**\n"]
-    md_lines.append(f"参数：30天窗口 | top30%金额 | 最小{SIGNAL_MIN_AMOUNT}亿 | 建议持仓{SIGNAL_HOLD_DAYS}天\n")
-    md_lines.append(f"**今日信号：{len(signals)} 只**\n")
-    
-    # 高置信度
-    high_df = signals[signals["signal_confidence"] == "高"]
-    if not high_df.empty:
-        md_lines.append("**🔥 高置信度（优先关注）**")
-        for _, row in high_df.head(5).iterrows():
-            md_lines.append(
-                f"- **{row['股票简称']}** ({row['股票代码']}) | "
-                f"{row['回购金额(亿)']:.2f}亿 | "
-                f"占比 {row.get('回购占比(%)', 0):.2f}% | "
-                f"{row.get('实施进度', '')}"
-            )
+    md_lines.append(f"策略：30天窗口 | top30%金额 | 最小0.05亿 | 建议持仓3-5天")
+    md_lines.append(f"今日信号：{len(signals)} 只\n")
+
+    if not signals.empty:
+        md_lines.append("**（按回购金额排序）**")
+        for _, row in signals.iterrows():
+            line = f"- {row['股票简称']} ({row['股票代码']})  \n"
+            line += f"  - 回购金额: {row.get('回购金额(亿)',0):.2f} 亿，回购占比: {row.get('回购占比(%)',0):.2f}%  \n"
+            line += f"  - 实施进度: {row.get('实施进度','未知')}，涨跌幅: {row.get('涨跌幅',0):.2f}%"
+            md_lines.append(line)
         md_lines.append("")
-    
-    # 全部信号 TOP10
-    md_lines.append("**📋 全部信号 TOP10**")
-    for _, row in signals.head(10).iterrows():
-        new_tag = "【新】" if row.get("is_new_signal", False) else ""
-        md_lines.append(
-            f"- {new_tag}{row['股票简称']} ({row['股票代码']}) | "
-            f"{row['回购金额(亿)']:.2f}亿 | "
-            f"{row.get('回购占比(%)', 0):.2f}% | "
-            f"{row['signal_confidence']}置信"
-        )
-    
-    md_lines.append(f"\n💡 **操作建议**：收盘前买入，持有 {SIGNAL_HOLD_DAYS} 个交易日观察")
-    
-    send_dingtalk_md("\n".join(md_lines))
-    
-    print("========== 完成 ==========")
+        md_lines.append("💡 操作建议：收盘前买入，持有3-5个交易日观察")
+    else:
+        md_lines.append("今日无交易信号")
+
+    md_content = "\n\n".join(md_lines)
+    send_dingtalk_md(md_content)
+
     return "ok"
 
 

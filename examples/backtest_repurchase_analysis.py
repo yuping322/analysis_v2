@@ -98,6 +98,7 @@ def run_backtest_detailed(close: pd.DataFrame, signals: dict, holding_days: int)
         positions = [p for p in positions if p["exit_date"] > dt]
 
         # 买入
+        entries_today = []
         for date_str, stock_codes in signal_items:
             entry_dt = pd.Timestamp(date_str)
             if entry_dt not in dates:
@@ -107,19 +108,27 @@ def run_backtest_detailed(close: pd.DataFrame, signals: dict, holding_days: int)
                 entry_dt = future[0]
             if entry_dt == dt:
                 avail = [s for s in stock_codes if s in stocks]
-                if not avail or cash < 1000:
-                    continue
-                entry_prices = close.loc[dt, avail]
-                valid = entry_prices.notna() & (entry_prices > 0)
-                avail = [s for s, v in zip(avail, valid) if v]
-                if not avail:
-                    continue
-                n = len(avail)
+                if avail and cash >= 1000:
+                    entry_prices = close.loc[dt, avail]
+                    valid = entry_prices.notna() & (entry_prices > 0)
+                    avail = [s for s, v in zip(avail, valid) if v]
+                    if avail:
+                        entries_today.append(avail)
+
+        if entries_today:
+            all_avail = []
+            for avail in entries_today:
+                all_avail.extend(avail)
+            all_avail = list(dict.fromkeys(all_avail))
+            all_avail = [s for s in all_avail if s in stocks]
+
+            if all_avail and cash >= 1000:
+                n = len(all_avail)
                 alloc_per_stock = cash / n
                 idx = dates.get_loc(dt)
                 exit_idx = min(idx + holding_days, len(dates) - 1)
                 exit_dt = dates[exit_idx]
-                for sym in avail:
+                for sym in all_avail:
                     price = close.loc[dt, sym]
                     shares = (alloc_per_stock / price) * (1 - 0.0003)
                     positions.append({
@@ -132,7 +141,8 @@ def run_backtest_detailed(close: pd.DataFrame, signals: dict, holding_days: int)
         for p in positions:
             try:
                 price = close.loc[dt, p["stock"]]
-                position_val += p["shares"] * price
+                if pd.notna(price) and price > 0:
+                    position_val += p["shares"] * price
             except KeyError:
                 pass
         equity.append(float(cash + position_val))
