@@ -1,6 +1,6 @@
 """OutputFormatter - 输出格式化 for real-time market timing engine."""
 
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Tuple
 import json
 import logging
 
@@ -8,6 +8,33 @@ logger = logging.getLogger(__name__)
 
 
 class OutputFormatter:
+
+    @staticmethod
+    def format_live_header(symbol: str, name: str = "",
+                           price: float = 0.0, change_pct: float = 0.0,
+                           open_p: float = 0.0, high: float = 0.0, low: float = 0.0,
+                           volume: float = 0.0, amount: float = 0.0) -> str:
+        change_sign = "▲" if change_pct >= 0 else "▼"
+        price_str = f"{price:.2f}" if price else "--"
+        vol_str = f"{volume / 1e4:.0f}万" if volume >= 1e4 else f"{volume:.0f}"
+        if volume >= 1e8:
+            vol_str = f"{volume / 1e8:.1f}亿"
+
+        lines: List[str] = []
+        lines.append(f"  {symbol:10s} {name:10s}  {price_str:>8s}  {change_sign} {change_pct:+.2f}%")
+        if open_p or high or low:
+            lines.append(f"  {'':10s} {'':10s}  开 {open_p:.2f}  高 {high:.2f}  低 {low:.2f}  量 {vol_str}")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _format_signal_line(sig_name: str, sig_info: Any) -> str:
+        dir_str = sig_info.get("direction", "") if not isinstance(sig_info, str) else sig_info
+        strength = sig_info.get("strength", 0) if not isinstance(sig_info, str) else 0
+        dir_emoji = {"buy": "\U0001F7E2", "bullish": "\U0001F7E2",
+                     "sell": "\U0001F534", "bearish": "\U0001F534",
+                     "hold": "\U0001F7E1", "neutral": "\U0001F7E1"}
+        emoji = dir_emoji.get(dir_str.lower(), "\u26AA")
+        return f"    {emoji} {sig_name:22s} {dir_str.upper():8s}  strength={strength:.2f}"
 
     @staticmethod
     def format_decision(vote_summary: Any, decision: Any) -> str:
@@ -42,47 +69,32 @@ class OutputFormatter:
             for s in decision.top_sell:
                 lines.append(f"    \U0001F534 {s['signal_name']:20s} strength={s.get('strength',0):.2f}  weighted={s.get('weight',0):.2f}")
 
-        lines.append("-" * 54)
+        lines.append("")
         return "\n".join(lines)
 
     @staticmethod
-    def format_resonance(resonance_result: Any) -> str:
-        lines: List[str] = []
-        dir_emoji = {"buy": "\U0001F7E2", "sell": "\U0001F534"}
-        emoji = dir_emoji.get(resonance_result.direction, "\u26AA")
-
-        lines.append(f"  \U0001F50A RESONANCE: {resonance_result.pair_name}")
-        lines.append(f"    {emoji} {resonance_result.direction.upper()} (confidence: {resonance_result.confidence:.2%})")
-        lines.append(f"    {resonance_result.description}")
-
-        da = resonance_result.detail_a
-        db = resonance_result.detail_b
-        if da:
-            lines.append(f"    Signal A: {da.get('signal_type','')} direction={da.get('direction','')} strength={da.get('strength',0):.2f}")
-        if db:
-            lines.append(f"    Signal B: {db.get('signal_type','')} direction={db.get('direction','')} strength={db.get('strength',0):.2f}")
-
-        return "\n".join(lines)
-
-    @staticmethod
-    def format_position_update(update: Any) -> str:
-        action_emoji = {
-            "HOLD": "\u23F8",
-            "REDUCE": "\U0001F53C",
-            "EXIT": "\U0001F6D1",
-            "ADD": "\U0001F7E2",
-            "ALERT": "\u26A0",
-        }
-        emoji = action_emoji.get(update.action, "\u2753")
+    def format_compact_scan(scan_result: Any) -> str:
+        sr = scan_result
+        dir_emoji = {"bullish": "\U0001F7E2", "bearish": "\U0001F534", "neutral": "\U0001F7E1"}
+        emoji = dir_emoji.get(sr.direction, "\u26AA")
 
         lines: List[str] = []
-        lines.append(f"  {emoji} [{update.action}] {update.symbol}")
-        lines.append(f"    {update.reason}")
-        lines.append(f"    Confidence: {update.confidence:.2%} | State: {update.current_state}")
+        lines.append(f"  {emoji} {sr.symbol:10s}  {sr.direction.upper():8s}  confidence={sr.confidence:.1%}")
 
-        if update.triggered_signals:
-            for ev in update.triggered_signals:
-                lines.append(f"    \u2022 {ev.get('signal_name','')}: {ev.get('from','')} \u2192 {ev.get('to','')}")
+        if sr.daily_decision and sr.daily_summary:
+            ds = sr.daily_decision
+            vs = sr.daily_summary
+            lines.append(f"  {'':12s} Daily vote: BUY {vs.buy_count} SELL {vs.sell_count} HOLD {vs.hold_count}  reasons={len(ds.reasons)}")
+
+        if sr.minute_decision and sr.minute_summary:
+            ms = sr.minute_decision
+            vs = sr.minute_summary
+            lines.append(f"  {'':12s} Minute vote: BUY {vs.buy_count} SELL {vs.sell_count} HOLD {vs.hold_count}  reasons={len(ms.reasons)}")
+
+        if sr.position_updates:
+            for pu in sr.position_updates:
+                if pu.action != "HOLD":
+                    lines.append(f"  {'':12s} POSITION: [{pu.action}] {pu.reason}")
 
         return "\n".join(lines)
 
@@ -105,13 +117,13 @@ class OutputFormatter:
 
         if bullish > bearish * 2 and bullish >= total * 0.3:
             lines.append("")
-            lines.append("  \U0001F7E2 OVERALL: BULLISH (broad market bullish consensus)")
+            lines.append("  \U0001F7E2 OVERALL: BULLISH")
         elif bearish > bullish * 2 and bearish >= total * 0.3:
             lines.append("")
-            lines.append("  \U0001F534 OVERALL: BEARISH (broad market bearish consensus)")
+            lines.append("  \U0001F534 OVERALL: BEARISH")
         else:
             lines.append("")
-            lines.append("  \U0001F7E1 OVERALL: NEUTRAL (mixed signals)")
+            lines.append("  \U0001F7E1 OVERALL: NEUTRAL")
 
         lines.append("=" * 54)
         return "\n".join(lines)

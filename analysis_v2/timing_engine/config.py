@@ -33,10 +33,10 @@ class ScheduleConfig:
 @dataclass
 class LiveConfig:
     """实时模式连接配置"""
-    bestip: bool = True                     # mootdx 自动选择最优服务器
-    timeout: int = 15                       # 连接超时（秒）
-    multithread: bool = False               # 线程安全模式
-    server_host: Optional[str] = None       # 固定服务器IP (None=自动)
+    bestip: bool = False                    # mootdx 自动选择最优服务器（默认关闭，避免卡死）
+    timeout: int = 8                        # 连接超时（秒）
+    multithread: bool = True                # 线程安全模式（heartbeat 需要为 True）
+    server_host: Optional[str] = "110.41.147.114"  # 固定服务器IP (深圳双线主站1)
     server_port: int = 7709                 # 固定服务器端口
     check_interval_seconds: int = 10        # 主循环检查间隔（秒）
     enable_pre_market: bool = True          # 启动时执行盘前扫描

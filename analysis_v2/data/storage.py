@@ -62,6 +62,39 @@ class StorageDataSource(AbstractDataSource):
         self._manager._cache.ttl_seconds = 0 if enabled else 3600
         logger.info("Hot-update mode %s (cache TTL=%d)", "enabled" if enabled else "disabled", self._manager._cache.ttl_seconds)
 
+    def _write_upsert(self, table_name: str, data: pd.DataFrame) -> None:
+        if data is None or data.empty:
+            return
+        schema_def = self._manager._get_table_meta(table_name)
+        if schema_def is None:
+            logger.debug("No schema for table=%s, skipping write", table_name)
+            return
+        partition_col = schema_def.partition_by
+        if partition_col is None:
+            try:
+                existing = self._manager.read(table_name)
+                merged = pd.concat([existing, data], ignore_index=True)
+                merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
+                self._manager.write_meta(table_name, merged)
+            except Exception as e:
+                logger.warning("Failed to write meta table=%s: %s", table_name, e)
+        else:
+            for pv in data[partition_col].unique():
+                if pd.isna(pv):
+                    continue
+                try:
+                    try:
+                        str_pv = pd.Timestamp(pv).strftime("%Y-%m-%d")
+                    except (ValueError, TypeError):
+                        str_pv = str(pv)
+                    existing = self._manager.read(table_name, where={partition_col: str_pv})
+                    new_part = data[data[partition_col] == pv]
+                    merged = pd.concat([existing, new_part], ignore_index=True)
+                    merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
+                    self._manager.write(table_name, merged, partition_value=str_pv)
+                except Exception as e:
+                    logger.warning("Failed to write table=%s partition=%s: %s", table_name, pv, e)
+
     def _query(
         self,
         table: str,
@@ -609,9 +642,6 @@ class StorageDataSource(AbstractDataSource):
             )
         return self._manager.read(
             "institutional_research", where=where, order_by=["survey_date DESC"]
-        )
-        return self._manager.read(
-            "equity_pledge", where=where, order_by=["announce_date DESC"]
         )
 
     def get_restricted_release(

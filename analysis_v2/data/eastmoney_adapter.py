@@ -62,6 +62,8 @@ class EastMoneyDataSource(AbstractDataSource):
     def __init__(self):
         self._available = True
         self._daily_cache: Dict[str, pd.DataFrame] = {}
+        self._circuit_open_until: float = 0.0
+        self._consecutive_failures: int = 0
 
     def is_available(self) -> bool:
         return self._available
@@ -193,6 +195,11 @@ class EastMoneyDataSource(AbstractDataSource):
                     _log_api_error(f"get_stock_daily_batch for {s}", e)
                     result[s] = pd.DataFrame()
             return result
+        now = time.time()
+        if self._circuit_open_until > now:
+            logger.debug("eastmoney circuit breaker open, skip for %.1fs", self._circuit_open_until - now)
+            raise ConnectionError(f"eastmoney circuit breaker open ({self._consecutive_failures} failures)")
+
         try:
             if count is not None and start_date is None and end_date is None:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -233,7 +240,14 @@ class EastMoneyDataSource(AbstractDataSource):
                 return df
         except Exception as e:
             _log_api_error(f"get_stock_daily for {symbol}", e)
+            self._consecutive_failures += 1
+            if self._consecutive_failures >= 3:
+                self._circuit_open_until = time.time() + 60.0
+                logger.warning("eastmoney circuit breaker opened for 60s (%d consecutive failures)", self._consecutive_failures)
+            raise
 
+        self._consecutive_failures = 0
+        self._circuit_open_until = 0.0
         logger.warning("eastmoney daily API failed, falling back to Tencent for %s", symbol)
         cache_key = f"{symbol}:{end_date}:{count}"
         df = self._fetch_daily_from_tencent(symbol, start_date, end_date, count)

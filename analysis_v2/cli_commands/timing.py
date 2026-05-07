@@ -249,7 +249,7 @@ def _cmd_golden(args: argparse.Namespace) -> int:
     from analysis_v2.timing_engine.golden_config import build_golden_config, print_golden_config
     import logging
     logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(name)s] %(message)s')
-    output_path = args.output or "golden_config.json"
+    output_path = args.output
     config = build_golden_config(path=args.input, output_path=output_path)
     print_golden_config(config)
     return 0
@@ -347,9 +347,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pc.set_defaults(handler=_cmd_calibrate)
 
     # ── golden-config ──
-    pg = sub.add_parser("golden", help="从校准结果生成引擎配置")
-    pg.add_argument("--input", default="data/pipeline_result.json", help="校准结果路径")
-    pg.add_argument("--output", help="配置输出路径 (默认 golden_config.json)")
+    pg = sub.add_parser("golden", help="从校准结果(pipeline_result.json)生成引擎配置(golden_config.json)")
+    pg.add_argument("--input", default="data/pipeline_result.json", help="校准结果路径 (默认 data/pipeline_result.json)")
+    pg.add_argument("--output", default="golden_config.json", help="输出路径 (默认 golden_config.json)")
     pg.set_defaults(handler=_cmd_golden)
 
     # ── replay ──

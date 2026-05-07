@@ -97,11 +97,14 @@ class MootdxClient:
         try:
             from mootdx.quotes import Quotes  # type: ignore[import-untyped]
 
+            # heartbeat 需要 multithread=True，否则会阻塞连接
+            _heartbeat = self._multithread
+
             if self._server is not None:
                 self._client = Quotes.factory(
                     market="std",
                     multithread=self._multithread,
-                    heartbeat=True,
+                    heartbeat=_heartbeat,
                     bestip=self._bestip,
                     timeout=self._timeout,
                     server=self._server,
@@ -110,7 +113,7 @@ class MootdxClient:
                 self._client = Quotes.factory(
                     market="std",
                     multithread=self._multithread,
-                    heartbeat=True,
+                    heartbeat=_heartbeat,
                     bestip=self._bestip,
                     timeout=self._timeout,
                 )
@@ -902,7 +905,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
             self._client_mgr = MootdxClient(
                 bestip=self._bestip,
                 timeout=self._timeout,
-                multithread=False,
+                multithread=self._multithread,
                 server=self._server,
             )
             try:

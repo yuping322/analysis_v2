@@ -60,42 +60,90 @@ class OutputBus:
 # ── 内置 Handler ────────────────────────────────────────
 
 class PrintHandler:
-    """终端彩色输出（复用 OutputFormatter）。"""
+    """终端输出 - 显示扫描结果、决策和实时行情。"""
 
     def __call__(self, event: OutputEvent) -> None:
         if event.type == "scan" and event.scan_result is not None:
-            sr = event.scan_result
-            if sr.minute_decision and sr.minute_decision.direction != "neutral":
-                print(
-                    f"[MINUTE {event.timestamp}] "
-                    f"{OutputFormatter.format_decision(
-                        sr.minute_summary or VoteSummary(symbol=sr.symbol, total_signals=0, buy_count=0, sell_count=0, hold_count=0, buy_weighted_score=0, sell_weighted_score=0),
-                        sr.minute_decision,
-                    )}"
-                )
-            if sr.daily_decision and sr.daily_decision.direction != "neutral":
-                print(
-                    f"[DAILY {event.timestamp}] "
-                    f"{OutputFormatter.format_decision(
-                        sr.daily_summary or VoteSummary(symbol=sr.symbol, total_signals=0, buy_count=0, sell_count=0, hold_count=0, buy_weighted_score=0, sell_weighted_score=0),
-                        sr.daily_decision,
-                    )}"
-                )
-            for update in sr.position_updates:
-                if update.action != "HOLD":
-                    print(
-                        f"[POSITION] {OutputFormatter.format_position_update(update)}"
-                    )
+            self._print_scan(event)
 
         elif event.type == "summary" and event.extra:
-            print(OutputFormatter.format_market_summary(
-                event.extra.get("decisions", {}),
-                event.extra.get("summaries", {}),
-            ))
+            decisions = event.extra.get("decisions", {})
+
+            lines = [""]
+            lines.append("=" * 54)
+            lines.append("  MARKET SCAN SUMMARY")
+            lines.append("=" * 54)
+
+            for sym, dec in decisions.items():
+                emoji = {"bullish": "\U0001F7E2", "bearish": "\U0001F534", "neutral": "\U0001F7E1"}.get(dec.direction, "\u26AA")
+                lines.append(f"  {emoji} {sym:10s}  {dec.direction.upper():8s}  confidence={dec.confidence:.1%}")
+
+            bullish = sum(1 for d in decisions.values() if d.direction == "bullish")
+            bearish = sum(1 for d in decisions.values() if d.direction == "bearish")
+            neutral = sum(1 for d in decisions.values() if d.direction == "neutral")
+            total = len(decisions)
+
+            lines.append("")
+            lines.append(f"  Total: {total}  \U0001F7E2 {bullish} ({bullish/max(total,1):.0%})  "
+                         f"\U0001F534 {bearish} ({bearish/max(total,1):.0%})  "
+                         f"\U0001F7E1 {neutral} ({neutral/max(total,1):.0%})")
+
+            if bullish > bearish * 2 and bullish >= max(total, 1) * 0.3:
+                lines.append("")
+                lines.append("  \U0001F7E2 OVERALL: BULLISH")
+            elif bearish > bullish * 2 and bearish >= max(total, 1) * 0.3:
+                lines.append("")
+                lines.append("  \U0001F534 OVERALL: BEARISH")
+            else:
+                lines.append("")
+                lines.append("  \U0001F7E1 OVERALL: NEUTRAL")
+
+            lines.append("=" * 54)
+            print("\n".join(lines))
 
         elif event.type == "resonance" and event.extra:
             for r in event.extra:
                 print(OutputFormatter.format_resonance(r))
+
+    def _print_scan(self, event: OutputEvent) -> None:
+        sr = event.scan_result
+        ts = event.timestamp
+
+        dir_emoji = {"bullish": "\U0001F7E2", "bearish": "\U0001F534", "neutral": "\U0001F7E1"}
+        overall_emoji = dir_emoji.get(sr.direction, "\u26AA")
+
+        print("")
+        print("=" * 54)
+        print(f"  {ts}")
+        print(f"  {overall_emoji} {sr.symbol:10s}  {sr.direction.upper():8s}  confidence={sr.confidence:.1%}")
+
+        if sr.daily_decision and sr.daily_summary:
+            ds = sr.daily_decision
+            vs = sr.daily_summary
+            d_emoji = dir_emoji.get(ds.direction, "\u26AA")
+            print(f"  \U0001F4C5 Daily  {d_emoji} {ds.direction.upper():8s}  confidence={ds.confidence:.1%}  "
+                  f"vote: BUY {vs.buy_count} SELL {vs.sell_count} HOLD {vs.hold_count}")
+            if ds.top_buy:
+                for s in ds.top_buy[:3]:
+                    print(f"    \U0001F7E2 BUY  {s['signal_name']:22s}  strength={s.get('strength',0):.2f}")
+            if ds.top_sell:
+                for s in ds.top_sell[:3]:
+                    print(f"    \U0001F534 SELL {s['signal_name']:22s}  strength={s.get('strength',0):.2f}")
+            for r in ds.reasons:
+                print(f"    \u2022 {r}")
+
+        if sr.minute_decision and sr.minute_summary:
+            ms = sr.minute_decision
+            vs = sr.minute_summary
+            m_emoji = dir_emoji.get(ms.direction, "\u26AA")
+            print(f"  \U0001F504 Minute {m_emoji} {ms.direction.upper():8s}  confidence={ms.confidence:.1%}  "
+                  f"vote: BUY {vs.buy_count} SELL {vs.sell_count} HOLD {vs.hold_count}")
+
+        for update in sr.position_updates:
+            if update.action != "HOLD":
+                print(f"  \U0001F4C3 POSITION: [{update.action}] {update.symbol}  {update.reason}")
+
+        print("-" * 54)
 
 
 class SQLiteHandler:

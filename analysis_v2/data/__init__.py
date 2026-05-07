@@ -10,6 +10,9 @@ Data 模块 - 数据适配层与便捷获取函数
 
 # py_mini_racer Python 3.12+ ARM macOS 兼容性修复
 # 上游 issue: dlsym mr_eval_context symbol not found
+import warnings
+warnings.filterwarnings("ignore", category=UserWarning, module="py_mini_racer")
+warnings.filterwarnings("ignore", message=".*pkg_resources.*deprecated.*")
 try:
     import py_mini_racer
 

@@ -82,7 +82,7 @@ class CircuitBreaker:
 
 
 _RETRY_CONFIG = {
-    "get_stock_daily": {"max_retries": 3, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_stock_daily": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.0},
     "get_index_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_valuation": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_financial": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
@@ -134,7 +134,7 @@ _DEFAULT_PRIORITY = {
 
 
 _METHOD_PRIORITY = {
-    "get_stock_daily": ["eastmoney", "akshare", "baostock"],
+    "get_stock_daily": ["eastmoney", "tushare", "akshare", "tickflow", "efinance"],
     "get_stock_minute": ["eastmoney", "baostock"],
     "get_index_daily": ["eastmoney", "akshare", "baostock"],
 
@@ -171,8 +171,8 @@ _METHOD_PRIORITY = {
 # - degrade_gracefully: if True, log warning but continue when primary fails
 _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
     "get_stock_daily": {
-        "primary": ["eastmoney"],
-        "backup": ["tushare", "baostock", "akshare"],
+        "primary": ["eastmoney", "tushare", "akshare"],
+        "backup": ["tickflow", "efinance"],
         "degrade_gracefully": True,
     },
     "get_valuation": {
@@ -257,6 +257,12 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
         "backup": ["lixinger"],
         "degrade_gracefully": True,
     },
+}
+
+# Secondary table mapping: methods that share a table but have different provider_method
+_METHOD_ALIAS_TABLE: Dict[str, str] = {
+    "get_limit_up_pool": "limit_data",
+    "get_limit_down_pool": "limit_data",
 }
 
 # Track primary source failure rates for monitoring
@@ -377,6 +383,24 @@ class AutoDataSource(AbstractDataSource):
                 logger.warning("Failed to initialize %s: %s", source_name, e)
                 self._init_errors[source_name] = str(e)
 
+        # Always initialize storage source for local-first read + auto-save
+        try:
+            from .storage import StorageDataSource
+            from ..data_fetch.schemas import TABLES
+            self._sources["storage"] = StorageDataSource(table_registry=TABLES)
+            # Build method→table(s) mapping; one method may map to multiple tables (e.g., get_financial → 3 tables)
+            _method_to_table_raw: Dict[str, List[str]] = {}
+            for _name, _t in TABLES.list_all().items():
+                if _t is not None and _t.provider_method:
+                    _method_to_table_raw.setdefault(_t.provider_method, []).append(_name)
+            # Single table → str, multiple tables → list (skip auto-save for ambiguous case)
+            self._method_to_table: Dict[str, Any] = {}
+            for _method, _tables in _method_to_table_raw.items():
+                self._method_to_table[_method] = _tables[0] if len(_tables) == 1 else _tables
+        except Exception as e:
+            logger.warning("Failed to initialize storage source: %s", e)
+            self._method_to_table = {}
+
     @property
     def init_errors(self):
         return self._init_errors
@@ -441,11 +465,21 @@ class AutoDataSource(AbstractDataSource):
             max_retries = retry_config["max_retries"]
             backoff = retry_config["backoff"]
             backoff_factor = retry_config["backoff_factor"]
+            kwargs = kwargs.copy()
             result_type = kwargs.pop("_result_type", pd.DataFrame)
 
             # Identify primary sources from strategy
             strategy = _METHOD_SOURCE_STRATEGY.get(func_name, {})
             primary_sources = set(strategy.get("primary", sources[:1] if sources else []))
+
+            # Always try local storage first (read-through cache)
+            if "storage" in self._sources:
+                result = self._try_single_source("storage", func_name, max_retries, backoff, backoff_factor, *args, **kwargs)
+                if result is not None and self._is_valid_result(result):
+                    _record_source_outcome(func_name, "storage", True)
+                    self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
+                    self._populate_individual_caches(func_name, result, args, kwargs)
+                    return result
 
             fast_source = self._first_working_source.get((data_type, func_name))
             if fast_source is not None and fast_source in sources:
@@ -455,6 +489,7 @@ class AutoDataSource(AbstractDataSource):
                         _record_source_outcome(func_name, fast_source, True)
                         self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
                         self._populate_individual_caches(func_name, result, args, kwargs)
+                        self._maybe_save_to_store(fast_source, func_name, result, *args, **kwargs)
                         return result
                     _record_source_outcome(func_name, fast_source, False)
                     del self._first_working_source[(data_type, func_name)]
@@ -481,12 +516,16 @@ class AutoDataSource(AbstractDataSource):
                     self._first_working_source[(data_type, func_name)] = source_name
                     self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
                     self._populate_individual_caches(func_name, result, args, kwargs)
+                    self._maybe_save_to_store(source_name, func_name, result, *args, **kwargs)
                     return result
 
                 _record_source_outcome(func_name, source_name, False)
                 self._circuit_breaker.record_failure(source_name)
 
-            return self._empty_result(result_type)
+            # 缓存空结果，避免重复请求反复重试同一组源
+            empty = self._empty_result(result_type)
+            self._cache.put(cache_key, empty)
+            return empty
         finally:
             self._unregister_inflight(cache_key)
 
@@ -586,6 +625,65 @@ class AutoDataSource(AbstractDataSource):
             for sym, group in result.groupby("symbol"):
                 ind_key = make_cache_key(func_name, sym, *args[1:], **kwargs)
                 self._cache.put(ind_key, group.copy())
+
+    def _maybe_save_to_store(self, source_name: str, func_name: str, result: Any, *args, **kwargs):
+        if source_name == "storage":
+            return
+        try:
+            storage = self._sources.get("storage")
+            if storage is None:
+                return
+            table_name = self._method_to_table.get(func_name)
+            # Resolve multi-table methods (e.g., get_financial → income/balance/cashflow)
+            if isinstance(table_name, list):
+                if func_name == "get_financial" and len(args) > 1:
+                    _FINA_MAP = {"income": "financial_income", "balance": "financial_balance", "cashflow": "financial_cashflow"}
+                    table_name = _FINA_MAP.get(args[1])
+                    if table_name is None:
+                        return
+                else:
+                    return
+            # Resolve via alias mapping (e.g., get_limit_up_pool → limit_data)
+            if table_name is None:
+                table_name = _METHOD_ALIAS_TABLE.get(func_name)
+            if table_name is None:
+                return
+            df = self._result_to_df(result)
+            if df is None or df.empty:
+                return
+            context = {}
+            if args and isinstance(args[0], str):
+                schema_def = storage._manager._get_table_meta(table_name)
+                if schema_def:
+                    _date_pks = {"date", "report_date", "announce_date", "release_date", "survey_date"}
+                    for pk_col in schema_def.primary_key:
+                        if pk_col not in _date_pks:
+                            context[pk_col] = args[0]
+                            break
+            from ..data_fetch.normalizers import DataNormalizer
+            df = DataNormalizer.normalize(table_name, df, context=context)
+            if df is None or df.empty:
+                return
+            storage._write_upsert(table_name, df)
+        except Exception as e:
+            logger.debug("Auto-save failed for %s: %s", func_name, e)
+
+    @staticmethod
+    def _result_to_df(result: Any) -> pd.DataFrame | None:
+        if isinstance(result, pd.DataFrame):
+            return result.reset_index() if isinstance(result.index, pd.DatetimeIndex) else result
+        if isinstance(result, dict) and result:
+            first_val = next(iter(result.values()))
+            if isinstance(first_val, pd.DataFrame):
+                frames = []
+                for sym, df in result.items():
+                    if df is None or df.empty:
+                        continue
+                    flat = df.reset_index() if isinstance(df.index, pd.DatetimeIndex) else df
+                    flat["symbol"] = sym
+                    frames.append(flat)
+                return pd.concat(frames, ignore_index=True) if frames else None
+        return None
 
     def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
         return self._try_sources("daily_ohlcv", "get_stock_daily", symbol, start_date, end_date, count, adjust)

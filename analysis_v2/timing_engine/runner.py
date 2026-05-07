@@ -185,14 +185,15 @@ class BarTrigger(Trigger):
         self._runner = live_runner
 
         # 订阅逐笔
-        def on_tick(symbol: str, tick_df: Any) -> None:
+        def _on_tick(symbol: str, tick_df: Any) -> None:
             try:
                 bar_builder.on_ticks_batch(symbol, tick_df)
             except Exception as e:
                 logger.debug("Tick processing error for %s: %s", symbol, e)
 
+        self._on_tick = _on_tick
         self._base_ds.connect()
-        self._base_ds.subscribe_ticks(self._watchlist, on_tick)
+        self._base_ds.subscribe_ticks(self._watchlist, self._on_tick)
 
         # 盘前扫描
         if self._lc.enable_pre_market and self._on_event:
@@ -200,13 +201,81 @@ class BarTrigger(Trigger):
 
         # 主循环
         self._running = True
+        max_reconnect_delay = 60
+        reconnect_delay = 1
+        consecutive_errors = 0
+        last_status_time = 0.0
         try:
             while self._running:
-                time.sleep(self._lc.check_interval_seconds)
+                try:
+                    # 连接检查 + 自动重连
+                    if hasattr(self._base_ds, 'is_connected') and not self._base_ds.is_connected():
+                        logger.warning("数据源断线，尝试重连...")
+                        if hasattr(self._base_ds, 'connect'):
+                            self._base_ds.connect()
+                        if hasattr(self._base_ds, 'subscribe_ticks'):
+                            self._base_ds.subscribe_ticks(self._watchlist, self._on_tick)
+                        logger.info("重连成功")
+                        reconnect_delay = 1
+                        consecutive_errors = 0
+
+                    # 定期输出实时行情（每轮输出一次）
+                    now = time.time()
+                    if now - last_status_time >= self._lc.check_interval_seconds:
+                        last_status_time = now
+                        self._print_live_status()
+
+                    time.sleep(self._lc.check_interval_seconds)
+                    consecutive_errors = 0
+                    reconnect_delay = 1
+
+                except InterruptedError:
+                    continue
+                except Exception as e:
+                    consecutive_errors += 1
+                    logger.error("主循环异常 (%d/%d): %s", consecutive_errors, 5, e)
+                    if consecutive_errors >= 5:
+                        logger.error("连续 5 次异常，停止 BarTrigger")
+                        break
+                    time.sleep(reconnect_delay)
+                    reconnect_delay = min(reconnect_delay * 2, max_reconnect_delay)
         except KeyboardInterrupt:
             logger.info("BarTrigger stopped by user")
         finally:
             self._cleanup()
+
+    def _print_live_status(self) -> None:
+        try:
+            if not self._watchlist:
+                return
+            ds = self._base_ds
+            if hasattr(ds, 'get_quotes'):
+                df = ds.get_quotes(self._watchlist)
+                if df is not None and not df.empty:
+                    now_str = datetime.datetime.now().strftime("%H:%M:%S")
+                    lines = []
+                    for _, row in df.iterrows():
+                        code = row.get("code", "")
+                        price = float(row.get("price", 0) or 0)
+                        last_close = float(row.get("last_close", 0) or 0)
+                        high = float(row.get("high", 0) or 0)
+                        low = float(row.get("low", 0) or 0)
+                        open_p = float(row.get("open", 0) or 0)
+                        change_pct = ((price / last_close) - 1) * 100 if last_close else 0
+                        vol = float(row.get("vol", 0) or 0)
+                        change_sign = "▲" if change_pct >= 0 else "▼"
+                        vol_str = f"{vol / 1e8:.2f}亿" if vol >= 1e8 else f"{vol / 1e4:.0f}万"
+                        lines.append(
+                            f"[{now_str}] {code:6s}  "
+                            f"{price:>8.2f}  {change_sign}{change_pct:+7.3f}%  "
+                            f"O:{open_p:>8.2f}  H:{high:>8.2f}  L:{low:>8.2f}  "
+                            f"vol: {vol_str:>8s}"
+                        )
+                    if lines:
+                        print("")
+                        print("\n".join(lines), flush=True)
+        except Exception as e:
+            logger.debug("Live status output failed: %s", e)
 
     def stop(self) -> None:
         self._running = False

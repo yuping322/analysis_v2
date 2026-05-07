@@ -8,8 +8,15 @@
 """
 
 import argparse
+import datetime
 import sys
+import warnings
 from datetime import date
+
+# 压制第三方库的 FutureWarning / DeprecationWarning 刷屏
+warnings.simplefilter("ignore", FutureWarning)
+warnings.filterwarnings("ignore", category=UserWarning, module="py_mini_racer")
+warnings.filterwarnings("ignore", message=".*pkg_resources.*deprecated.*")
 
 from .config import DEFAULT_WATCHLIST, LiveConfig, ScheduleConfig
 from .engine import TimingEngine
@@ -75,6 +82,10 @@ def parse_args(argv=None):
                         help="calibrate 模式的训练天数")
     parser.add_argument("--output", default=None,
                         help="calibrate 模式的输出目录")
+    parser.add_argument("--bars-file", default=None,
+                        help="calibrate 模式: 本地 CSV 历史日线数据 (columns: date,close,open,high,low,volume,amount)")
+    parser.add_argument("--events-file", default=None,
+                        help="calibrate 模式: 预计算的信号事件 CSV (columns: date,signal_name,direction,strength)")
     # 回放
     parser.add_argument("--max-ticks", type=int, default=800, dest="max_ticks",
                         help="回放最大逐笔条数")
@@ -229,9 +240,8 @@ def run_scan(args):
 
     if args.trigger == "realtime":
         lc = LiveConfig(
-            bestip=not args.no_bestip,
             timeout=args.realtime_timeout,
-            server_host=args.realtime_server,
+            server_host=args.realtime_server or LiveConfig.server_host,
             server_port=args.realtime_port,
             enable_pre_market=not args.no_pre_market,
             enable_after_hours=not args.no_after_hours,
@@ -252,8 +262,15 @@ def run_scan(args):
 
     runner = EngineRunner(engine, trigger, output)
 
-    print(f"择时   扫描启动 — {len(symbols)} 只股票 | 触发: {args.trigger}")
+    ts = datetime.datetime.now()
+    trigger_label = {"realtime": "通达信实时", "timer": "定时轮询"}.get(args.trigger, args.trigger)
+    print("")
     print("=" * 54)
+    print(f"  实时择时引擎 v2")
+    print(f"  启动: {ts.strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"  监控: {len(symbols)} 只股票  |  触发: {trigger_label}")
+    print("=" * 54)
+    print("")
     try:
         runner.run()
     except KeyboardInterrupt:
@@ -291,68 +308,111 @@ def run_replay(args):
 def run_calibrate(args):
     """一键校准 → 生成引擎配置文件。
     
+    支持三种数据获取方式（按优先级）:
+      1. --bars-file + --events-file: 完全离线，直接读本地 CSV
+      2. --bars-file only: 本地 CSV 提供 bars，信号事件通过引擎扫描
+      3. 无参数: 通过 DataSource 在线获取数据
+
     输出 timing_config.json 可直接用 --config 加载。
     """
     symbols = _parse_symbols(args)
     target = args.symbol or symbols[0]
     days = args.days
     output_dir = args.output or "calibration"
-    scan_date = args.date or date.today().isoformat()
 
     import os, json
     os.makedirs(output_dir, exist_ok=True)
 
-    from ..data.abstract_data_source import DataSourceContext
-    try:
-        ds = DataSourceContext.get_data_source()
-    except RuntimeError:
-        from ..data.router import AutoDataSource
-        ds = AutoDataSource()
-        DataSourceContext.set_data_source(ds)
-
-    from .engine import TimingEngine
     from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
     from .signal_validator import SignalValidator
     from .signal_selector import SignalSelector, classify_tier
 
-    engine = TimingEngine(watchlist=[target])
-
     print(f"[CALIBRATE] {target} 最近 {days} 个交易日")
     print("=" * 54)
 
-    from ..core.utils import trading_days
-    dates = trading_days(end=scan_date)[-days:]
-
     validator = SignalValidator()
     total_events = 0
-    for dt in dates:
-        iso = dt if isinstance(dt, str) else dt.isoformat()[:10]
+
+    # ── 从本地文件加载信号事件 ──────────────────────────
+    if args.events_file:
+        import pandas as pd
+        ev_df = pd.read_csv(args.events_file)
+        print(f"  从 {args.events_file} 加载 {len(ev_df)} 条信号事件")
+        for _, row in ev_df.iterrows():
+            validator.add_event(
+                str(row["signal_name"]), str(row["direction"]),
+                float(row["strength"]),
+                datetime.datetime.strptime(str(row["date"])[:10], "%Y-%m-%d"),
+                0,
+            )
+            total_events += 1
+        print(f"  加载 {total_events} 个信号事件")
+
+    # ── 通过引擎在线扫描 ──────────────────────────────
+    else:
+        from ..data.abstract_data_source import DataSourceContext
         try:
-            sr = engine.scan(target, date=iso, run_daily=True)
-            if sr.daily_signals:
-                for sig in sr.daily_signals:
-                    validator.add_event(sig.signal_name, sig.direction,
-                                        sig.strength, iso, 0)
-                    total_events += 1
-        except Exception:
-            continue
+            ds = DataSourceContext.get_data_source()
+        except RuntimeError:
+            from ..data.router import AutoDataSource
+            ds = AutoDataSource()
+            DataSourceContext.set_data_source(ds)
 
-    print(f"  收集到 {total_events} 个信号事件")
+        from .engine import TimingEngine
+        engine = TimingEngine(watchlist=[target])
 
-    bars_data = ds.get_stock_daily(target, count=days + 20)
-    if isinstance(bars_data, pd.DataFrame) and not bars_data.empty:
-        bars_data = bars_data.reset_index()
-    bars = [
-        {"time": pd.Timestamp(row.get("date", row.get("index", row.get("datetime")))).to_pydatetime(),
-         "close": float(row["close"])}
-        for _, row in bars_data.iterrows()
-    ] if isinstance(bars_data, pd.DataFrame) else []
+        from ..core.utils import trading_days
+        scan_date = args.date or date.today().isoformat()
+        end_compact = scan_date.replace("-", "")
+        start_compact = (datetime.datetime.now() - datetime.timedelta(days=days * 2)).strftime("%Y%m%d")
+        dates = trading_days(start=start_compact, end=end_compact)[-days:]
 
-    # 校准
+        for dt in dates:
+            iso = dt if isinstance(dt, str) else dt.isoformat()[:10]
+            try:
+                sr = engine.scan(target, date=iso, run_daily=True)
+                if sr.daily_signals:
+                    for sig in sr.daily_signals:
+                        validator.add_event(sig.signal_name, sig.direction,
+                                            sig.strength, iso, 0)
+                        total_events += 1
+            except Exception:
+                continue
+        print(f"  收集到 {total_events} 个信号事件")
+
+    # ── 获取 bars 数据（用于前向收益计算） ─────────────
+    bars = []
+    if args.bars_file:
+        import pandas as pd
+        bf = pd.read_csv(args.bars_file)
+        time_col = next((c for c in ["date", "time", "timestamp", "datetime"] if c in bf.columns), None)
+        if time_col:
+            bars = [
+                {
+                    "time": pd.Timestamp(row[time_col]).to_pydatetime()
+                    if not isinstance(row[time_col], datetime.datetime)
+                    else row[time_col],
+                    "close": float(row["close"]),
+                }
+                for _, row in bf.iterrows()
+            ]
+            print(f"  从 {args.bars_file} 加载 {len(bars)} 根 bar")
+    elif not args.events_file:
+        bars_data = ds.get_stock_daily(target, count=days + 20)
+        if isinstance(bars_data, pd.DataFrame) and not bars_data.empty:
+            bars_data = bars_data.reset_index()
+        bars = [
+            {"time": pd.Timestamp(row.get("date", row.get("index", row.get("datetime")))).to_pydatetime(),
+             "close": float(row["close"])}
+            for _, row in bars_data.iterrows()
+        ] if isinstance(bars_data, pd.DataFrame) else []
+        print(f"  下载 {len(bars)} 根 bar")
+
+    # ── 校准 ───────────────────────────────────────────
     results = validator.calibrate(bars, min_events=3)
     validator.print_calibration(results)
 
-    # 构建引擎配置
+    # ── 构建引擎配置 ──────────────────────────────────
     all_signals = list(PRE_MARKET_SIGNALS) + list(MINUTE_SIGNALS)
     cal_data = {}
     for name in all_signals:
@@ -372,7 +432,6 @@ def run_calibrate(args):
     gs = selector.select(min_events=5)
     selector.print_golden(gs)
 
-    # 生成 engine 配置节
     engine_cfg = {
         "intraday_signals": gs.active_daily,
         "minute_signals": gs.active_minute,
@@ -385,41 +444,26 @@ def run_calibrate(args):
     if per_signal:
         engine_cfg["per_signal_min_strength"] = per_signal
 
-    golden_minute = [
-        {"name": s.name, "hit_rate": s.hit_rate, "n_events": s.n_events,
-         "tier": s.tier, "weight": s.weight}
-        for s in gs.minute
-    ]
-    golden_daily = [
-        {"name": s.name, "hit_rate": s.hit_rate, "n_events": s.n_events,
-         "tier": s.tier, "weight": s.weight}
-        for s in gs.daily
-    ]
-
-    output = {
-        "symbol": target,
-        "pipeline_version": "1.0",
-        "timestamp": datetime.datetime.now().isoformat(),
-        "parameters": {"days": days, "total_events": total_events},
-        "collection": {"regime": "N/A"},
-        "golden_minute": golden_minute,
-        "golden_daily": golden_daily,
-        "summary": {
-            "predictive_minute": sum(1 for g in golden_minute if g["tier"] == "predictive"),
-            "anti_minute": sum(1 for g in golden_minute if g["tier"] == "anti"),
-            "predictive_daily": sum(1 for g in golden_daily if g["tier"] == "predictive"),
-            "anti_daily": sum(1 for g in golden_daily if g["tier"] == "anti"),
+    config = {
+        "meta": {
+            "generated_at": datetime.datetime.now().isoformat(),
+            "symbol": target,
+            "training_days": days,
+            "total_events": total_events,
         },
         "engine": engine_cfg,
     }
 
-    output_path = os.path.join(output_dir, "pipeline_result.json")
-    with open(output_path, "w") as f:
-        json.dump(output, f, indent=2, ensure_ascii=False)
-    print(f"\n  ✅ 引擎配置已生成: {output_path}")
+    config_file = f"{output_dir}/{target.replace('.', '_')}_timing_config.json"
+    with open(config_file, "w") as f:
+        json.dump(config, f, indent=2, ensure_ascii=False)
+    print(f"\n  ✅ 引擎配置已生成: {config_file}")
     print(f"  📖 使用方式:")
-    print(f"     python -m analysis_v2.timing_engine once --symbol {target} --config {output_path}")
-    print(f"     python -m analysis_v2.timing_engine scan --config {output_path}")
+    print(f"     python -m analysis_v2.timing_engine once --symbol {target} --config {config_file}")
+    print(f"     python -m analysis_v2.timing_engine scan --config {config_file}")
+    print(f"\n  💡 离线场景:")
+    print(f"     在有网络的机器上扫一次 → 把 {output_dir}/ 目录拷贝过来")
+    print(f"     --events-file events.csv --bars-file bars.csv（本地 CSV 直接跑校准）")
 
 
 # ── 分发 ─────────────────────────────────────────────────

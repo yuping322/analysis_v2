@@ -3,8 +3,8 @@ Calibration pipeline — routine that collects data, runs calibration,
 selects golden signals, and outputs a report.
 
 Usage:
-    python -m analysis_v2.realtime.calibrate_pipeline --days 20 --symbol 000001
-    python -m analysis_v2.realtime.calibrate_pipeline --quick  # 5 days fast test
+    python -m analysis_v2.timing_engine.calibrate_pipeline --days 20 --symbol 000001
+    python -m analysis_v2.timing_engine.calibrate_pipeline --quick  # 5 days fast test
 """
 from __future__ import annotations
 import argparse, json, logging, os, sys, time
@@ -21,8 +21,50 @@ from .signal_selector import SignalSelector, GoldenSignals
 from .trading_simulator import TradingSimulator
 from .market_regime import RegimeDetector
 from .parameter_calibrator import ParameterCalibrator, print_calibration_report
+from .golden_config import build_golden_config, print_golden_config
 
 logger = logging.getLogger(__name__)
+
+# Global daily data cache for the pipeline run (shared by _collect_daily and ParameterCalibrator)
+_pipeline_daily_cache: Dict[str, pd.DataFrame] = {}
+_pipeline_orig_get_stock_daily = None
+
+
+def _warm_tushare_cache(ds, symbol: str, dates: List[str]):
+    """Warm the daily data cache by pre-fetching. Waits for Tushare rate limit if needed."""
+    from ..data.abstract_data_source import DataSourceContext
+    global _pipeline_orig_get_stock_daily, _pipeline_daily_cache
+    _pipeline_orig_get_stock_daily = ds.get_stock_daily
+    _pipeline_daily_cache.clear()
+
+    def _cached_get(symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
+        key = f"{symbol}:{end_date}"
+        if key in _pipeline_daily_cache:
+            return _pipeline_daily_cache[key]
+        raw = _pipeline_orig_get_stock_daily(symbol, start_date, end_date, count, adjust)
+        if isinstance(raw, pd.DataFrame) and not raw.empty:
+            _pipeline_daily_cache[key] = raw
+        return raw
+
+    # Warm: try each date, if all empty wait 60s and retry
+    for attempt in range(3):
+        ok = 0
+        for d in dates:
+            key = f"{symbol}:{d[:4]}-{d[4:6]}-{d[6:8]}"
+            if key in _pipeline_daily_cache:
+                ok += 1
+                continue
+            raw = _pipeline_orig_get_stock_daily(symbol, end_date=d, count=60)
+            if isinstance(raw, pd.DataFrame) and not raw.empty:
+                _pipeline_daily_cache[key] = raw
+                ok += 1
+        if ok > 0:
+            break
+        logger.warning("  All data empty (attempt %d/3), waiting 60s for rate limit reset...", attempt + 1)
+        time.sleep(60)
+
+    ds.get_stock_daily = _cached_get
+    DataSourceContext.set_data_source(ds)
 
 
 def _ensure_ds():
@@ -71,6 +113,8 @@ def _collect_minute(engine, ds, dates: List[str], max_days: int,
                 t = sig.date if hasattr(sig, 'date') and sig.date else day_bars[0]['time']
                 if hasattr(t, 'to_pydatetime'):
                     t = t.to_pydatetime()
+                elif isinstance(t, str):
+                    t = pd.Timestamp(t).to_pydatetime()
                 c = next((b['close'] for b in day_bars if b['time'] <= t), day_bars[0]['close'])
                 all_events.append(SignalEvent(sig.signal_name, sig.direction, sig.strength, t, c))
             if bars is None:
@@ -89,28 +133,29 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
                    symbol: str = "000001") -> Tuple[List[SignalEvent], List[dict]]:
     """Collect daily signal events from historical data."""
     from .config import PRE_MARKET_SIGNALS
-    from ..data.eastmoney_adapter import EastMoneyDataSource
     from ..data.abstract_data_source import DataSourceContext
     all_events = []
     bars = None
     done = 0
     t0 = time.time()
 
-    # Use EastMoneyDataSource directly (bypass router circuit breaker)
-    daily_ds = EastMoneyDataSource()
-    DataSourceContext.set_data_source(daily_ds)
+    _warm_tushare_cache(ds, symbol, dates)
 
     for date in dates:
         if done >= max_days:
             break
         iso = f'{date[:4]}-{date[4:6]}-{date[6:8]}'
         try:
+            # Fetch daily data ONCE (all 66 signal calls share this via cache wrapper)
+            ddf = ds.get_stock_daily(symbol, end_date=iso, count=60)
+            if isinstance(ddf, dict) or ddf.empty:
+                logger.info("  [daily] %s: no daily data (type=%s)", date, type(ddf).__name__)
+                continue
+
+            # Run all 66 signals — get_stock_daily hits the cache after 1st call
             sr = engine.scan(symbol, date=iso, run_minute=False, run_daily=True,
                              daily_signal_names=list(PRE_MARKET_SIGNALS))
-            ddf = daily_ds.get_stock_daily(symbol, end_date=iso, count=60)
-            if isinstance(ddf, dict) or ddf.empty:
-                logger.info("  [daily] %s: no daily data from EastMoney", date)
-                continue
+
             n_signals = len(sr.daily_signals)
             bars = [{'time': idx.to_pydatetime(), 'close': float(row['close'])}
                     for idx, row in ddf.iterrows()]
@@ -118,15 +163,14 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
                 t = sig.date if hasattr(sig, 'date') and sig.date else bars[-1]['time']
                 if hasattr(t, 'to_pydatetime'):
                     t = t.to_pydatetime()
+                elif isinstance(t, str):
+                    t = pd.Timestamp(t).to_pydatetime()
                 c = next((b['close'] for b in bars if b['time'] <= t), bars[-1]['close'])
                 all_events.append(SignalEvent(sig.signal_name, sig.direction, sig.strength, t, c))
             done += 1
             _report_progress("daily", date, n_signals, done, max_days, t0)
         except Exception as e:
             logger.warning("Skipping %s: %s (%s)", date, e, type(e).__name__)
-
-    # Restore the router
-    DataSourceContext.set_data_source(ds)
 
     logger.info("Collected %d daily events from %d days (%.1fs)",
                 len(all_events), done, time.time() - t0)
@@ -224,6 +268,11 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
     # 2. Collect daily data (before circuit breaker trips from minute collection)
     day_events, day_bars = _collect_daily(engine, ds, dates, max_daily, symbol)
 
+    # 3. Reset eastmoney circuit breaker (daily failures shouldn't block minute API)
+    try:
+        ds._circuit_breaker._failures['eastmoney'] = 0
+    except AttributeError:
+        pass
     # 3. Collect minute data
     min_events, min_bars = _collect_minute(engine, ds, dates, max_min, symbol)
     if not min_events or min_bars is None:
@@ -312,6 +361,14 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
 
     # 8. Print report
     _print_report(output)
+
+    # 9. Generate engine-compatible golden config (directly usable by TimingEngine)
+    logger.info("Generating engine config from calibration...")
+    golden_path = os.path.join(output_dir, 'golden_config.json')
+    golden = build_golden_config(pipeline_result=output, output_path=golden_path)
+    print_golden_config(golden)
+    logger.info("Saved engine config to %s", golden_path)
+
     return output
 
 

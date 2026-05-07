@@ -122,7 +122,14 @@ from analysis_v2.backtesting.data_prep import (
     prepare_close,
     prepare_factor_wide,
 )
-from analysis_v2.backtesting.sparse_signal import SparseSignalGenerator, run_sparse_backtest
+from analysis_v2.backtesting.sparse_signal import (
+    SparseSignalGenerator,
+    run_sparse_backtest,
+    csv_signal_backtest,
+    DirectSignalGenerator,
+    read_strategy_csvs,
+    convert_stock_code,
+)
 from analysis_v2.backtesting.sparse_analysis import (
     analyze_signal_frequency,
     compare_signal_days_ic,
@@ -232,6 +239,10 @@ __all__ = [
     # Sparse signal backtesting
     "SparseSignalGenerator",
     "run_sparse_backtest",
+    "csv_signal_backtest",
+    "DirectSignalGenerator",
+    "read_strategy_csvs",
+    "convert_stock_code",
     "analyze_signal_frequency",
     "compare_signal_days_ic",
     "decompose_signal_timing",

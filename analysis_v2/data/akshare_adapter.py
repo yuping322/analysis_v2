@@ -81,6 +81,7 @@ class AKShareDataSource(AbstractDataSource):
     """
 
     _BACKUP_METHODS = {
+        "get_stock_daily": ["get_stock_daily_sina", "get_stock_daily_tx"],
         "get_market_spot": ["get_market_spot_em"],
         "get_index_components": ["get_index_components_csindex"],
         "get_industry_daily": ["get_industry_daily_em"],
@@ -97,6 +98,16 @@ class AKShareDataSource(AbstractDataSource):
         "get_stock_info": ["get_stock_info_em"],
         "get_social_financing": ["get_social_financing_shrzgm"],
     }
+
+    def __getattr__(self, name):
+        import sys
+        mod = sys.modules[__name__]
+        fn = getattr(mod, name, None)
+        if callable(fn) and not isinstance(fn, type):
+            return fn
+        raise AttributeError(
+            f"'{type(self).__name__}' object has no attribute '{name}'"
+        )
 
     def __init__(self):
         """初始化适配器"""
@@ -284,6 +295,75 @@ class AKShareDataSource(AbstractDataSource):
 
     # ==================== 1. 行情数据 ====================
 
+    # ── 内部备用 API 方法 ──────────────────────────────────────
+
+    def _daily_by_em(self, symbol: str, start_date: str, end_date: str, adjust: str) -> pd.DataFrame:
+        """东方财富 stock_zh_a_hist"""
+        ak_symbol = self._normalize_symbol(symbol)
+        adj = "" if adjust == "none" else adjust
+        df = ak.stock_zh_a_hist(
+            symbol=ak_symbol, period="daily",
+            start_date=start_date or "19900101",
+            end_date=end_date or "20500101",
+            adjust=adj,
+        )
+        if df is None or df.empty:
+            return pd.DataFrame()
+        col_map = {"日期": "date", "开盘": "open", "最高": "high", "最低": "low",
+                   "收盘": "close", "成交量": "volume", "成交额": "amount", "换手率": "turnover_rate"}
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+        df = self._set_datetime_index(df, "date")
+        df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
+        require_columns(df, "open", "high", "low", "close", "amount")
+        vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
+        if vol_col is not None and vol_col != "volume":
+            df = df.rename(columns={vol_col: "volume"})
+        return df
+
+    def _daily_by_tencent(self, symbol: str, start_date: str, end_date: str, adjust: str) -> pd.DataFrame:
+        """腾讯 stock_zh_a_hist_tx"""
+        code = self._normalize_symbol(symbol)
+        prefix = self._get_market_code(symbol)
+        adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
+        df = ak.stock_zh_a_hist_tx(
+            symbol=f"{prefix}{code}",
+            start_date=start_date or "19900101",
+            end_date=end_date or "20500101",
+            adjust=adj_map.get(adjust, ""),
+        )
+        if df is None or df.empty:
+            return pd.DataFrame()
+        df = df.rename(columns={"date": "date", "open": "open", "high": "high",
+                                "low": "low", "close": "close", "amount": "amount"})
+        df = self._set_datetime_index(df, "date")
+        df = self._to_numeric_cols(df, ["open", "high", "low", "close", "amount"])
+        if "volume" not in df.columns:
+            df["volume"] = (df["amount"] / df["close"].replace(0, float("nan"))).round(0)
+        require_columns(df, "open", "high", "low", "close", "amount")
+        return df
+
+    def _daily_by_sina(self, symbol: str, start_date: str, end_date: str, adjust: str) -> pd.DataFrame:
+        """新浪 stock_zh_a_daily"""
+        code = self._normalize_symbol(symbol)
+        prefix = self._get_market_code(symbol)
+        adj = "" if adjust == "none" else adjust
+        df = ak.stock_zh_a_daily(
+            symbol=f"{prefix}{code}",
+            start_date=start_date or "19900101",
+            end_date=end_date or "20500101",
+            adjust=adj,
+        )
+        if df is None or df.empty:
+            return pd.DataFrame()
+        col_map = {"date": "date", "open": "open", "high": "high", "low": "low",
+                   "close": "close", "volume": "volume", "amount": "amount"}
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+        df = self._set_datetime_index(df, "date")
+        df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+        return df
+
+    _DAILY_FALLBACKS = [_daily_by_em, _daily_by_tencent, _daily_by_sina]
+
     def get_stock_daily(
         self,
         symbol: str | List[str],
@@ -292,12 +372,10 @@ class AKShareDataSource(AbstractDataSource):
         count: Optional[int] = None,
         adjust: AdjustType = "qfq",
     ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
-        """获取单只股票的日线行情数据
+        """获取日线行情
 
-        使用东方财富API（与 EastMoneyDataSource 保持一致），避免单位不匹配问题。
+        内部 fallback 链：东方财富 → 腾讯 → 新浪
         返回: date, open, high, low, close, volume, amount
-        - volume: 成交量(股)
-        - amount: 成交额(元)
         """
         self._require_available()
         if isinstance(symbol, list):
@@ -310,43 +388,34 @@ class AKShareDataSource(AbstractDataSource):
                     _log_api_error(f"get_stock_daily_batch for {s}", e)
                     result[s] = pd.DataFrame()
             return result
-        try:
-            if count is not None and start_date is None and end_date is None:
-                end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
-                start_date = self._estimate_start_date(count)
 
-            if end_date is not None:
-                self._warn_non_trading_day(end_date)
+        if count is not None and start_date is None and end_date is None:
+            end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
+            start_date = self._estimate_start_date(count)
 
-            ak_symbol = self._normalize_symbol(symbol)
-            adj = "" if adjust == "none" else adjust
-            df = ak.stock_zh_a_hist(
-                symbol=ak_symbol, period="daily",
-                start_date=self._normalize_date(start_date) if start_date else "19900101",
-                end_date=self._normalize_date(end_date) if end_date else "20500101",
-                adjust=adj,
-            )
-            if df is None or df.empty:
-                return pd.DataFrame()
-            col_map = {"日期": "date", "开盘": "open", "最高": "high", "最低": "low", "收盘": "close", "成交量": "volume", "成交额": "amount", "换手率": "turnover_rate"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-            df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
-            if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            if count is not None and not df.empty:
-                df = df.tail(count)
-            require_columns(df, "open", "high", "low", "close", "amount")
-            vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
-            if vol_col is not None and vol_col != "volume":
-                df = df.rename(columns={vol_col: "volume"})
+        if end_date is not None:
+            self._warn_non_trading_day(end_date)
 
-            return df.sort_index()
-        except Exception as e:
-            _log_api_error(f"get_stock_daily for {symbol}", e)
-            return pd.DataFrame()
+        sd = self._normalize_date(start_date) if start_date else None
+        ed = self._normalize_date(end_date) if end_date else None
+
+        for fallback in self._DAILY_FALLBACKS:
+            try:
+                df = fallback(self, symbol, sd, ed, adjust)
+                if df is not None and not df.empty:
+                    if start_date:
+                        df = df[df.index >= pd.Timestamp(start_date)]
+                    if end_date:
+                        df = df[df.index <= pd.Timestamp(end_date)]
+                    if count is not None and not df.empty:
+                        df = df.tail(count)
+                    return df.sort_index()
+            except Exception as e:
+                fn = fallback.__name__
+                _log_api_error(f"akshare {fn} for {symbol}", e, level="warning")
+                continue
+
+        return pd.DataFrame()
 
     def get_stock_minute(
         self,
@@ -1944,7 +2013,7 @@ class AKShareDataSource(AbstractDataSource):
             _log_api_error(f"get_equity_pledge for {symbol}", e)
             return pd.DataFrame()
 
-    def get_restricted_release(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_restricted_release(self, symbol: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """限售解禁
 
         东方财富页面: https://data.eastmoney.com/dxf/q/600000.html
@@ -2859,7 +2928,7 @@ def get_industry_daily_em(
         if matched.empty:
             return pd.DataFrame()
 
-        board_code = matched.iloc().get("板块代码", "")
+        board_code = matched.iloc[0].get("板块代码", "")
         if not board_code:
             for col in matched.columns:
                 if "代码" in col or "code" in col.lower():
@@ -3377,4 +3446,165 @@ def get_social_financing_shrzgm(
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
         logger.error(f"get_social_financing_shrzgm failed: {e}")
+        return pd.DataFrame()
+
+
+def _is_py_mini_racer_broken() -> bool:
+    """检测 py_mini_racer 在当前环境是否可用（ARM macOS / Python 3.12 常见崩溃）"""
+    try:
+        import py_mini_racer
+        py_mini_racer.MiniRacer()
+        return False
+    except Exception:
+        return True
+
+
+# 缓存检测结果，避免重复检测
+_PY_MINI_RACER_BROKEN = None
+
+
+def get_stock_daily_sina(
+    symbol: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    count: Optional[int] = None,
+    adjust: AdjustType = "qfq",
+) -> pd.DataFrame:
+    """通过新浪获取股票日线行情（get_stock_daily 备用）
+
+    底层调用 ak.stock_zh_a_daily（新浪证券）。
+    新浪接口返回的数据需要 JS 解密（py_mini_racer），在 ARM macOS 等环境可能不可用，
+    因此失败时自动回退到腾讯 ak.stock_zh_a_hist_tx。
+    返回: date, open, high, low, close, volume, amount
+    """
+    global _PY_MINI_RACER_BROKEN
+    if _PY_MINI_RACER_BROKEN is None:
+        _PY_MINI_RACER_BROKEN = _is_py_mini_racer_broken()
+
+    code = symbol.split(".")[0] if "." in symbol else symbol
+
+    # 1. 先尝试新浪（仅在 py_mini_racer 正常时）
+    if not _PY_MINI_RACER_BROKEN:
+        try:
+            prefix = "sh" if code.startswith("6") else "sz"
+            sym = f"{prefix}{code}"
+            adj = "" if adjust == "none" else adjust
+            df = ak.stock_zh_a_daily(
+                symbol=sym,
+                start_date=(start_date or "19900101").replace("-", ""),
+                end_date=(end_date or "20500101").replace("-", ""),
+                adjust=adj,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"date": "date", "open": "open", "high": "high", "low": "low", "close": "close", "volume": "volume", "amount": "amount"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" not in df.columns:
+                return pd.DataFrame()
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.dropna(subset=["date"])
+            df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            for col in ["open", "high", "low", "close", "volume", "amount"]:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce")
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            if count is not None and not df.empty:
+                df = df.tail(count)
+            return df.sort_index() if not df.empty else pd.DataFrame()
+        except Exception as e:
+            _log_api_error(f"get_stock_daily_sina (falling back to tx) for {symbol}", e)
+
+    # 2. 回退到腾讯 ak.stock_zh_a_hist_tx（在当前环境 East Money 常 ConnectionError）
+    try:
+        prefix = "sh" if code.startswith("6") else "sz"
+        sym = f"{prefix}{code}"
+        adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
+        df = ak.stock_zh_a_hist_tx(
+            symbol=sym,
+            start_date=(start_date or "19000101").replace("-", ""),
+            end_date=(end_date or "20500101").replace("-", ""),
+            adjust=adj_map.get(adjust, ""),
+        )
+        if df is None or df.empty:
+            return pd.DataFrame()
+        col_map = {"date": "date", "open": "open", "high": "high", "low": "low", "close": "close", "amount": "amount"}
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+        if "date" not in df.columns:
+            return pd.DataFrame()
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+        df = df.dropna(subset=["date"])
+        df = df.set_index("date")
+        df.index = pd.DatetimeIndex(df.index)
+        for col in ["open", "high", "low", "close", "amount"]:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+        if "volume" not in df.columns:
+            df["volume"] = (df["amount"] / df["close"].replace(0, float("nan"))).round(0)
+        if start_date:
+            df = df[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df[df.index <= pd.Timestamp(end_date)]
+        if count is not None and not df.empty:
+            df = df.tail(count)
+        return df.sort_index() if not df.empty else pd.DataFrame()
+    except Exception as e:
+        _log_api_error(f"get_stock_daily_sina fallback for {symbol}", e)
+        return pd.DataFrame()
+
+
+def get_stock_daily_tx(
+    symbol: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    count: Optional[int] = None,
+    adjust: AdjustType = "qfq",
+) -> pd.DataFrame:
+    """通过腾讯获取股票日线行情（get_stock_daily 备用）
+
+    底层调用 ak.stock_zh_a_hist_tx（腾讯证券）。
+    返回: date, open, high, low, close, volume, amount
+    - amount: 成交额(元)
+    - volume: 通过 amount / close 推算（腾讯不直接提供成交量）
+    """
+    try:
+        code = symbol.split(".")[0] if "." in symbol else symbol
+        prefix = "sh" if code.startswith("6") else "sz"
+        sym = f"{prefix}{code}"
+
+        adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
+        df = ak.stock_zh_a_hist_tx(
+            symbol=sym,
+            start_date=(start_date or "19000101").replace("-", ""),
+            end_date=(end_date or "20500101").replace("-", ""),
+            adjust=adj_map.get(adjust, ""),
+        )
+        if df is None or df.empty:
+            return pd.DataFrame()
+        col_map = {"date": "date", "open": "open", "high": "high", "low": "low", "close": "close", "amount": "amount"}
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+        if "date" not in df.columns:
+            return pd.DataFrame()
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+        df = df.dropna(subset=["date"])
+        df = df.set_index("date")
+        df.index = pd.DatetimeIndex(df.index)
+        for col in ["open", "high", "low", "close", "amount"]:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+        if "volume" not in df.columns:
+            df["volume"] = (df["amount"] / df["close"].replace(0, float("nan"))).round(0)
+        require_columns(df, "open", "high", "low", "close", "amount")
+        if start_date:
+            df = df[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df[df.index <= pd.Timestamp(end_date)]
+        if count is not None and not df.empty:
+            df = df.tail(count)
+        return df.sort_index() if not df.empty else pd.DataFrame()
+    except Exception as e:
+        _log_api_error(f"get_stock_daily_tx for {symbol}", e)
         return pd.DataFrame()
