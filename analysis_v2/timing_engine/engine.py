@@ -259,6 +259,7 @@ class TimingEngine:
                 if signals:
                     result.daily_summary = self._voter.aggregate(signals)
                     result.daily_decision = self._voter.decide(result.daily_summary)
+                    result.daily_windowed_summary = self._voter.aggregate_windowed(signals, date)
             except Exception as e:
                 logger.warning("Daily scan failed for %s: %s", symbol, e)
 

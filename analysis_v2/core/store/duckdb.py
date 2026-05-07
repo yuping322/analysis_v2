@@ -16,6 +16,16 @@ from .parquet import PartitionManager
 logger = logging.getLogger(__name__)
 
 
+def _NORMALIZE_DATE(d: str | None) -> str | None:
+    """Convert YYYYMMDD or YYYY-MM-DD to YYYY-MM-DD for DuckDB compatibility."""
+    if d is None:
+        return d
+    s = str(d)
+    if re.match(r"^\d{8}$", s):
+        return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+    return s
+
+
 class DuckDBEngine:
     def __init__(
         self,
@@ -105,9 +115,9 @@ class DuckDBEngine:
         if symbol:
             conditions.append(f"symbol = '" + str(symbol).replace("'", "''") + "'")
         if start:
-            conditions.append(f"date >= '" + str(start).replace("'", "''") + "'")
+            conditions.append(f"date >= '" + _NORMALIZE_DATE(start).replace("'", "''") + "'")
         if end:
-            conditions.append(f"date <= '" + str(end).replace("'", "''") + "'")
+            conditions.append(f"date <= '" + _NORMALIZE_DATE(end).replace("'", "''") + "'")
         if conditions:
             sql += " WHERE " + " AND ".join(conditions)
         if order_by:
@@ -241,6 +251,8 @@ class DuckDBEngine:
         if isinstance(value, bool):
             return "TRUE" if value else "FALSE"
         if isinstance(value, str):
+            if self._looks_like_date(value):
+                value = _NORMALIZE_DATE(value)
             return f"'{value.replace(chr(39), chr(39)+chr(39))}'"
         if isinstance(value, (int, float)):
             return str(value)

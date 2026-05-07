@@ -88,29 +88,35 @@ def get_repurchase(days):
     return df2
 
 
-# ====== 生成交易信号（回测最优参数） ======
+# ====== 生成交易信号（只取今日新增） ======
 def generate_signals(df):
     """
-    回测验证的最优参数：
-    - 30d窗口 + top30%金额 + min 0.05亿
-    返回过滤后的DataFrame
+    只取最近2天内新公告的回购信号：
+    - 最新公告日期在2天内
+    - 回购金额 >= 0.05亿
+    - 排除已完成的
+    - 按金额排序，取前5只
     """
     df = df.copy()
+    
+    # 只取最近2天内公告的
+    df["最新公告日期"] = pd.to_datetime(df["最新公告日期"], errors="coerce")
+    today = pd.Timestamp.now().normalize()
+    df = df[df["最新公告日期"] >= (today - pd.Timedelta(days=1))]
+    
+    if df.empty:
+        return df
     
     # 最小金额过滤
     df = df[df["回购金额(亿)"] >= 0.05]
     if df.empty:
         return df
     
-    # top30%金额过滤
-    thresh = df["回购金额(亿)"].quantile(0.7)
-    df = df[df["回购金额(亿)"] >= thresh]
-    
     # 排除已完成的
     df = df[~df.get("实施进度", "").astype(str).str.contains("已完成", na=False)]
     
-    # 按金额排序
-    df = df.sort_values("回购金额(亿)", ascending=False)
+    # 按金额排序，只取前5只
+    df = df.sort_values("回购金额(亿)", ascending=False).head(5)
     
     return df
 

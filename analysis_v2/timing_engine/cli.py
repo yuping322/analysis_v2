@@ -144,8 +144,21 @@ def _build_output(args) -> OutputBus:
 
 
 def _load_config_path(args):
-    """返回 --config 参数值（引擎配置 JSON 路径）。"""
-    return args.config
+    """返回 --config 参数值。未指定时自动检测 calibration/ 下最新的 *_timing_config_*.json。"""
+    if args.config:
+        return args.config
+    cal_dir = getattr(args, 'output', None) or "calibration"
+    try:
+        import glob, os
+        pattern = os.path.join(cal_dir, "*_timing_config_*.json")
+        files = sorted(glob.glob(pattern), reverse=True)
+        if files:
+            import logging
+            logging.getLogger(__name__).info("Auto-detected config: %s", files[0])
+            return files[0]
+    except Exception:
+        pass
+    return None
 
 
 def _apply_stock_filter(args, symbols):
@@ -321,6 +334,7 @@ def run_calibrate(args):
     output_dir = args.output or "calibration"
 
     import os, json
+    import pandas as pd
     os.makedirs(output_dir, exist_ok=True)
 
     from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
@@ -335,7 +349,6 @@ def run_calibrate(args):
 
     # ── 从本地文件加载信号事件 ──────────────────────────
     if args.events_file:
-        import pandas as pd
         ev_df = pd.read_csv(args.events_file)
         print(f"  从 {args.events_file} 加载 {len(ev_df)} 条信号事件")
         for _, row in ev_df.iterrows():
@@ -383,7 +396,6 @@ def run_calibrate(args):
     # ── 获取 bars 数据（用于前向收益计算） ─────────────
     bars = []
     if args.bars_file:
-        import pandas as pd
         bf = pd.read_csv(args.bars_file)
         time_col = next((c for c in ["date", "time", "timestamp", "datetime"] if c in bf.columns), None)
         if time_col:
@@ -454,13 +466,19 @@ def run_calibrate(args):
         "engine": engine_cfg,
     }
 
-    config_file = f"{output_dir}/{target.replace('.', '_')}_timing_config.json"
+    date_str = datetime.datetime.now().strftime("%Y%m%d")
+    safe_sym = target.replace('.', '_')
+    config_file = f"{output_dir}/{safe_sym}_timing_config_{date_str}.json"
     with open(config_file, "w") as f:
+        json.dump(config, f, indent=2, ensure_ascii=False)
+    # Also save a date-less "latest" copy for easy reference
+    latest_file = f"{output_dir}/{safe_sym}_timing_config.json"
+    with open(latest_file, "w") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)
     print(f"\n  ✅ 引擎配置已生成: {config_file}")
     print(f"  📖 使用方式:")
     print(f"     python -m analysis_v2.timing_engine once --symbol {target} --config {config_file}")
-    print(f"     python -m analysis_v2.timing_engine scan --config {config_file}")
+    print(f"     python -m analysis_v2.timing_engine scan")
     print(f"\n  💡 离线场景:")
     print(f"     在有网络的机器上扫一次 → 把 {output_dir}/ 目录拷贝过来")
     print(f"     --events-file events.csv --bars-file bars.csv（本地 CSV 直接跑校准）")

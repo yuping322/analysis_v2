@@ -237,91 +237,100 @@ def csv_signal_backtest(
     dates = close.index
     all_stocks = close.columns
 
-    entries = pd.DataFrame(False, index=dates, columns=all_stocks)
-    exits = pd.DataFrame(False, index=dates, columns=all_stocks)
-
-    all_dates = sorted(entries.index)
     items = sorted(signals.items())
-    for i, (date_str, stocks) in enumerate(items):
-        dt = pd.Timestamp(date_str)
-        if dt not in entries.index:
-            next_dates = [d for d in all_dates if d >= dt]
-            if not next_dates:
-                continue
-            dt = next_dates[0]
-        avail = [s for s in stocks if s in entries.columns]
-        if not avail:
-            continue
-        entries.loc[dt, avail] = True
-        if i > 0:
-            prev_items = items[i - 1][1]
-            prev_avail = [s for s in prev_items if s in exits.columns]
-            if prev_avail:
-                exits.loc[dt, prev_avail] = True
-
-    if not entries.values.any():
-        return BacktestResult(total_return=0.0, annual_return=0.0, sharpe_ratio=0.0, max_drawdown=0.0, win_rate=0.0, equity_curve=[])
-
     actual_counts = [len(s) for _, s in items if s]
     n_per_signal = max(actual_counts) if actual_counts else 1
 
-    all_stocks_set = set(all_stocks)
-    if items:
-        last_codes = items[-1][1]
-        last_avail = [s for s in last_codes if s in all_stocks_set]
-        if last_avail:
-            exits.loc[dates[-1], last_avail] = True
+    # --- New logic: Friday-to-Friday holding period (matches Research) ---
+    # For each signal date (Monday), find this week's Friday and next week's Friday,
+    # then calculate mean return of selected stocks between those two Fridays.
 
-    # Build holdings directly from signals using items list
-    # This avoids the issue with signal dates not in close.index
-    holdings = pd.DataFrame(np.nan, index=dates, columns=all_stocks)
-    signal_dates_in_index = []
+    def _find_friday(close_idx, anchor: pd.Timestamp) -> pd.Timestamp | None:
+        """Find this week's Friday (last trading day) from close.index"""
+        for d in close_idx:
+            if d >= anchor and d.weekday() >= 4:  # Thu/Fri
+                return d
+        return None
+
+    weekly_returns = []
+    weekly_equity = [initial_capital]
+    weekly_dates = []
+    total_trades = 0
+
     for i, (date_str, stocks) in enumerate(items):
-        dt = pd.Timestamp(date_str)
-        if dt not in holdings.index:
+        signal_dt = pd.Timestamp(date_str)
+
+        # Find this week's Friday
+        this_friday = _find_friday(dates, signal_dt)
+        if this_friday is None:
             continue
-        # Clear previous week's holdings first
-        if i > 0:
-            prev_stocks = items[i - 1][1]
-            for s in prev_stocks:
-                if s in holdings.columns:
-                    holdings.loc[dt, s] = np.nan
-        # Set current week's holdings
-        for s in stocks:
-            if s in holdings.columns:
-                holdings.loc[dt, s] = 1.0 / n_per_signal
-        signal_dates_in_index.append((i, dt, stocks))
 
-    holdings = holdings.ffill().fillna(0)
+        # Find next week's Friday
+        if i + 1 < len(items):
+            next_signal = pd.Timestamp(items[i + 1][0])
+            next_friday = _find_friday(dates, next_signal)
+        else:
+            # For last week, find the next Friday from this one
+            next_friday = _find_friday(dates, this_friday + pd.Timedelta(days=3))
 
-    # Calculate daily returns for each stock
-    stock_rets = close.pct_change().fillna(0)
+        if next_friday is None or next_friday <= this_friday:
+            continue
 
-    # Portfolio daily return = sum(weight_i * ret_i)
-    port_rets = (holdings.shift(1).fillna(0) * stock_rets).sum(axis=1)
+        # Get valid stocks
+        avail_stocks = [s for s in stocks if s in close.columns]
 
-    # Apply transaction costs on rebalance days (days where holdings change)
-    holdings_change = holdings.diff().abs().sum(axis=1)
-    rebalance_days = holdings_change > 0
-    # Cost = commission * turnover + slippage * turnover
-    # Turnover = sum of absolute weight changes
-    turnover = holdings_change[rebalance_days]
-    costs = turnover * (commission + slippage)
-    port_rets.loc[costs.index] -= costs
+        # Check they have price data on both Fridays
+        valid_returns = []
+        trade_count_this_week = 0
+        for s in avail_stocks:
+            p_this = close.loc[this_friday, s] if this_friday in close.index else None
+            p_next = close.loc[next_friday, s] if next_friday in close.index else None
+            if p_this is not None and p_next is not None and p_this > 0 and p_next > 0:
+                valid_returns.append((p_next / p_this) - 1)
+                trade_count_this_week += 1
 
-    # Calculate equity curve
-    equity = initial_capital * (1 + port_rets).cumprod()
+        if not valid_returns:
+            weekly_returns.append(0.0)
+            weekly_equity.append(weekly_equity[-1])
+            weekly_dates.append(str(this_friday.date()))
+            continue
 
-    total_return = (equity.iloc[-1] / equity.iloc[0]) - 1 if len(equity) > 1 else 0.0
-    n_days = max(len(port_rets), 1)
-    annual_return = (1 + total_return) ** (252 / n_days) - 1 if total_return > -1 else -1.0
-    sharpe = float(np.sqrt(252) * port_rets.mean() / port_rets.std()) if port_rets.std() > 0 else 0.0
+        # Equal-weight mean return
+        gross_ret = sum(valid_returns) / len(valid_returns)
 
-    dd = equity / equity.cummax() - 1
+        # Transaction cost: sell old + buy new at each rebalance
+        cost_rate = commission + slippage  # cost per side
+        if i == 0:
+            # First week: only buy
+            turnover = 1.0
+        else:
+            # Each week: sell old portfolio + buy new portfolio
+            turnover = 2.0
+        cost = turnover * cost_rate
+
+        net_ret = gross_ret - cost
+        weekly_returns.append(net_ret)
+        weekly_equity.append(weekly_equity[-1] * (1 + net_ret))
+        weekly_dates.append(str(this_friday.date()))
+        total_trades += trade_count_this_week
+
+    weekly_returns = weekly_returns[1:]  # Remove first empty week
+    weekly_equity = weekly_equity[1:]
+    weekly_dates = weekly_dates[1:]
+
+    if not weekly_returns:
+        return BacktestResult(total_return=0.0, annual_return=0.0, sharpe_ratio=0.0, max_drawdown=0.0, win_rate=0.0, equity_curve=[])
+
+    total_return = (weekly_equity[-1] / initial_capital) - 1 if weekly_equity else 0.0
+    n_weeks = len(weekly_returns)
+    annual_return = (1 + total_return) ** (52 / n_weeks) - 1 if total_return > -1 else -1.0
+
+    ret_series = pd.Series(weekly_returns)
+    sharpe = float(np.sqrt(52) * ret_series.mean() / ret_series.std()) if ret_series.std() > 0 else 0.0
+
+    eq_series = pd.Series(weekly_equity)
+    dd = eq_series / eq_series.cummax() - 1
     max_dd = float(dd.min())
-
-    # Count trades: each entry-exit pair is one trade
-    trades_count = int(entries.values.sum())
 
     return BacktestResult(
         total_return=float(total_return),
@@ -329,7 +338,7 @@ def csv_signal_backtest(
         sharpe_ratio=float(sharpe),
         max_drawdown=float(max_dd),
         win_rate=0.0,
-        equity_curve=list(equity),
-        trades=trades_count,
-        equity_dates=[str(d.date()) for d in equity.index],
+        equity_curve=list(eq_series),
+        trades=total_trades,
+        equity_dates=weekly_dates,
     )

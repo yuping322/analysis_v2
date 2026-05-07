@@ -366,6 +366,16 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
     logger.info("Generating engine config from calibration...")
     golden_path = os.path.join(output_dir, 'golden_config.json')
     golden = build_golden_config(pipeline_result=output, output_path=golden_path)
+    # Also save a dated copy under calibration/ pattern for auto-detection
+    safe_sym = symbol.replace('.', '_')
+    date_str = datetime.now().strftime("%Y%m%d")
+    cal_dir = os.path.join(output_dir, '..', 'calibration')
+    cal_dir = os.path.normpath(cal_dir)
+    os.makedirs(cal_dir, exist_ok=True)
+    cal_path = os.path.join(cal_dir, f'{safe_sym}_timing_config_{date_str}.json')
+    with open(cal_path, 'w') as f:
+        json.dump(golden, f, indent=2, ensure_ascii=False)
+    logger.info("Saved dated config to %s", cal_path)
     print_golden_config(golden)
     logger.info("Saved engine config to %s", golden_path)
 

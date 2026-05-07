@@ -2,8 +2,9 @@
 
 from typing import Any, Dict, List, Optional
 import logging
+import pandas as pd
 
-from ..core.types import TradingDecision, VoteSummary, VoteThresholds
+from ..core.types import TradingDecision, VoteSummary, VoteThresholds, WindowedVoteSummary
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,76 @@ class VotingAggregator:
             top_buy=sorted(summary.buy_signals, key=lambda x: x.get("weight", 0), reverse=True)[:5],
             top_sell=sorted(summary.sell_signals, key=lambda x: x.get("weight", 0), reverse=True)[:5],
         )
+
+    def aggregate_windowed(self, results: List[Any], end_date: str) -> WindowedVoteSummary:
+        full = self.aggregate(results)
+
+        end = pd.Timestamp(end_date)
+        last_day_cutoff = end
+        last_week_cutoff = end - pd.Timedelta(days=7)
+        last_3m_cutoff = end - pd.Timedelta(days=90)
+
+        def filter_window(res_list: List[Any], cutoff: pd.Timestamp, exact: bool = False) -> List[Any]:
+            if exact:
+                return [r for r in res_list if self._result_date(r) == cutoff]
+            return [r for r in res_list if self._result_date(r) >= cutoff]
+
+        def to_signal_dicts(res_list: List[Any]) -> List[Dict[str, Any]]:
+            return [self._result_to_dict(r) for r in res_list]
+
+        day_results = filter_window(results, last_day_cutoff, exact=True)
+        week_results = filter_window(results, last_week_cutoff, exact=False)
+        month3_results = filter_window(results, last_3m_cutoff, exact=False)
+
+        symbol = results[0].symbol if results else "unknown"
+
+        def make_summary(res_list: List[Any]) -> VoteSummary:
+            buy_signals = []
+            sell_signals = []
+            hold_signals = []
+            buy_weighted = 0.0
+            sell_weighted = 0.0
+            for r in res_list:
+                min_strength = self._per_signal_min_strength.get(r.signal_name, self._thresholds.strength_threshold)
+                if r.strength < min_strength:
+                    hold_signals.append(self._result_to_dict(r))
+                    continue
+                w = self._get_weight(r.signal_name) * r.strength
+                if r.direction == "buy":
+                    buy_signals.append(self._result_to_dict(r, w))
+                    buy_weighted += w
+                elif r.direction == "sell":
+                    sell_signals.append(self._result_to_dict(r, w))
+                    sell_weighted += w
+                else:
+                    hold_signals.append(self._result_to_dict(r))
+            return VoteSummary(
+                symbol=symbol,
+                total_signals=len(res_list),
+                buy_count=len(buy_signals),
+                sell_count=len(sell_signals),
+                hold_count=len(hold_signals),
+                buy_weighted_score=buy_weighted,
+                sell_weighted_score=sell_weighted,
+                buy_signals=buy_signals,
+                sell_signals=sell_signals,
+                hold_signals=hold_signals,
+            )
+
+        return WindowedVoteSummary(
+            full=full,
+            last_3m=make_summary(month3_results),
+            last_week=make_summary(week_results),
+            last_day=make_summary(day_results),
+        )
+
+    def _result_date(self, result: Any) -> pd.Timestamp:
+        d = result.date
+        if d is None:
+            return pd.Timestamp.min
+        if isinstance(d, pd.Timestamp):
+            return d.normalize()
+        return pd.Timestamp(d).normalize()
 
     def _get_weight(self, signal_name: str) -> float:
         return self._weights.get(signal_name, 1.0)

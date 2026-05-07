@@ -197,6 +197,14 @@ class VoteSummary:
 
 
 @dataclass
+class WindowedVoteSummary:
+    full: VoteSummary
+    last_3m: VoteSummary
+    last_week: VoteSummary
+    last_day: VoteSummary
+
+
+@dataclass
 class TradingDecision:
     direction: str
     confidence: float
@@ -243,6 +251,7 @@ class ScanResult:
     daily_signals: List[SignalResult] = field(default_factory=list)
     daily_summary: Optional[VoteSummary] = None
     daily_decision: Optional[TradingDecision] = None
+    daily_windowed_summary: Optional["WindowedVoteSummary"] = None
     position_updates: List[PositionUpdate] = field(default_factory=list)
     direction: str = "neutral"
     confidence: float = 0.0

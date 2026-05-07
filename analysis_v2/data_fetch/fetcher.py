@@ -481,12 +481,14 @@ class DataFetcher:
         fetch_fn,
         symbols: list[str] | None = None,
         context_key: str = "symbol",
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> int:
         """通用的 per-symbol fetch 辅助函数（复用原有逻辑）。"""
         total = 0
         if symbols is None:
             try:
-                raw = fetch_fn(None)
+                raw = fetch_fn(None, start_date, end_date)
                 if raw is not None and not raw.empty:
                     df = self._normalizer.normalize(table_name, raw)
                     self._upsert_write(table_name, df)
@@ -498,7 +500,7 @@ class DataFetcher:
 
         for sym in symbols:
             try:
-                raw = fetch_fn(sym)
+                raw = fetch_fn(sym, start_date, end_date)
                 if raw is not None and not raw.empty:
                     df = self._normalizer.normalize(table_name, raw, {context_key: sym})
                     self._upsert_write(table_name, df)
@@ -518,7 +520,7 @@ class DataFetcher:
     def _fetch_finance_indicators(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "finance_indicators",
-            lambda s: self._ds.get_finance_indicators(s),
+            lambda s, sd, ed: self._ds.get_finance_indicators(s, start_date=sd, end_date=ed),
             ctx.symbols,
         )
 
@@ -526,7 +528,7 @@ class DataFetcher:
     def _fetch_financial_income(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "financial_income",
-            lambda s: self._ds.get_financial(s, "income"),
+            lambda s, sd, ed: self._ds.get_financial(s, "income", start_date=sd, end_date=ed),
             ctx.symbols,
         )
 
@@ -534,7 +536,7 @@ class DataFetcher:
     def _fetch_financial_balance(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "financial_balance",
-            lambda s: self._ds.get_financial(s, "balance"),
+            lambda s, sd, ed: self._ds.get_financial(s, "balance", start_date=sd, end_date=ed),
             ctx.symbols,
         )
 
@@ -542,44 +544,44 @@ class DataFetcher:
     def _fetch_financial_cashflow(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "financial_cashflow",
-            lambda s: self._ds.get_financial(s, "cashflow"),
+            lambda s, sd, ed: self._ds.get_financial(s, "cashflow", start_date=sd, end_date=ed),
             ctx.symbols,
         )
 
     @register_handler("dividend")
     def _fetch_dividend(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "dividend", lambda s: self._ds.get_dividend(s), ctx.symbols
+            "dividend", lambda s, sd, ed: self._ds.get_dividend(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("shareholder")
     def _fetch_shareholder(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "shareholder", lambda s: self._ds.get_shareholder_data(s), ctx.symbols
+            "shareholder", lambda s, sd, ed: self._ds.get_shareholder_data(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("analyst_forecast")
     def _fetch_analyst_forecast(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "analyst_forecast", lambda s: self._ds.get_analyst_forecast(s), ctx.symbols
+            "analyst_forecast", lambda s, sd, ed: self._ds.get_analyst_forecast(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("margin_trading")
     def _fetch_margin_trading(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "margin_trading", lambda s: self._ds.get_margin_trading(s), ctx.symbols
+            "margin_trading", lambda s, sd, ed: self._ds.get_margin_trading(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("limit_data")
     def _fetch_limit_data(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "limit_data", lambda s: self._ds.get_limit_list(s), ctx.symbols
+            "limit_data", lambda s, sd, ed: self._ds.get_limit_list(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("block_trade")
     def _fetch_block_trade(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "block_trade", lambda s: self._ds.get_block_deal(s), ctx.symbols
+            "block_trade", lambda s, sd, ed: self._ds.get_block_deal(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("dragon_tiger")
@@ -622,39 +624,39 @@ class DataFetcher:
     def _fetch_dragon_tiger_detail(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "dragon_tiger_detail",
-            lambda s: self._ds.get_dragon_tiger_summary(s),
+            lambda s, sd, ed: self._ds.get_dragon_tiger_summary(s, start_date=sd, end_date=ed),
             ctx.symbols,
         )
 
     @register_handler("equity_pledge")
     def _fetch_equity_pledge(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "equity_pledge", lambda s: self._ds.get_equity_pledge(s), ctx.symbols
+            "equity_pledge", lambda s, sd, ed: self._ds.get_equity_pledge(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("restricted_release")
     def _fetch_restricted_release(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "restricted_release", lambda s: self._ds.get_restricted_release(s), ctx.symbols
+            "restricted_release", lambda s, sd, ed: self._ds.get_restricted_release(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("goodwill")
     def _fetch_goodwill(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "goodwill", lambda s: self._ds.get_goodwill_data(s), ctx.symbols
+            "goodwill", lambda s, sd, ed: self._ds.get_goodwill_data(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("repurchase")
     def _fetch_repurchase(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "repurchase", lambda s: self._ds.get_repurchase_data(s), ctx.symbols
+            "repurchase", lambda s, sd, ed: self._ds.get_repurchase_data(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("performance_forecast")
     def _fetch_performance_forecast(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "performance_forecast",
-            lambda s: self._ds.get_performance_forecast(s),
+            lambda s, sd, ed: self._ds.get_performance_forecast(s, start_date=sd, end_date=ed),
             ctx.symbols,
         )
 
@@ -662,7 +664,7 @@ class DataFetcher:
     def _fetch_performance_express(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "performance_express",
-            lambda s: self._ds.get_performance_express(s),
+            lambda s, sd, ed: self._ds.get_performance_express(s, start_date=sd, end_date=ed),
             ctx.symbols,
         )
 
@@ -670,7 +672,7 @@ class DataFetcher:
     def _fetch_institutional_research(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "institutional_research",
-            lambda s: self._ds.get_institutional_research(s),
+            lambda s, sd, ed: self._ds.get_institutional_research(s, start_date=sd, end_date=ed),
             ctx.symbols,
         )
 
@@ -753,7 +755,7 @@ class DataFetcher:
     @register_handler("name_history")
     def _fetch_name_history(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "name_history", lambda s: self._ds.get_name_history(s), ctx.symbols
+            "name_history", lambda s, sd, ed: self._ds.get_name_history(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("st_history")
@@ -780,21 +782,21 @@ class DataFetcher:
     @register_handler("top_shareholders")
     def _fetch_top_shareholders(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "top_shareholders", lambda s: self._ds.get_top_shareholders(s), ctx.symbols
+            "top_shareholders", lambda s, sd, ed: self._ds.get_top_shareholders(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("institution_holdings")
     def _fetch_institution_holdings(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "institution_holdings",
-            lambda s: self._ds.get_institution_holdings(s),
+            lambda s, sd, ed: self._ds.get_institution_holdings(s, start_date=sd, end_date=ed),
             ctx.symbols,
         )
 
     @register_handler("ah_premium")
     def _fetch_ah_premium(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "ah_premium", lambda s: self._ds.get_ah_premium(s), ctx.symbols
+            "ah_premium", lambda s, sd, ed: self._ds.get_ah_premium(s, start_date=sd, end_date=ed), ctx.symbols
         )
 
     @register_handler("industry_daily")
@@ -837,7 +839,7 @@ class DataFetcher:
     def _fetch_shareholder_changes(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "shareholder_changes",
-            lambda s: self._ds.get_shareholder_changes(s),
+            lambda s, sd, ed: self._ds.get_shareholder_changes(s, start_date=sd, end_date=ed),
             ctx.symbols,
         )
 

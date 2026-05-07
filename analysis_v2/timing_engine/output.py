@@ -132,6 +132,14 @@ class PrintHandler:
             for r in ds.reasons:
                 print(f"    \u2022 {r}")
 
+            if sr.daily_windowed_summary:
+                ws = sr.daily_windowed_summary
+                print(f"  \U0001F4C5 Windowed Signals:")
+                print(f"    FULL:     BUY {ws.full.buy_count:3d}  SELL {ws.full.sell_count:3d}  HOLD {ws.full.hold_count:3d}  score={ws.full.buy_weighted_score:.1f}/{ws.full.sell_weighted_score:.1f}")
+                print(f"    3 MONTH:  BUY {ws.last_3m.buy_count:3d}  SELL {ws.last_3m.sell_count:3d}  HOLD {ws.last_3m.hold_count:3d}  score={ws.last_3m.buy_weighted_score:.1f}/{ws.last_3m.sell_weighted_score:.1f}")
+                print(f"    1 WEEK:   BUY {ws.last_week.buy_count:3d}  SELL {ws.last_week.sell_count:3d}  HOLD {ws.last_week.hold_count:3d}  score={ws.last_week.buy_weighted_score:.1f}/{ws.last_week.sell_weighted_score:.1f}")
+                print(f"    TODAY:    BUY {ws.last_day.buy_count:3d}  SELL {ws.last_day.sell_count:3d}  HOLD {ws.last_day.hold_count:3d}  score={ws.last_day.buy_weighted_score:.1f}/{ws.last_day.sell_weighted_score:.1f}")
+
         if sr.minute_decision and sr.minute_summary:
             ms = sr.minute_decision
             vs = sr.minute_summary

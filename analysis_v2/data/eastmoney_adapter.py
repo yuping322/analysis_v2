@@ -1052,10 +1052,14 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_lhb_stock_statistic_em(symbol=ak_symbol)
+            df = ak.stock_lhb_stock_statistic_em()
             if df is None or df.empty:
                 return pd.DataFrame()
+            ak_symbol = self._normalize_symbol(symbol)
+            if "代码" in df.columns:
+                df = df[df["代码"] == ak_symbol]
+            elif "CODE" in df.columns:
+                df = df[df["CODE"] == ak_symbol]
             return df
         except Exception as e:
             _log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
