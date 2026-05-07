@@ -714,15 +714,37 @@ def compute_zscore(df: pd.DataFrame, window: int = 18) -> pd.DataFrame:
     if df.empty:
         result["zscore"] = pd.Series(dtype=float)
         return result
-    # First compute beta
     beta_df = compute_rolling_beta(df, window)
     beta = beta_df["zscore_slope"]
-    # Z-score normalize per symbol
     beta_grouped = beta.groupby(df["symbol"])
     beta_mean = beta_grouped.transform(lambda x: x.rolling(window, min_periods=window // 2).mean())
     beta_std = beta_grouped.transform(lambda x: x.rolling(window, min_periods=window // 2).std())
     denom = beta_std.replace(0, np.nan)
     result["zscore"] = (beta - beta_mean) / denom
+    return result
+
+
+def compute_aroon(df: pd.DataFrame, window: int = 25) -> pd.DataFrame:
+    """计算Aroon指标"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"aroon_up_{window}"] = pd.Series(dtype=float)
+        result[f"aroon_down_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _group(g):
+        w = window
+        up = w - g["high"].rolling(w).apply(lambda x: (w - 1) - np.argmax(x), raw=True)
+        down = w - g["low"].rolling(w).apply(lambda x: (w - 1) - np.argmin(x), raw=True)
+        return pd.DataFrame({
+            f"aroon_up_{w}": up / w * 100,
+            f"aroon_down_{w}": down / w * 100,
+        })
+
+    aroon_df = _apply_per_symbol(grouped, _group)
+    result[f"aroon_up_{window}"] = aroon_df[f"aroon_up_{window}"].reindex(result.index)
+    result[f"aroon_down_{window}"] = aroon_df[f"aroon_down_{window}"].reindex(result.index)
     return result
 
 

@@ -883,10 +883,11 @@ def kama(close: pd.Series, window: int = 20) -> pd.Series:
     Returns:
         KAMA序列
     """
-    n = len(close)
-    change = (close.iloc[window:] - close.iloc[:n - window]).abs().values
-    abs_diff = close.diff().abs()
-    volatility = abs_diff.expanding().sum().values
+    c = close.values.astype(float)
+    n = len(c)
+    change = np.abs(c[window:] - c[:n - window])
+    abs_diff = np.abs(np.diff(c, prepend=c[0]))
+    volatility = np.cumsum(abs_diff)
     vol_diff = volatility[window:] - volatility[:n - window]
     er = change / (vol_diff + 1e-12)
     fast_sc = 2.0 / 3.0
@@ -894,11 +895,9 @@ def kama(close: pd.Series, window: int = 20) -> pd.Series:
     smoothing = er * (fast_sc - slow_sc) + slow_sc
     smoothing_sq = smoothing * smoothing
     kama_arr = np.full(n, np.nan)
-    kama_arr[window - 1] = close.iloc[window - 1]
+    kama_arr[window - 1] = c[window - 1]
     for i in range(window, n):
-        kama_arr[i] = kama_arr[i - 1] + smoothing_sq[i - window] * (
-            close.iloc[i] - kama_arr[i - 1]
-        )
+        kama_arr[i] = kama_arr[i - 1] + smoothing_sq[i - window] * (c[i] - kama_arr[i - 1])
     return pd.Series(kama_arr, index=close.index)
 
 

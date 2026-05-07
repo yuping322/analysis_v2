@@ -383,6 +383,12 @@ class FactorComputer:
             compute_kama_ratio, compute_ma_multi_align, compute_cmf,
             compute_force_index, compute_force_index_ma, compute_obv_slope,
             compute_sortino_ratio, compute_atr_norm,
+            compute_vwap, compute_candlestick,
+            compute_volume_zscore, compute_volume_ma_ratio,
+            compute_log_return, compute_price_change, compute_reversal,
+            compute_momentum_acceleration, compute_price_momentum_strength,
+            compute_percentile, compute_distance_to_high, compute_distance_to_low,
+            compute_breakout_strength, compute_max_drawdown, compute_volatility_ext,
             compute_rolling_beta, compute_zscore,
         )
         from ..indicators.indicators import atr as atr_func
@@ -433,6 +439,11 @@ class FactorComputer:
         atr6_df = compute_atr(daily, window=6)
         if "atr_6" in atr6_df.columns:
             result["atr_6"] = atr6_df["atr_6"]
+
+        # ATR norm
+        atr_norm_df = compute_atr_norm(daily)
+        if "atr_norm" in atr_norm_df.columns:
+            result["atr_norm"] = atr_norm_df["atr_norm"]
 
         # Volatility
         for w in [20, 60]:
@@ -604,6 +615,14 @@ class FactorComputer:
             lambda x: x.ewm(span=9, adjust=False).mean()
         ).values
         result["vmacd"] = ((vdiff - result["vdea"].values) * 2).values
+
+        # ── Amount Ratio / Volume Ratio ──
+        result["amount_ratio"] = daily["amount"] / daily.groupby("symbol")["amount"].transform(
+            lambda x: x.rolling(5, min_periods=1).mean()
+        ).replace(0, np.nan)
+        result["vol_ratio"] = daily["volume"] / daily.groupby("symbol")["volume"].transform(
+            lambda x: x.rolling(5, min_periods=1).mean()
+        ).replace(0, np.nan)
 
         # ── Bear/Bull Power ──
         ema13 = daily.groupby("symbol")["close"].transform(lambda x: x.ewm(span=13, adjust=False).mean())

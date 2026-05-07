@@ -58,8 +58,9 @@ class CLITestBase(unittest.TestCase):
             self.fail(f"Expected JSON output, got:\n{stdout}\nError: {e}")
 
 
+@pytest.mark.slow
 class TestCLIResearchHelp(CLITestBase):
-    """Test help output for all research subcommands."""
+    """Test research command help output."""
 
     def test_research_help(self) -> None:
         rc, out, err = self.run_cli("research", "--help")
@@ -93,6 +94,7 @@ class TestCLIResearchHelp(CLITestBase):
             self.assertEqual(rc, 0, f"'research {cmd} --help' failed with rc={rc}")
 
 
+@pytest.mark.slow
 class TestCLIChampions(CLITestBase):
     """Test champions listing command."""
 
@@ -118,6 +120,7 @@ class TestCLIChampions(CLITestBase):
         self.assertLessEqual(len(lines), 3)
 
 
+@pytest.mark.slow
 class TestCLIDedup(CLITestBase):
     """Test dedup command (quick and full modes)."""
 
@@ -169,6 +172,7 @@ class TestCLIDedup(CLITestBase):
         self.assertIn(rc, [0, 1])
 
 
+@pytest.mark.slow
 class TestCLIExplore(CLITestBase):
     """Test explore (GA grid search) command."""
 
@@ -197,6 +201,7 @@ class TestCLIExplore(CLITestBase):
         self.assertIn(rc, [0, -9, -15])  # 0=success, -9=SIGKILL, -15=SIGTERM
 
 
+@pytest.mark.slow
 class TestCLIValidate(CLITestBase):
     """Test validate (walk-forward OOS) command."""
 
@@ -211,6 +216,7 @@ class TestCLIValidate(CLITestBase):
         self.assertIn(rc, [0, -9, -15])
 
 
+@pytest.mark.slow
 class TestCLIEnsemble(CLITestBase):
     """Test ensemble backtest command."""
 
@@ -224,6 +230,7 @@ class TestCLIEnsemble(CLITestBase):
         self.assertIn(rc, [0, -9, -15])
 
 
+@pytest.mark.slow
 class TestCLIML(CLITestBase):
     """Test ML training command."""
 
@@ -250,6 +257,7 @@ class TestCLIML(CLITestBase):
         self.assertIn(rc, [0, 1])
 
 
+@pytest.mark.slow
 class TestCLITearSheet(CLITestBase):
     """Test tear-sheet report generation."""
 
@@ -293,6 +301,7 @@ class TestCLITearSheet(CLITestBase):
                 os.unlink(tmp_path)
 
 
+@pytest.mark.slow
 class TestCLIReport(CLITestBase):
     """Test markdown report generation."""
 
@@ -337,6 +346,7 @@ class TestCLIReport(CLITestBase):
         self.assertIn("Error", out + err)
 
 
+@pytest.mark.slow
 class TestCLIMining(CLITestBase):
     """Test mine (GA mining) command."""
 
@@ -358,6 +368,7 @@ class TestCLIMining(CLITestBase):
         self.assertIn(rc, [0, -9, -15])
 
 
+@pytest.mark.slow
 class TestCLIWeekly(CLITestBase):
     """Test weekly research pipeline."""
 
@@ -379,6 +390,7 @@ class TestCLIWeekly(CLITestBase):
         self.assertIn(rc, [0, 1])
 
 
+@pytest.mark.slow
 class TestCLIFullRun(CLITestBase):
     """Test full-run pipeline command."""
 
@@ -404,6 +416,7 @@ class TestCLIFullRun(CLITestBase):
         self.assertIn(rc, [0, 1])
 
 
+@pytest.mark.slow
 class TestCLIEndToEnd(CLITestBase):
     """End-to-end integration test: weekly -> dedup -> tear-sheet."""
 
@@ -437,6 +450,7 @@ class TestCLIEndToEnd(CLITestBase):
                         os.unlink(tmp_path)
 
 
+@pytest.mark.slow
 class TestCLIDomainArchitecture(CLITestBase):
     """Verify 4-layer architecture is properly exposed."""
 
@@ -469,6 +483,7 @@ class TestCLIDomainArchitecture(CLITestBase):
         self.assertIn(rc, [0, 1])
 
 
+@pytest.mark.slow
 class TestCLIBackwardCompat(CLITestBase):
     """Test backward-compatible aliases show deprecation warnings."""
 

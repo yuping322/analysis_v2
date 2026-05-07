@@ -39,6 +39,7 @@ def load_a(date_str):
     df = df[factor_cols]
     df = df[~df.index.duplicated(keep='first')]
     df.columns = [c.strip().lower() for c in df.columns]
+    df = df.loc[:, ~df.columns.duplicated(keep='first')]
     return df
 
 def load_b(date_str):
@@ -53,6 +54,7 @@ def load_b(date_str):
     df = df[factor_cols]
     df = df[~df.index.duplicated(keep='first')]
     df.columns = [c.strip().lower() for c in df.columns]
+    df = df.loc[:, ~df.columns.duplicated(keep='first')]
     return df
 
 def factor_signature(name):
