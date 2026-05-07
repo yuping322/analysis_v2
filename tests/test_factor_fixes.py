@@ -49,27 +49,28 @@ class TestGSQuantFactorFixes:
         # Constant prices -> zero returns -> zero Sharpe
         close = pd.Series([100.0] * 100)
         result = gs_sharpe_wrapper(close)
-        assert result == 0.0
+        assert result.iloc[0] == 0.0
 
     def test_gs_sharpe_with_normal_data(self):
         """GS Sharpe should work with normal price data."""
         np.random.seed(42)
         close = pd.Series([100 * (1 + np.random.normal(0, 0.02)) for _ in range(100)])
         result = gs_sharpe_wrapper(close)
-        assert isinstance(result, float)
-        assert not np.isnan(result)
+        val = result.iloc[0]
+        assert isinstance(val, float)
+        assert not np.isnan(val)
 
     def test_gs_var_with_insufficient_data(self):
         """GS VaR should handle insufficient data."""
         close = pd.Series([100.0, 101.0])  # Only 2 data points
         result = gs_var_wrapper(close)
-        assert result == 0.0
+        assert result.iloc[0] == 0.0
 
     def test_gs_es_with_insufficient_data(self):
         """GS ES should handle insufficient data."""
         close = pd.Series([100.0, 101.0])  # Only 2 data points
         result = gs_es_wrapper(close)
-        assert result == 0.0
+        assert result.iloc[0] == 0.0
 
 
 class TestQlibFactorFixes:

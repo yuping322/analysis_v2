@@ -54,13 +54,18 @@ def _to_multiindex(stock_data: dict[str, pd.DataFrame]) -> pd.DataFrame:
     for symbol, df in stock_data.items():
         if df is None or df.empty:
             continue
-        d = df.reset_index()
-        date_col = df.index.name or 'date'
-        d = d.rename(columns={date_col: 'date'})
+        if 'date' in df.columns and df.index.name != 'date':
+            d = df.reset_index(drop=True)
+        else:
+            d = df.reset_index()
+            date_col = df.index.name or 'date'
+            if date_col != 'date':
+                d = d.rename(columns={date_col: 'date'})
         d['symbol'] = symbol
         frames.append(d)
     combined = pd.concat(frames, ignore_index=True)
     combined['date'] = pd.to_datetime(combined['date'])
+    combined = combined.drop_duplicates(subset=['date', 'symbol'], keep='last')
     return combined.set_index(['date', 'symbol']).sort_index()
 
 
@@ -75,8 +80,7 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
     logger.info("阶段 1: 数据获取与准备 — 使用持久化缓存")
     logger.info("=" * 60)
 
-    # 初始化数据获取器和存储管理器
-    fetcher = DataFetcher()
+    # 初始化存储管理器
     manager = StoreManager(str(CACHE_DIR / "market_data"), table_registry=TABLES)
 
     # 辅助函数
@@ -87,6 +91,28 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
         norm = _norm_symbol(sym)
         return [sym, norm] if sym != norm else [norm]
 
+    def _fetch_stock_daily_akshare(sym: str, start: str, end: str) -> pd.DataFrame:
+        """使用 akshare 直接获取股票日线数据（更快）"""
+        import akshare as ak
+        code = _norm_symbol(sym)
+        try:
+            df = ak.stock_zh_a_hist(symbol=code, period="daily",
+                                    start_date=start.replace("-", ""),
+                                    end_date=end.replace("-", ""),
+                                    adjust="qfq")
+            if df is None or df.empty:
+                return pd.DataFrame()
+            df = df.rename(columns={
+                "日期": "date", "开盘": "open", "最高": "high", "最低": "low",
+                "收盘": "close", "成交量": "volume", "成交额": "amount",
+            })
+            df["date"] = pd.to_datetime(df["date"])
+            df = df[(df["date"] >= pd.Timestamp(start)) & (df["date"] <= pd.Timestamp(end))]
+            return df.set_index("date")
+        except Exception as e:
+            logger.warning(f"akshare 获取 {sym} 失败: {e}")
+            return pd.DataFrame()
+
     def _read_stock_daily(sym: str, start: str, end: str) -> pd.DataFrame:
         where = {"symbol": _symbol_where(sym)}
         if end:
@@ -95,22 +121,18 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
             where["date"] = (start, end) if end else (start, None)
         cols = ["date", "symbol", "open", "high", "low", "close", "volume", "amount"]
         df = manager.read("stock_daily", where=where, columns=cols, order_by=["date DESC"])
-        if df.empty:
+        if not df.empty:
+            df = df.sort_values("date")
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
             return df
-        df = df.sort_values("date")
-        return df.set_index(pd.to_datetime(df["date"]))
+        # fallback: 直接通过akshare获取
+        logger.info(f"  缓存中无 {sym} 数据，通过akshare获取...")
+        return _fetch_stock_daily_akshare(sym, start, end)
 
-    # 确保股票数据已缓存（如果不存在则下载）
-    logger.info(f"检查并获取 {len(symbols)} 只股票数据...")
-    fetcher.fetch(
-        symbols=symbols,
-        start_date=start_date,
-        end_date=end_date,
-        tables=['stock_daily'],
-        force=False  # 不强制刷新，使用缓存
-    )
-
-    # 从持久化存储读取股票数据
+    # 直接从持久化存储或akshare读取股票数据（跳过慢速fetcher）
+    logger.info(f"获取 {len(symbols)} 只股票数据...")
     stock_data = {}
     for symbol in symbols:
         try:
@@ -133,17 +155,21 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
     n_stocks = ohlcv.index.get_level_values('symbol').nunique()
     logger.info("获取到 %d 条行情数据，共 %d 只股票", len(ohlcv), n_stocks)
 
-    # 确保基准指数数据已缓存
-    logger.info("检查并获取基准指数...")
-    fetcher.fetch(
-        symbols=['000300.SH'],
-        start_date=start_date,
-        end_date=end_date,
-        tables=['index_daily'],
-        force=False
-    )
+    # 获取基准指数数据（跳过慢速fetcher）
+    def _fetch_index_daily_akshare(start: str, end: str) -> pd.DataFrame:
+        import akshare as ak
+        try:
+            df = ak.stock_zh_index_daily(symbol="sh000300")
+            if df is None or df.empty:
+                return pd.DataFrame()
+            df = df.rename(columns={"date": "date", "close": "close"})
+            df["date"] = pd.to_datetime(df["date"])
+            df = df[(df["date"] >= pd.Timestamp(start)) & (df["date"] <= pd.Timestamp(end))]
+            return df.set_index("date")["close"]
+        except Exception as e:
+            logger.warning(f"akshare 获取基准指数失败: {e}")
+            return None
 
-    # 从持久化存储读取基准数据
     def _read_index_daily(index_code: str, start: str, end: str) -> pd.DataFrame:
         where = {"index_code": index_code}
         if end:
@@ -151,13 +177,18 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
         if start:
             where["date"] = (start, end) if end else (start, None)
         df = manager.read("index_daily", where=where, order_by=["date DESC"])
-        if df.empty:
+        if not df.empty:
+            df = df.sort_values("date").drop_duplicates(subset="date", keep="last")
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
             return df
-        df = df.sort_values("date").drop_duplicates(subset="date", keep="last")
-        return df.set_index(pd.to_datetime(df["date"]))
+        # fallback: 通过akshare获取
+        logger.info("  缓存中无基准数据，通过akshare获取...")
+        return _fetch_index_daily_akshare(start, end)
 
     benchmark_raw = _read_index_daily('000300.SH', start_date, end_date)
-    benchmark = benchmark_raw['close'].copy() if benchmark_raw is not None and not benchmark_raw.empty else None
+    benchmark = benchmark_raw['close'].copy() if isinstance(benchmark_raw, pd.DataFrame) and not benchmark_raw.empty else (benchmark_raw if isinstance(benchmark_raw, pd.Series) else None)
     if benchmark is not None:
         logger.info("获取到 %d 条基准数据 (沪深300)", len(benchmark))
 
@@ -221,9 +252,12 @@ def stage_3_factor_evaluation(factor_result, close_wide: pd.DataFrame):
         try:
             eval_result = evaluator.evaluate(factor_panel, close_wide, factor_name=factor_name)
             results.append(eval_result)
-            ic = eval_result.ic
-            logger.info("  %s: IC=%.4f, IC_IR=%.4f, 正IC占比=%.1f%%",
-                        factor_name, ic.ic_mean, ic.ic_ir, ic.ic_positive_ratio * 100)
+            if eval_result.quality_gate and eval_result.quality_gate.ic_analysis:
+                ic = eval_result.quality_gate.ic_analysis
+                logger.info("  %s: IC=%.4f, IC_IR=%.4f, 正IC占比=%.1f%%",
+                            factor_name, ic.ic_mean, ic.ic_ir, ic.ic_positive_ratio * 100)
+            else:
+                logger.info("  %s: 评估无IC数据", factor_name)
         except Exception as e:
             logger.warning("  %s 评估失败: %s", factor_name, e)
 
@@ -243,6 +277,12 @@ def stage_4_backtesting(ohlcv: pd.DataFrame, factor_result, benchmark):
     factor_panel = factor_result.get(factor_name)
     logger.info("回测因子: %s", factor_name)
 
+    if factor_panel is None or factor_panel.empty:
+        logger.warning("因子数据为空，跳过回测")
+        return None
+
+    logger.info("因子形状: %s, 非空率: %.1f%%", factor_panel.shape, factor_panel.notna().mean().mean() * 100)
+
     result = single_factor_backtest(
         ohlcv=ohlcv,
         factor=factor_panel,
@@ -251,12 +291,15 @@ def stage_4_backtesting(ohlcv: pd.DataFrame, factor_result, benchmark):
         commission=0.0003,
         n_quantiles=5,
         direction='long',
-        size=0.1,
+        size=0.3,
         benchmark=benchmark,
     )
 
-    logger.info("总收益=%.2f%%  夏普=%.2f  最大回撤=%.2f%%",
-                result.total_return * 100, result.sharpe_ratio, result.max_drawdown * 100)
+    if result.trades == 0:
+        logger.warning("回测产生0笔交易，可能因子数据与行情数据对齐有问题")
+
+    logger.info("总收益=%.2f%%  夏普=%.2f  最大回撤=%.2f%%  交易次数=%d",
+                result.total_return * 100, result.sharpe_ratio, result.max_drawdown * 100, result.trades)
     if result.benchmark_returns:
         logger.info("Alpha=%.4f  Beta=%.3f  信息比=%.3f",
                     result.alpha, result.beta, result.information_ratio)
@@ -397,8 +440,12 @@ def main():
     stage_3_factor_evaluation(factor_result, data['close_wide'])
     bt_result = stage_4_backtesting(data['ohlcv'], factor_result, data['benchmark'])
     stage_5_portfolio_optimization(data['close_wide'])
-    risk = stage_6_risk_analysis(bt_result)
-    stage_7_visualization(bt_result, risk)
+    if bt_result is not None:
+        risk = stage_6_risk_analysis(bt_result)
+        stage_7_visualization(bt_result, risk)
+    else:
+        logger.warning("回测无结果，跳过风控和可视化阶段")
+        risk = None
 
     logger.info("\n" + "=" * 60)
     logger.info("完整流程运行完成!")

@@ -150,7 +150,7 @@ class CorporateEventMixin(ABC):
     @abstractmethod
     def get_equity_pledge(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
-    def get_restricted_release(self, symbol=None, start_date=None, end_date=None): ...
+    def get_restricted_release(self, symbol=None, start_date=None, end_date=None) -> pd.DataFrame: ...
     @abstractmethod
     def get_goodwill_data(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
@@ -992,15 +992,6 @@ class AbstractDataSource(
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取个股股权质押数据"""
-        ...
-
-    @abstractmethod
-    def get_restricted_release(
-        self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        """获取限售解禁数据"""
         ...
 
     @abstractmethod

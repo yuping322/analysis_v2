@@ -70,13 +70,16 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
     storage_path: str = cfg["storage_path"]
 
     if not base_factors:
-        logger.warning("No base factors provided, loading from FactorRegistry")
-        try:
-            from analysis_v2.factors.base import FactorRegistry
-            base_factors = list(FactorRegistry.list_factors().keys())
-        except Exception as exc:
-            logger.error("Failed to load base factors: %s", exc)
-            return {"status": "error", "error": str(exc)}
+        logger.warning("No base factors provided, using panel columns")
+        if data is not None:
+            base_factors = [
+                c for c in data.columns
+                if c != return_column and not c.startswith("_")
+            ]
+            logger.info("Using %d panel columns as base factors", len(base_factors))
+        else:
+            logger.error("No base factors and no data provided")
+            return {"status": "error", "error": "No base_factors or data in config"}
 
     if data is None:
         raise ValueError("Pipeline requires stock data (config['data'])")
@@ -199,9 +202,11 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
     # immediately usable in batch compute, signals, backtesting, etc.
     factor_registry_registered = 0
     try:
+        from pathlib import Path
         from analysis_v2.factors.champion_factors import sync_champions_to_factors
 
-        factor_registry_registered = sync_champions_to_factors(storage_path)
+        champions_file = Path(storage_path) / "champions_registry.json"
+        factor_registry_registered = sync_champions_to_factors(str(champions_file))
         logger.info(
             "Synced %d champions to FactorRegistry", factor_registry_registered
         )

@@ -114,10 +114,13 @@ print("  Step 5: Return decomposition")
 print("=" * 60)
 
 eq = np.array(result.equity_curve, dtype=float)
-if len(eq) > 1 and len(result.equity_dates) > 1:
+n_eq = len(eq)
+n_dates = len(result.equity_dates)
+if n_eq > 1 and n_dates > 1:
+    min_n = min(n_eq, n_dates)
     strategy_rets = pd.Series(
-        np.diff(eq) / eq[:-1],
-        index=pd.to_datetime(result.equity_dates[1:]),
+        np.diff(eq[:min_n]) / eq[:min_n-1],
+        index=pd.to_datetime(result.equity_dates[1:min_n]),
     )
     close = ohlcv["close"].unstack()
     mkt_rets = close.pct_change().mean(axis=1).dropna()

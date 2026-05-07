@@ -25,19 +25,19 @@ def _cmd_chart(args: argparse.Namespace) -> int:
 
     try:
         import pandas as pd
-        data = None
-        if args.input:
-            data = pd.read_csv(args.input) if args.input.endswith(".csv") else pd.read_parquet(args.input)
-        output = args.output or f"chart_{args.type}.html"
-        if data is not None:
-            plot_func(data, output_path=output, title=args.title)
-        elif args.type == "ic":
-            plot_func(factor_name=args.factor, output_path=output)
-        elif args.type == "radar":
-            plot_func(factors=[args.factor], output_path=output)
-        else:
-            print(f"No data provided and {args.type} requires data")
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        if not args.input:
+            print(f"Error: --input required for chart type '{args.type}'")
             return 1
+
+        data = pd.read_csv(args.input) if args.input.endswith(".csv") else pd.read_parquet(args.input)
+        output = args.output or f"chart_{args.type}.html"
+        fig = plot_func(data, title=args.title or f"{args.type} Chart")
+        fig.savefig(output, bbox_inches="tight")
+        plt.close(fig)
         logger.info("Chart saved to %s", output)
         print(f"Chart generated: {output}")
         return 0

@@ -76,12 +76,25 @@ from .factors import FactorAPI
 # 信号检测（择时）
 from .signals import SignalDetector
 
-# 风控指标（已合并到 backtesting/）
-from .backtesting import (
-    compute_volatility_summary,
-    compute_drawdown,
-    kelly_criterion,
-)
+# 风控指标 & 组合分析（懒加载，避免 vectorbt 依赖缺失）
+_BT_FUNCS = {
+    'compute_volatility_summary', 'compute_drawdown', 'kelly_criterion',
+    'calculate_industry_exposure', 'calculate_factor_exposure',
+    'optimize_weights', 'calculate_concentration',
+    'calculate_shannon_entropy', 'calculate_gini_coefficient',
+    'calculate_industry_rotation', 'calculate_diversification_metrics',
+    'StructureEvolution', 'calculate_hhi_time_series', 'calculate_structure_evolution',
+    'OptimizationConstraints', 'OptimizationResult',
+    'mean_variance_optimization', 'risk_parity_optimization',
+    'black_litterman_optimization', 'compute_efficient_frontier',
+    'RebalancingConfig', 'RebalancingTrade', 'RebalancingResult',
+}
+def __getattr__(name):
+    if name in _BT_FUNCS:
+        import importlib
+        m = importlib.import_module('.backtesting', __package__)
+        return getattr(m, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __version__ = "2.0.0"
 
@@ -146,22 +159,8 @@ except ImportError:
 from .factors.expression.compiler import compile_formula, validate_formula, get_available_functions
 from .factors.expression.compute import compute_formula
 
-# 组合分析（已合并到 backtesting/）
-from .backtesting import (
-    calculate_industry_exposure, calculate_factor_exposure,
-    optimize_weights, calculate_concentration,
-    calculate_shannon_entropy, calculate_gini_coefficient,
-    calculate_industry_rotation, calculate_diversification_metrics,
-    StructureEvolution, calculate_hhi_time_series, calculate_structure_evolution,
-    OptimizationConstraints, OptimizationResult,
-    mean_variance_optimization, risk_parity_optimization,
-    black_litterman_optimization, compute_efficient_frontier,
-    RebalancingConfig, RebalancingTrade, RebalancingResult,
-    calculate_rebalancing_trades, apply_rebalancing_schedule, threshold_rebalance,
-    RiskDecomposition, StressTestResult,
-    decompose_risk, factor_risk_decomposition, run_stress_test, monte_carlo_var,
-    equal_weights, normalize_weight_scores, inverse_volatility_weights, inverse_covariance_weights,
-)
+# 组合分析（已合并到 backtesting/，懒加载）
+# 函数在 __getattr__ 中处理
 
 # 策略系统（已并入 mining/strategies/）
 from .mining import (

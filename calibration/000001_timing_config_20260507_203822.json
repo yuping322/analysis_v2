@@ -1,0 +1,222 @@
+{
+  "engine": {
+    "intraday_signals": [
+      "macd_cross",
+      "vmacd_cross",
+      "adx_trend",
+      "dmi_cross",
+      "sar_reversal",
+      "super_trend",
+      "aroon_signal",
+      "donchian",
+      "ichimoku",
+      "breakout",
+      "boll_breakout",
+      "volume_breakout",
+      "new_high_low",
+      "rsi_divergence",
+      "macd_divergence",
+      "rsi_signal",
+      "bias_extreme",
+      "kdj_signal",
+      "cci_signal",
+      "wr_signal",
+      "obv_divergence",
+      "mfi_extreme",
+      "volume_climax",
+      "chaikin_mf",
+      "volume_ratio",
+      "turnover_burst",
+      "golden_cross",
+      "death_cross",
+      "doji",
+      "hammer",
+      "engulfing",
+      "morning_star",
+      "evening_star",
+      "hanging_man",
+      "shooting_star",
+      "harami",
+      "piercing_line",
+      "gap_up",
+      "gap_down",
+      "three_rising_candles",
+      "three_falling_candles",
+      "bullish_candle",
+      "support_bounce",
+      "resistance_break",
+      "pivot_points",
+      "fibonacci",
+      "round_number",
+      "vol_regime",
+      "relative_vol",
+      "vol_breakout",
+      "tail_risk",
+      "adl_divergence",
+      "mcclellan",
+      "above_ma_ratio",
+      "nhl_ratio",
+      "breadth_thrust",
+      "crowding_ratio",
+      "gisi",
+      "rsrs",
+      "mtf_rsi",
+      "mtf_macd",
+      "mtf_boll"
+    ],
+    "minute_signals": [
+      "intraday_momentum",
+      "volume_profile",
+      "intraday_breakout",
+      "intraday_mtf",
+      "minute_ma_cross",
+      "minute_rsi",
+      "minute_bollinger_breakout",
+      "minute_volume_breakout",
+      "intraday_opening_gap",
+      "intraday_time_pattern",
+      "intraday_liquidity"
+    ],
+    "signal_weights": {
+      "super_trend": 1.5,
+      "adx_trend": 1.3,
+      "ichimoku": 1.4,
+      "golden_cross": 1.5,
+      "death_cross": 1.5,
+      "macd_cross": 1.5,
+      "vmacd_cross": 1.1,
+      "dmi_cross": 0.9,
+      "rsi_divergence": 1.5,
+      "macd_divergence": 1.5,
+      "obv_divergence": 1.3,
+      "adl_divergence": 1.2,
+      "volume_breakout": 1.2,
+      "breakout": 0.9,
+      "boll_breakout": 1.5,
+      "new_high_low": 1.1,
+      "volume_climax": 1.2,
+      "mfi_extreme": 1.0,
+      "chaikin_mf": 1.0,
+      "volume_ratio": 0.9,
+      "turnover_burst": 1.0,
+      "rsi_signal": 1.5,
+      "bias_extreme": 0.6,
+      "kdj_signal": 0.7,
+      "cci_signal": 0.7,
+      "wr_signal": 0.8,
+      "vol_regime": 1.0,
+      "relative_vol": 0.8,
+      "vol_breakout": 1.0,
+      "tail_risk": 1.2,
+      "morning_star": 1.3,
+      "evening_star": 1.3,
+      "engulfing": 1.2,
+      "doji": 0.6,
+      "hammer": 0.9,
+      "hanging_man": 0.9,
+      "shooting_star": 0.9,
+      "harami": 0.7,
+      "piercing_line": 1.0,
+      "gap_up": 1.1,
+      "gap_down": 1.1,
+      "three_rising_candles": 1.0,
+      "three_falling_candles": 1.0,
+      "bullish_candle": 0.7,
+      "support_bounce": 1.1,
+      "resistance_break": 1.1,
+      "pivot_points": 0.9,
+      "fibonacci": 0.9,
+      "round_number": 0.7,
+      "sar_reversal": 0.9,
+      "donchian": 0.8,
+      "aroon_signal": 0.8,
+      "mcclellan": 1.0,
+      "above_ma_ratio": 0.9,
+      "nhl_ratio": 1.0,
+      "breadth_thrust": 1.1,
+      "crowding_ratio": 0.8,
+      "gisi": 0.8,
+      "rsrs": 1.1,
+      "mtf_rsi": 1.1,
+      "mtf_macd": 1.5,
+      "mtf_boll": 1.1
+    },
+    "per_signal_min_strength": {},
+    "resonance_pairs": [
+      [
+        "golden_cross",
+        "rsi_divergence",
+        "趋势金叉+RSI底背离共振买点"
+      ],
+      [
+        "super_trend",
+        "adx_trend",
+        "SuperTrend+ADX双趋势确认"
+      ],
+      [
+        "support_bounce",
+        "hammer",
+        "支撑位反弹+锤子线确认"
+      ],
+      [
+        "death_cross",
+        "macd_divergence",
+        "死叉+MACD顶背离共振卖点"
+      ],
+      [
+        "rsi_signal",
+        "volume_climax",
+        "RSI超买+成交量高潮见顶信号"
+      ],
+      [
+        "macd_cross",
+        "donchian",
+        "MACD金叉+唐奇安突破共振"
+      ],
+      [
+        "morning_star",
+        "rsi_divergence",
+        "晨星形态+RSI底背离强反转"
+      ],
+      [
+        "mtf_rsi",
+        "mtf_macd",
+        "多周期RSI+MACD双共振"
+      ],
+      [
+        "ichimoku",
+        "super_trend",
+        "一目均衡表+SuperTrend趋势共振"
+      ],
+      [
+        "gap_up",
+        "volume_breakout",
+        "跳空高开+放量突破共振"
+      ],
+      [
+        "rsrs",
+        "golden_cross",
+        "RSRS+金叉动量共振"
+      ],
+      [
+        "three_rising_candles",
+        "volume_breakout",
+        "三红兵+放量突破"
+      ],
+      [
+        "support_bounce",
+        "fibonacci",
+        "支撑反弹+斐波那契回踩确认"
+      ],
+      [
+        "wr_signal",
+        "rsi_divergence",
+        "威廉超卖+RSI底背离共振"
+      ]
+    ]
+  },
+  "meta": {
+    "generated_at": "2026-05-07T20:38:22.568296",
+    "source": "data/pipeline_result.json"
+  }
+}

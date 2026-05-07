@@ -374,7 +374,7 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
                 return np.nan
             current = x[-1]
             past = x[:-1]
-            return (past <= current).sum() / len(past) * 100
+            return (past >= current).sum() / len(past) * 100
 
         result = df["close"].rolling(window=250).apply(_percentile_rank, raw=True)
         return _trim_result(result, count)

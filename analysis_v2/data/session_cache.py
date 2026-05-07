@@ -22,7 +22,7 @@ from ..core.config import CACHE_DIR
 
 logger = logging.getLogger(__name__)
 
-DAILY_COLS = ["symbol", "date", "open", "high", "low", "close", "volume", "amount"]
+DAILY_COLS = ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "turnover_rate"]
 VALUATION_COLS = [
     "symbol", "date",
     "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
@@ -127,7 +127,7 @@ class SessionDataSource:
         try:
             cols = ", ".join(DAILY_COLS)
             paths = ", ".join(f"'{p}'" for p in all_files)
-            sql = f"""SELECT {cols} FROM read_parquet([{paths}], hive_partitioning=true)
+            sql = f"""SELECT {cols} FROM read_parquet([{paths}], hive_partitioning=true, union_by_name=true)
                        WHERE date >= '{lookback_start}' AND date <= '{end_date}'
                          AND symbol IN ({sym_filter})
                        ORDER BY symbol, date"""

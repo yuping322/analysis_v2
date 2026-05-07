@@ -110,36 +110,38 @@ class TestAbstractDataSourceContract:
                 f"Parameter names mismatch for {method_name}: " \
                 f"abstract={abstract_params}, concrete={concrete_params}"
 
-    def test_return_types_consistency(self, mock_data_source):
+    def test_return_types_consistency(self):
         """Test that key methods return expected types (using MockDataSource)."""
+        ds = MockDataSource(seed=42)
         # Test get_stock_daily returns DataFrame for single symbol
-        result = mock_data_source.get_stock_daily("000001")
+        result = ds.get_stock_daily("000001")
         assert isinstance(result, pd.DataFrame), \
             f"get_stock_daily should return DataFrame, got {type(result)}"
         # Test get_index_daily returns DataFrame
-        result = mock_data_source.get_index_daily("000300")
+        result = ds.get_index_daily("000300")
         assert isinstance(result, pd.DataFrame), \
             f"get_index_daily should return DataFrame, got {type(result)}"
         # Test get_st_stocks returns List[str]
-        result = mock_data_source.get_st_stocks()
+        result = ds.get_st_stocks()
         assert isinstance(result, list), \
             f"get_st_stocks should return list, got {type(result)}"
         for item in result:
             assert isinstance(item, str), \
                 f"get_st_stocks should contain str items, got {type(item)}"
         # Test get_industry_list returns List[str]
-        result = mock_data_source.get_industry_list()
+        result = ds.get_industry_list()
         assert isinstance(result, list), \
             f"get_industry_list should return list, got {type(result)}"
         for item in result:
             assert isinstance(item, str), \
                 f"get_industry_list should contain str items, got {type(item)}"
 
-    def test_is_available_implemented(self, mock_data_source):
+    def test_is_available_implemented(self):
         """Test is_available method exists and returns bool."""
-        assert hasattr(mock_data_source, 'is_available'), \
+        ds = MockDataSource(seed=42)
+        assert hasattr(ds, 'is_available'), \
             "MockDataSource missing is_available method"
-        result = mock_data_source.is_available()
+        result = ds.is_available()
         assert isinstance(result, bool), \
             f"is_available should return bool, got {type(result)}"
 

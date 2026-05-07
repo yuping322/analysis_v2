@@ -181,14 +181,17 @@ analysis_v2/
 │   ├── reports.py        #   Tear Sheet 报告
 │   └── markdown_report.py#   Markdown回测报告 (原reporting/)
 │
-└── cli_commands/         # CLI命令 (薄胶水层)
-    ├── factor.py         #   因子命令
-    ├── backtest.py       #   回测命令
-    ├── signal.py         #   信号命令
-    ├── mining.py         #   挖掘命令
-    ├── data.py           #   数据命令
-    ├── portfolio.py      #   组合命令
-    └── viz.py            #   可视化命令
+└── cli_commands/         # CLI命令 (薄胶水层，按4层架构7领域)
+    ├── __init__.py        #   7领域注册，容错加载
+    ├── data.py            #   Layer 0 · 数据管理 (fetch/quality/validate/compare/test/spot-check)
+    ├── factor.py          #   Layer 1 · 因子计算与评估 (pool/composite/recompute/compute/evaluate/...)
+    ├── signal.py          #   Layer 2 · 信号检测 (list/detect/scan)
+    ├── backtest.py        #   Layer 2 · 回测+组合+风控 (run/batch/compare/walk-forward/optimize/...)
+    ├── timing.py          #   Layer 2 · 择时引擎 (scan/live/calibrate/golden/replay)
+    ├── research.py        #   Layer 3 · 研究挖掘 (weekly/mine/champions/dedup/explore/ensemble/ml/full-run)
+    ├── viz.py             #   Layer 3 · 可视化 (chart)
+    ├── select.py          #   [已废弃] 保留兼容
+    └── _utils.py          #   共享工具
 ```
 
 ## 依赖关系图
@@ -226,6 +229,99 @@ Layer 0 ┌───────────────────────
          └──────────────────────────────────────────────┘
 ```
 
+## 命令行工具
+
+### 7大领域（按4层架构组织）
+
+```
+analysis-v2                        4层架构CLI
+├── data                        Layer 0 · 数据管理
+│   ├── fetch                   获取数据
+│   ├── list-sources            列出可用数据源
+│   ├── list-providers          列出各数据源方法
+│   ├── quality                 五维数据质量评分卡
+│   ├── validate                数据质量定时校验
+│   ├── compare                 多源交叉对比
+│   ├── test                    全适配器健康检测
+│   └── spot-check              随机数据抽查
+│
+├── factor                      Layer 1 · 因子计算与评估
+│   ├── compute                 离线批量算因子
+│   ├── evaluate                因子评估打分
+│   ├── pool                    因子池：向量化90+因子+IC评估
+│   ├── composite               因子组合：聚类去重+枚举寻优
+│   ├── recompute               增量补算缺失因子列
+│   ├── expr                    表达式引擎 (compile/compute/functions)
+│   ├── validate                因子校验
+│   ├── list                    列出因子
+│   ├── cache                   查看缓存因子
+│   ├── series                  单因子时序
+│   ├── api                     FactorAPI实时查询
+│   └── stability               多年滚动IC_IR稳定性分析
+│
+├── signal                      Layer 2 · 信号检测
+│   ├── list                    列出所有信号
+│   ├── detect                  检测单个信号
+│   └── scan                    扫描标的上的所有信号
+│
+├── backtest                    Layer 2 · 回测+组合+风控
+│   ├── run                     单因子回测
+│   ├── batch                   批量回测
+│   ├── compare                 因子对比
+│   ├── walk-forward            步进优化回测
+│   ├── optimize                组合优化 (mean_variance/risk_parity/black_litterman)
+│   ├── analyze                 组合分析 (行业/因子暴露/集中度)
+│   ├── risk                    风控分析 (波动率/回撤/凯利/基准对比)
+│   └── strategy                策略管理
+│
+├── timing                      Layer 2 · 择时引擎
+│   ├── scan                    单次扫描 (pre_market/minute/daily/cross)
+│   ├── live                    持续扫描/实盘 (timer/realtime触发)
+│   ├── calibrate               信号校准流水线
+│   ├── golden                  生成引擎配置
+│   └── replay                  回放验证
+│
+├── research                    Layer 3 · 研究挖掘
+│   ├── weekly                  周度因子研究管道
+│   ├── mine                    GA因子挖掘
+│   ├── champions               列出冠军因子
+│   ├── dedup                   因子去重
+│   ├── tear-sheet              生成因子Tear Sheet
+│   ├── report                  生成回测Markdown报告
+│   ├── explore                 GA网格搜索×多期OOS验证
+│   ├── validate                训练→OOS验证
+│   ├── ensemble                低相关因子组合回测
+│   ├── ml                      ML因子组合训练 (LightGBM)
+│   └── full-run                完整研究管道 (weekly→explore→validate→ensemble→ml)
+│
+└── viz                         Layer 3 · 可视化
+    └── chart                   生成图表 (equity-curve/ic/radar/...)
+```
+
+### 架构对应关系
+
+| CLI 领域 | 架构层 | 对应模块 |
+|----------|--------|----------|
+| `data` | Layer 0 基础层 | data, data_fetch |
+| `factor` | Layer 1 计算层 | factors, evaluation, indicators, expression |
+| `signal` | Layer 2 执行层 | signals |
+| `backtest` | Layer 2 执行层 | backtesting (含portfolio+risk) |
+| `timing` | Layer 2 执行层 | timing_engine |
+| `research` | Layer 3 应用层 | mining, ml |
+| `viz` | Layer 3 应用层 | visualization |
+
+### 向后兼容
+
+旧命令仍可使用但会提示废弃警告：
+
+| 旧命令 | 新命令 |
+|--------|--------|
+| `analysis-v2 select factor ...` | `analysis-v2 factor ...` |
+| `analysis-v2 select backtest ...` | `analysis-v2 backtest run ...` |
+| `analysis-v2 select optimize ...` | `analysis-v2 backtest optimize ...` |
+| `analysis-v2 time signal ...` | `analysis-v2 signal ...` |
+| `analysis-v2 time scan ...` | `analysis-v2 timing scan ...` |
+
 ## 合并历史
 
 本架构经过以下合并（原17包 → 现14包）：
@@ -240,5 +336,142 @@ Layer 0 ┌───────────────────────
 | `strategies/` → `mining/strategies/` | 策略系统并入挖掘模块 |
 | `reporting/` → `visualization/` | Markdown报告并入可视化 |
 | `core/pipeline.py` → `timing_engine/pipeline.py` | 修复Layer 0→2违规 |
+| CLI: `select.py` → `factor.py` + `backtest.py` | 按架构层拆分 (Layer 1 / Layer 2) |
+| CLI: `timing.py` → `signal.py` + `timing.py` | 信号检测 / 择时引擎分离 |
+| Standalone CLI → `cli_commands/*` bridge | factor_compute/runner, timing_engine/cli 桥接 |
+| `run_*.py` scripts → CLI wrappers + LEGACY | 16个脚本标记废弃/包装 |
 
 已删除的兼容包：`formula/`, `realtime/`, `portfolio/`, `risk/`, `store/`, `strategies/`, `reporting/`, `types_integration.py`
+
+## Quick Start
+
+### CLI 回测
+
+```bash
+# 单因子回测
+analysis-v2 backtest run \
+    --factor rsi_14 \
+    --symbols 600000.SH,000002.SZ \
+    --start 2024-01-01 --end 2025-12-31
+
+# 批量多因子回测
+analysis-v2 backtest batch \
+    --factors rsi_14,ma_5,ma_10 \
+    --symbols 600000.SH,000002.SZ \
+    --start 2024-01-01 --end 2025-12-31
+
+# Walk-Forward 步进回测
+analysis-v2 backtest walk-forward \
+    --factor rsi_14 \
+    --symbols 600000.SH \
+    --train 24 --test 6
+```
+
+### CLI 因子评估
+
+```bash
+# 因子池：向量化计算90+因子并做IC评估
+analysis-v2 factor pool --start 2025-05-01 --end 2026-04-30
+
+# 表达式引擎
+analysis-v2 factor expr compile "ma_5 / ma_10 - 1"
+analysis-v2 factor expr compute "ma_5 / ma_10 - 1" --symbol 000001.SZ
+
+# 因子校验
+analysis-v2 factor validate --random 20 --dates 3
+```
+
+### CLI 择时
+
+```bash
+# 单次盘前扫描
+analysis-v2 timing scan --symbols 600000.SH --scan-type pre_market
+
+# 校准流水线
+analysis-v2 timing calibrate --symbol 000001 --days 20
+
+# 生成配置文件
+analysis-v2 timing golden --input data/pipeline_result.json
+```
+
+### Python 端到端回测
+
+项目根目录提供 `run_backtest.py`，直接运行：
+
+```bash
+python run_backtest.py
+```
+
+修改文件顶部 `CONFIG` 即可更换参数：
+
+```python
+CONFIG = {
+    "symbols":    ["600000.SH", "000002.SZ", "000001.SZ"],
+    "factors":    ["rsi_14", "ma_5", "ma_10", "ma_20"],
+    "factor":     "rsi_14",
+    "start":      "2024-01-01",
+    "end":        "2025-12-31",
+    "n_quantiles": 5,
+    "direction":  "long",
+    "capital":    1_000_000,
+    "commission": 0.0003,
+}
+```
+
+支持四个入口：单因子回测、批量回测、因子对比、Walk-Forward 验证。
+
+### Python API 直接调用
+
+```python
+from analysis_v2.factors import FactorAPI
+from analysis_v2.data import get_stock_daily
+from analysis_v2.backtesting import single_factor_backtest
+from vectorbt.portfolio.enums import SizeType
+import pandas as pd
+
+api = FactorAPI()
+
+# 1. 获取因子数据（自动处理去重、列名对齐）
+result = api.get_factors(
+    securities=["600000.SH", "000002.SZ"],
+    factors=["rsi_14"],
+    start_date="2024-01-01",
+    end_date="2025-12-31",
+)
+factor_data = result.data["rsi_14"]
+
+# 2. 获取价格数据
+dfs = []
+for sym in ["600000.SH", "000002.SZ"]:
+    df = get_stock_daily(sym, start_date="2024-01-01", end_date="2025-12-31")
+    if df is not None and not df.empty:
+        dfs.append(df[["close"]].rename(columns={"close": sym}))
+ohlcv = pd.concat(dfs, axis=1).dropna(how="all")
+
+# 3. 运行回测（size 参数含义：0.1 = 10% 仓位）
+r = single_factor_backtest(
+    ohlcv=ohlcv,
+    factor=factor_data,
+    factor_name="rsi_14",
+    n_quantiles=5,
+    direction="long",
+    initial_capital=1_000_000,
+    commission=0.0003,
+)
+
+print(f"收益率: {r.total_return:.2%}")
+print(f"Sharpe: {r.sharpe_ratio:.3f}")
+print(f"最大回撤: {r.max_drawdown:.2%}")
+print(f"交易次数: {r.trades}")
+```
+
+### 注意事项
+
+| 问题 | 说明 |
+|------|------|
+| **因子数据范围** | API 返回的因子数据向后回溯约 5 年，与 `start_date` 请求一致 |
+| **多列因子** | `kdj`、`macd`、`boll` 等多输出因子暂不支持单因子回测，请使用 `kdj_K`、`macd_diff` 等子因子 |
+| **仓位计算** | `size=0.1` 表示 10% 仓位（引擎自动换算为 vectorbt 的百分比模式）|
+| **信号退出** | 当因子不再位于目标分位数时自动生成退出信号 |
+| **平行数据** | 多只股票的因子值可能因停牌等原因日期不齐，引擎自动对齐公共交易日并去重 |
+

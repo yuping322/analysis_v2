@@ -191,6 +191,14 @@ class AtomicWriter:
 
         effective_schema = schema
 
+        # Drop lingering pandas index columns from corrupted data
+        cols_to_drop = [c for c in data.columns if c.startswith("__index_level_0")]
+        if cols_to_drop:
+            data = data.drop(columns=cols_to_drop)
+
+        # Reset index to prevent __index_level_0__ from being serialized as a column
+        data = data.reset_index(drop=True)
+
         effective_pk = primary_key
 
         if effective_schema is not None:
@@ -242,7 +250,7 @@ class AtomicWriter:
     def _write_atomic(self, data: pd.DataFrame, target_path: Path) -> Path:
         tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
         try:
-            table = pa.Table.from_pandas(data)
+            table = pa.Table.from_pandas(data, preserve_index=False)
             pq.write_table(table, str(tmp_path),
                          compression=self.compression,
                          row_group_size=self.row_group_size)

@@ -18,7 +18,7 @@ from .comparator import (
     FieldRule,
     compare_sources,
 )
-from .consistency import check_historical_consistency, check_timeseries_correlation
+from .consistency import ANCHOR_DATES, check_historical_consistency, check_timeseries_correlation
 from .trust import (
     TRUST_GRADE_MAP,
     TRUST_DATA_TYPES,
@@ -40,6 +40,7 @@ __all__ = [
     "FieldRule",
     "TRUST_GRADE_MAP",
     "TRUST_DATA_TYPES",
+    "ANCHOR_DATES",
     "available_sources",
     "check_historical_consistency",
     "check_source_warnings",

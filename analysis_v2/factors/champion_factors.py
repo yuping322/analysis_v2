@@ -19,7 +19,13 @@ from pathlib import Path
 from typing import Optional
 
 from .base import FactorRegistry
-from .compound import CompoundExpressionFactor, resolve_dependencies
+from .compound import (
+    CompoundExpressionFactor,
+    _all_builtins,
+    extract_variable_names,
+    register_missing_dependency,
+    resolve_dependencies,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +38,9 @@ DEFAULT_CHAMPIONS_PATH = (
 
 def sync_champions_to_factors(champions_path: Optional[str] = None) -> int:
     """Read active champions and register them as CompoundExpressionFactors.
+
+    First unregisters any existing champion-category factors from FactorRegistry,
+    then registers all active champions from the file.
 
     Args:
         champions_path: Path to ``champions_registry.json``.
@@ -56,6 +65,9 @@ def sync_champions_to_factors(champions_path: Optional[str] = None) -> int:
         logger.info("No champions in registry at %s", path)
         return 0
 
+    # Replace all existing champion-category factors with current registry state
+    unregister_champion_factors()
+
     registered = 0
     for champion in champions:
         if champion.get("status", "active") != "active":
@@ -65,12 +77,16 @@ def sync_champions_to_factors(champions_path: Optional[str] = None) -> int:
         expression: str = champion["expression"]
         metrics: dict = champion.get("metrics", {})
 
-        # Skip if already registered — import-time idempotency
-        try:
-            if FactorRegistry.get(name) is not None:
+        # Auto-register missing base factors referenced by this champion
+        builtins = _all_builtins()
+        for var_name in extract_variable_names(expression):
+            if var_name in builtins:
                 continue
-        except ValueError:
-            pass
+            try:
+                FactorRegistry.get(var_name)
+            except ValueError:
+                # Not registered — try to auto-register
+                register_missing_dependency(var_name)
 
         try:
             deps = resolve_dependencies(expression)

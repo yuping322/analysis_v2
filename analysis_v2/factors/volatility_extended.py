@@ -10,6 +10,7 @@ import pandas as pd
 
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
+from ..indicators.indicators import volatility
 from .base import FactorBase, FactorRegistry
 
 
@@ -174,9 +175,7 @@ class Volatility20Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        returns = returns.clip(-10, 10)
-        result = returns.rolling(window=20).std() * np.sqrt(252)
+        result = volatility(df["close"], window=20, annualize=True)
         return _trim_result(result, count)
 
 
@@ -196,9 +195,7 @@ class Volatility60Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        returns = returns.clip(-10, 10)
-        result = returns.rolling(window=60).std() * np.sqrt(252)
+        result = volatility(df["close"], window=60, annualize=True)
         return _trim_result(result, count)
 
 
@@ -218,9 +215,7 @@ class Volatility120Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        returns = returns.clip(-10, 10)
-        result = returns.rolling(window=120).std() * np.sqrt(252)
+        result = volatility(df["close"], window=120, annualize=True)
         return _trim_result(result, count)
 
 
@@ -234,16 +229,13 @@ class Volatility250Factor(FactorBase):
         self, symbol: str, end_date: Optional[str] = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
-        # 需要额外获取250天数据用于warmup
-        fetch_count = max(count + 250, 500) if count else 500
+        fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        returns = returns.clip(-10, 10)
-        result = returns.rolling(window=250).std() * np.sqrt(252)
+        result = volatility(df["close"], window=250, annualize=True)
         return _trim_result(result, count)
 
 

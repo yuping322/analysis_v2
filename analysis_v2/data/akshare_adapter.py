@@ -84,7 +84,7 @@ class AKShareDataSource(AbstractDataSource):
     _BACKUP_METHODS = {
         "get_stock_daily": ["get_stock_daily_sina", "get_stock_daily_tx"],
         "get_market_spot": ["get_market_spot_em"],
-        "get_index_components": ["get_index_components_csindex"],
+        "get_index_components": ["get_index_components_sina", "get_index_components_csindex"],
         "get_industry_daily": ["get_industry_daily_em"],
         "get_industry_list": ["get_industry_list_em"],
         "get_dragon_tiger_list": ["get_dragon_tiger_list_sina"],
@@ -2898,6 +2898,39 @@ def get_market_spot_em(
     except Exception as e:
         logger.error(f"get_market_spot_em failed: {e}")
         return pd.DataFrame()
+
+
+def get_index_components_sina(
+    index_symbol: str,
+    date: str,
+) -> List[str]:
+    """通过新浪获取指数成分股列表（主流指数专用）
+
+    比通用 index_stock_cons 更稳定，覆盖沪深300/上证50/中证500等主流指数。
+    """
+    try:
+        ak_symbol = index_symbol.split(".")[0] if "." in index_symbol else index_symbol
+
+        df = ak.index_stock_cons_sina(symbol=ak_symbol)
+
+        if df is None or df.empty:
+            return []
+
+        code_col = None
+        for col in df.columns:
+            if "代码" in col or "code" in col.lower() or "symbol" in col.lower():
+                code_col = col
+                break
+
+        if code_col is None:
+            return []
+
+        codes = df[code_col].tolist()
+        normalized = [c.split(".")[0] if isinstance(c, str) and "." in c else str(c) for c in codes]
+        return list(dict.fromkeys(normalized))
+    except Exception as e:
+        logger.error(f"get_index_components_sina for {index_symbol} failed: {e}")
+        return []
 
 
 def get_index_components_csindex(

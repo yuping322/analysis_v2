@@ -10,16 +10,21 @@ import hashlib
 import base64
 import urllib.parse
 
-# ====== 钉钉 webhook 签名 ======
+DINGTALK_SECRET = os.environ.get("DINGTALK_SECRET", "")
+DINGTALK_TOKEN = os.environ.get("DINGTALK_TOKEN", "")
+
+if not DINGTALK_SECRET or not DINGTALK_TOKEN:
+    print("[错误] 缺少环境变量 DINGTALK_SECRET / DINGTALK_TOKEN")
+    import sys
+    sys.exit(1)
+
 timestamp = str(round(time.time() * 1000))
-secret = 'SECa6fcfa682656a9cac4291a47b220d6d4b3a1afd66f1f33d8cd458d4aa7ae305d'
-secret_enc = secret.encode('utf-8')
-string_to_sign = '{}\n{}'.format(timestamp, secret)
+secret_enc = DINGTALK_SECRET.encode('utf-8')
+string_to_sign = '{}\n{}'.format(timestamp, DINGTALK_SECRET)
 string_to_sign_enc = string_to_sign.encode('utf-8')
 hmac_code = hmac.new(secret_enc, string_to_sign_enc, digestmod=hashlib.sha256).digest()
 sign = urllib.parse.quote_plus(base64.b64encode(hmac_code))
-DINGTALK_WEBHOOK = "https://oapi.dingtalk.com/robot/send?access_token=d3e2769e9e19d7d9e8c1596430225873aa78603e2f854c83053ce8bb27ff6546"
-DINGTALK_WEBHOOK = DINGTALK_WEBHOOK + "&timestamp=" + timestamp + "&sign=" + sign
+DINGTALK_WEBHOOK = f"https://oapi.dingtalk.com/robot/send?access_token={DINGTALK_TOKEN}&timestamp={timestamp}&sign={sign}"
 
 # ====== 钉钉发送 Markdown ======
 def send_dingtalk_md(content):
@@ -130,7 +135,7 @@ def handler(event, context):
     df_90 = get_repurchase(90)
 
     # 保存 CSV（原版格式不变）
-    save_path = "/home/data/"
+    save_path = "./data/"
     os.makedirs(save_path, exist_ok=True)
     df_7.to_csv(f"{save_path}/repurchase_7d_{today_str}.csv", index=False)
     df_30.to_csv(f"{save_path}/repurchase_30d_{today_str}.csv", index=False)

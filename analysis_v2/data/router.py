@@ -11,10 +11,12 @@
 - 内存缓存（TTL + warm 预热接口）
 """
 
+import atexit
 import logging
 import threading
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from enum import Enum
 from typing import Optional, List, Dict, Any
 
@@ -32,6 +34,10 @@ from .abstract_data_source import (
 from ..core.cache.memory import DataCache, make_cache_key
 
 logger = logging.getLogger(__name__)
+
+_SOURCE_CALL_TIMEOUT = 10.0
+_INFLIGHT_RETRY_DELAY = 0.5
+_INFLIGHT_MAX_WAIT = 30.0
 
 
 class ErrorType(Enum):
@@ -139,7 +145,7 @@ _METHOD_PRIORITY = {
     "get_index_daily": ["eastmoney", "akshare", "baostock"],
 
     "get_valuation": ["eastmoney"],
-    "get_financial": ["eastmoney", "akshare"],
+    "get_financial": ["akshare", "eastmoney"],
     "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
 
     "get_north_money": ["eastmoney"],
@@ -298,6 +304,20 @@ def get_source_health(method_name: str) -> Dict[str, dict]:
 
 
 class AutoDataSource(AbstractDataSource):
+    _shared_call_pool: Optional[ThreadPoolExecutor] = None
+
+    @classmethod
+    def _get_call_pool(cls) -> ThreadPoolExecutor:
+        if cls._shared_call_pool is None:
+            cls._shared_call_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="source_call")
+        return cls._shared_call_pool
+
+    @classmethod
+    def _shutdown_call_pool(cls):
+        if cls._shared_call_pool is not None:
+            cls._shared_call_pool.shutdown(wait=False)
+            cls._shared_call_pool = None
+
     def __init__(self, priority: Optional[Dict[str, List[str]]] = None, cache_ttl: int = 7200):
         self._priority = priority or _DEFAULT_PRIORITY
         self._sources: Dict[str, AbstractDataSource] = {}
@@ -306,7 +326,7 @@ class AutoDataSource(AbstractDataSource):
         self._cache = DataCache(max_items=10000, ttl_seconds=cache_ttl)
         self._first_working_source: Dict[tuple, str] = {}
         self._in_flight_lock = threading.Lock()
-        self._in_flight: Dict[str, threading.Event] = {}
+        self._in_flight: Dict[str, tuple] = {}
         self._init_sources()
 
     def is_available(self) -> bool:
@@ -459,6 +479,7 @@ class AutoDataSource(AbstractDataSource):
             result_type = kwargs.get("_result_type", pd.DataFrame)
             return self._empty_result(result_type)
 
+        t_start = time.time()
         try:
             sources = self._get_sources_for_method(func_name, data_type)
             retry_config = get_retry_config(func_name)
@@ -479,8 +500,10 @@ class AutoDataSource(AbstractDataSource):
                     _record_source_outcome(func_name, "storage", True)
                     self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
                     self._populate_individual_caches(func_name, result, args, kwargs)
+                    elapsed = time.time() - t_start
+                    if elapsed > 0.5:
+                        logger.info(f"{func_name}: storage hit (%.1fs)", elapsed)
                     return result
-
             fast_source = self._first_working_source.get((data_type, func_name))
             if fast_source is not None and fast_source in sources:
                 if not self._circuit_breaker.is_open(fast_source):
@@ -490,6 +513,8 @@ class AutoDataSource(AbstractDataSource):
                         self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
                         self._populate_individual_caches(func_name, result, args, kwargs)
                         self._maybe_save_to_store(fast_source, func_name, result, *args, **kwargs)
+                        elapsed = time.time() - t_start
+                        logger.info(f"{func_name}: {fast_source} hit (%.1fs)", elapsed)
                         return result
                     _record_source_outcome(func_name, fast_source, False)
                     del self._first_working_source[(data_type, func_name)]
@@ -502,11 +527,11 @@ class AutoDataSource(AbstractDataSource):
                     continue
 
                 is_primary = source_name in primary_sources
+                logger.info(f"{func_name}: trying {source_name}...")
                 result = self._try_single_source(source_name, func_name, max_retries, backoff, backoff_factor, *args, **kwargs)
                 if result is not None and self._is_valid_result(result):
                     _record_source_outcome(func_name, source_name, True)
                     if not is_primary:
-                        # Log fallback to backup source (degradation)
                         degrade = strategy.get("degrade_gracefully", True)
                         level = logger.debug if degrade else logger.warning
                         level(
@@ -517,12 +542,15 @@ class AutoDataSource(AbstractDataSource):
                     self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
                     self._populate_individual_caches(func_name, result, args, kwargs)
                     self._maybe_save_to_store(source_name, func_name, result, *args, **kwargs)
+                    elapsed = time.time() - t_start
+                    logger.info(f"{func_name}: {source_name} hit (%.1fs)", elapsed)
                     return result
 
                 _record_source_outcome(func_name, source_name, False)
                 self._circuit_breaker.record_failure(source_name)
 
-            # 缓存空结果，避免重复请求反复重试同一组源
+            elapsed = time.time() - t_start
+            logger.info(f"{func_name}: all sources exhausted (%.1fs), returning empty", elapsed)
             empty = self._empty_result(result_type)
             self._cache.put(cache_key, empty)
             return empty
@@ -532,23 +560,31 @@ class AutoDataSource(AbstractDataSource):
     def _register_inflight(self, cache_key: str):
         """Register key as in-flight. Returns Event if this thread should fetch, None if another is already fetching."""
         with self._in_flight_lock:
-            if cache_key in self._in_flight:
+            existing = self._in_flight.get(cache_key)
+            if existing is not None:
+                _event, _thread_id = existing
+                if _thread_id == threading.get_ident():
+                    return None
                 return None
             event = threading.Event()
-            self._in_flight[cache_key] = event
+            self._in_flight[cache_key] = (event, threading.get_ident())
             return event
 
     def _wait_inflight(self, cache_key: str):
         with self._in_flight_lock:
-            event = self._in_flight.get(cache_key)
-        if event:
-            event.wait()
+            entry = self._in_flight.get(cache_key)
+        if entry is None:
+            return
+        event, owner_tid = entry
+        if owner_tid == threading.get_ident():
+            return
+        event.wait(timeout=_INFLIGHT_MAX_WAIT)
 
     def _unregister_inflight(self, cache_key: str):
         with self._in_flight_lock:
-            event = self._in_flight.pop(cache_key, None)
-        if event:
-            event.set()
+            entry = self._in_flight.pop(cache_key, None)
+        if entry is not None:
+            entry[0].set()
 
     def _try_single_source(self, source_name: str, func_name: str, max_retries: int, backoff: float, backoff_factor: float, *args, **kwargs):
         """Try a single source with retries and backup methods. Returns result or None."""
@@ -566,7 +602,10 @@ class AutoDataSource(AbstractDataSource):
 
             for attempt in range(max_retries + 1):
                 try:
-                    result = method(*args, **kwargs)
+                    if source_name == "storage":
+                        result = method(*args, **kwargs)
+                    else:
+                        result = self._call_with_timeout(method, args, kwargs, source_name, method_name)
 
                     if self._is_valid_result(result):
                         self._circuit_breaker.record_success(source_name)
@@ -577,6 +616,16 @@ class AutoDataSource(AbstractDataSource):
 
                     if method_name == func_name:
                         break
+
+                except FutureTimeoutError:
+                    logger.warning(
+                        f"{source_name}.{method_name} timed out (%.1fs), "
+                        f"attempt {attempt + 1}/{max_retries}",
+                        _SOURCE_CALL_TIMEOUT,
+                    )
+                    if method_name == func_name:
+                        continue
+                    break
 
                 except NotImplementedError:
                     if method_name == func_name:
@@ -613,6 +662,20 @@ class AutoDataSource(AbstractDataSource):
                             break
 
         return None
+
+    def _call_with_timeout(self, method, args, kwargs, source_name, method_name):
+        """Call a method with a timeout using the shared thread pool."""
+        future = self._get_call_pool().submit(method, *args, **kwargs)
+        try:
+            return future.result(timeout=_SOURCE_CALL_TIMEOUT)
+        except FutureTimeoutError:
+            cancelled = future.cancel()
+            if not cancelled:
+                logger.warning(
+                    "%s.%s timed out (%.1fs) and could not be cancelled — thread still running",
+                    source_name, method_name, _SOURCE_CALL_TIMEOUT,
+                )
+            raise
 
     def _populate_individual_caches(self, func_name: str, result: Any, args: tuple, kwargs: dict):
         """When a batch call returns dict or DataFrame with symbol column, also cache individual symbol entries."""
@@ -653,13 +716,25 @@ class AutoDataSource(AbstractDataSource):
                 return
             context = {}
             if args and isinstance(args[0], str):
-                schema_def = storage._manager._get_table_meta(table_name)
+                try:
+                    schema_def = storage._manager._get_table_meta(table_name)
+                except ValueError:
+                    schema_def = None
                 if schema_def:
                     _date_pks = {"date", "report_date", "announce_date", "release_date", "survey_date"}
+                    # First non-date PK comes from args[0] (e.g. symbol, index_code)
                     for pk_col in schema_def.primary_key:
                         if pk_col not in _date_pks:
                             context[pk_col] = args[0]
                             break
+                    # Also add date PK from args[1] if it looks like a date (e.g. for index_components)
+                    if len(args) > 1 and isinstance(args[1], str):
+                        val = args[1]
+                        if len(val) == 10 and val[4] == "-" and val[7] == "-":
+                            for pk_col in schema_def.primary_key:
+                                if pk_col in _date_pks:
+                                    context[pk_col] = val
+                                    break
             from ..data_fetch.normalizers import DataNormalizer
             df = DataNormalizer.normalize(table_name, df, context=context)
             if df is None or df.empty:
@@ -671,7 +746,11 @@ class AutoDataSource(AbstractDataSource):
     @staticmethod
     def _result_to_df(result: Any) -> pd.DataFrame | None:
         if isinstance(result, pd.DataFrame):
-            return result.reset_index() if isinstance(result.index, pd.DatetimeIndex) else result
+            if isinstance(result.index, pd.DatetimeIndex):
+                return result.reset_index()
+            if result.index.name and result.index.name not in result.columns:
+                return result.reset_index()
+            return result
         if isinstance(result, dict) and result:
             first_val = next(iter(result.values()))
             if isinstance(first_val, pd.DataFrame):
@@ -683,6 +762,8 @@ class AutoDataSource(AbstractDataSource):
                     flat["symbol"] = sym
                     frames.append(flat)
                 return pd.concat(frames, ignore_index=True) if frames else None
+        if isinstance(result, list) and all(isinstance(x, str) for x in result):
+            return pd.DataFrame({"symbol": result})
         return None
 
     def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
@@ -894,6 +975,9 @@ class AutoDataSource(AbstractDataSource):
 
     def get_news_sources(self):
         return self._try_sources("news", "get_news_sources", _result_type=pd.DataFrame)
+
+
+atexit.register(AutoDataSource._shutdown_call_pool)
 
 
 def init_auto_data_source() -> None:

@@ -74,7 +74,14 @@ class SignalSelector:
             pct = c.get("optimal_percentile", 0.5)
             s = c.get("sharpe_1", 0.0)
             tier = classify_tier(hr, n, min_events=min_events)
-            w = 1.5 if tier == "predictive" else (0.5 if tier == "anti" else 1.0)
+            if tier == "predictive":
+                w = 1.5
+            elif tier == "anti":
+                w = 0.5
+            elif tier == "rare" and n > 0 and (hr <= 0.0 or hr >= 0.99):
+                w = 0.3
+            else:
+                w = 1.0
             return SignalSlot(name=name, hit_rate=hr, n_events=n,
                               optimal_percentile=pct, sharpe=s, tier=tier, weight=w)
 

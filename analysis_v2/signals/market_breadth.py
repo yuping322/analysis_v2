@@ -1,10 +1,32 @@
-from typing import Optional
+import logging
+import time
+from typing import Optional, Dict, Tuple, List
 
 import numpy as np
 import pandas as pd
 
 from ..indicators import ema, ma
 from .base import SignalBase
+
+logger = logging.getLogger(__name__)
+
+_index_components_cache: Dict[Tuple[str, str], Tuple[float, List[str]]] = {}
+_INDEX_CACHE_TTL = 300.0
+
+
+def _get_index_components_cached(data_source, index_symbol: str, date: str) -> List[str]:
+    cache_key = (index_symbol, date)
+    now = time.time()
+    entry = _index_components_cache.get(cache_key)
+    if entry is not None:
+        ts, result = entry
+        if now - ts < _INDEX_CACHE_TTL:
+            return result
+        else:
+            del _index_components_cache[cache_key]
+    result = data_source.get_index_components(index_symbol, date=date)
+    _index_components_cache[cache_key] = (now, result)
+    return result
 
 
 class AdvanceDeclineSignal(SignalBase):
@@ -22,6 +44,8 @@ class AdvanceDeclineSignal(SignalBase):
         )
         if calendar is None or calendar.empty:
             return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        if isinstance(calendar, pd.DatetimeIndex):
+            calendar = pd.DataFrame({"date": calendar})
         calendar = calendar.sort_index()
         recent_dates = calendar.iloc[-self.lookback:]
         if isinstance(recent_dates.index, pd.DatetimeIndex):
@@ -117,6 +141,8 @@ class McClellanOscSignal(SignalBase):
         )
         if calendar is None or calendar.empty:
             return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        if isinstance(calendar, pd.DatetimeIndex):
+            calendar = pd.DataFrame({"date": calendar})
         calendar = calendar.sort_index()
         need = self.ema_slow * 3 + 10
         recent_dates = calendar.iloc[-need:]
@@ -202,7 +228,7 @@ class StocksAboveMASignal(SignalBase):
         self.sample_pct = sample_pct
 
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        components = self.data_source.get_index_components("000300", date=end_date)
+        components = _get_index_components_cached(self.data_source, "000300", end_date)
         if not components:
             return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
 
@@ -268,7 +294,7 @@ class NewHighLowRatioSignal(SignalBase):
         self.window = window
 
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
-        components = self.data_source.get_index_components("000300", date=end_date)
+        components = _get_index_components_cached(self.data_source, "000300", end_date)
         if not components:
             return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
 
@@ -349,7 +375,7 @@ class MarketBreadthThrust(SignalBase):
         self.to_pct = to_pct
 
     def _calc_pct_above_ma50(self, date: str) -> float:
-        components = self.data_source.get_index_components("000300", date=date)
+        components = _get_index_components_cached(self.data_source, "000300", date)
         if not components:
             return 50.0
         sample_size = max(1, int(len(components) * 0.3))

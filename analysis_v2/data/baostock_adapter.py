@@ -62,7 +62,7 @@ class BaoStockDataSource(AbstractDataSource):
             try:
                 sock.connect(("www.baostock.com", 10030))
             except Exception:
-                print("服务器连接失败，请稍后再试。")
+                logger.warning("BaoStock socket connection to www.baostock.com:10030 failed")
                 return None
             import baostock.common.context as ctx
             setattr(ctx, "default_socket", sock)

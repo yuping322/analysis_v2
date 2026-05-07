@@ -114,6 +114,13 @@ class FactorBase(ABC):
             因子值矩阵 (index=Date, columns=Symbols)
             如果因子返回 DataFrame（如 macd, kdj, boll, adx），会展开为多列
         """
+        if "start_date" in kwargs and "count" not in kwargs:
+            start = pd.Timestamp(kwargs["start_date"])
+            end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+            estimated_trading_days = max(int((end - start).days * 0.7), 252)
+            kwargs = dict(kwargs)
+            kwargs["count"] = estimated_trading_days * 4
+
         computed = {}
         errors = []
         error_lock = threading.Lock()
@@ -194,8 +201,11 @@ class FactorBase(ABC):
         if is_multi_col:
             frames = []
             for col_name, symbol_dict in results.items():
-                # 使用 concat 处理不同长度的 Series
                 df = pd.DataFrame(symbol_dict)
+                dups = df.index.duplicated(keep="last")
+                if dups.any():
+                    logger.warning("Factor '%s' col '%s': dropping %d duplicate index entries", self.name, col_name, dups.sum())
+                    df = df.loc[~dups]
                 df.columns = [f"{col_name}_{c}" for c in df.columns]
                 frames.append(df)
             return pd.concat(frames, axis=1)
@@ -208,15 +218,23 @@ class FactorBase(ABC):
             series_list = []
             for symbol, series in results.items():
                 if isinstance(series, pd.Series):
-                    series_list.append(series.rename(symbol))
+                    s = series.rename(symbol)
                 else:
-                    # 如果不是 Series，创建单列 DataFrame
-                    series_list.append(pd.Series(series, name=symbol))
+                    s = pd.Series(series, name=symbol)
+                dups = s.index.duplicated(keep="last")
+                if dups.any():
+                    logger.warning("Factor '%s' symbol '%s': dropping %d duplicate index entries", self.name, symbol, dups.sum())
+                    s = s[~dups]
+                series_list.append(s)
 
             if not series_list:
                 return pd.DataFrame()
 
             concatenated = pd.concat(series_list, axis=1, sort=False)
+            dups = concatenated.index.duplicated(keep="last")
+            if dups.any():
+                logger.warning("Factor '%s': dropping %d duplicate index entries from concatenated result", self.name, dups.sum())
+                concatenated = concatenated.loc[~dups]
             try:
                 return concatenated.sort_index()
             except TypeError:

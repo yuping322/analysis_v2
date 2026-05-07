@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import glob
 import logging
+import os
 from typing import Dict, List, Optional
 
 import pandas as pd
@@ -57,10 +59,15 @@ def _set_date_index(df: pd.DataFrame, col: str = "date") -> pd.DataFrame:
     """Normalize to DatetimeIndex."""
     if df.empty or col not in df.columns:
         return df
-    # 确定去重键：如果有 symbol 列，联合 symbol 和 col 去重
     dedup_cols = [col]
     if "symbol" in df.columns:
         dedup_cols = ["symbol", col]
+    if "adjust" in df.columns:
+        dedup_cols.append("adjust")
+    if "indicator" in df.columns:
+        dedup_cols.append("indicator")
+    if "index_code" in df.columns:
+        dedup_cols.append("index_code")
     df = df.drop_duplicates(subset=dedup_cols, keep="last")
     return df.set_index(pd.to_datetime(df[col]))
 
@@ -85,29 +92,17 @@ class StorageDataSource(AbstractDataSource):
             return
         partition_col = schema_def.partition_by
         if partition_col is None:
-            try:
-                existing = self._manager.read(table_name)
-                merged = pd.concat([existing, data], ignore_index=True)
-                merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
-                self._manager.write_meta(table_name, merged)
-            except Exception as e:
-                logger.warning("Failed to write meta table=%s: %s", table_name, e)
+            self._manager.upsert_write_meta(table_name, data)
         else:
             for pv in data[partition_col].unique():
                 if pd.isna(pv):
                     continue
                 try:
-                    try:
-                        str_pv = pd.Timestamp(pv).strftime("%Y-%m-%d")
-                    except (ValueError, TypeError):
-                        str_pv = str(pv)
-                    existing = self._manager.read(table_name, where={partition_col: str_pv})
-                    new_part = data[data[partition_col] == pv]
-                    merged = pd.concat([existing, new_part], ignore_index=True)
-                    merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
-                    self._manager.write(table_name, merged, partition_value=str_pv)
-                except Exception as e:
-                    logger.warning("Failed to write table=%s partition=%s: %s", table_name, pv, e)
+                    str_pv = pd.Timestamp(pv).strftime("%Y-%m-%d")
+                except (ValueError, TypeError):
+                    str_pv = str(pv)
+                new_part = data[data[partition_col] == pv]
+                self._manager.upsert_write(table_name, new_part, partition_value=str_pv)
 
     def _query(
         self,
@@ -132,6 +127,9 @@ class StorageDataSource(AbstractDataSource):
             table, where=where, columns=columns, order_by=order_by, limit=limit,
         )
 
+    def _stock_daily_base_dir(self) -> str:
+        return str(self._manager.base_dir / "daily" / "stock_daily")
+
     def get_stock_daily(
         self,
         symbol: str | List[str],
@@ -143,29 +141,51 @@ class StorageDataSource(AbstractDataSource):
         single = isinstance(symbol, str)
         symbols = [symbol] if single else symbol
 
+        base = self._stock_daily_base_dir()
+        sym_col = "symbol"
+
+        if count and not start_date:
+            import datetime
+            end_dt = datetime.datetime.strptime(end_date, "%Y-%m-%d") if end_date else datetime.date.today()
+            start_dt = end_dt - datetime.timedelta(days=int(count * 1.5) + 30)
+            start_date = start_dt.strftime("%Y-%m-%d")
+
+        end = end_date or "2099-12-31"
+        start = start_date or "1900-01-01"
+
+        def _list_date_partitions() -> List[str]:
+            """List all date= partitions sorted, filtered by date range."""
+            all_dirs = sorted(glob.glob(os.path.join(base, "date=*")))
+            out = []
+            prefix = "date="
+            for d in all_dirs:
+                dn = os.path.basename(d)
+                dt = dn[len(prefix):]
+                if len(dt) == 10 and start <= dt <= end:
+                    out.append(dt)
+            return out
+
+        date_parts = _list_date_partitions()
+        if not date_parts:
+            return pd.DataFrame()
+
         def _one(sym):
-            where = _add_symbol_where({}, sym)
-            if end_date:
-                where["date"] = (None, end_date)
-            if start_date:
-                where["date"] = (
-                    (start_date, end_date) if end_date else (start_date, None)
-                )
-            cols = [
-                "date",
-                "symbol",
-                "open",
-                "high",
-                "low",
-                "close",
-                "volume",
-                "amount",
-            ]
-            df = self._manager.read(
-                "stock_daily", where=where, columns=cols, order_by=["date DESC"]
-            )
-            if df.empty:
-                return df
+            norm = _norm_symbol(sym)
+            frames = []
+            for dt in date_parts:
+                part_dir = os.path.join(base, f"date={dt}")
+                parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
+                if not parq:
+                    continue
+                seg = pd.read_parquet(parq[0], columns=[sym_col, "date", "open", "high", "low", "close", "volume", "amount"])
+                m = seg[sym_col] == norm
+                if not m.any():
+                    continue
+                frames.append(seg[m])
+            if not frames:
+                return pd.DataFrame()
+            df = pd.concat(frames, ignore_index=True)
+            df["date"] = pd.to_datetime(df["date"])
             df = df.sort_values("date")
             if count and len(df) > count:
                 df = df.tail(count)
@@ -256,24 +276,77 @@ class StorageDataSource(AbstractDataSource):
         end_date: Optional[str] = None,
         count: Optional[int] = None,
     ) -> pd.DataFrame:
-        where = {"index_code": symbol}
-        if end_date:
-            where["date"] = (None, end_date)
-        if start_date:
-            where["date"] = (start_date, end_date) if end_date else (start_date, None)
-        df = self._manager.read("index_daily", where=where, order_by=["date DESC"])
-        if df.empty:
-            return df
-        df = df.sort_values("date").drop_duplicates(subset="date", keep="last")
-        if count and len(df) > count:
-            df = df.tail(count)
-        return df.set_index(pd.to_datetime(df["date"]))
+        import datetime as dt
+        index_codes = [symbol]
+        if "." not in symbol:
+            index_codes.append(f"{symbol}.SH")
+            index_codes.append(f"{symbol}.SZ")
+
+        if start_date is not None and not isinstance(start_date, str):
+            start_date = pd.Timestamp(start_date).strftime("%Y-%m-%d")
+        if end_date is not None and not isinstance(end_date, str):
+            end_date = pd.Timestamp(end_date).strftime("%Y-%m-%d")
+
+        base = str(self._manager.base_dir / "daily" / "index_daily")
+        end = end_date or "2099-12-31"
+
+        if count and not start_date:
+            end_dt = dt.datetime.strptime(str(end_date), "%Y-%m-%d") if end_date else dt.date.today()
+            start_dt = end_dt - dt.timedelta(days=int(count * 1.5) + 60)
+            start = start_dt.strftime("%Y-%m-%d")
+        else:
+            start = start_date or "1900-01-01"
+
+        start = str(start) if not isinstance(start, str) else start
+        end = str(end) if not isinstance(end, str) else end
+
+        all_dirs = sorted(glob.glob(os.path.join(base, "date=*")))
+        date_parts = []
+        prefix = "date="
+        for d in all_dirs:
+            dn = os.path.basename(d)
+            dt_str = dn[len(prefix):]
+            if len(dt_str) == 10 and start <= dt_str <= end:
+                date_parts.append(dt_str)
+
+        if not date_parts:
+            return pd.DataFrame()
+
+        for code in index_codes:
+            frames = []
+            for dt_str in date_parts:
+                part_dir = os.path.join(base, f"date={dt_str}")
+                parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
+                if not parq:
+                    continue
+                seg = pd.read_parquet(parq[0], columns=["index_code", "date", "open", "high", "low", "close", "volume", "amount"])
+                m = seg["index_code"] == code
+                if not m.any():
+                    continue
+                frames.append(seg[m])
+            if not frames:
+                continue
+            df = pd.concat(frames, ignore_index=True)
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.sort_values("date").drop_duplicates(subset="date", keep="last")
+            if count and len(df) > count:
+                df = df.tail(count)
+            return df.set_index(pd.to_datetime(df["date"]))
+
+        return pd.DataFrame()
 
     def get_index_components(self, index_symbol: str, date: str) -> List[str]:
-        df = self._manager.read(
-            "index_components", where={"index_code": index_symbol, "date": date}
-        )
-        return df["symbol"].tolist() if not df.empty else []
+        index_codes = [index_symbol]
+        if "." not in index_symbol:
+            index_codes.append(f"{index_symbol}.SH")
+            index_codes.append(f"{index_symbol}.SZ")
+        for code in index_codes:
+            df = self._manager.read(
+                "index_components", where={"index_code": code, "date": date}
+            )
+            if not df.empty:
+                return df["symbol"].tolist()
+        return []
 
     def get_industry_daily(
         self,
@@ -328,19 +401,31 @@ class StorageDataSource(AbstractDataSource):
         return _set_date_index(df)
 
     def get_market_spot(self, date: str) -> pd.DataFrame:
+        spot = self._manager.read(
+            "market_spot",
+            where={"date": date},
+            columns=["symbol", "date", "close", "change_pct", "volume", "amount",
+                     "market_cap", "circulating_market_cap", "pe_ratio", "pb_ratio", "turnover_rate"],
+        )
+        if not spot.empty:
+            return spot.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
+
         daily = self._manager.read(
             "stock_daily",
             where={"date": date},
-            columns=["symbol", "date", "close", "volume", "amount", "turnover_rate"],
+            columns=["symbol", "date", "open", "close", "volume", "amount", "turnover_rate"],
         )
         if daily.empty:
             return pd.DataFrame()
+
+        result = daily.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
+        result["change_pct"] = ((result["close"] - result["open"]) / result["open"].replace(0, float("nan")) * 100).fillna(0.0)
+
         val = self._manager.read(
             "stock_valuation",
             where={"date": date},
             columns=["symbol", "pe_ratio", "pb_ratio", "market_cap"],
         )
-        result = daily.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
         if not val.empty:
             val_idx = val.drop_duplicates(subset="symbol", keep="last").set_index(
                 "symbol"

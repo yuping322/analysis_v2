@@ -70,7 +70,7 @@ def gs_sharpe_ratio(returns: pd.Series, risk_free_rate: float = 0.02,
     excess = returns - risk_free_rate / annualization_factor
     if len(excess) < 2:
         return np.nan
-    if excess.std() == 0:
+    if excess.std() < 1e-10:
         return 0.0
     return np.sqrt(annualization_factor) * excess.mean() / excess.std()
 
@@ -91,7 +91,7 @@ def gs_sortino_ratio(returns: pd.Series, risk_free_rate: float = 0.02,
 def gs_information_ratio(returns: pd.Series, benchmark_returns: pd.Series) -> float:
     """信息比率"""
     active = returns - benchmark_returns
-    if len(active) < 2 or active.std() == 0:
+    if len(active) < 2 or active.std() < 1e-10:
         return np.nan
     return active.mean() / active.std()
 

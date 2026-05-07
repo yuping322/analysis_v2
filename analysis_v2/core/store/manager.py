@@ -69,15 +69,116 @@ class StoreManager:
 
     def write_meta(self, table: str, data: pd.DataFrame) -> Path:
         schema_def = self._get_table_meta(table)
-        file_path = self._writer.write_meta(
-            table=table,
-            data=data,
-            schema=schema_def.schema if schema_def else None,
-            primary_key=schema_def.primary_key if schema_def else None,
-            storage_layer=schema_def.storage_layer if schema_def else "meta",
-        )
+        lock_key = f"{table}_meta"
+        lock_path = self._partition.lock_path(lock_key)
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+            file_path = self._writer.write_meta(
+                table=table,
+                data=data,
+                schema=schema_def.schema if schema_def else None,
+                primary_key=schema_def.primary_key if schema_def else None,
+                storage_layer=schema_def.storage_layer if schema_def else "meta",
+            )
         self._invalidate_cache(table)
         return file_path
+
+    def upsert_write(self, table: str, data: pd.DataFrame,
+                     partition_value: str) -> int:
+        """原子 upsert：读已有分区 → 拼新数据 → 去重 → 写回。全流程在锁内。
+
+        Returns:
+            写入的行数
+        """
+        if data is None or data.empty:
+            return 0
+        schema_def = self._get_table_meta(table)
+        partition_col = schema_def.partition_by
+        if partition_col is None:
+            return self._upsert_write_meta(table, data)
+
+        for col in schema_def.schema:
+            if col not in data.columns:
+                data[col] = None
+
+        lock_key = f"{table}_{partition_value}"
+        lock_path = self._partition.lock_path(lock_key)
+        total = 0
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+            existing = self.read(table, where={partition_col: partition_value})
+            for col in schema_def.schema:
+                if col not in existing.columns:
+                    existing[col] = None
+
+            merged = pd.concat([existing, data], ignore_index=True)
+            merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
+
+            self._writer.write(
+                table=table,
+                storage_layer=schema_def.storage_layer,
+                data=merged,
+                partition_by=schema_def.partition_by,
+                partition_value=partition_value,
+                schema=schema_def.schema,
+                primary_key=schema_def.primary_key,
+            )
+            total = len(merged)
+
+            partition_path = self._partition.raw_partition_path(
+                table, schema_def.storage_layer,
+                schema_def.partition_by, partition_value)
+            if partition_path.exists():
+                for old_file in partition_path.glob("part_*.parquet"):
+                    try:
+                        old_file.unlink()
+                    except OSError:
+                        logger.debug("Failed to clean old part file: %s", old_file)
+
+        self._invalidate_cache(table)
+        logger.info("Upsert %d rows to table=%s partition=%s", total, table, partition_value)
+        return total
+
+    def upsert_write_meta(self, table: str, data: pd.DataFrame) -> int:
+        """原子 upsert 非分区表：读全表 → 拼新数据 → 去重 → 写回。全流程在锁内。
+
+        Returns:
+            写入的行数
+        """
+        return self._upsert_write_meta(table, data)
+
+    def _upsert_write_meta(self, table: str, data: pd.DataFrame) -> int:
+        if data is None or data.empty:
+            return 0
+        schema_def = self._get_table_meta(table)
+
+        lock_key = f"{table}_meta"
+        lock_path = self._partition.lock_path(lock_key)
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+            existing = self.read(table)
+            for col in schema_def.schema:
+                if col not in data.columns:
+                    data[col] = None
+                if col not in existing.columns:
+                    existing[col] = None
+
+            keep_cols = list(schema_def.schema.keys())
+            existing = existing[[c for c in keep_cols if c in existing.columns]]
+            data = data[[c for c in keep_cols if c in data.columns]]
+
+            merged = pd.concat([existing, data], ignore_index=True)
+            merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
+
+            self._writer.write_meta(
+                table=table,
+                data=merged,
+                schema=schema_def.schema,
+                primary_key=schema_def.primary_key,
+                storage_layer=schema_def.storage_layer,
+            )
+            total = len(merged)
+
+        self._invalidate_cache(table)
+        logger.info("Upsert meta %d rows to table=%s", total, table)
+        return total
 
     # ====== Read ======
 

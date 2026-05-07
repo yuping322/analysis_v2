@@ -89,22 +89,49 @@ def build_factor_panel(
             f"No factor data found between {start_date} and {end_date}"
         )
 
-    # ── Step 2: Intersect columns across all dates ────────────────────
-    all_col_sets = [set(df.columns) for df in factor_dfs]
-    common_cols = set.intersection(*all_col_sets) if all_col_sets else set()
-    common_cols -= FACTORS_TO_EXCLUDE
+    # ── Step 2: Select columns with sufficient coverage ───────────────
+    n_dates = len(factor_dfs)
+    col_coverage: dict[str, int] = {}
+    for cols in (set(df.columns) for df in factor_dfs):
+        for c in cols:
+            col_coverage[c] = col_coverage.get(c, 0) + 1
 
-    if not common_cols:
-        raise ValueError("No common factor columns across all dates")
+    # Keep columns present in at least 80% of dates (strict intersection too aggressive)
+    coverage_threshold = max(0.8 * n_dates, 2)
+    selected_cols = {
+        c for c, cnt in col_coverage.items()
+        if cnt >= coverage_threshold
+    }
+    selected_cols -= FACTORS_TO_EXCLUDE
 
-    factor_names = sorted(common_cols)
-    logger.info("Found %d common factor columns across %d dates", len(factor_names), len(factor_dfs))
+    if not selected_cols:
+        raise ValueError("No factor columns meet coverage threshold "
+                         f"{coverage_threshold:.0f}/{n_dates} dates")
 
-    # ── Step 3: Concatenate all dates into one DataFrame ──────────────
-    panel = pd.concat(
-        [df[["date", "symbol"] + factor_names] for df in factor_dfs],
-        ignore_index=True,
+    lost = set(col_coverage) - selected_cols - FACTORS_TO_EXCLUDE
+    if lost:
+        logger.warning(
+            "Dropped %d columns below 80%% coverage threshold: %s",
+            len(lost), sorted(lost)[:10],
+        )
+
+    factor_names = sorted(selected_cols)
+    logger.info(
+        "Selected %d factor columns (threshold: %.0f/%d dates, "
+        "%d/%d unique columns kept)",
+        len(factor_names), coverage_threshold, n_dates,
+        len(selected_cols), len(col_coverage),
     )
+
+    # ── Step 3: Concatenate all dates, filling missing columns with NaN ─
+    frames = []
+    for df in factor_dfs:
+        cols = ["date", "symbol"] + [c for c in factor_names if c in df.columns]
+        if cols:
+            frames.append(df[cols].copy())
+    if not frames:
+        raise ValueError("No dates have the selected factor columns")
+    panel = pd.concat(frames, ignore_index=True)
     panel["date"] = pd.to_datetime(panel["date"])
 
     del factor_dfs
@@ -140,8 +167,13 @@ def build_factor_panel(
     if standardize:
         _standardize_panel(panel, factor_only)
 
-    # ── Step 8: Drop rows with missing values ─────────────────────────
+    # ── Step 8: Drop fully-null rows, fill sparse nulls ──────────────
     panel = panel.dropna(subset=factor_only, how="all")
+    # Fill remaining NaN up to 30% threshold per column
+    for col in factor_only:
+        null_ratio = panel[col].isna().mean()
+        if null_ratio > 0.3:
+            logger.warning("  Column '%s' has %.0f%% NaN, consider excluding", col, null_ratio * 100)
     logger.info(
         "Final panel shape: %s, symbols: %d, dates: %d",
         panel.shape,

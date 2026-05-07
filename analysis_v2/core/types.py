@@ -272,6 +272,11 @@ class ScanResult:
             conf_values.append(self.minute_decision.confidence)
         if self.daily_decision and self.daily_decision.direction != "neutral":
             conf_values.append(self.daily_decision.confidence)
+        if not conf_values:
+            if self.minute_decision:
+                conf_values.append(self.minute_decision.confidence)
+            if self.daily_decision:
+                conf_values.append(self.daily_decision.confidence)
         self.confidence = sum(conf_values) / len(conf_values) if conf_values else 0.0
 
 

@@ -68,15 +68,13 @@ def _warm_tushare_cache(ds, symbol: str, dates: List[str]):
 
 
 def _ensure_ds():
-    """Ensure DataSourceContext is initialized."""
+    """Ensure DataSourceContext is initialized with EastMoney (avoids slow router/storage)."""
     from ..data.abstract_data_source import DataSourceContext
-    try:
-        return DataSourceContext.get_data_source()
-    except RuntimeError:
-        from ..data.router import AutoDataSource
-        ds = AutoDataSource()
-        DataSourceContext.set_data_source(ds)
-        return ds
+    import importlib
+    mod = importlib.import_module('analysis_v2.data.eastmoney_adapter')
+    ds = mod.EastMoneyDataSource()
+    DataSourceContext.set_data_source(ds)
+    return ds
 
 
 def _get_engine():
@@ -132,7 +130,7 @@ def _collect_minute(engine, ds, dates: List[str], max_days: int,
 def _collect_daily(engine, ds, dates: List[str], max_days: int,
                    symbol: str = "000001") -> Tuple[List[SignalEvent], List[dict]]:
     """Collect daily signal events from historical data."""
-    from .config import PRE_MARKET_SIGNALS
+    from .config import INTRADAY_SIGNALS
     from ..data.abstract_data_source import DataSourceContext
     all_events = []
     bars = None
@@ -154,7 +152,7 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
 
             # Run all 66 signals — get_stock_daily hits the cache after 1st call
             sr = engine.scan(symbol, date=iso, run_minute=False, run_daily=True,
-                             daily_signal_names=list(PRE_MARKET_SIGNALS))
+                             daily_signal_names=list(INTRADAY_SIGNALS))
 
             n_signals = len(sr.daily_signals)
             bars = [{'time': idx.to_pydatetime(), 'close': float(row['close'])}
@@ -265,14 +263,9 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
     logger.info("Date range: %s ~ %s (%d potential days)", dates[0], dates[-1], len(dates))
     logger.info("Collecting %d minute + %d daily days...", max_min, max_daily)
 
-    # 2. Collect daily data (before circuit breaker trips from minute collection)
+    # 2. Collect daily data
     day_events, day_bars = _collect_daily(engine, ds, dates, max_daily, symbol)
 
-    # 3. Reset eastmoney circuit breaker (daily failures shouldn't block minute API)
-    try:
-        ds._circuit_breaker._failures['eastmoney'] = 0
-    except AttributeError:
-        pass
     # 3. Collect minute data
     min_events, min_bars = _collect_minute(engine, ds, dates, max_min, symbol)
     if not min_events or min_bars is None:

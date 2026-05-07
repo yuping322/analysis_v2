@@ -1,9 +1,10 @@
-"""Select domain — factor computation, evaluation, expression, backtesting, portfolio, risk."""
+"""[DEPRECATED] Select domain has been split into cli_commands/factor.py and cli_commands/backtest.py.
+This file is kept for backward compatibility only. Use `analysis-v2 factor ...` or `analysis-v2 backtest ...` instead.
+"""
 
 import argparse
 import json
 import logging
-import sys
 from pathlib import Path
 
 import pandas as pd
@@ -21,9 +22,7 @@ logger = logging.getLogger(__name__)
 
 def _cmd_pool(args: argparse.Namespace) -> int:
     """Vectorized compute 90+ factors + IC evaluation."""
-    import os
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-    from scripts.fast_factor_pool import run_factor_pool
+    from analysis_v2.factor_compute.pool import run_factor_pool
     result = run_factor_pool(args.cache_dir, args.start, args.end, args.min_dates, args.min_stocks)
     print(f"\nFactor pool done: {len(result)} factors evaluated")
     print(f"  Positive IC_IR: {(result.ic_ir > 0).sum()}")
@@ -33,9 +32,7 @@ def _cmd_pool(args: argparse.Namespace) -> int:
 
 def _cmd_composite(args: argparse.Namespace) -> int:
     """Cluster factors + brute-force composite enumeration."""
-    import os
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-    from scripts.cluster_and_composite import run_composite_research
+    from analysis_v2.evaluation.composite import run_composite_research
     run_composite_research(args.cache_dir, args.start, args.end,
                            args.icir_threshold, args.corr_threshold)
     print("\nComposite research complete.")
@@ -44,10 +41,14 @@ def _cmd_composite(args: argparse.Namespace) -> int:
 
 def _cmd_recompute(args: argparse.Namespace) -> int:
     """Incremental recomputation of missing factor columns."""
-    import os
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-    from scripts.recompute_factors import main as recompute_main
-    recompute_main()
+    from analysis_v2.factor_compute.recompute import run_recompute
+    result = run_recompute(
+        start_date=args.start_date, end_date=args.end_date,
+        workers=args.workers, force=args.force, min_days=args.min_days,
+        symbols=args.symbols, limit_dates=args.limit_dates,
+        skip_alpha=args.skip_alpha, max_symbols=args.max_symbols,
+    )
+    print(f"Recompute done: {result.get('success', 0)} dates ok, {result.get('error', 0)} errors")
     return 0
 
 
@@ -168,7 +169,7 @@ def _cmd_expr(args: argparse.Namespace) -> int:
     from analysis_v2.factors.expression import validate_formula, compile_formula, compute_formula, get_available_functions
 
     if args.action == "compile":
-        if not args.formula: print("Error: --formula required"); return 1
+        if not args.formula: print("Error: formula required"); return 1
         valid, errors, _ = validate_formula(args.formula)
         if not valid: print(f"Errors: {errors}"); return 1
         ast = compile_formula(args.formula)
@@ -214,9 +215,11 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
     output_dir = Path(args.output_dir); output_dir.mkdir(parents=True, exist_ok=True)
     try:
         api = FactorAPI()
-        symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
+        if not args.symbols:
+            print("Error: --symbols required (e.g. --symbols 000001.SZ,600519.SH)"); return 1
+        symbols = [s.strip() for s in args.symbols.split(",")]
         start, end = args.start or "2024-01-01", args.end or "2025-12-31"
-        factor_data = api.get_factors(securities=symbols, factors=[args.factor], start_date=start, end_date=end)[args.factor]
+        factor_data = api.get_factors(securities=symbols, factors=[args.factor], start_date=start, end_date=end).data[args.factor]
         close_dfs = []
         for sym in (symbols or []):
             df = get_stock_daily(sym, start_date=start, end_date=end)
@@ -244,38 +247,96 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
 
 
 def _cmd_backtest_batch(args: argparse.Namespace) -> int:
-    from analysis_v2.backtesting import run_batch_backtest
+    from analysis_v2.backtesting import single_factor_backtest
+    from analysis_v2.factors import FactorAPI
+    from analysis_v2.data import get_stock_daily
+
     factors = [f.strip() for f in args.factors.split(",")]
     symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
-    result = run_batch_backtest(factors=factors, symbols=symbols, start=args.start or "2024-01-01",
-                                 end=args.end or "2025-12-31", n_quantiles=args.n_quantiles, direction=args.direction)
-    if args.json: print(json.dumps({k: v.to_dict() for k, v in result.items()}, indent=2))
-    else:
-        for name, r in result.items():
-            print(f"\n=== {name} ===  Return: {r.total_return:.2%}  Sharpe: {r.sharpe_ratio:.3f}  DD: {r.max_drawdown:.2%}")
-    return 0
+    start, end = args.start or "2024-01-01", args.end or "2025-12-31"
+    try:
+        api = FactorAPI()
+        result = api.get_factors(securities=symbols, factors=factors, start_date=start, end_date=end)
+        close_dfs = []
+        for sym in (symbols or []):
+            df = get_stock_daily(sym, start_date=start, end_date=end)
+            if df is not None and not df.empty and "close" in df.columns:
+                close_dfs.append(df[["close"]].rename(columns={"close": sym}))
+        ohlcv = pd.concat(close_dfs, axis=1).dropna(how="all") if close_dfs else pd.DataFrame()
+        results = {}
+        for f in factors:
+            if f in result.data:
+                r = single_factor_backtest(ohlcv=ohlcv, factor=result.data[f], factor_name=f,
+                                            n_quantiles=args.n_quantiles, direction=args.direction)
+                results[f] = r
+        if args.json:
+            print(json.dumps({k: v.to_dict() for k, v in results.items()}, indent=2))
+        else:
+            for name, r in results.items():
+                print(f"\n=== {name} ===  Return: {r.total_return:.2%}  Sharpe: {r.sharpe_ratio:.3f}  DD: {r.max_drawdown:.2%}")
+        return 0
+    except Exception as e: logger.error("Batch backtest failed: %s", e, exc_info=True); print(f"Error: {e}"); return 1
 
 
 def _cmd_backtest_compare(args: argparse.Namespace) -> int:
     from analysis_v2.backtesting import compare_strategies, strategies_to_dataframe
-    results = compare_strategies(factor_names=[args.factor1, args.factor2],
-                                  symbols=[s.strip() for s in args.symbols.split(",")] if args.symbols else None,
-                                  start=args.start or "2024-01-01", end=args.end or "2025-12-31")
-    df = strategies_to_dataframe(results)
-    if args.json: print(df.to_json(orient="records", indent=2))
-    else: print("\n=== Comparison ==="); _print_table(df)
-    return 0
+    from analysis_v2.factors import FactorAPI
+    from analysis_v2.data import get_stock_daily
+
+    factor_names = [args.factor1, args.factor2]
+    symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
+    start, end = args.start or "2024-01-01", args.end or "2025-12-31"
+    try:
+        api = FactorAPI()
+        result = api.get_factors(securities=symbols, factors=factor_names, start_date=start, end_date=end)
+        close_dfs = []
+        for sym in (symbols or []):
+            df = get_stock_daily(sym, start_date=start, end_date=end)
+            if df is not None and not df.empty and "close" in df.columns:
+                close_dfs.append(df[["close"]].rename(columns={"close": sym}))
+        ohlcv = pd.concat(close_dfs, axis=1).dropna(how="all") if close_dfs else pd.DataFrame()
+        factors_dict = {name: result.data[name] for name in factor_names if name in result.data}
+        strategies = {name: {"factor_names": [name], "direction": "long"} for name in factors_dict}
+        results = compare_strategies(ohlcv=ohlcv, factors=factors_dict, strategies=strategies)
+        df = strategies_to_dataframe(results)
+        if args.json: print(df.to_json(orient="records", indent=2))
+        else: print("\n=== Comparison ==="); _print_table(df)
+        return 0
+    except Exception as e: logger.error("Compare backtest failed: %s", e, exc_info=True); print(f"Error: {e}"); return 1
 
 
 def _cmd_backtest_walk_forward(args: argparse.Namespace) -> int:
-    from analysis_v2.backtesting.walk_forward import run_walk_forward
+    from analysis_v2.backtesting.walk_forward import walk_forward_backtest, WalkForwardConfig
+    from analysis_v2.backtesting import single_factor_backtest
+    from analysis_v2.factors import FactorAPI
+    from analysis_v2.data import get_stock_daily
+
     symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
-    result = run_walk_forward(factor_name=args.factor, symbols=symbols,
-                               train_months=args.train, test_months=args.test,
-                               start=args.start or "2020-01-01", end=args.end or "2025-12-31")
-    if args.json: print(json.dumps(result.to_dict(), indent=2))
-    else: print(f"\nWalk-Forward: {args.factor}  Train Sharpe: {result.avg_train_sharpe:.3f}  Test Sharpe: {result.avg_test_sharpe:.3f}  IC_IR: {result.ic_ir:.3f}")
-    return 0
+    start, end = args.start or "2020-01-01", args.end or "2025-12-31"
+    try:
+        api = FactorAPI()
+        result = api.get_factors(securities=symbols, factors=[args.factor], start_date=start, end_date=end)
+        factor_data = result.data[args.factor]
+        close_dfs = []
+        for sym in (symbols or []):
+            df = get_stock_daily(sym, start_date=start, end_date=end)
+            if df is not None and not df.empty and "close" in df.columns:
+                close_dfs.append(df[["close"]].rename(columns={"close": sym}))
+        ohlcv = pd.concat(close_dfs, axis=1).dropna(how="all") if close_dfs else pd.DataFrame()
+        total_months = args.train + args.test
+        config = WalkForwardConfig(
+            n_windows=5,
+            train_ratio=args.train / total_months,
+            min_train_days=args.train * 21,
+            min_test_days=args.test * 21,
+            expanding=True,
+        )
+        wf_result = walk_forward_backtest(ohlcv, factor_data, config, single_factor_backtest,
+                                           factor_name=args.factor, n_quantiles=5, direction="long")
+        if args.json: print(json.dumps(wf_result.__dict__, indent=2, default=str))
+        else: print(f"\nWalk-Forward: {args.factor}  OOS Sharpe: {wf_result.avg_oos_sharpe:.3f}  OOS Return: {wf_result.avg_oos_return:.2%}  Stability: {wf_result.stability_score:.3f}")
+        return 0
+    except Exception as e: logger.error("Walk-forward failed: %s", e, exc_info=True); print(f"Error: {e}"); return 1
 
 
 # ═══ Portfolio ══════════════════════════════════════════════
@@ -283,12 +344,21 @@ def _cmd_backtest_walk_forward(args: argparse.Namespace) -> int:
 def _cmd_optimize(args: argparse.Namespace) -> int:
     from analysis_v2.backtesting import mean_variance_optimization, risk_parity_optimization, \
         black_litterman_optimization, compute_efficient_frontier, OptimizationConstraints
-    returns = pd.read_csv(args.returns) if args.returns else None
-    cov = pd.read_csv(args.covariance) if args.covariance else None
+
+    if not args.returns:
+        print("Error: --returns required (path to returns CSV)"); return 1
+    returns = pd.read_csv(args.returns)
     constraints = OptimizationConstraints() if not args.constraints else OptimizationConstraints.from_dict(json.loads(args.constraints))
-    func = {"mean_variance": mean_variance_optimization, "risk_parity": risk_parity_optimization,
-            "black_litterman": black_litterman_optimization}.get(args.method, mean_variance_optimization)
-    result = func(returns=returns, cov=cov, constraints=constraints)
+
+    method = args.method
+    if method == "mean_variance":
+        result = mean_variance_optimization(returns=returns, constraints=constraints)
+    elif method == "risk_parity":
+        result = risk_parity_optimization(returns=returns, constraints=constraints)
+    elif method == "black_litterman":
+        print("Error: black_litterman requires --views and --view-confidences (via JSON or config)"); return 1
+    else:
+        result = mean_variance_optimization(returns=returns, constraints=constraints)
     if args.json: print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))
     else:
         if hasattr(result, "weights"): _print_table(pd.DataFrame([{"asset": k, "weight": v} for k, v in result.weights.items()]))
@@ -314,6 +384,12 @@ def _cmd_risk(args: argparse.Namespace) -> int:
         kelly_criterion, calculate_benchmark_comparison
     from analysis_v2.backtesting.risk_drawdown import calculate_ulcer_index
 
+    if args.type in ("volatility", "drawdown", "benchmark"):
+        if not args.returns:
+            print(f"Error: --returns required for risk type '{args.type}'"); return 1
+    if args.type == "benchmark" and not args.benchmark:
+        print("Error: --benchmark-csv required for 'benchmark' risk type"); return 1
+
     if args.type == "volatility":
         result = compute_volatility_summary(pd.read_csv(args.returns))
     elif args.type == "drawdown":
@@ -321,11 +397,13 @@ def _cmd_risk(args: argparse.Namespace) -> int:
         result = compute_max_drawdown(returns)
         print(f"  Ulcer Index: {calculate_ulcer_index(returns):.4f}")
     elif args.type == "size":
+        if args.win_rate is None or args.avg_win is None or args.avg_loss is None:
+            print("Error: --win-rate, --avg-win, --avg-loss required for 'size' risk type"); return 1
         result = kelly_criterion(win_rate=args.win_rate, avg_win=args.avg_win, avg_loss=args.avg_loss)
     elif args.type == "benchmark":
         result = calculate_benchmark_comparison(pd.read_csv(args.returns), pd.read_csv(args.benchmark))
     else:
-        result = compute_volatility_summary(pd.read_csv(args.returns))
+        result = compute_volatility_summary(pd.read_csv(args.returns) if args.returns else pd.DataFrame())
     if args.json: print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))
     else:
         if isinstance(result, dict):
@@ -335,11 +413,11 @@ def _cmd_risk(args: argparse.Namespace) -> int:
 
 
 def _cmd_strategy(args: argparse.Namespace) -> int:
-    from analysis_v2.mining import StrategyRegistry
+    from analysis_v2.mining import strategy_registry
     from analysis_v2.data import _ensure_initialized
 
     if args.list:
-        strategies = StrategyRegistry.list_all()
+        strategies = strategy_registry.list()
         if args.json: print(json.dumps([s.to_dict() if hasattr(s, "to_dict") else {"name": s} for s in strategies], indent=2))
         else:
             print(f"\nStrategies ({len(strategies)}):")
@@ -348,7 +426,7 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
     if args.run:
         _ensure_initialized()
         symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
-        strategy = StrategyRegistry.get(args.name)(symbols=symbols, start=args.start, end=args.end)
+        strategy = strategy_registry.get(args.name)(symbols=symbols, start=args.start, end=args.end)
         result = strategy.run()
         if args.json: print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))
         else:
@@ -363,10 +441,9 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
 
 def _cmd_stability(args: argparse.Namespace) -> int:
     """Multi-year rolling IC_IR stability analysis."""
-    import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-    from scripts.mining.ic_stability_analysis import main as run_stability
-    run_stability()
+    from analysis_v2.evaluation.ic_stability import run_ic_stability_analysis
+    result = run_ic_stability_analysis()
+    print(f"IC stability analysis done: {len(result.get('ensemble', result))} candidates")
     return 0
 
 
@@ -471,7 +548,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── expr ──
     px = sub.add_parser("expr", help="表达式引擎")
     px.add_argument("action", choices=["compile", "compute", "functions"])
-    px.add_argument("--formula", type=str)
+    px.add_argument("formula", type=str, nargs="?", default=None, help="公式表达式")
     px.add_argument("--symbol", type=str)
     px.add_argument("--end", type=str)
     px.add_argument("--count", type=int, default=DEFAULT_COUNT)

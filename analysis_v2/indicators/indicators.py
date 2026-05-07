@@ -8,7 +8,7 @@
 
 所有指标函数都是纯函数，给定相同输入必定返回相同输出。
 """
-from typing import Tuple
+from typing import Tuple, Optional
 
 import numpy as np
 import pandas as pd
@@ -108,6 +108,28 @@ def boll(
     upper = mid + num_std * std
     lower = mid - num_std * std
     return upper, mid, lower
+
+
+def boll_width(
+    close: pd.Series, window: int = 20, num_std: float = 2.0, relative: bool = False
+) -> pd.Series:
+    """
+    布林带宽度
+
+    Args:
+        close: 收盘价序列
+        window: 窗口大小
+        num_std: 标准差倍数
+        relative: True=相对宽度(upper-lower)/mid, False=绝对宽度upper-lower
+
+    Returns:
+        布林带宽度序列
+    """
+    upper, mid, lower = boll(close, window, num_std)
+    width = upper - lower
+    if relative:
+        width = width / mid.replace(0, np.nan)
+    return width
 
 
 def sar(
@@ -299,7 +321,12 @@ def atr(
     return ma(tr, window)
 
 
-def volatility(close: pd.Series, window: int = 20, annualize: bool = True) -> pd.Series:
+def volatility(
+    close: pd.Series,
+    window: int = 20,
+    annualize: bool = True,
+    clip: float | None = None,
+) -> pd.Series:
     """
     历史波动率
 
@@ -307,11 +334,14 @@ def volatility(close: pd.Series, window: int = 20, annualize: bool = True) -> pd
         close: 收盘价序列
         window: 窗口大小
         annualize: 是否年化
+        clip: 日收益率裁剪上限, None=不裁剪
 
     Returns:
         波动率序列
     """
     returns = close.pct_change(fill_method=None)
+    if clip is not None:
+        returns = returns.clip(-clip, clip)
     vol = returns.rolling(window=window).std()
     if annualize:
         vol = vol * np.sqrt(252)
@@ -555,3 +585,510 @@ def dmi(
     """
     _, plus_di, minus_di = adx(high, low, close, window)
     return plus_di, minus_di
+
+
+def vol_ratio(volume: pd.Series, window: int = 5) -> pd.Series:
+    """
+    量比: 当前成交量 / N日均量
+
+    Args:
+        volume: 成交量序列
+        window: 均量窗口
+
+    Returns:
+        量比序列
+    """
+    vol_ma = ma(volume, window)
+    return (volume / vol_ma.replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)
+
+
+def vol_ratio_cross(volume: pd.Series, short: int = 5, long: int = 20) -> pd.Series:
+    """
+    量比交叉: 短期均量 / 长期均量
+
+    Args:
+        volume: 成交量序列
+        short: 短期窗口
+        long: 长期窗口
+
+    Returns:
+        量比交叉序列
+    """
+    ma_short = ma(volume, short)
+    ma_long = ma(volume, long)
+    return (ma_short / ma_long.replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)
+
+
+def parkinson_volatility(
+    high: pd.Series, low: pd.Series, window: int = 20, annualize: bool = True
+) -> pd.Series:
+    """
+    Parkinson波动率（基于高低价的高效波动率估计）
+
+    Args:
+        high: 最高价序列
+        low: 最低价序列
+        window: 窗口大小
+        annualize: 是否年化
+
+    Returns:
+        Parkinson波动率序列
+    """
+    hl_ratio = high / low.replace(0, np.nan)
+    hl_ratio = hl_ratio.clip(lower=1e-10)
+    log_hl = np.log(hl_ratio) ** 2
+    result = np.sqrt(log_hl.rolling(window=window).mean() / (4 * np.log(2)))
+    if annualize:
+        result = result * np.sqrt(252)
+    return result
+
+
+def garman_klass_volatility(
+    open_: pd.Series,
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    window: int = 20,
+    annualize: bool = True,
+) -> pd.Series:
+    """
+    Garman-Klass波动率（基于OHLC的高效波动率估计）
+
+    Args:
+        open_: 开盘价序列
+        high: 最高价序列
+        low: 最低价序列
+        close: 收盘价序列
+        window: 窗口大小
+        annualize: 是否年化
+
+    Returns:
+        Garman-Klass波动率序列
+    """
+    hl_ratio = high / low.replace(0, np.nan)
+    hl_ratio = hl_ratio.clip(lower=1e-10)
+    co_ratio = close / open_.replace(0, np.nan)
+    co_ratio = co_ratio.clip(lower=1e-10)
+    log_hl = np.log(hl_ratio) ** 2
+    log_co = np.log(co_ratio) ** 2
+    gk = 0.5 * log_hl - (2 * np.log(2) - 1) * log_co
+    gk_mean = gk.rolling(window=window).mean()
+    gk_mean = np.maximum(gk_mean, 0)
+    result = np.sqrt(gk_mean)
+    if annualize:
+        result = result * np.sqrt(252)
+    return result
+
+
+def rogers_satchell_volatility(
+    open_: pd.Series,
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    window: int = 20,
+    annualize: bool = True,
+) -> pd.Series:
+    """
+    Rogers-Satchell波动率（漂移无关的波动率估计）
+
+    Args:
+        open_: 开盘价序列
+        high: 最高价序列
+        low: 最低价序列
+        close: 收盘价序列
+        window: 窗口大小
+        annualize: 是否年化
+
+    Returns:
+        Rogers-Satchell波动率序列
+    """
+    safe = 1e-12
+    h_div_c = (high / close.replace(0, np.nan)).clip(lower=safe)
+    h_div_o = (high / open_.replace(0, np.nan)).clip(lower=safe)
+    l_div_c = (low / close.replace(0, np.nan)).clip(lower=safe)
+    l_div_o = (low / open_.replace(0, np.nan)).clip(lower=safe)
+    rs = np.log(h_div_c) * np.log(h_div_o) + np.log(l_div_c) * np.log(l_div_o)
+    rs_mean = rs.rolling(window=window).mean()
+    rs_mean = np.maximum(rs_mean, 0)
+    result = np.sqrt(rs_mean)
+    if annualize:
+        result = result * np.sqrt(252)
+    return result
+
+
+def downside_risk(
+    close: pd.Series, window: int = 20, annualize: bool = True
+) -> pd.Series:
+    """
+    下行风险（仅计算负收益的标准差）
+
+    Args:
+        close: 收盘价序列
+        window: 窗口大小
+        annualize: 是否年化
+
+    Returns:
+        下行风险序列
+    """
+    returns = np.log(close / close.shift(1).replace(0, np.nan))
+
+    def _downside_std(x):
+        negative = x[x < 0]
+        if len(negative) < 2:
+            return 0.0
+        return negative.std()
+
+    result = returns.rolling(window=window).apply(_downside_std, raw=False)
+    if annualize:
+        result = result * np.sqrt(252)
+    return result
+
+
+def var_95(close: pd.Series, window: int = 20) -> pd.Series:
+    """
+    95% VaR（在险价值），基于对数收益率
+
+    Args:
+        close: 收盘价序列
+        window: 窗口大小
+
+    Returns:
+        VaR序列（正值表示损失）
+    """
+    returns = np.log(close / close.shift(1).replace(0, np.nan))
+
+    def _safe_quantile(x):
+        valid = x[~pd.isna(x)]
+        if len(valid) < 2:
+            return np.nan
+        if valid.nunique() <= 1:
+            return np.nan
+        return pd.Series(valid).quantile(0.05)
+
+    result = returns.rolling(window=window, min_periods=window).apply(
+        _safe_quantile, raw=False
+    )
+    return result
+
+
+def efficiency_ratio(close: pd.Series, window: int = 20) -> pd.Series:
+    """
+    趋势效率比率（1=完美单边趋势，0=纯震荡）
+
+    Args:
+        close: 收盘价序列
+        window: 窗口大小
+
+    Returns:
+        效率比率序列
+    """
+    price_change = (close - close.shift(window)).abs()
+    total_movement = close.diff().abs().rolling(window=window).sum()
+    return price_change / (total_movement + 1e-12)
+
+
+def cmf(
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    volume: pd.Series,
+    window: int = 20,
+) -> pd.Series:
+    """
+    Chaikin Money Flow（资金流量指标）
+
+    Args:
+        high: 最高价序列
+        low: 最低价序列
+        close: 收盘价序列
+        volume: 成交量序列
+        window: 窗口大小
+
+    Returns:
+        CMF序列
+    """
+    hl = high - low
+    hl_safe = hl.replace(0, np.nan)
+    mfm = ((close - low) - (high - close)) / hl_safe
+    mfv = mfm * volume
+    vol_sum = volume.rolling(window=window).sum()
+    vol_sum_safe = vol_sum.replace(0, np.nan)
+    return mfv.rolling(window=window).sum() / vol_sum_safe
+
+
+def sortino_ratio(
+    close: pd.Series, window: int = 20, annualize: bool = True
+) -> pd.Series:
+    """
+    滚动Sortino比率（使用下行标准差）
+
+    Args:
+        close: 收盘价序列
+        window: 窗口大小
+        annualize: 是否年化
+
+    Returns:
+        Sortino比率序列
+    """
+    returns = close.pct_change()
+
+    def _sortino(x):
+        mean_ret = x.mean()
+        downside = x[x < 0]
+        if len(downside) < 2:
+            return np.nan
+        dd = np.sqrt(np.mean(downside ** 2))
+        if dd == 0:
+            return np.nan
+        ratio = mean_ret / dd
+        if annualize:
+            ratio = ratio * np.sqrt(252)
+        return ratio
+
+    result = returns.rolling(window=window, min_periods=window).apply(
+        _sortino, raw=False
+    )
+    return result
+
+
+def atr_norm(
+    high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
+) -> pd.Series:
+    """
+    ATR标准化（ATR / 收盘价）
+
+    Args:
+        high: 最高价序列
+        low: 最低价序列
+        close: 收盘价序列
+        window: ATR窗口
+
+    Returns:
+        ATR标准化序列
+    """
+    atr_val = atr(high, low, close, window)
+    return (atr_val / close.replace(0, np.nan)).clip(lower=0, upper=1).replace(
+        [np.inf, -np.inf], np.nan
+    )
+
+
+def kama(close: pd.Series, window: int = 20) -> pd.Series:
+    """
+    Kaufman自适应移动平均线 (KAMA)
+
+    Args:
+        close: 收盘价序列
+        window: 效率比率窗口
+
+    Returns:
+        KAMA序列
+    """
+    n = len(close)
+    change = (close.iloc[window:] - close.iloc[:n - window]).abs().values
+    abs_diff = close.diff().abs()
+    volatility = abs_diff.expanding().sum().values
+    vol_diff = volatility[window:] - volatility[:n - window]
+    er = change / (vol_diff + 1e-12)
+    fast_sc = 2.0 / 3.0
+    slow_sc = 2.0 / 31.0
+    smoothing = er * (fast_sc - slow_sc) + slow_sc
+    smoothing_sq = smoothing * smoothing
+    kama_arr = np.full(n, np.nan)
+    kama_arr[window - 1] = close.iloc[window - 1]
+    for i in range(window, n):
+        kama_arr[i] = kama_arr[i - 1] + smoothing_sq[i - window] * (
+            close.iloc[i] - kama_arr[i - 1]
+        )
+    return pd.Series(kama_arr, index=close.index)
+
+
+def parkinson_vol(high: pd.Series, low: pd.Series, window: int = 20) -> pd.Series:
+    """Parkinson波动率估计"""
+    log_hl = np.log(high / low.replace(0, np.nan))
+    return np.sqrt(1 / (4 * np.log(2))) * log_hl.rolling(window, min_periods=1).std() * np.sqrt(252)
+
+
+def garman_klass_vol(open_: pd.Series, high: pd.Series, low: pd.Series, close: pd.Series, window: int = 20) -> pd.Series:
+    """Garman-Klass波动率估计"""
+    log_hl = np.log(high / low.replace(0, np.nan))
+    log_ho = np.log(high / open_.replace(0, np.nan))
+    log_lo = np.log(low / open_.replace(0, np.nan))
+    log_co = np.log(close / open_.replace(0, np.nan))
+    gk = 0.5 * log_hl ** 2 - (2 * np.log(2) - 1) * log_co ** 2
+    return np.sqrt(gk.rolling(window, min_periods=1).mean()) * np.sqrt(252)
+
+
+def downside_risk(close: pd.Series, window: int = 20) -> pd.Series:
+    """下行风险：负收益的标准差"""
+    returns = close.pct_change(fill_method=None)
+    neg = returns.clip(upper=0)
+    return neg.rolling(window, min_periods=1).std() * np.sqrt(252)
+
+
+def var_95(close: pd.Series, window: int = 20) -> pd.Series:
+    """95% VaR"""
+    returns = close.pct_change(fill_method=None)
+    return returns.rolling(window, min_periods=1).quantile(0.05)
+
+
+def variance(close: pd.Series, window: int = 20, annualize: bool = True) -> pd.Series:
+    """方差"""
+    returns = close.pct_change(fill_method=None)
+    var = returns.rolling(window, min_periods=1).var()
+    return var * 252 if annualize else var
+
+
+def skewness(close: pd.Series, window: int = 20) -> pd.Series:
+    """偏度"""
+    return close.pct_change(fill_method=None).rolling(window, min_periods=1).skew()
+
+
+def kurtosis(close: pd.Series, window: int = 20) -> pd.Series:
+    """峰度"""
+    return close.pct_change(fill_method=None).rolling(window, min_periods=1).kurt()
+
+
+def body_ratio(open_: pd.Series, high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
+    """K线实体占比 = (close - open) / (high - low)"""
+    return (close - open_) / (high - low).replace(0, np.nan)
+
+
+def upper_shadow_ratio(high: pd.Series, low: pd.Series, open_: pd.Series, close: pd.Series) -> pd.Series:
+    """上影线占比"""
+    body_high = pd.concat([open_, close], axis=1).max(axis=1)
+    return (high - body_high) / (high - low).replace(0, np.nan)
+
+
+def lower_shadow_ratio(low: pd.Series, high: pd.Series, open_: pd.Series, close: pd.Series) -> pd.Series:
+    """下影线占比"""
+    body_low = pd.concat([open_, close], axis=1).min(axis=1)
+    return (body_low - low) / (high - low).replace(0, np.nan)
+
+
+def close_location_value(high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
+    """收盘价在K线中的位置 (0-1)"""
+    return (close - low) / (high - low).replace(0, np.nan)
+
+
+def high_low_ratio(high: pd.Series, low: pd.Series) -> pd.Series:
+    """高低价比"""
+    return high / low.replace(0, np.nan)
+
+
+def close_open_ratio(close: pd.Series, open_: pd.Series) -> pd.Series:
+    """收开比"""
+    return close / open_.replace(0, np.nan)
+
+
+def efficiency_ratio(close: pd.Series, window: int = 20) -> pd.Series:
+    """价格效率比 = abs(close - close.shift(w)) / sum(abs(diff))"""
+    direction = (close - close.shift(window)).abs()
+    volatility = close.diff().abs().rolling(window, min_periods=1).sum()
+    return direction / volatility.replace(0, np.nan)
+
+
+def ma_multi_align(close: pd.Series, windows: tuple[int, ...] = (5, 10, 20, 60)) -> pd.Series:
+    """均线多头排列得分：∑(ma_short > ma_long)，全部排列=1"""
+    mas = {w: ma(close, w) for w in windows}
+    align = pd.Series(1.0, index=close.index)
+    for i in range(len(windows) - 1):
+        w_short, w_long = windows[i], windows[i + 1]
+        align *= (mas[w_short] > mas[w_long]).astype(float)
+    return align
+
+
+def force_index(close: pd.Series, volume: pd.Series) -> pd.Series:
+    """力量指数: (close - close_prev) * volume"""
+    return (close - close.shift(1)) * volume
+
+
+def cmf_20(high: pd.Series, low: pd.Series, close: pd.Series, volume: pd.Series) -> pd.Series:
+    """Chaikin Money Flow (20日)"""
+    mfm = ((close - low) - (high - close)) / (high - low).replace(0, np.nan)
+    mfv = mfm * volume
+    return mfv.rolling(20, min_periods=1).sum() / volume.rolling(20, min_periods=1).sum()
+
+
+def percentile_rank(close: pd.Series, window: int = 20) -> pd.Series:
+    """价格在窗口中的百分位排名"""
+    def _pr(x):
+        if len(x) < 2:
+            return np.nan
+        return ((x[:-1] <= x[-1]).sum() / (len(x) - 1)) * 100
+
+    return close.rolling(window, min_periods=1).apply(_pr, raw=True)
+
+
+def distance_to_high(close: pd.Series, window: int = 20) -> pd.Series:
+    """距离窗口最高点的距离: (high - close)/high"""
+    rolling_high = close.rolling(window, min_periods=1).max()
+    return (rolling_high - close) / rolling_high.replace(0, np.nan)
+
+
+def distance_to_low(close: pd.Series, window: int = 20) -> pd.Series:
+    """距离窗口最低点的距离: (close - low)/low"""
+    rolling_low = close.rolling(window, min_periods=1).min()
+    return (close - rolling_low) / rolling_low.replace(0, np.nan)
+
+
+def breakout_strength(close: pd.Series, window: int = 20) -> pd.Series:
+    """突破强度: close / highest(close[1:window-1])"""
+    rolling_high = close.shift(1).rolling(window - 1, min_periods=1).max()
+    return close / rolling_high.replace(0, np.nan)
+
+
+def max_drawdown(close: pd.Series, window: int = 20) -> pd.Series:
+    """最大回撤"""
+    rolling_max = close.rolling(window, min_periods=1).max()
+    return (close - rolling_max) / rolling_max.replace(0, np.nan)
+
+
+def volume_zscore(volume: pd.Series, window: int = 20) -> pd.Series:
+    """成交量Z-Score"""
+    mean = volume.rolling(window, min_periods=1).mean()
+    std = volume.rolling(window, min_periods=1).std()
+    return (volume - mean) / std.replace(0, np.nan)
+
+
+def volume_ma_ratio(volume: pd.Series, window: int = 20) -> pd.Series:
+    """成交量均线比 = volume / MA(volume)"""
+    return volume / volume.rolling(window, min_periods=1).mean().replace(0, np.nan)
+
+
+def log_return(close: pd.Series, window: int = 1) -> pd.Series:
+    """对数收益率"""
+    return np.log(close / close.shift(window))
+
+
+def price_change(close: pd.Series, window: int = 1) -> pd.Series:
+    """价格变化率"""
+    return close.pct_change(periods=window)
+
+
+def reversal(close: pd.Series, window: int = 10) -> pd.Series:
+    """反转因子: -(return[1:window].mean())"""
+    returns = close.pct_change()
+    return -returns.rolling(window, min_periods=1).mean()
+
+
+def momentum_acceleration(close: pd.Series) -> pd.Series:
+    """动量加速度: momentum(5) - momentum(20)"""
+    mom5 = close - close.shift(5)
+    mom20 = close - close.shift(20)
+    return mom5 / close.replace(0, np.nan) - mom20 / close.replace(0, np.nan)
+
+
+def price_momentum_strength(close: pd.Series, window: int = 20) -> pd.Series:
+    """价格动量强度: (close - close.shift(w)) / close.shift(w)"""
+    return (close - close.shift(window)) / close.shift(window).replace(0, np.nan)
+
+
+def ema_cross(close: pd.Series, fast: int = 12, slow: int = 26) -> pd.Series:
+    """EMA交叉 = EMA(fast) / EMA(slow)"""
+    return ema(close, fast) / ema(close, slow).replace(0, np.nan)
+
+
+def macd_cross(close: pd.Series) -> pd.Series:
+    """MACD交叉比 = MACD_dif / MACD_dea"""
+    dif, dea, _ = macd(close)
+    return dif / dea.replace(0, np.nan)

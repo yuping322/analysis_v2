@@ -116,10 +116,12 @@ class TimingEngine:
             signal_weights=self._signal_weights,
             thresholds=thresholds or default_thresholds,
             per_signal_min_strength=per_signal_min_strength,
+            anti_signals=anti_signals,
         )
         self._minute_voter = VotingAggregator(
             signal_weights=dict(MINUTE_SIGNAL_WEIGHTS),
             per_signal_min_strength=per_signal_min_strength,
+            anti_signals=anti_signals,
         )
         self._cross_validator = CrossValidator(
             resonance_pairs=list(resonance_pairs) if resonance_pairs is not None else list(RESONANCE_PAIRS),
@@ -291,6 +293,9 @@ class TimingEngine:
     ) -> Dict[str, ScanResult]:
         """盘前扫描：全量日线信号 + 共振验证（并发执行）。"""
         watchlist = self._watchlist
+        if not watchlist:
+            logger.warning("Pre-market scan: empty watchlist — check DEFAULT_WATCHLIST configuration")
+            return {}
         logger.info("Pre-market scan for %d symbols (concurrent)", len(watchlist))
         results: Dict[str, ScanResult] = {}
         max_workers = min(10, len(watchlist))

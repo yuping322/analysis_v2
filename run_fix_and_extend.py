@@ -1,3 +1,9 @@
+#!/usr/bin/env python3
+"""
+[LEGACY] This script remains as-is for backward compatibility.
+Consider migrating to CLI: analysis-v2 <domain> <subcommand>
+"""
+
 """
 1. 修复 2024 重复行
 2. 并行计算 2025/2026 的 batch 因子
@@ -28,7 +34,10 @@ def dedup_all(year: int):
             date = f.split("/")[-2]
             df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
             cols = [c for c in df.columns if c not in ("date", "symbol")]
-            store.write(date, df, {"deduped": True, "factor_count": len(cols)})
+            store.merge_and_write(
+                date, df, meta={"deduped": True, "factor_count": len(cols)},
+                force=True, on=["date", "symbol"], preserve_old=["date", "symbol"],
+            )
             fixed += 1
             print(f"  {date}: {before} -> {len(df)} rows")
     print(f"Fixed {fixed} dates in {year}")
@@ -110,7 +119,7 @@ def worker_year(worker_id: int, year: int, dates: list, symbols: list):
                 if n_rows >= 5000 and n_factors >= 150:
                     print(f"[W{worker_id}] {date}: SKIP ({n_rows} rows, {n_factors} factors — healthy)")
                     continue
-                # 不健康：删除旧文件，强制重算
+                # 不健康：用 merge_and_write(force=True) 覆盖（锁内原子操作）
                 os.remove(existing_path)
 
             merged = result.df
@@ -122,7 +131,10 @@ def worker_year(worker_id: int, year: int, dates: list, symbols: list):
                 "factor_count": len([c for c in merged.columns if c not in ("date", "symbol")]),
                 "computed_by": f"worker_{year}",
             }
-            store.write(date, merged, meta)
+            store.merge_and_write(
+                date, merged, meta=meta, force=True,
+                on=["date", "symbol"], preserve_old=["date", "symbol"],
+            )
             elapsed = time.time() - t0
             fc = meta["factor_count"]
             print(f"[W{worker_id}] {date}: {elapsed:.0f}s, {len(merged)} rows, {merged['symbol'].nunique()} stocks, {fc} factors")

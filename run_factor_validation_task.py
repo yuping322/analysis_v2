@@ -1,9 +1,8 @@
-DEPRECATION WARNING
-This script has been migrated to the CLI.
-Use instead: analysis-v2 factor validate/analysis-v2 factor compute
-Original script content preserved at: scripts/validate/ or scripts/factor/
-
 #!/usr/bin/env python3
+"""
+[LEGACY] This script remains as-is for backward compatibility.
+Consider migrating to CLI: analysis-v2 <domain> <subcommand>
+"""
 """
 因子随机抽样验证 - 定时任务执行脚本
 """

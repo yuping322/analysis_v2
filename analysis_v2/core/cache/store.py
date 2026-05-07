@@ -186,11 +186,11 @@ class FactorStore:
         bak_path = date_dir / f"{category}.parquet.bak"
         lock_path = date_dir / f"_merge_{category}.lock"
 
-        # ─ 备份已有文件 ─
-        if target_path.exists():
-            os.replace(str(target_path), str(bak_path))
-
         with FileLock(lock_path, timeout=MERGE_LOCK_TIMEOUT):
+            # ─ 备份已有文件（在锁内，防止并发 merge 竞态）─
+            if target_path.exists():
+                os.replace(str(target_path), str(bak_path))
+
             logger.info("Merging %d temp files -> %s", len(done_files), target_path)
 
             conn = self._get_connection()
@@ -236,6 +236,86 @@ class FactorStore:
         return target_path
 
     # ── 单进程写入 ──────────────────────────────────────────────
+
+    def merge_and_write(self, date: str, new_data: pd.DataFrame,
+                        meta: dict | None = None,
+                        on: list[str] | None = None,
+                        preserve_old: list[str] | None = None,
+                        force: bool = False) -> tuple[pd.DataFrame, Path]:
+        """原子 merge + write：锁内读已有 → outer merge → 写入。
+
+        整流程在一个文件锁内完成，消除读-改-写竞态。
+
+        Args:
+            date: 日期 YYYY-MM-DD
+            new_data: 本次新计算数据
+            meta: 可选的元数据 dict（写入时传递）
+            on: merge 连接键
+            preserve_old: 这些列不做 fillna（如主键列）
+            force: True 时不读旧文件，直接用 new_data 覆盖
+
+        Returns:
+            (merged_df, file_path)
+        """
+        if on is None:
+            on = ["date", "symbol"]
+        if preserve_old is None:
+            preserve_old = ["date", "symbol"]
+
+        date_dir = self._date_dir(date)
+        date_dir.mkdir(parents=True, exist_ok=True)
+
+        lock_path = date_dir / "_write_factors.lock"
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+            existing_path = date_dir / "factors.parquet"
+            if existing_path.exists() and not force:
+                old_df = pd.read_parquet(existing_path)
+                merged = old_df.merge(new_data, on=on, how="outer",
+                                      suffixes=("_old", ""))
+                for col in new_data.columns:
+                    if col in preserve_old:
+                        continue
+                    if col not in on:
+                        old_col = f"{col}_old"
+                        if old_col in merged.columns:
+                            merged[col] = merged[col].fillna(merged[old_col])
+                            merged.drop(columns=[old_col], inplace=True)
+                data = merged
+            else:
+                data = new_data
+
+            target = date_dir / "factors.parquet"
+            tmp = date_dir / f"factors.{uuid.uuid4().hex}.parquet.tmp"
+            data.to_parquet(tmp, index=False, compression="snappy")
+            os.replace(tmp, target)
+
+            if meta is None:
+                meta = {}
+            meta["date"] = date
+            meta["computed_at"] = datetime.now().isoformat()
+            meta["row_count"] = len(data)
+            factor_columns = [c for c in data.columns if c not in ("date", "symbol") and not c.startswith("raw_")]
+            meta["factor_count"] = len(factor_columns)
+            meta["raw_data_columns"] = len([c for c in data.columns if c.startswith("raw_")])
+            meta["columns"] = list(data.columns)
+            meta["version"] = "2.0.0"
+
+            if factor_columns:
+                import hashlib
+                col_str = "|".join(sorted(factor_columns))
+                meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
+
+            meta_path = date_dir / "_meta.json"
+            meta_tmp = date_dir / f"_meta.{uuid.uuid4().hex}.json.tmp"
+            with open(meta_tmp, "w") as f:
+                json.dump(meta, f, indent=2, default=str)
+            os.replace(meta_tmp, meta_path)
+
+        logger.info(
+            "merge_and_write: %s (%d rows, %d factors)",
+            target, len(data), meta["factor_count"],
+        )
+        return data, target
 
     def write(self, date: str, data: pd.DataFrame, meta: dict | None = None) -> Path:
         """直接写入因子结果（单进程模式）
@@ -295,32 +375,36 @@ class FactorStore:
     def put(
         self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None
     ) -> Path:
-        """直接写入（不经过临时文件，适用于单进程场景）"""
+        """直接写入（带 category，原子写入 + 文件锁）"""
         date_dir = self._date_dir(date)
         date_dir.mkdir(parents=True, exist_ok=True)
 
-        target_path = date_dir / f"{category}.parquet"
-        data.to_parquet(target_path, engine="pyarrow", compression="snappy", index=False)
+        lock_path = date_dir / f"_write_{category}.lock"
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+            target_path = date_dir / f"{category}.parquet"
+            tmp = date_dir / f"{category}.{uuid.uuid4().hex}.parquet.tmp"
+            data.to_parquet(tmp, engine="pyarrow", compression="snappy", index=False)
+            os.replace(tmp, target_path)
 
-        full_meta = {
-            "date": date,
-            "computed_at": datetime.now().isoformat(),
-            "row_count": len(data),
-            "columns": list(data.columns),
-        }
-        factor_columns = [c for c in data.columns if c not in ("date", "symbol") and not c.startswith("raw_")]
-        full_meta["factor_count"] = len(factor_columns)
-        full_meta["raw_data_columns"] = len([c for c in data.columns if c.startswith("raw_")])
-        full_meta["version"] = "2.0.0"
-        if factor_columns:
-            import hashlib
-            col_str = "|".join(sorted(factor_columns))
-            full_meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
-        if meta:
-            full_meta.update(meta)
+            full_meta = {
+                "date": date,
+                "computed_at": datetime.now().isoformat(),
+                "row_count": len(data),
+                "columns": list(data.columns),
+            }
+            factor_columns = [c for c in data.columns if c not in ("date", "symbol") and not c.startswith("raw_")]
+            full_meta["factor_count"] = len(factor_columns)
+            full_meta["raw_data_columns"] = len([c for c in data.columns if c.startswith("raw_")])
+            full_meta["version"] = "2.0.0"
+            if factor_columns:
+                import hashlib
+                col_str = "|".join(sorted(factor_columns))
+                full_meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
+            if meta:
+                full_meta.update(meta)
 
-        self.write_meta(date, full_meta)
-        return target_path
+            self.write_meta(date, full_meta)
+            return target_path
 
     # ── 读取 ────────────────────────────────────────────────────
 

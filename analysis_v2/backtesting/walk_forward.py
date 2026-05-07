@@ -36,6 +36,9 @@ def walk_forward_backtest(
     backtest_fn: Callable[..., BacktestResult],
     **kwargs,
 ) -> WalkForwardResult:
+    common_idx = ohlcv.index.intersection(factor.index)
+    ohlcv = ohlcv.loc[common_idx].sort_index()
+    factor = factor.loc[common_idx].sort_index()
     total_n = len(ohlcv)
     window_edges = np.linspace(0, total_n, config.n_windows + 1, dtype=int)
 

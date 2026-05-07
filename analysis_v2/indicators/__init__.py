@@ -16,6 +16,7 @@ from .indicators import (
     wma,
     macd,
     boll,
+    boll_width,
     sar,
     rsi,
     kdj,

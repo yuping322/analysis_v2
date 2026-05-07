@@ -132,6 +132,7 @@ class DataLoader:
                 if df.empty:
                     continue
 
+                df = df.drop_duplicates(subset=["symbol"], keep="first")
                 idx = df.set_index("symbol")
                 raw[date_str] = {f: idx[f].dropna() for f in factor_names if f in idx.columns}
             except Exception as e:
@@ -144,7 +145,19 @@ class DataLoader:
             data = {d: ser for d, ser_dict in raw.items() for ser in [ser_dict.get(fname)] if ser is not None}
             if not data:
                 continue
-            panel = pd.DataFrame(data).T
+            clean = {}
+            for d, ser in data.items():
+                if ser.index.duplicated().any():
+                    ser = ser[~ser.index.duplicated(keep="first")]
+                ser = ser.dropna()
+                clean[d] = ser
+            if not clean:
+                continue
+            panel = pd.DataFrame(dict(
+                (k, v.reindex(sorted(set().union(*[v.index for v in clean.values()]))))
+                for k, v in clean.items()
+            )).T
+            panel = panel.dropna(how="all", axis=1)
             panel.index = pd.to_datetime(panel.index)
             panel.index.name = "date"
             panel = panel.sort_index().sort_index(axis=1)

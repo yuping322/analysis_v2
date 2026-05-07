@@ -63,24 +63,64 @@ Layer 0: 数据类层      →  BacktestResult, TradeRecord, dataclasses
 
 ## Usage
 
-### Single Factor Backtest
+### Single Factor Backtest (完整示例)
 
 ```python
+from analysis_v2.factors import FactorAPI
+from analysis_v2.data import get_stock_daily
 from analysis_v2.backtesting import single_factor_backtest
+from pathlib import Path
+import pandas as pd
 
+api = FactorAPI()
+
+# 获取因子数据
+result = api.get_factors(
+    securities=["600000.SH", "000002.SZ"],
+    factors=["rsi_14"],
+    start_date="2024-01-01",
+    end_date="2025-12-31",
+)
+factor_data = result.data["rsi_14"]          # 注意: .data[key], 不是 dict
+
+# 获取价格数据
+dfs = []
+for sym in ["600000.SH", "000002.SZ"]:
+    df = get_stock_daily(sym, start_date="2024-01-01", end_date="2025-12-31")
+    if df is not None and not df.empty:
+        dfs.append(df[["close"]].rename(columns={"close": sym}))
+ohlcv = pd.concat(dfs, axis=1).dropna(how="all")
+
+# 运行回测
 result = single_factor_backtest(
-    ohlcv=ohlcv_data,                    # MultiIndex(date, symbol) 或宽表
-    factor=factor_series,                # 因子值
-    factor_name="my_factor",
-    n_quantiles=5,                       # 分 5 层
-    direction="long",                    # long / short / both
-    commission=0.0003,                   # 万三佣金
-    benchmark=benchmark_returns,         # 基准收益序列（可选）
+    ohlcv=ohlcv,                    # DataFrame, index=date, columns=symbols
+    factor=factor_data,             # DataFrame, index=date, columns=symbols
+    factor_name="rsi_14",
+    n_quantiles=5,                  # 分 5 层，取 top 20%
+    direction="long",               # long / short / both
+    initial_capital=1_000_000,
+    commission=0.0003,              # 万三佣金
+    size=0.1,                       # 每笔交易 10% 仓位（引擎自动换算）
+    benchmark=benchmark_returns,    # 基准收益序列（可选）
 )
 
+print(f"收益率: {result.total_return:.2%}")
 print(f"Sharpe: {result.sharpe_ratio:.3f}")
+print(f"最大回撤: {result.max_drawdown:.2%}")
+print(f"交易次数: {result.trades}")
 print(f"Alpha: {result.alpha:.4f}")
-print(f"Max DD: {result.max_drawdown:.2%}")
+print(f"Beta: {result.beta:.4f}")
+```
+
+> **注意**：`size=0.1` 表示 10% 仓位。引擎内置了 `size_type=SizeType.Percent` 转换，
+> 无需手动处理 vectorbt 的 SizeType 参数。该修复已写入 `engine.py`。
+
+### 端到端程序
+
+项目根目录的 `run_backtest.py` 包含完整的回测流程（单因子、批量、对比、Walk-Forward）：
+
+```bash
+python run_backtest.py
 ```
 
 ### Multi Factor Backtest
@@ -126,3 +166,16 @@ pytest tests/backtesting/ -v
 - 所有风险函数同时支持 `dict` 和属性访问（VolatilityResult、DrawdownResult 实现了 `__getitem__`）
 - `trade_log` 可用 `dict` 或 `TradeRecord` 列表传入
 - `HoldingSnapshot` 替代了原始的 `dict` 格式持仓快照
+
+## Troubleshooting
+
+| 现象 | 原因 | 修复 |
+|------|------|------|
+| `ValueError: cannot reindex on an axis with duplicate labels` | 因子数据有重复日期索引 | 已在 `base.py:compute_batch` 和 `data_prep.py` 自动去重 |
+| `vbt 报 shape mismatch: (168,1) vs (84,1)` | Close 与 factor 列名不匹配（MultiIndex vs 简单 Index） | `prepare_factor_wide()` 已自动展平 MultiIndex 列 |
+| 收益率接近 0%，仓位几乎为 0 | `size=0.1` 被 vectorbt 误解为"0.1 股"（默认 SizeType.Amount） | 引擎已内置 `size_type=SizeType.Percent` 转换 |
+| 只有 1 笔交易 | 缺乏退出信号，持仓被持有到期末 | `QuantileSignalGenerator` 已自动生成退出信号 |
+| Walk-Forward 结果全是 0 | ohlcv 和 factor 长度不同，`iloc` 切片错位 | `walk_forward_backtest()` 已按日期对齐 |
+| CLI 命令报错 | CLI `select.py` 旧代码调用不存在或不匹配的库函数 | 已重写 batch/compare/walk-forward 命令 |
+| 因子数据只回溯到 2025-07 | 请求时未指定 `count`，默认只取 250 天 | `compute_batch()` 已根据 `start_date` 自动估算 count |
+| `float() argument must be a real number, not 'complex'` | `total_return < -1` 时年化公式产生复数 | 引擎已做 `max(total_return, -0.999)` 保护 |

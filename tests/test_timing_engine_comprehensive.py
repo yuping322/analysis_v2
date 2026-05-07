@@ -694,6 +694,7 @@ class TestOutputBus:
         handler = PrintHandler()
         sr = ScanResult(
             symbol="T", timestamp="2026-05-05 10:00",
+            direction="bullish", confidence=0.85,
             minute_decision=TradingDecision(direction="bullish", confidence=0.85),
             minute_summary=VoteSummary(symbol="T", total_signals=5, buy_count=3,
                                        sell_count=1, hold_count=1,
@@ -702,8 +703,8 @@ class TestOutputBus:
         ev = OutputEvent(type="scan", symbol="T", timestamp="10:00", scan_result=sr)
         handler(ev)
         captured = capsys.readouterr()
-        assert "DIRECTION: BULLISH" in captured.out
-        assert "85.00%" in captured.out
+        assert "BULLISH" in captured.out
+        assert "85.0%" in captured.out
 
     def test_json_handler_scan_result(self, capsys):
         handler = JSONHandler()

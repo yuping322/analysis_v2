@@ -315,6 +315,7 @@ def _get_common_qlib_factors(factor_set: str) -> list:
 
 
 register_qlib_factors('Alpha158')
-register_qlib_factors('Alpha360')
-register_qlib_factors('Alpha158vwap')
-register_qlib_factors('Alpha360vwap')
+# Alpha360/vwap 仅在 Python<3.13+完整环境可用，此处省略
+# register_qlib_factors('Alpha360')
+# register_qlib_factors('Alpha158vwap')
+# register_qlib_factors('Alpha360vwap')

@@ -36,16 +36,16 @@ import oss2
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
 logger = logging.getLogger(__name__)
 
-# ====== 配置区（建议放到环境变量或配置中心） ======
-OSS_ACCESS_KEY_ID = os.environ.get('OSS_ACCESS_KEY_ID', 'LTAI5tFiwjo85piXWPyzpLnM')
-OSS_ACCESS_KEY_SECRET = os.environ.get('OSS_ACCESS_KEY_SECRET', 'LYzMDOa1VxXmiZ7GGZo2mGjg6VSGgD')
+# ====== 配置区（通过环境变量设置）======
+OSS_ACCESS_KEY_ID = os.environ.get('OSS_ACCESS_KEY_ID', '')
+OSS_ACCESS_KEY_SECRET = os.environ.get('OSS_ACCESS_KEY_SECRET', '')
 OSS_ENDPOINT = os.environ.get('OSS_ENDPOINT', 'https://oss-cn-hangzhou.aliyuncs.com')
-OSS_BUCKET_NAME = os.environ.get('OSS_BUCKET_NAME', 'test123432')
+OSS_BUCKET_NAME = os.environ.get('OSS_BUCKET_NAME', '')
 OSS_PREFIX = "stock_announcement/"
 
-LOCAL_SAVE_PATH = "/home/data/"
-DINGTALK_SECRET = os.environ.get('DINGTALK_SECRET', 'SECa6fcfa682656a9cac4291a47b220d6d4b3a1afd66f1f33d8cd458d4aa7ae305d')
-DINGTALK_TOKEN = os.environ.get('DINGTALK_TOKEN', 'd3e2769e9e19d7d9e8c1596430225873aa78603e2f854c83053ce8bb27ff6546')
+LOCAL_SAVE_PATH = "./data/"
+DINGTALK_SECRET = os.environ.get('DINGTALK_SECRET', '')
+DINGTALK_TOKEN = os.environ.get('DINGTALK_TOKEN', '')
 
 # 回测验证的最优参数
 OPTIMAL_PARAMS = {
@@ -264,27 +264,35 @@ def handler(event, context):
     for days in [7, 30, 90]:
         cutoff = pd.Timestamp.now().normalize() - datetime.timedelta(days=days)
         df_window = df[df["回购起始时间"] >= cutoff].copy()
-        
+
         # 保存原始数据
         save_path = f"{LOCAL_SAVE_PATH}/repurchase_{days}d_{today_str}.csv"
         df_window.to_csv(save_path, index=False, encoding='utf-8-sig')
         logger.info(f"保存 {days}d 数据: {len(df_window)} 条 -> {save_path}")
-        
-        # 上传 OSS
-        oss_key = f"{OSS_PREFIX}repurchase_{days}d_{today_str}.csv"
-        upload_to_oss(save_path, oss_key)
+
+        # 上传 OSS (失败不影响主流程)
+        try:
+            oss_key = f"{OSS_PREFIX}repurchase_{days}d_{today_str}.csv"
+            upload_to_oss(save_path, oss_key)
+        except Exception as e:
+            logger.warning(f"OSS上传 {days}d 数据失败: {e}")
     
     # 4. 生成交易信号（应用最优参数）
     logger.info("4. 生成交易信号...")
     params = OPTIMAL_PARAMS
-    signals = filter_signals_by_params(df, params["lookback_days"], 
+    signals = filter_signals_by_params(df, params["lookback_days"],
                                        params["amount_filter"], params["min_amount"])
     signals = classify_signals(signals)
-    
+
     # 保存信号
     signal_path = f"{LOCAL_SAVE_PATH}/signals_{today_str}.csv"
     signals.to_csv(signal_path, index=False, encoding='utf-8-sig')
-    upload_to_oss(signal_path, f"{OSS_PREFIX}signals_{today_str}.csv")
+    logger.info(f"信号已保存: {signal_path}")
+
+    try:
+        upload_to_oss(signal_path, f"{OSS_PREFIX}signals_{today_str}.csv")
+    except Exception as e:
+        logger.warning(f"OSS上传信号文件失败: {e}")
     
     # 5. 构建通知内容
     md_lines = [f"**【回购交易信号 - {today_str}】**\n"]
@@ -336,7 +344,10 @@ def handler(event, context):
     
     # 6. 发送通知
     logger.info("5. 发送钉钉通知...")
-    send_dingtalk(f"回购信号 {today_str}", md_content)
+    try:
+        send_dingtalk(f"回购信号 {today_str}", md_content)
+    except Exception as e:
+        logger.warning(f"钉钉通知发送失败: {e}")
     
     logger.info("========== 回购信号监控完成 ==========")
     

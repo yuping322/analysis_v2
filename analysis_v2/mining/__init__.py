@@ -21,7 +21,7 @@ from analysis_v2.mining.strategies import (
     BaseStrategy, EqualWeightStrategy, MarketCapWeightStrategy,
     MomentumStrategy, MeanReversionStrategy,
     MultiFactorLayeredStrategy, RegimeAwareStrategy, SignalTimingStrategy, TopKRankStrategy,
-    StrategyRegistry, StrategyMetadata,
+    StrategyRegistry, StrategyMetadata, strategy_registry,
     FactorProfile, ProfileManager, profile_to_strategy,
 )
 
@@ -61,6 +61,7 @@ __all__ = [
     "TopKRankStrategy",
     "StrategyRegistry",
     "StrategyMetadata",
+    "strategy_registry",
     "FactorProfile",
     "ProfileManager",
     "profile_to_strategy",

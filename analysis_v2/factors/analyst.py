@@ -27,9 +27,14 @@ class AnalystEpsGrowthFactor(FactorBase):
         if df.empty or "eps_mean" not in df.columns:
             return pd.Series(dtype=float)
 
-        # 获取未来两年的预测
+        if "year" not in df.columns and "report_date" in df.columns:
+            df = df.copy()
+            df["year"] = pd.to_datetime(df["report_date"]).dt.year
+
         ref_date = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         current_year = ref_date.year
+        if "year" not in df.columns:
+            return pd.Series(dtype=float)
         y1 = df[df["year"] == current_year]
         y2 = df[df["year"] == current_year + 1]
 
@@ -45,7 +50,6 @@ class AnalystEpsGrowthFactor(FactorBase):
         else:
             growth = (eps2 - eps1) / eps1_abs
         
-        # 返回一个带日期索引的 Series
         ref_date_norm = pd.Timestamp(end_date).normalize() if end_date else pd.Timestamp.now().normalize()
         return pd.Series([growth], index=[ref_date_norm])
 
@@ -68,17 +72,29 @@ class AnalystConsensusStrengthFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
+        if "year" not in df.columns and "report_date" in df.columns:
+            df = df.copy()
+            df["year"] = pd.to_datetime(df["report_date"]).dt.year
+
         ref_date = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         current_year = ref_date.year
-        y = df[df["year"] == current_year]
-        if y.empty:
-            y = df.iloc[0:1] # 取第一个
+        if "year" in df.columns:
+            y = df[df["year"] == current_year]
+            if y.empty:
+                y = df.iloc[0:1]
+        else:
+            y = df.iloc[0:1]
 
         row = y.iloc[0]
         mean_val = row["eps_mean"]
         if mean_val == 0 or np.isnan(mean_val):
             return pd.Series(dtype=float)
 
-        strength = 1 - (row["eps_max"] - row["eps_min"]) / np.abs(mean_val)
+        if "eps_max" in row and "eps_min" in row:
+            spread = row["eps_max"] - row["eps_min"]
+            strength = 1 - spread / np.abs(mean_val)
+        else:
+            strength = np.nan
+
         ref_date_norm = pd.Timestamp(end_date).normalize() if end_date else pd.Timestamp.now().normalize()
         return pd.Series([strength], index=[ref_date_norm])

@@ -182,17 +182,20 @@ def main() -> int:
     list_custom_factors()
 
     # 查询单个因子
-    query_single_factor("price_momentum_10", "000001.SZ", count=30)
+    query_single_factor("fengzhi_price_momentum_10", "000001.SZ", count=30)
 
     # 查询另一个因子
     query_single_factor("volume_ratio_5", "000001.SZ", count=30)
 
     # 批量查询
-    query_multiple_factors(
-        symbols=["000001.SZ", "000002.SZ"],
-        factors=["fengzhi_price_momentum_10", "volume_ratio_5", "dual_momentum_5_20"],
-        count=30,
-    )
+    try:
+        query_multiple_factors(
+            symbols=["000001.SZ", "000002.SZ"],
+            factors=["fengzhi_price_momentum_10", "volume_ratio_5", "dual_momentum_5_20"],
+            count=30,
+        )
+    except Exception as e:
+        logger.warning("批量查询失败 (数据问题): %s", e)
 
     return 0
 

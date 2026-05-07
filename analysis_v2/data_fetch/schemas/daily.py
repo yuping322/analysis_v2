@@ -306,9 +306,33 @@ INDEX_VALUATION = CacheTable(
     provider_method="get_index_valuation",
 )
 
+MARKET_SPOT = CacheTable(
+    name="market_spot",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "symbol": "string",
+        "date": "date",
+        "close": "float64",
+        "change_pct": "float64",
+        "volume": "float64",
+        "amount": "float64",
+        "market_cap": "float64",
+        "circulating_market_cap": "float64",
+        "pe_ratio": "float64",
+        "pb_ratio": "float64",
+        "turnover_rate": "float64",
+    },
+    primary_key=["symbol", "date"],
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_market_spot",
+)
+
 TABLES.register(STOCK_DAILY)
 TABLES.register(STOCK_VALUATION)
 TABLES.register(INDEX_DAILY)
+TABLES.register(MARKET_SPOT)
 TABLES.register(MONEY_FLOW)
 TABLES.register(NORTH_MONEY)
 TABLES.register(NORTH_HOLDINGS)

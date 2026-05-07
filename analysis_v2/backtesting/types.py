@@ -75,7 +75,7 @@ class SignalGenerator(Protocol):
         factor_wide: pd.DataFrame,
         n_quantiles: int,
         direction: str,
-    ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    ) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
         ...
 
 
@@ -89,11 +89,14 @@ class QuantileSignalGenerator:
         returned = factor_wide.rank(axis=1, pct=True)
         if direction == "both":
             long_entries = returned >= (n_quantiles - 1) / n_quantiles
+            long_exits = long_entries.shift(1, fill_value=False) & ~long_entries
             short_entries = returned <= 1.0 / n_quantiles
-            return long_entries, short_entries
+            short_exits = short_entries.shift(1, fill_value=False) & ~short_entries
+            return long_entries, long_exits, short_entries, short_exits
         top = direction == "long"
         if top:
             entries = returned >= (n_quantiles - 1) / n_quantiles
         else:
             entries = returned <= 1.0 / n_quantiles
-        return entries, None
+        exits = entries.shift(1, fill_value=False) & ~entries
+        return entries, exits, None, None

@@ -13,6 +13,8 @@ from .templates import (
 from .registry import StrategyRegistry, StrategyMetadata
 from .profiles import FactorProfile, ProfileManager, profile_to_strategy
 
+strategy_registry = StrategyRegistry()
+
 __all__ = [
     "BaseStrategy",
     "EqualWeightStrategy",
@@ -28,4 +30,5 @@ __all__ = [
     "FactorProfile",
     "ProfileManager",
     "profile_to_strategy",
+    "strategy_registry",
 ]

@@ -23,7 +23,12 @@ def prepare_factor_wide(factor: pd.Series | pd.DataFrame) -> pd.DataFrame:
         if isinstance(factor.index, pd.MultiIndex):
             return factor.unstack(level="symbol")
         return factor.to_frame("factor")
-    return factor
+
+    result = factor.copy()
+    result = result.loc[~result.index.duplicated(keep="last")]
+    if isinstance(result.columns, pd.MultiIndex):
+        result.columns = [c[1] if len(c) > 1 else c[0] for c in result.columns]
+    return result
 
 
 def align_data(
@@ -32,6 +37,8 @@ def align_data(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     if close.empty or factor.empty:
         return close, factor
+    close = close.loc[~close.index.duplicated(keep="last")]
+    factor = factor.loc[~factor.index.duplicated(keep="last")]
     common_idx = close.index.intersection(factor.index)
     close = close.loc[common_idx]
     factor = factor.loc[common_idx]

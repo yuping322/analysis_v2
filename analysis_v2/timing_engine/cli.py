@@ -511,5 +511,19 @@ def main(argv=None):
         sys.exit(1)
 
 
+def cli_run(args: argparse.Namespace) -> int:
+    """CLI bridge: called by analysis-v2 timing subcommands."""
+    mode = args.mode
+    if mode == "scan":
+        run_once(args)
+    elif mode == "live":
+        run_scan(args)
+    elif mode == "replay":
+        run_replay(args)
+    elif mode == "calibrate":
+        run_calibrate(args)
+    return 0
+
+
 if __name__ == "__main__":
     main()

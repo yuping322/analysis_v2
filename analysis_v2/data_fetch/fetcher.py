@@ -103,10 +103,9 @@ class DataFetcher:
         partition_col = schema_def.partition_by
 
         if partition_col is None:
-            self._upsert_write_meta(table_name, data)
+            self._manager.upsert_write_meta(table_name, data)
             return
 
-        # 补全缺失的 schema 列（确保主键列存在）
         for col in schema_def.schema:
             if col not in data.columns:
                 data[col] = None
@@ -115,31 +114,12 @@ class DataFetcher:
             if pd.isna(pv):
                 continue
             str_pv = str(pv)
-            existing = self._manager.read(table_name, where={partition_col: str_pv})
-            # 补全已存在数据的缺失列
-            for col in schema_def.schema:
-                if col not in existing.columns:
-                    existing[col] = None
             new_part = data[data[partition_col] == pv]
-            merged = pd.concat([existing, new_part], ignore_index=True)
-            merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
-            self._manager.write(table_name, merged, partition_value=str_pv)
+            self._manager.upsert_write(table_name, new_part, partition_value=str_pv)
 
     def _upsert_write_meta(self, table_name: str, data: pd.DataFrame) -> None:
-        schema_def = get_table_schema(table_name)
-        existing = self._manager.read(table_name)
-        for col in schema_def.schema:
-            if col not in data.columns:
-                data[col] = None
-            if col not in existing.columns:
-                existing[col] = None
-        # 只保留 schema 定义的列，丢弃 __index_level_0__ 等污染列
-        keep_cols = list(schema_def.schema.keys())
-        existing = existing[[c for c in keep_cols if c in existing.columns]]
-        data = data[[c for c in keep_cols if c in data.columns]]
-        merged = pd.concat([existing, data], ignore_index=True)
-        merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
-        self._manager.write_meta(table_name, merged)
+        """兼容包装，委托给 StoreManager.upsert_write_meta（带锁保护）"""
+        self._manager.upsert_write_meta(table_name, data)
 
     def _should_skip(self, table_name: str, ctx: FetchContext) -> bool:
         """判断是否需要跳过（已有数据且不强制刷新）。"""
@@ -559,25 +539,29 @@ class DataFetcher:
     @register_handler("dividend")
     def _fetch_dividend(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "dividend", lambda s, sd, ed: self._ds.get_dividend(s, start_date=sd, end_date=ed), ctx.symbols
+            "dividend", lambda s, sd, ed: self._ds.get_dividend(s), ctx.symbols,
+            start_date=ctx.start_date, end_date=ctx.end_date,
         )
 
     @register_handler("shareholder")
     def _fetch_shareholder(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "shareholder", lambda s, sd, ed: self._ds.get_shareholder_data(s, start_date=sd, end_date=ed), ctx.symbols
+            "shareholder", lambda s, sd, ed: self._ds.get_shareholder_data(s, start_date=sd, end_date=ed), ctx.symbols,
+            start_date=ctx.start_date, end_date=ctx.end_date,
         )
 
     @register_handler("analyst_forecast")
     def _fetch_analyst_forecast(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "analyst_forecast", lambda s, sd, ed: self._ds.get_analyst_forecast(s, start_date=sd, end_date=ed), ctx.symbols
+            "analyst_forecast", lambda s, sd, ed: self._ds.get_analyst_forecast(s, start_date=sd, end_date=ed), ctx.symbols,
+            start_date=ctx.start_date, end_date=ctx.end_date,
         )
 
     @register_handler("margin_trading")
     def _fetch_margin_trading(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "margin_trading", lambda s, sd, ed: self._ds.get_margin_trading(s, start_date=sd, end_date=ed), ctx.symbols
+            "margin_trading", lambda s, sd, ed: self._ds.get_margin_trading(s, start_date=sd, end_date=ed), ctx.symbols,
+            start_date=ctx.start_date, end_date=ctx.end_date,
         )
 
     @register_handler("limit_data")
@@ -606,27 +590,46 @@ class DataFetcher:
                 end_ts = pd.Timestamp(ctx.end_date_str)
                 dates = [d for d in calendar if start_ts <= d <= end_ts]
             dates = sorted(dates, reverse=True)
-            total = 0
+
+            date_strs = []
             for dt in dates:
                 date_str = dt.strftime("%Y-%m-%d")
                 if not ctx.force:
                     schema = get_table_schema("dragon_tiger")
                     if schema.partition_by and self._manager.has_partition("dragon_tiger", date_str):
                         continue
-                try:
-                    raw = self._ds.get_dragon_tiger_list(date_str)
-                    if raw is not None and not raw.empty:
-                        df = self._normalizer.normalize("dragon_tiger", raw)
-                        self._upsert_write("dragon_tiger", df)
-                        total += len(df)
-                except Exception as e:
-                    logger.debug("  dragon_tiger %s failed: %s", date_str, e)
+                date_strs.append(date_str)
+            if not date_strs:
+                return 0
+
+            total = 0
+            with ThreadPoolExecutor(max_workers=min(8, len(date_strs))) as pool:
+                future_map = {}
+                for date_str in date_strs:
+                    future = pool.submit(self._fetch_dragon_tiger_single, date_str)
+                    future_map[future] = date_str
+                for future in as_completed(future_map):
+                    try:
+                        total += future.result()
+                    except Exception as e:
+                        logger.debug("  dragon_tiger %s failed: %s", future_map[future], e)
             if total:
-                logger.info("  dragon_tiger: stored %d rows (%d dates)", total, len(dates))
+                logger.info("  dragon_tiger: stored %d rows (%d dates)", total, len(date_strs))
             return total
         except Exception as e:
             logger.warning("  dragon_tiger fetch failed: %s", e)
             return 0
+
+    def _fetch_dragon_tiger_single(self, date_str: str) -> int:
+        try:
+            raw = self._ds.get_dragon_tiger_list(date_str)
+            if raw is not None and not raw.empty:
+                df = self._normalizer.normalize("dragon_tiger", raw)
+                self._upsert_write("dragon_tiger", df)
+                return len(df)
+        except Exception as e:
+            logger.debug("  dragon_tiger %s failed: %s", date_str, e)
+        return 0
 
     @register_handler("dragon_tiger_detail")
     def _fetch_dragon_tiger_detail(self, ctx: FetchContext) -> int:
@@ -641,25 +644,29 @@ class DataFetcher:
     @register_handler("equity_pledge")
     def _fetch_equity_pledge(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "equity_pledge", lambda s, sd, ed: self._ds.get_equity_pledge(s, start_date=sd, end_date=ed), ctx.symbols
+            "equity_pledge", lambda s, sd, ed: self._ds.get_equity_pledge(s, start_date=sd, end_date=ed), ctx.symbols,
+            start_date=ctx.start_date, end_date=ctx.end_date,
         )
 
     @register_handler("restricted_release")
     def _fetch_restricted_release(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "restricted_release", lambda s, sd, ed: self._ds.get_restricted_release(s, start_date=sd, end_date=ed), ctx.symbols
+            "restricted_release", lambda s, sd, ed: self._ds.get_restricted_release(s, start_date=sd, end_date=ed), ctx.symbols,
+            start_date=ctx.start_date, end_date=ctx.end_date,
         )
 
     @register_handler("goodwill")
     def _fetch_goodwill(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "goodwill", lambda s, sd, ed: self._ds.get_goodwill_data(s, start_date=sd, end_date=ed), ctx.symbols
+            "goodwill", lambda s, sd, ed: self._ds.get_goodwill_data(s, start_date=sd, end_date=ed), ctx.symbols,
+            start_date=ctx.start_date, end_date=ctx.end_date,
         )
 
     @register_handler("repurchase")
     def _fetch_repurchase(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "repurchase", lambda s, sd, ed: self._ds.get_repurchase_data(s, start_date=sd, end_date=ed), None
+            "repurchase", lambda s, sd, ed: self._ds.get_repurchase_data(s, start_date=sd, end_date=ed), None,
+            start_date=ctx.start_date, end_date=ctx.end_date,
         )
 
     @register_handler("performance_forecast")

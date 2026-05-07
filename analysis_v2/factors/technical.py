@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 from .base import FactorBase, FactorRegistry
 from ..core.utils import trim_result as _trim_result, safe_divide
 from ..indicators import (
-    ma, ema, macd, rsi, kdj, boll, atr, roc, momentum
+    ma, ema, macd, rsi, kdj, boll, boll_width, atr, roc, momentum
 )
 
 
@@ -485,8 +485,7 @@ class BollWidthFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        upper, mid, lower = boll(df['close'])
-        result = safe_divide(upper - lower, mid)
+        result = boll_width(df['close'], window=20, num_std=2.0, relative=False)
         return _trim_result(result, count)
 
 
@@ -811,7 +810,7 @@ class EMAC10Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ema10 = df['close'].ewm(span=10, adjust=False).mean()
-        result = safe_divide(df['close'], ema10)
+        result = safe_divide(ema10, df['close'])
         return _trim_result(result, count)
 
 
@@ -828,7 +827,7 @@ class EMAC12Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ema12 = df['close'].ewm(span=12, adjust=False).mean()
-        result = safe_divide(df['close'], ema12)
+        result = safe_divide(ema12, df['close'])
         return _trim_result(result, count)
 
 
@@ -845,7 +844,7 @@ class EMAC20Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ema20 = df['close'].ewm(span=20, adjust=False).mean()
-        result = safe_divide(df['close'], ema20)
+        result = safe_divide(ema20, df['close'])
         return _trim_result(result, count)
 
 
@@ -862,7 +861,7 @@ class EMAC26Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ema26 = df['close'].ewm(span=26, adjust=False).mean()
-        result = safe_divide(df['close'], ema26)
+        result = safe_divide(ema26, df['close'])
         return _trim_result(result, count)
 
 
@@ -879,7 +878,7 @@ class EMAC120Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ema120 = df['close'].ewm(span=120, adjust=False).mean()
-        result = safe_divide(df['close'], ema120)
+        result = safe_divide(ema120, df['close'])
         return _trim_result(result, count)
 
 
@@ -896,7 +895,7 @@ class EMAC60Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ema60 = df['close'].ewm(span=60, adjust=False).mean()
-        result = safe_divide(df['close'], ema60)
+        result = safe_divide(ema60, df['close'])
         return _trim_result(result, count)
 
 

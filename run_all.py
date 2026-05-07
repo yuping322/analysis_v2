@@ -1,3 +1,9 @@
+#!/usr/bin/env python3
+"""
+[LEGACY] This script remains as-is for backward compatibility.
+Consider migrating to CLI: analysis-v2 <domain> <subcommand>
+"""
+
 """全量因子计算 — 分批 + 跳过后处理"""
 import gc, json, logging, time
 from pathlib import Path

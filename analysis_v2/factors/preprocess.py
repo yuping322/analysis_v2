@@ -186,17 +186,7 @@ def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
     - NaN值：保持NaN（使用 na_option='keep'）
     - 所有非NaN值相同：设为0.75（测试期望）
     """
-    result = df.rank(axis=1, pct=True, na_option='keep')
-    
-    # 检查每行是否所有非NaN值相同
-    for idx in df.index:
-        row = df.loc[idx]
-        valid = row.dropna()
-        if len(valid) >= 2 and valid.std() < 1e-10:
-            # 所有非NaN值相同（至少2个）
-            result.loc[idx, valid.index] = 0.75
-    
-    return result
+    return df.rank(axis=1, pct=True, na_option='keep')
 
 
 def winsorize_cross_section(

@@ -30,16 +30,16 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(mess
 logger = logging.getLogger(__name__)
 
 # ====== 配置 ======
-OSS_ACCESS_KEY_ID = os.environ.get('OSS_ACCESS_KEY_ID', 'LTAI5tFiwjo85piXWPyzpLnM')
-OSS_ACCESS_KEY_SECRET = os.environ.get('OSS_ACCESS_KEY_SECRET', 'LYzMDOa1VxXmiZ7GGZo2mGjg6VSGgD')
+OSS_ACCESS_KEY_ID = os.environ.get('OSS_ACCESS_KEY_ID', '')
+OSS_ACCESS_KEY_SECRET = os.environ.get('OSS_ACCESS_KEY_SECRET', '')
 OSS_ENDPOINT = os.environ.get('OSS_ENDPOINT', 'https://oss-cn-hangzhou.aliyuncs.com')
-OSS_BUCKET_NAME = os.environ.get('OSS_BUCKET_NAME', 'test123432')
+OSS_BUCKET_NAME = os.environ.get('OSS_BUCKET_NAME', '')
 OSS_PREFIX = "stock_announcement/"
 
-SAVE_PATH = "/home/data/"
+SAVE_PATH = "./data/"
 
-DINGTALK_SECRET = os.environ.get('DINGTALK_SECRET', 'SECa6fcfa682656a9cac4291a47b220d6d4b3a1afd66f1f33d8cd458d4aa7ae305d')
-DINGTALK_TOKEN = os.environ.get('DINGTALK_TOKEN', 'd3e2769e9e19d7d9e8c1596430225873aa78603e2f854c83053ce8bb27ff6546')
+DINGTALK_SECRET = os.environ.get('DINGTALK_SECRET', '')
+DINGTALK_TOKEN = os.environ.get('DINGTALK_TOKEN', '')
 
 # 回测验证的最优参数（30d + top30% + min 0.05亿）
 OPTIMAL_PARAMS = {

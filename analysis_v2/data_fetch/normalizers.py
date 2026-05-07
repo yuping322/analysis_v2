@@ -47,6 +47,8 @@ class DataNormalizer:
 
         # 1. DatetimeIndex → date 列
         if isinstance(result.index, pd.DatetimeIndex):
+            if result.index.name and result.index.name in result.columns:
+                result = result.drop(columns=[result.index.name])
             result = result.reset_index()
             if "date" in result.columns:
                 result["date"] = result["date"].dt.date
@@ -57,7 +59,8 @@ class DataNormalizer:
             "股票简称": "name", "名称": "name", "股票名称": "name",
             "最新公告日期": "announce_date", "公告日期": "announce_date",
             "解禁时间": "release_date", "解禁前一交易日收盘价": "release_price",
-            "解禁数量": "release_shares", "实际解禁数量": "release_shares",
+            "实际解禁数量": "release_shares",  # 优先实际解禁数量
+            "解禁数量": "release_shares",
             "实际解禁市值": "release_market_value",
             "占解禁前流通市值比例": "release_ratio",
             "限售股类型": "share_type",
@@ -79,7 +82,14 @@ class DataNormalizer:
             "股票价格": "price",
             "最新价": "price",
         }
-        result = result.rename(columns={k: v for k, v in _CHINESE_COL_MAP.items() if k in result.columns})
+        # deduplicate: if multiple sources map to same target, keep first
+        _rename = {}
+        _seen_targets = set()
+        for k, v in _CHINESE_COL_MAP.items():
+            if k in result.columns and v not in _seen_targets:
+                _rename[k] = v
+                _seen_targets.add(v)
+        result = result.rename(columns=_rename)
 
         # 1b. 日期列自动重命名（adapter可能返回date但schema用其他名字）
         date_aliases = {"report_date": "report_date", "announce_date": "announce_date", "release_date": "release_date"}

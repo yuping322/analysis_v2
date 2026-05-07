@@ -52,9 +52,55 @@ def load_ohlcv_cached() -> pd.DataFrame:
             df["date"] = pd.to_datetime(df["date"])
             df["symbol"] = sym
             all_ohlcv.append(df)
+
     if not all_ohlcv:
-        raise RuntimeError(f"No cached OHLCV data found in {CACHE_DIR}")
+        logger.warning(f"No cached OHLCV data found in {CACHE_DIR}, attempting to fetch via akshare...")
+        return _fetch_ohlcv_via_akshare()
+
     ohlcv = pd.concat(all_ohlcv, ignore_index=True).set_index(["date", "symbol"]).sort_index()
+    return ohlcv
+
+
+def _fetch_ohlcv_via_akshare() -> pd.DataFrame:
+    """Fallback: fetch OHLCV data via akshare for stocks in signal files"""
+    import akshare as ak
+
+    windows = {"7d": REPO_DIR / "7d", "30d": REPO_DIR / "30d", "90d": REPO_DIR / "90d"}
+    raw_signals = {name: read_repurchase_signals(wdir) for name, wdir in windows.items()}
+
+    all_codes = set()
+    for sigs in raw_signals.values():
+        for df in sigs.values():
+            all_codes.update(df["股票代码"].tolist())
+
+    if not all_codes:
+        raise RuntimeError("No stock codes found in signal files")
+
+    all_codes = [str(c).zfill(6) for c in all_codes]
+    logger.info(f"Fetching OHLCV for {len(all_codes)} stocks via akshare...")
+
+    all_ohlcv = []
+    for i, code in enumerate(all_codes):
+        try:
+            df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date="20250101", end_date="20260507", adjust="qfq")
+            if df is not None and not df.empty:
+                df = df.rename(columns={
+                    "日期": "date", "开盘": "open", "最高": "high", "最低": "low",
+                    "收盘": "close", "成交量": "volume", "成交额": "amount",
+                })
+                df["date"] = pd.to_datetime(df["date"])
+                df["symbol"] = code
+                all_ohlcv.append(df[["date", "symbol", "open", "high", "low", "close", "volume", "amount"]])
+        except Exception as e:
+            logger.debug(f"Failed to fetch {code}: {e}")
+        if (i + 1) % 20 == 0:
+            logger.info(f"  Fetched {i+1}/{len(all_codes)}")
+
+    if not all_ohlcv:
+        raise RuntimeError("Failed to fetch any OHLCV data via akshare")
+
+    ohlcv = pd.concat(all_ohlcv, ignore_index=True).set_index(["date", "symbol"]).sort_index()
+    logger.info(f"Fetched OHLCV: {ohlcv.shape[0]} rows, {ohlcv.index.get_level_values('symbol').nunique()} stocks")
     return ohlcv
 
 

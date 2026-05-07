@@ -1,3 +1,9 @@
+#!/usr/bin/env python3
+"""
+[LEGACY] This script remains as-is for backward compatibility.
+Consider migrating to CLI: analysis-v2 <domain> <subcommand>
+"""
+
 """
 针对性修复 9 个 2026 日期。
 

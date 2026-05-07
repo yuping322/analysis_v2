@@ -123,26 +123,7 @@ def compute_factors(date: str, symbols: List[str], force: bool = False,
         DataSourceContext.set_data_source(base_ds)
     factors_df = result.df.merge(raw_df, on=["date", "symbol"], how="left") if not raw_df.empty else result.df
 
-    # ── 合并已有文件（非 --force 时）：只更新本次计算的列 ────────
-    existing_path = store.get_date_dir(date) / "factors.parquet"
-    if existing_path.exists() and not force:
-        try:
-            old_df = pd.read_parquet(existing_path)
-            merged = old_df.merge(
-                factors_df, on=["date", "symbol"], how="outer", suffixes=("_old", "")
-            )
-            for col in factors_df.columns:
-                if col in ("date", "symbol"):
-                    continue
-                old_col = f"{col}_old"
-                if old_col in merged.columns:
-                    merged[col] = merged[col].fillna(merged[old_col])
-                    merged.drop(columns=[old_col], inplace=True)
-            factors_df = merged
-            logger.info("Merged with existing: %d rows, kept old columns not in current batch", len(factors_df))
-        except Exception as e:
-            logger.warning("Merge failed, overwriting: %s", e)
-
+    # ── 合并已有文件（非 --force 时）：原子 merge + write ───
     meta = {
         "symbol_count": int(factors_df["symbol"].nunique()),
         "factor_count": len([c for c in factors_df.columns if c not in ("date", "symbol") and not c.startswith("raw_")]),
@@ -150,11 +131,21 @@ def compute_factors(date: str, symbols: List[str], force: bool = False,
         "date_has_trading_data": has_data,
         "postprocess": result.postprocess,
     }
-    store.write(date, factors_df, meta)
+    try:
+        factors_df, _ = store.merge_and_write(
+            date, factors_df, meta=meta, force=force,
+            on=["date", "symbol"], preserve_old=["date", "symbol"],
+        )
+    except Exception as e:
+        logger.error("merge_and_write failed: %s", e)
+        return {"status": "error", "date": date, "reason": f"write_failed: {e}"}
+
     return {"status": "success", "date": date, "meta": meta}
 
 
 def main():
+    # Standalone entry point: python -m analysis_v2.factor_compute.runner.
+    # For CLI integration see cli_run() below.
     parser = argparse.ArgumentParser(description="离线因子计算")
     parser.add_argument("--date", type=str, help="日期 YYYY-MM-DD")
     parser.add_argument("--start-date", type=str, help="开始日期")
@@ -214,6 +205,35 @@ def main():
 
         logger.info("Done: total=%d, success=%d", len(all_dates), success)
         return 0
+
+
+def cli_run(args: argparse.Namespace) -> int:
+    """CLI bridge: called by analysis-v2 factor compute subcommand."""
+    data_dir = str(args.data_dir or CACHE_DIR / "market_data")
+    init_data_source(data_dir)
+
+    if args.symbols:
+        symbols = [s.strip() for s in args.symbols.split(",")]
+    else:
+        available = _get_symbols_with_data(data_dir, min_days=args.min_days or 60)
+        symbols = [s["symbol"] for s in available] if available else DEFAULT_SYMBOLS
+
+    hot_update = getattr(args, "hot_update", False)
+
+    if args.date:
+        result = compute_factors(args.date, symbols, force=args.force, data_dir=data_dir, hot_update=hot_update)
+        logger.info("Result: %s", result)
+        return 0 if result["status"] == "success" else 1
+
+    if args.start and args.end:
+        dates = _generate_date_range(args.start, args.end)
+        for date in dates:
+            result = compute_factors(date, symbols, force=args.force, data_dir=data_dir, hot_update=hot_update)
+            logger.info("Result: %s", result)
+        return 0
+
+    logger.error("No date range specified")
+    return 1
 
 
 if __name__ == "__main__":

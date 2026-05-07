@@ -266,11 +266,11 @@ class EastMoneyDataSource(AbstractDataSource):
                     result[s] = pd.DataFrame()
             return result
         now = time.time()
-        if self._circuit_open_until > now:
-            logger.debug("eastmoney circuit breaker open, skip for %.1fs", self._circuit_open_until - now)
-            raise ConnectionError(f"eastmoney circuit breaker open ({self._consecutive_failures} failures)")
+        circuit_open = self._circuit_open_until > now
 
         try:
+            if circuit_open:
+                raise ConnectionError(f"eastmoney circuit breaker open ({self._consecutive_failures} failures)")
             if count is not None and start_date is None and end_date is None:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
                 start_date = self._estimate_start_date(count)
@@ -310,14 +310,8 @@ class EastMoneyDataSource(AbstractDataSource):
                 return df
         except Exception as e:
             _log_api_error(f"get_stock_daily for {symbol}", e)
-            self._consecutive_failures += 1
-            if self._consecutive_failures >= 3:
-                self._circuit_open_until = time.time() + 60.0
-                logger.warning("eastmoney circuit breaker opened for 60s (%d consecutive failures)", self._consecutive_failures)
-            raise
 
-        self._consecutive_failures = 0
-        self._circuit_open_until = 0.0
+        # EastMoney API failed — always try Tencent fallback
         logger.warning("eastmoney daily API failed, falling back to Tencent for %s", symbol)
         cache_key = f"{symbol}:{end_date}:{count}"
         df = self._fetch_daily_from_tencent(symbol, start_date, end_date, count)
@@ -1365,7 +1359,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             if df.empty:
                 return pd.DataFrame()
-            col_map = {"日期": "date", "报告期": "date", "商誉": "goodwill", "商誉减值准备": "goodwill_impairment", "商誉占净资产比例": "goodwill_ratio"}
+            col_map = {"日期": "date", "报告期": "date", "公告日期": "date", "商誉": "goodwill", "商誉减值准备": "goodwill_impairment", "商誉占净资产比例": "goodwill_ratio"}
             df = self._normalize_df_columns(df, col_map)
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")

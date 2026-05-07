@@ -7,6 +7,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+try:
+    from vectorbt.portfolio.enums import SizeType
+except ImportError:
+    SizeType = None
+
 from analysis_v2.backtesting.data_prep import (
     _safe_stat,
     align_data,
@@ -83,12 +88,23 @@ def single_factor_backtest(
     close, factor_wide = align_data(close, factor_wide)
 
     gen = signal_generator or _DEFAULT_SIGNAL_GENERATOR
-    long_entries, short_entries = gen.generate(factor_wide, n_quantiles, direction)
+    sig = gen.generate(factor_wide, n_quantiles, direction)
+    if len(sig) == 4:
+        long_entries, long_exits, short_entries, short_exits = sig
+    elif len(sig) == 2:
+        long_entries, long_exits = sig
+        short_entries, short_exits = None, None
+    else:
+        long_entries = sig[0]
+        long_exits = sig[1] if len(sig) > 1 else None
+        short_entries = sig[2] if len(sig) > 2 else None
+        short_exits = sig[3] if len(sig) > 3 else None
 
     if not long_entries.values.any():
         return _empty_result("no entries generated")
 
-    pf = _build_portfolio(close, long_entries, short_entries, initial_capital, commission, slippage, size)
+    pf = _build_portfolio(close, long_entries, long_exits, short_entries, short_exits,
+                          initial_capital, commission, slippage, size)
 
     equity = pf.value()
     if isinstance(equity, pd.DataFrame):
@@ -165,7 +181,9 @@ def single_factor_backtest(
 def _build_portfolio(
     close: pd.DataFrame,
     long_entries: pd.DataFrame,
+    long_exits: pd.DataFrame | None,
     short_entries: pd.DataFrame | None,
+    short_exits: pd.DataFrame | None,
     initial_capital: float,
     commission: float,
     slippage: float,
@@ -175,20 +193,27 @@ def _build_portfolio(
         return vbt.Portfolio.from_signals(
             close=close,
             entries=long_entries,
+            exits=long_exits,
             short_entries=short_entries,
+            short_exits=short_exits,
+            accumulate=True,
             init_cash=initial_capital,
             fees=commission,
             slippage=slippage,
-            size=size,
+            size=size * 100,
+            size_type=SizeType.Percent,
             freq="D",
         )
     return vbt.Portfolio.from_signals(
         close=close,
         entries=long_entries,
+        exits=long_exits,
+        accumulate=True,
         init_cash=initial_capital,
         fees=commission,
         slippage=slippage,
-        size=size,
+        size=size * 100,
+        size_type=SizeType.Percent,
         freq="D",
     )
 
@@ -203,6 +228,7 @@ def _extract_core_metrics(stats: pd.Series, returns: pd.Series | pd.DataFrame) -
     calmar = _safe_stat(stats, "Calmar Ratio", 0.0)
 
     if total_return != 0.0:
+        total_return = max(total_return, -0.999)
         n_days = max(len(returns.dropna()), 1)
         annual_return = (1 + total_return) ** (252 / n_days) - 1
     else:

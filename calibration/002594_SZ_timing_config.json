@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-05-07T17:15:19.275091",
+    "generated_at": "2026-05-07T17:27:21.611807",
     "symbol": "002594.SZ",
     "training_days": 30,
     "total_events": 1038
@@ -174,6 +174,10 @@
       "mtf_macd": 0.5,
       "mtf_boll": 1.0
     },
+    "anti_signals": [
+      "mtf_ma_cross",
+      "mtf_macd"
+    ],
     "per_signal_min_strength": {
       "mtf_ma_cross": 0.15,
       "mtf_macd": 0.15

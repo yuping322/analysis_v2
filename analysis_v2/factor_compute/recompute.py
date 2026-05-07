@@ -1,0 +1,288 @@
+"""
+并行重算历史因子 — 仅补齐缺失因子列
+"""
+import logging
+import os
+import time
+from datetime import datetime
+import multiprocessing as _mp
+Pool = _mp.get_context("spawn").Pool
+from pathlib import Path
+
+import duckdb
+import pandas as pd
+import warnings
+
+import pyarrow.parquet as pq
+
+from analysis_v2.factor_compute.data import init_data_source
+from analysis_v2.factor_compute.runner import (
+    FACTOR_CACHE_DIR,
+    _get_symbols_with_data,
+    _check_date_has_data,
+)
+from analysis_v2.factor_compute.computer import FactorComputer
+from analysis_v2.core.cache import FactorStore
+from analysis_v2.factors.base import FactorRegistry
+from analysis_v2.factor_compute.raw_formatter import format_raw_data
+from analysis_v2.factor_compute.config import POSTPROCESS
+from analysis_v2.data.session_cache import SessionDataSource
+from analysis_v2.data.abstract_data_source import DataSourceContext
+
+logger = logging.getLogger("recompute")
+
+
+def get_full_factor_set() -> list[str]:
+    factors = []
+    for f in FactorRegistry.list_factors():
+        try:
+            inst = FactorRegistry.get(f)
+            if inst is not None and inst.category != "intraday":
+                factors.append(f)
+        except ValueError:
+            continue
+    return factors
+
+
+def get_existing_columns(date: str) -> set:
+    date_dir = FACTOR_CACHE_DIR / date[:4] / date
+    parquet_file = date_dir / "factors.parquet"
+    if not parquet_file.exists():
+        return set()
+    try:
+        schema = pq.read_schema(str(parquet_file))
+        return set(schema.names) - {"date", "symbol"}
+    except Exception:
+        return set()
+
+
+def compute_date_factors(args: tuple) -> dict:
+    date, symbols, all_factors, force = args
+    t0 = time.time()
+
+    store = FactorStore(FACTOR_CACHE_DIR)
+
+    existing = get_existing_columns(date) if not force else set()
+    needed = [f for f in all_factors if f not in existing]
+
+    if not needed:
+        return {"date": date, "status": "skip", "n_factors": len(existing),
+                "time": 0}
+
+    try:
+        base_ds = init_data_source("data_cache/market_data")
+        session = SessionDataSource(base_ds, symbols, end_date=date)
+        DataSourceContext.set_data_source(session)
+
+        try:
+            computer = FactorComputer(factor_names=needed, postprocess=POSTPROCESS)
+            result = computer.compute(date, symbols)
+        finally:
+            DataSourceContext.set_data_source(base_ds)
+
+        if result.df.empty:
+            logger.warning("[%s] No factors computed", date)
+            return {"date": date, "status": "error", "time": time.time()-t0,
+                    "reason": "no_factors"}
+
+        raw_df = format_raw_data(date, symbols)
+        if not raw_df.empty:
+            combined = result.df.merge(raw_df, on=["date", "symbol"], how="left")
+        else:
+            combined = result.df
+
+        meta = {
+            "symbol_count": int(combined["symbol"].nunique()),
+            "factor_count": len([c for c in combined.columns
+                                 if c not in ("date", "symbol") and not c.startswith("raw_")]),
+            "date_has_trading_data": _check_date_has_data("data_cache/market_data", date),
+            "postprocess": result.postprocess,
+            "recomputed_at": datetime.now().isoformat(),
+            "recomputed_factors": list(needed),
+        }
+
+        try:
+            combined, _ = store.merge_and_write(
+                date, combined, meta=meta, force=force,
+                on=["date", "symbol"], preserve_old=["date", "symbol"],
+            )
+        except Exception as e:
+            logger.error("[%s] merge_and_write failed: %s", date, e)
+            return {"date": date, "status": "error", "time": time.time()-t0,
+                    "reason": f"write_failed: {e}"}
+
+        elapsed = time.time() - t0
+        n_new = len(needed)
+        n_total = meta["factor_count"]
+        return {"date": date, "status": "success", "n_new": n_new,
+                "n_total": n_total, "time": elapsed,
+                "n_symbols": int(combined["symbol"].nunique())}
+
+    except Exception as e:
+        elapsed = time.time() - t0
+        logger.error("[%s] Failed: %s", date, e)
+        return {"date": date, "status": "error", "time": elapsed, "error": str(e)}
+
+
+def _log_progress(done: int, total: int, result: dict, t_start: float):
+    elapsed = time.time() - t_start
+    rate = done / elapsed if elapsed > 0 else 0
+    eta = (total - done) / rate if rate > 0 else 0
+
+    status_icon = {"success": "OK", "skip": "--", "error": "EE"}.get(
+        result["status"], "??")
+    detail = ""
+    if result["status"] == "success":
+        detail = f"new={result.get('n_new', 0)} total={result.get('n_total', 0)} sym={result.get('n_symbols', 0)}"
+    elif result["status"] == "skip":
+        detail = f"{result.get('n_factors', 0)} factors"
+    elif result["status"] == "error":
+        detail = str(result.get("error", ""))[:60]
+
+    logger.info(
+        "[%3d/%d] %s %s | %s | %.0fs | %.1f/min ETA=%.0fmin",
+        done, total, result["date"], status_icon,
+        detail, result.get("time", 0), rate * 60, eta / 60,
+    )
+
+
+def _print_summary(results: list, total: int, t_start: float):
+    t_total = time.time() - t_start
+    n_success = sum(1 for r in results if r["status"] == "success")
+    n_skip = sum(1 for r in results if r["status"] == "skip")
+    n_error = sum(1 for r in results if r["status"] == "error")
+
+    new_factors = sum(r.get("n_new", 0) for r in results)
+    total_time = sum(r.get("time", 0) for r in results)
+
+    logger.info("=" * 60)
+    logger.info("SUMMARY: %d total | %d success | %d skip | %d error",
+                 total, n_success, n_skip, n_error)
+    logger.info("New factor-dates computed: %d", new_factors)
+    logger.info("Wall time: %.0fs (%.1f min)", t_total, t_total / 60)
+    logger.info("CPU time: %.0fs (%.1f min)", total_time, total_time / 60)
+    logger.info("=" * 60)
+
+
+def run_recompute(
+    start_date: str = "2022-06-01",
+    end_date: str = "2026-05-04",
+    workers: int = 4,
+    force: bool = False,
+    min_days: int = 300,
+    symbols: list[str] | None = None,
+    limit_dates: int = 0,
+    skip_alpha: bool = False,
+    max_symbols: int = 0,
+) -> dict:
+    os.environ["TQDM_DISABLE"] = "1"
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    logging.getLogger("duckdb").setLevel(logging.WARNING)
+    logging.getLogger("analysis_v2").setLevel(logging.WARNING)
+    logging.getLogger("py_mini_racer").setLevel(logging.ERROR)
+    warnings.filterwarnings("ignore", category=UserWarning)
+    warnings.filterwarnings("ignore", category=DeprecationWarning)
+
+    logger.info("=" * 60)
+    logger.info("Factor Recompute: %s ~ %s", start_date, end_date)
+    logger.info("Workers: %d, Force: %s", workers, force)
+    logger.info("=" * 60)
+
+    # 1. 数据源 + 因子列表
+    init_data_source("data_cache/market_data")
+    all_factors = get_full_factor_set()
+    if skip_alpha:
+        all_factors = [f for f in all_factors if not f.startswith("alpha")]
+        logger.info("Core factor set (no alpha): %d factors", len(all_factors))
+    else:
+        logger.info("Full factor set: %d factors", len(all_factors))
+
+    # 2. 股票池
+    if symbols:
+        sym_list = symbols
+    else:
+        syms = _get_symbols_with_data("data_cache/market_data",
+                                      min_days=min_days)
+        sym_list = [s["symbol"] for s in syms]
+    if max_symbols > 0 and len(sym_list) > max_symbols:
+        sym_list = sym_list[:max_symbols]
+    logger.info("Symbol universe: %d stocks", len(sym_list))
+
+    # 3. 日期范围
+    _con = duckdb.connect()
+    _result = _con.execute(
+        "SELECT DISTINCT date::VARCHAR FROM 'data_cache/market_data/daily/stock_daily/**/*.parquet' "
+        "WHERE date >= ? AND date <= ? ORDER BY date",
+        [start_date, end_date]
+    ).fetchall()
+    _con.close()
+    valid_dates = [r[0] for r in _result]
+
+    if limit_dates > 0:
+        valid_dates = valid_dates[:limit_dates]
+
+    logger.info("Trading dates: %d", len(valid_dates))
+
+    # 4. 筛选需要处理的日期
+    if not force:
+        todo = []
+        for d in valid_dates:
+            existing = get_existing_columns(d)
+            missing = len(all_factors) - len(existing)
+            if missing > 0 or len(existing) == 0:
+                todo.append(d)
+        logger.info("Dates needing recompute: %d / %d",
+                     len(todo), len(valid_dates))
+    else:
+        todo = valid_dates
+        logger.info("Force: processing all %d dates", len(todo))
+
+    if not todo:
+        logger.info("ALL DATES COMPLETE!")
+        return {
+            "total": 0, "success": 0, "skip": 0, "error": 0,
+            "new_factor_dates": 0, "wall_time": 0, "cpu_time": 0,
+        }
+
+    # 5. 并行处理
+    work_args = [(d, sym_list, all_factors, force) for d in todo]
+    total = len(work_args)
+    t_start = time.time()
+    results = []
+
+    if workers > 1:
+        with Pool(processes=workers) as pool:
+            for i, result in enumerate(pool.imap_unordered(
+                    compute_date_factors, work_args, 1)):
+                results.append(result)
+                _log_progress(i + 1, total, result, t_start)
+    else:
+        for i, w in enumerate(work_args):
+            result = compute_date_factors(w)
+            results.append(result)
+            _log_progress(i + 1, total, result, t_start)
+
+    # 6. 汇总
+    _print_summary(results, total, t_start)
+
+    t_total = time.time() - t_start
+    n_success = sum(1 for r in results if r["status"] == "success")
+    n_skip = sum(1 for r in results if r["status"] == "skip")
+    n_error = sum(1 for r in results if r["status"] == "error")
+    new_factors = sum(r.get("n_new", 0) for r in results)
+    cpu_time = sum(r.get("time", 0) for r in results)
+
+    return {
+        "total": total,
+        "success": n_success,
+        "skip": n_skip,
+        "error": n_error,
+        "new_factor_dates": new_factors,
+        "wall_time": t_total,
+        "cpu_time": cpu_time,
+    }

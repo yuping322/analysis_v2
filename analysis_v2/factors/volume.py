@@ -26,7 +26,8 @@ class VOL5Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['volume'], 5)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ma(series, 5)
         return _trim_result(result, count)
 
 
@@ -42,7 +43,8 @@ class VOL10Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['volume'], 10)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ma(series, 10)
         return _trim_result(result, count)
 
 
@@ -58,7 +60,8 @@ class VOL20Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['volume'], 20)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ma(series, 20)
         return _trim_result(result, count)
 
 
@@ -74,7 +77,8 @@ class VOL60Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['volume'], 60)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ma(series, 60)
         return _trim_result(result, count)
 
 
@@ -90,7 +94,8 @@ class VOL120Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['volume'], 120)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ma(series, 120)
         return _trim_result(result, count)
 
 
@@ -107,7 +112,8 @@ class VOL240Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['volume'], 240)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ma(series, 240)
         return _trim_result(result, count)
 
 
@@ -123,8 +129,9 @@ class DAVOL5Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        vol_ma_long = ma(df['volume'], 120).replace(0, np.nan)
-        result = ma(df['volume'], 5) / vol_ma_long
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        vol_ma_long = ma(series, 120).replace(0, np.nan)
+        result = ma(series, 5) / vol_ma_long
         return _trim_result(result, count)
 
 
@@ -140,8 +147,9 @@ class DAVOL10Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        vol_ma_long = ma(df['volume'], 120).replace(0, np.nan)
-        result = ma(df['volume'], 10) / vol_ma_long
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        vol_ma_long = ma(series, 120).replace(0, np.nan)
+        result = ma(series, 10) / vol_ma_long
         return _trim_result(result, count)
 
 
@@ -157,8 +165,9 @@ class DAVOL20Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        vol_ma_long = ma(df['volume'], 120).replace(0, np.nan)
-        result = ma(df['volume'], 20) / vol_ma_long
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        vol_ma_long = ma(series, 120).replace(0, np.nan)
+        result = ma(series, 20) / vol_ma_long
         return _trim_result(result, count)
 
 

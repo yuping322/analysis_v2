@@ -35,13 +35,24 @@ _BUILTIN_NAMES: set[str] = {
     "len", "range", "abs", "min", "max", "sum", "any", "all", "round", "pow",
 }
 
+
+def _get_expression_func(name: str) -> Any | None:
+    """Look up an expression function by name (uppercase)."""
+    return ExpressionFactor._expression_funcs.get(name.upper())
+
+
 _EXTRA_BUILTINS: dict[str, Any] = {
-    # Safe versions matching GA's behavior: handle negative & zero inputs
     "log": lambda x: np.log(np.abs(x).replace(0, np.nan).clip(lower=1e-12)),
     "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
     "abs": np.abs,
     "exp": np.exp,
     "sign": np.sign,
+    # GA rolling operator aliases (lowercase → uppercase expression funcs)
+    "sma": lambda s, w=None: _get_expression_func("SMA")(s, w or 20),
+    "ema": lambda s, w=None: _get_expression_func("EMA")(s, w or 20),
+    "std": lambda s, w=None: _get_expression_func("STD")(s, w or 20),
+    "rank": lambda x: x.rank(pct=True),
+    "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
 }
 
 # ── Derived-column pattern resolution ────────────────────────────────────
@@ -57,6 +68,7 @@ _ROLLING_MAP: dict[str, str] = {
 }
 
 _DERIVED_RE = re.compile(r"^(.+)_([a-z]+)_(\d+)$")
+_INDICATOR_RE = re.compile(r"^([a-z]+)_(\d+)$")
 
 
 def _try_derive_from_df(name: str, df: pd.DataFrame) -> pd.Series | None:
@@ -68,7 +80,7 @@ def _try_derive_from_df(name: str, df: pd.DataFrame) -> pd.Series | None:
     expr_func_name = _ROLLING_MAP.get(func_key)
     if expr_func_name is None:
         return None
-    expr_func = ExpressionFactor._expression_funcs.get(expr_func_name)
+    expr_func = _get_expression_func(expr_func_name)
     if expr_func is None or base not in df.columns:
         return None
     try:
@@ -76,6 +88,43 @@ def _try_derive_from_df(name: str, df: pd.DataFrame) -> pd.Series | None:
         return r if isinstance(r, pd.Series) else None
     except Exception:
         return None
+
+
+def _try_derive_indicator(name: str, df: pd.DataFrame) -> pd.Series | None:
+    """Pattern ``{indicator}_{window}`` → e.g. ``cci_160`` → CCI(high,low,close,160).
+
+    Tries ``INDICATOR(close, window)`` first; if that fails (wrong arity),
+    tries ``INDICATOR(high, low, close, window)``.
+    """
+    m = _INDICATOR_RE.match(name)
+    if not m:
+        return None
+    base, win_str = m.groups()
+    window = int(win_str)
+    func = _get_expression_func(base)
+    if func is None:
+        return None
+
+    all_cols = {"open": df["open"], "high": df["high"], "low": df["low"],
+                "close": df["close"], "volume": df["volume"]}
+
+    # Try single-arg signature first: INDICATOR(close, window)
+    try:
+        r = func(df["close"], window)
+        if isinstance(r, pd.Series):
+            return r
+    except (TypeError, Exception):
+        pass
+
+    # Try multi-arg signature: INDICATOR(high, low, close, window)
+    try:
+        r = func(df["high"], df["low"], df["close"], window)
+        if isinstance(r, pd.Series):
+            return r
+    except (TypeError, Exception):
+        pass
+
+    return None
 
 
 # ── Variable extraction ──────────────────────────────────────────────────
@@ -112,6 +161,50 @@ def resolve_dependencies(expression: str) -> list[str]:
     return sorted(deps)
 
 
+def register_missing_dependency(name: str) -> bool:
+    """Try to auto-register a dependency as an ExpressionFactor.
+
+    Supports patterns like ``cci_160`` → ``CCI(high, low, close, 160)``.
+    Returns True if registration succeeded.
+    """
+    m = _INDICATOR_RE.match(name)
+    if not m:
+        return False
+    base, win_str = m.groups()
+    window = int(win_str)
+    func_name = base.upper()
+    func = _get_expression_func(func_name)
+    if func is None:
+        return False
+
+    # Determine expression string by arity hints
+    import inspect
+    try:
+        sig = inspect.signature(func)
+        n_params = sum(1 for p in sig.parameters.values()
+                       if p.default is inspect.Parameter.empty)
+        if n_params >= 3:
+            # Multi-arg: high, low, close, window
+            expr = f"{func_name}(high, low, close, {window})"
+        else:
+            expr = f"{func_name}(close, {window})"
+    except (ValueError, Exception):
+        expr = f"{func_name}(close, {window})"
+
+    try:
+        FactorRegistry.register_expression(
+            name=name,
+            expression=expr,
+            description=f"Auto-registered for champion dependency",
+            category="technical",
+        )
+        logger.info("Auto-registered dependency '%s' → %s", name, expr)
+        return True
+    except Exception as exc:
+        logger.debug("Failed to auto-register '%s': %s", name, exc)
+        return False
+
+
 # ── CompoundExpressionFactor ─────────────────────────────────────────────
 
 
@@ -123,12 +216,16 @@ class CompoundExpressionFactor(ExpressionFactor):
     2. DataFrame columns beyond OHLCV (e.g. ``amount``)
     3. Derived columns via pattern matching (e.g. ``amount_ma_5`` → SMA(amount,5))
     4. Factor sub-columns (e.g. ``kdj_k`` → kdj factor → output column)
+    5. GA rolling operator aliases (``sma``, ``ema``, ``std``, ``rank``, ``zscore``)
+    6. Indicator+window patterns (e.g. ``cci_160`` → CCI(high,low,close,160))
 
     Example expressions::
 
         market_cap / amount_ma_5           # factor + derived column
         log(bias_10) / amount_ma_5         # numpy func + factor + derived
         kdj_k - bias_10                    # sub-column + factor
+        sma(volatility_200, 20)            # GA rolling op + indicator pattern
+        abs(cci_160)                       # builtin + indicator pattern
         close / close.shift(20) - 1        # standard expression (no deps)
     """
 
@@ -154,18 +251,13 @@ class CompoundExpressionFactor(ExpressionFactor):
         builtins = _all_builtins()
         all_vars = extract_variable_names(expression)
 
-        self._known_refs: list[str] = [v for v in all_vars if v in builtins]
         self._derived_refs: list[str] = []
         self._subcol_candidates: dict[str, list[str]] = {}
 
         for v in all_vars:
             if v in builtins or v in self.dependencies:
                 continue
-            # 1. Check if it looks like a derived column (e.g. amount_ma_5)
-            if _DERIVED_RE.match(v):
-                self._derived_refs.append(v)
-                continue
-            # 2. Check if it could be a sub-column of a registered factor
+            # Check if it could be a sub-column of a registered factor
             candidates: list[str] = []
             for fname in FactorRegistry.list_factors():
                 if v.startswith(fname + "_") and len(v) > len(fname) + 1:
@@ -194,10 +286,8 @@ class CompoundExpressionFactor(ExpressionFactor):
 
         try:
             tree = ast.parse(self.expression, mode="eval")
-        except SyntaxError as e:
-            raise ValueError(
-                f"Expression syntax error: {self.expression}, error: {e}",
-            )
+        except SyntaxError:
+            return pd.Series(dtype=float)
 
         self._validate_ast(tree)
         code = compile(tree, "<expression>", "eval")
@@ -207,17 +297,17 @@ class CompoundExpressionFactor(ExpressionFactor):
         try:
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
                 result = eval(code, restricted_globals, context)
-        except NameError as e:
-            logger.error(
-                "CompoundExpression '%s': unknown variable: %s",
-                self.name, e,
+        except (NameError, KeyError, TypeError, ZeroDivisionError) as e:
+            logger.debug(
+                "CompoundExpression '%s' eval failed (%s): %s",
+                self.name, type(e).__name__, e,
             )
-            raise
+            return pd.Series(dtype=float)
         except Exception as e:
             logger.error(
-                "CompoundExpression '%s' eval failed: %s", self.name, e,
+                "CompoundExpression '%s' unexpected error: %s", self.name, e,
             )
-            raise
+            return pd.Series(dtype=float)
 
         if isinstance(result, pd.DataFrame):
             result = result.iloc[:, 0]
@@ -241,7 +331,7 @@ class CompoundExpressionFactor(ExpressionFactor):
     ) -> dict[str, Any]:
         context = super()._build_context(df)
 
-        # 1. Extra numpy builtins
+        # 1. Extra builtins (safe numpy funcs, GA rolling operators, etc.)
         for name, func in _EXTRA_BUILTINS.items():
             if name not in context:
                 context[name] = func
@@ -278,12 +368,18 @@ class CompoundExpressionFactor(ExpressionFactor):
         for ref in self._derived_refs:
             if ref in context:
                 continue
-            resolved = _try_derive_from_df(ref, df)
+            resolved = None
+            # Try: {base}_{func}_{window} (e.g. amount_ma_5)
+            if resolved is None:
+                resolved = _try_derive_from_df(ref, df)
+            # Try: {indicator}_{window} (e.g. cci_160)
+            if resolved is None:
+                resolved = _try_derive_indicator(ref, df)
             if resolved is not None:
                 context[ref] = resolved
             else:
                 logger.debug(
-                    "CompoundExpression '%s': cannot derive '%s', leaving NaN",
+                    "CompoundExpression '%s': cannot resolve '%s', leaving NaN",
                     self.name, ref,
                 )
 

@@ -1,0 +1,407 @@
+"""Factor domain — factor computation, evaluation, expression, validation, stability."""
+
+import argparse
+import json
+import logging
+
+import pandas as pd
+
+from analysis_v2.core.config import DEFAULT_COUNT
+
+from ._utils import _to_human, _to_json, _display_width, _print_table, get_cache_status, \
+    list_available_factors, list_categories, read_cached_factors, read_cached_range, \
+    read_factors_by_api, read_single_factor
+
+logger = logging.getLogger(__name__)
+
+
+# ═══ Factor Pool (P0) ═══════════════════════════════════════
+
+def _cmd_pool(args: argparse.Namespace) -> int:
+    """Vectorized compute 90+ factors + IC evaluation."""
+    try:
+        from analysis_v2.factor_compute.pool import run_factor_pool
+        result = run_factor_pool(args.cache_dir, args.start, args.end, args.min_dates, args.min_stocks)
+        print(f"\nFactor pool done: {len(result)} factors evaluated")
+        print(f"  Positive IC_IR: {(result.ic_ir > 0).sum()}")
+        print(f"  |IC_IR|>0.05:   {(result.ic_ir.abs() > 0.05).sum()}")
+        return 0
+    except ImportError as e:
+        print(f"Error: factor_compute.pool module not available: {e}")
+        return 1
+    except Exception as e:
+        logger.error("Factor pool failed: %s", e)
+        print(f"Error: {e}")
+        return 1
+
+
+def _cmd_composite(args: argparse.Namespace) -> int:
+    """Cluster factors + brute-force composite enumeration."""
+    try:
+        from analysis_v2.evaluation.composite import run_composite_research
+        run_composite_research(args.cache_dir, args.start, args.end,
+                               args.icir_threshold, args.corr_threshold)
+        print("\nComposite research complete.")
+        return 0
+    except ImportError as e:
+        print(f"Error: evaluation.composite module not available: {e}")
+        return 1
+    except Exception as e:
+        logger.error("Composite research failed: %s", e)
+        print(f"Error: {e}")
+        return 1
+
+
+def _cmd_recompute(args: argparse.Namespace) -> int:
+    """Incremental recomputation of missing factor columns."""
+    try:
+        from analysis_v2.factor_compute.recompute import run_recompute
+        result = run_recompute(
+            start_date=args.start_date, end_date=args.end_date,
+            workers=args.workers, force=args.force, min_days=args.min_days,
+            symbols=args.symbols, limit_dates=args.limit_dates,
+            skip_alpha=args.skip_alpha, max_symbols=args.max_symbols,
+        )
+        print(f"Recompute done: {result.get('success', 0)} dates ok, {result.get('error', 0)} errors")
+        return 0
+    except ImportError as e:
+        print(f"Error: factor_compute.recompute module not available: {e}")
+        return 1
+    except Exception as e:
+        logger.error("Recompute failed: %s", e)
+        print(f"Error: {e}")
+        return 1
+
+
+# ═══ Factor List ════════════════════════════════════════════
+
+def _cmd_list(args: argparse.Namespace) -> int:
+    try:
+        if args.categories:
+            cats = list_categories()
+            if args.json:
+                from analysis_v2.factors import FactorRegistry
+                out = [{"category": c, "count": len(FactorRegistry.list_factors(category=c))} for c in cats]
+                print(json.dumps(out, indent=2, ensure_ascii=False))
+            else:
+                print(f"\nFactor categories ({len(cats)}):")
+                for c in cats:
+                    from analysis_v2.factors import FactorRegistry
+                    n = len(FactorRegistry.list_factors(category=c))
+                    print(f"  {c}{' ' * max(0, max(_display_width(c) for c in cats) - _display_width(c))}  {n} factors")
+            return 0
+        df = list_available_factors(category=args.category)
+        if df.empty: print("No factors found"); return 0
+        if args.json: print(df.to_json(orient="records", indent=2, force_ascii=False))
+        else: print(f"\nAvailable factors ({len(df)}):"); _print_table(df[["factor", "factor_intro", "category"]])
+        return 0
+    except ImportError as e:
+        print(f"Error: factor listing module not available: {e}")
+        return 1
+    except Exception as e:
+        print(f"Error: {e}")
+        return 1
+
+
+# ═══ Cache ══════════════════════════════════════════════════
+
+def _cmd_cache(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.core.cache import FactorStore
+        from analysis_v2.core.config import FACTOR_CACHE_DIR
+
+        if args.status or (not args.date and not args.start and not args.end):
+            df = get_cache_status(date=args.date)
+            if df.empty: print("No cached data"); return 0
+            if args.json:
+                out = {"cache_dir": str(FACTOR_CACHE_DIR), "total_dates": len(df),
+                       "total_symbols": int(df["symbols"].sum()), "dates": df.to_dict(orient="records")}
+                print(json.dumps(out, indent=2))
+            else:
+                print(f"\nCache: {FACTOR_CACHE_DIR}  Dates: {len(df)}  Range: {df.iloc[0]['date']} ~ {df.iloc[-1]['date']}")
+                _print_table(df)
+            return 0
+
+        symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
+        factors = [f.strip() for f in args.factors.split(",")] if args.factors else None
+        result = read_cached_factors(args.date, symbols=symbols, factors=factors) if args.date \
+            else read_cached_range(args.start, args.end, symbols=symbols) if args.start and args.end \
+            else (print("Error: specify --date or --start + --end"), 1)
+        if isinstance(result, int): return result
+        if args.json: print(_to_json(result))
+        else: _to_human(result, "Cached Factors")
+        return 0
+    except ImportError as e:
+        print(f"Error: cache module not available: {e}")
+        return 1
+    except Exception as e:
+        print(f"Error: {e}")
+        return 1
+
+
+# ═══ FactorAPI ══════════════════════════════════════════════
+
+def _cmd_api(args: argparse.Namespace) -> int:
+    symbols = [s.strip() for s in args.symbols.split(",")]
+    factors = [f.strip() for f in args.factors.split(",")]
+    if not symbols or not factors: print("Error: --symbols and --factors required"); return 1
+    result = read_factors_by_api(securities=symbols, factors=factors, start_date=args.start,
+                                  end_date=args.end, count=args.count if not args.start else None,
+                                  winsorize=args.winsorize, standardize=args.standardize)
+    if args.json: print(_to_json(result))
+    else: _to_human(result, "FactorAPI Result")
+    return 0
+
+
+def _cmd_series(args: argparse.Namespace) -> int:
+    result = read_single_factor(args.name, args.symbol, args.end, args.count)
+    if args.json: print(_to_json(result))
+    else: _to_human(result, f"Series: {args.name} @ {args.symbol}")
+    return 0
+
+
+# ═══ Factor Compute ════════════════════════════════════════
+
+def _cmd_compute(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.factor_compute.runner import compute_factors, _get_symbols_with_data, _generate_date_range
+        from analysis_v2.factor_compute.data import init_data_source
+        from analysis_v2.core.config import CACHE_DIR
+
+        data_dir = str(args.data_dir or CACHE_DIR / "market_data")
+        init_data_source(data_dir)
+        if args.symbols: symbols = [s.strip() for s in args.symbols.split(",")]
+        else:
+            available = _get_symbols_with_data(data_dir, min_days=args.min_days or 60)
+            symbols = [s["symbol"] for s in available] if available else []
+        if not symbols: logger.error("No symbols"); return 1
+
+        if args.date:
+            result = compute_factors(args.date, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update)
+            logger.info("Result: %s", result); return 0 if result["status"] == "success" else 1
+        elif args.start and args.end:
+            success = 0
+            for date in _generate_date_range(args.start, args.end):
+                result = compute_factors(date, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update)
+                if result["status"] == "success": success += 1
+            logger.info("Done: total OK, success=%d", success)
+            return 0 if success > 0 else 1
+        print("Error: specify --date or --start + --end"); return 1
+    except ImportError as e:
+        print(f"Error: factor_compute module not available: {e}")
+        return 1
+    except Exception as e:
+        logger.error("Factor compute failed: %s", e)
+        print(f"Error: {e}")
+        return 1
+
+
+# ═══ Evaluate ═══════════════════════════════════════════════
+
+def _cmd_evaluate(args: argparse.Namespace) -> int:
+    if args.factors: args.factors = [f.strip() for f in args.factors.split(",")]
+    if args.periods: args.periods = [int(p.strip()) for p in args.periods.split(",")]
+    if args.workers == 0: args.workers = "auto"
+    from analysis_v2.evaluation.cli.cmd_evaluate import cmd_evaluate
+    return cmd_evaluate(args)
+
+
+# ═══ Expression ═════════════════════════════════════════════
+
+def _cmd_expr(args: argparse.Namespace) -> int:
+    from analysis_v2.factors.expression import validate_formula, compile_formula, compute_formula, get_available_functions
+
+    if args.action == "compile":
+        if not args.formula: print("Error: formula required"); return 1
+        valid, errors, _ = validate_formula(args.formula)
+        if not valid: print(f"Errors: {errors}"); return 1
+        ast = compile_formula(args.formula)
+        print(f"OK: {ast}"); return 0
+    elif args.action == "compute":
+        if not args.formula or not args.symbol: print("Error: --formula and --symbol required"); return 1
+        from analysis_v2.data import _ensure_initialized, get_stock_daily
+        _ensure_initialized()
+        ohlcv = get_stock_daily(args.symbol, end_date=args.end, count=args.count)
+        if ohlcv is None or ohlcv.empty:
+            print(f"No OHLCV data for {args.symbol}")
+            return 1
+        result = compute_formula(args.formula, ohlcv)
+        if args.json: print(_to_json(result))
+        else: _to_human(result, f"Expr: {args.formula}")
+        return 0
+    elif args.action == "functions":
+        funcs = get_available_functions()
+        print(f"\nFunctions ({len(funcs)}):")
+        for name in sorted(funcs): print(f"  {name}")
+        return 0
+    print("Use: compile, compute, functions"); return 1
+
+
+# ═══ Validate ═══════════════════════════════════════════════
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    if args.stability:
+        try:
+            from analysis_v2.factor_compute.validation.stability_audit import run_stability_audit
+            print(run_stability_audit()); return 0
+        except ImportError:
+            print("Warning: stability audit module not available. Skipping.")
+            return 1
+    if args.api:
+        try:
+            from analysis_v2.factor_compute.validation.api_audit import run_api_audit
+            print(run_api_audit()); return 0
+        except ImportError:
+            print("Warning: API audit module not available. Skipping.")
+            return 1
+    try:
+        from analysis_v2.factor_compute.validation.factor_validator import run_validation
+        report = run_validation(random_count=args.random or 20, date_count=args.dates or 3)
+        if args.json: print(json.dumps(report, indent=2))
+        else: print(report)
+    except ImportError:
+        print("Warning: factor validation module not available.")
+        print("  Try: analysis-v2 factor list  (to verify factor registry)")
+        print("  Try: analysis-v2 factor series --name ma_5 --symbol 000001.SZ  (to test single factor)")
+        return 1
+    return 0
+
+
+# ═══ Stability ══════════════════════════════════════════════
+
+def _cmd_stability(args: argparse.Namespace) -> int:
+    """Multi-year rolling IC_IR stability analysis."""
+    try:
+        from analysis_v2.evaluation.ic_stability import run_ic_stability_analysis
+        result = run_ic_stability_analysis()
+        print(f"IC stability analysis done: {len(result.get('ensemble', result))} candidates")
+        return 0
+    except ImportError as e:
+        print(f"Error: ic_stability module not available: {e}")
+        return 1
+    except Exception as e:
+        logger.error("IC stability analysis failed: %s", e)
+        print(f"Error: {e}")
+        return 1
+
+
+# ═══ Register ═══════════════════════════════════════════════
+
+def register(subparsers: argparse._SubParsersAction) -> None:
+    p = subparsers.add_parser("factor", help="因子计算：因子池/评估/表达式/校验/稳定性")
+    p.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p.add_argument("--verbose", action="store_true", help="详细日志")
+    sub = p.add_subparsers(dest="action", required=True)
+
+    # ── P0: pool ──
+    pp = sub.add_parser("pool", help="因子池：向量化算90+因子+IC评估")
+    pp.add_argument("--cache-dir", default="data_cache")
+    pp.add_argument("--start", default="2025-05-01")
+    pp.add_argument("--end", default="2026-04-30")
+    pp.add_argument("--min-dates", type=int, default=20)
+    pp.add_argument("--min-stocks", type=int, default=50)
+    pp.set_defaults(handler=_cmd_pool)
+
+    # ── P0: composite ──
+    pc = sub.add_parser("composite", help="因子组合：聚类去重+枚举寻优")
+    pc.add_argument("--cache-dir", default="data_cache")
+    pc.add_argument("--start", default="2025-05-01")
+    pc.add_argument("--end", default="2026-04-30")
+    pc.add_argument("--icir-threshold", type=float, default=0.1)
+    pc.add_argument("--corr-threshold", type=float, default=0.5)
+    pc.add_argument("--max-factors", type=int, default=30)
+    pc.set_defaults(handler=_cmd_composite)
+
+    # ── P0: recompute ──
+    prc = sub.add_parser("recompute", help="增量补算缺失因子列")
+    prc.add_argument("--start-date", default="2022-06-01")
+    prc.add_argument("--end-date", default="2026-05-04")
+    prc.add_argument("--workers", type=int, default=4)
+    prc.add_argument("--force", action="store_true")
+    prc.add_argument("--min-days", type=int, default=300)
+    prc.add_argument("--symbols", nargs="*")
+    prc.add_argument("--limit-dates", type=int, default=0)
+    prc.add_argument("--skip-alpha", action="store_true")
+    prc.add_argument("--max-symbols", type=int, default=0)
+    prc.set_defaults(handler=_cmd_recompute)
+
+    # ── list ──
+    pl = sub.add_parser("list", help="列出因子")
+    pl.add_argument("--categories", action="store_true")
+    pl.add_argument("--category", type=str)
+    pl.set_defaults(handler=_cmd_list)
+
+    # ── cache ──
+    pch = sub.add_parser("cache", help="查看缓存因子")
+    pch.add_argument("--date", type=str)
+    pch.add_argument("--start", type=str)
+    pch.add_argument("--end", type=str)
+    pch.add_argument("--symbols", type=str)
+    pch.add_argument("--factors", type=str)
+    pch.add_argument("--status", action="store_true")
+    pch.set_defaults(handler=_cmd_cache)
+
+    # ── api ──
+    pa = sub.add_parser("api", help="FactorAPI实时查询")
+    pa.add_argument("--symbols", type=str, required=True)
+    pa.add_argument("--factors", type=str, required=True)
+    pa.add_argument("--start", type=str)
+    pa.add_argument("--end", type=str)
+    pa.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    pa.add_argument("--winsorize", action="store_true")
+    pa.add_argument("--standardize", action="store_true")
+    pa.set_defaults(handler=_cmd_api)
+
+    # ── series ──
+    ps = sub.add_parser("series", help="单因子时序")
+    ps.add_argument("--name", type=str, required=True)
+    ps.add_argument("--symbol", type=str, required=True)
+    ps.add_argument("--end", type=str)
+    ps.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    ps.set_defaults(handler=_cmd_series)
+
+    # ── compute ──
+    pco = sub.add_parser("compute", help="离线批量算因子")
+    pco.add_argument("--date", type=str)
+    pco.add_argument("--start", type=str)
+    pco.add_argument("--end", type=str)
+    pco.add_argument("--symbols", type=str)
+    pco.add_argument("--data-dir", type=str)
+    pco.add_argument("--min-days", type=int, default=60)
+    pco.add_argument("--force", action="store_true")
+    pco.add_argument("--hot-update", action="store_true")
+    pco.set_defaults(handler=_cmd_compute)
+
+    # ── evaluate ──
+    pe = sub.add_parser("evaluate", help="因子评估打分")
+    pe.add_argument("--factors", type=str)
+    pe.add_argument("--periods", type=str)
+    pe.add_argument("--workers", type=int, default=0)
+    pe.add_argument("--output", type=str, choices=["csv", "json", "html", "all"], default="csv")
+    pe.add_argument("--start", type=str)
+    pe.add_argument("--end", type=str)
+    pe.add_argument("--quick", action="store_true")
+    pe.add_argument("--top", type=int)
+    pe.add_argument("--config", type=str)
+    pe.set_defaults(handler=_cmd_evaluate)
+
+    # ── expr ──
+    px = sub.add_parser("expr", help="表达式引擎")
+    px.add_argument("action", choices=["compile", "compute", "functions"])
+    px.add_argument("formula", type=str, nargs="?", default=None, help="公式表达式")
+    px.add_argument("--symbol", type=str)
+    px.add_argument("--end", type=str)
+    px.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    px.set_defaults(handler=_cmd_expr)
+
+    # ── validate ──
+    pv = sub.add_parser("validate", help="因子校验")
+    pv.add_argument("--random", type=int, default=20)
+    pv.add_argument("--dates", type=int, default=3)
+    pv.add_argument("--stability", action="store_true")
+    pv.add_argument("--api", action="store_true")
+    pv.set_defaults(handler=_cmd_validate)
+
+    # ── stability (P2) ──
+    pstb = sub.add_parser("stability", help="多年滚动IC_IR稳定性分析")
+    pstb.set_defaults(handler=_cmd_stability)

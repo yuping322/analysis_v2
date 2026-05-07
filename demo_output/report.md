@@ -1,37 +1,44 @@
-# 量化分析报告
+# Backtest Report
 
-生成时间: 2026-05-06 16:58:13
+**Backtest ID:** 7073534693954269  
+**Timestamp:** 2026-05-07T18:52:11
+## Overview
 
+| Metric | Value |
+|--------|-------|
+| Total Return | -0.56%
+| Annual Return | -6.82%
+| Sharpe Ratio | inf
+| Max Drawdown | -13.24%
+| Win Rate | 10000.00%
+| Volatility | 0.00%
+| Calmar Ratio | 200.378
+| Total Trades | 0
 
-## 1. 回测结果
+## Period Breakdown
 
+| Metric | Value |
+|--------|-------|
+| Monthly Win Rate | 0.00%
+| Best Month | 2026-04 (0.00%)
+| Worst Month | 2026-04 (0.00%)
 
-| 指标 | 数值 |
+## Risk Metrics
 
-|------|------|
+| Metric | Value |
+|--------|-------|
+| Annual Volatility | 0.00%
+| Max Drawdown | -13.24%
+| Sharpe Ratio (95% CI) | [0.000, 0.000]
+| Annual Return (95% CI) | [0.00%, 0.00%]
+| t-statistic (vs zero) | 0.000
+| p-value | 1.0000
 
-| total_return | 0.5233 |
+## Value-at-Risk Metrics
 
-| annual_return | 0.2450 |
-
-| volatility | 0.3214 |
-
-| sharpe_ratio | 0.7623 |
-
-| max_drawdown | -0.2780 |
-
-
-## 2. 风控分析
-
-
-| 指标 | 数值 |
-
-|------|------|
-
-| annual_volatility | 0.3214 |
-
-| max_drawdown | -0.2780 |
-
-| var_95 | -0.0221 |
-
-| var_99 | -0.0420 |
+| Metric | Value |
+|--------|-------|
+| VaR (95%) | -0.92%
+| CVaR (95%) | -3.38%
+| Skewness | 0.000
+| Kurtosis | 0.000
