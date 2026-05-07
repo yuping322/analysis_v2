@@ -368,7 +368,7 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
     golden = build_golden_config(pipeline_result=output, output_path=golden_path)
     # Also save a dated copy under calibration/ pattern for auto-detection
     safe_sym = symbol.replace('.', '_')
-    date_str = datetime.now().strftime("%Y%m%d")
+    date_str = datetime.now().strftime("%Y%m%d_%H%M%S")
     cal_dir = os.path.join(output_dir, '..', 'calibration')
     cal_dir = os.path.normpath(cal_dir)
     os.makedirs(cal_dir, exist_ok=True)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
-import pickle
+import tempfile
 import time
 from multiprocessing import Pool
 from pathlib import Path
@@ -18,6 +18,7 @@ import pandas as pd
 from tqdm import tqdm
 
 from analysis_v2.evaluation import Evaluator
+from analysis_v2.evaluation.data import build_returns_panel
 
 from .config import EvaluationConfig
 from .loader import DataLoader
@@ -27,33 +28,34 @@ logger = logging.getLogger(__name__)
 # 全局变量（用于多进程 Worker）
 _CLOSE_PANEL: pd.DataFrame | None = None
 _FACTOR_PANELS: dict[str, pd.DataFrame] | None = None
-_CONFIG: EvaluationConfig | None = None
+_CONFIG_DICT: dict[str, Any] | None = None
 
 
-def _init_worker(close_panel: pd.DataFrame, factor_panels: dict[str, pd.DataFrame],
-                 config: EvaluationConfig) -> None:
-    """初始化多进程 Worker 的全局变量"""
-    global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG
-    _CLOSE_PANEL = close_panel
+def _init_worker(close_path: str, factor_panels: dict[str, pd.DataFrame],
+                config_dict: dict[str, Any]) -> None:
+    """初始化多进程 Worker — close_panel 通过 parquet 路径传递，避免 pickle"""
+    global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG_DICT
+    _CLOSE_PANEL = pd.read_parquet(close_path)
     _FACTOR_PANELS = factor_panels
-    _CONFIG = config
+    _CONFIG_DICT = config_dict
 
 
 def _evaluate_worker(factor_name: str) -> dict[str, Any] | None:
     """Worker 函数：评估单个因子（在多进程 Pool 中调用）"""
-    global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG
-    if _FACTOR_PANELS is None or _CLOSE_PANEL is None or _CONFIG is None:
+    global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG_DICT
+    if _FACTOR_PANELS is None or _CLOSE_PANEL is None or _CONFIG_DICT is None:
         return None
 
     fp = _FACTOR_PANELS.get(factor_name)
     if fp is None or fp.empty:
         return None
 
+    config = EvaluationConfig(**_CONFIG_DICT)
     return _evaluate_single(
         factor_panel=fp,
         close_panel=_CLOSE_PANEL,
         factor_name=factor_name,
-        config=_CONFIG,
+        config=config,
     )
 
 
@@ -217,8 +219,8 @@ class EvaluationEngine:
         else:
             results = self._run_sequential(factor_panels, close_panel, valid_factors)
         # 重置全局变量，释放内存
-        global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG
-        _CLOSE_PANEL = _FACTOR_PANELS = _CONFIG = None
+        global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG_DICT
+        _CLOSE_PANEL = _FACTOR_PANELS = _CONFIG_DICT = None
 
         # 4. 整理结果
         rows = [r for r in results if r is not None]
@@ -257,6 +259,8 @@ class EvaluationEngine:
         close_panel = self.loader.load_close_panel()
         factor_panels = self.loader.load_factor_panels(factor_names)
 
+        evaluator = Evaluator(config=self.config.get_evaluator_config())
+
         rows = []
         for fname in tqdm(factor_names, desc="Evaluating", unit="factor"):
             fp = factor_panels.get(fname)
@@ -273,9 +277,9 @@ class EvaluationEngine:
             fp_a, cp_a = aligned
 
             try:
-                evaluator = Evaluator(config=self.config.get_evaluator_config())
+                rp = build_returns_panel(cp_a, periods=[1])
                 qg = evaluator._quality_gate.validate_factor(
-                    fp_a, {1: cp_a.pct_change().shift(-1).dropna(how="all")},
+                    fp_a, rp,
                     factor_name=fname,
                 )
                 rows.append({
@@ -322,12 +326,23 @@ class EvaluationEngine:
         factor_names: list[str],
         n_workers: int,
     ) -> list[dict[str, Any] | None]:
-        """多进程并行执行评估"""
+        """多进程并行执行评估（close_panel 通过 parquet 传递，避免 pickle 大 DataFrame）"""
         logger.info("Using %d workers for parallel evaluation", n_workers)
 
-        with Pool(
-            n_workers,
-            initializer=_init_worker,
-            initargs=(close_panel, factor_panels, self.config),
-        ) as pool:
-            return pool.map(_evaluate_worker, factor_names)
+        fd, close_path = tempfile.mkstemp(suffix=".parquet")
+        os.close(fd)
+        try:
+            close_panel.to_parquet(close_path)
+            config_dict = self.config.model_dump()
+
+            with Pool(
+                n_workers,
+                initializer=_init_worker,
+                initargs=(close_path, factor_panels, config_dict),
+            ) as pool:
+                return pool.map(_evaluate_worker, factor_names)
+        finally:
+            try:
+                os.unlink(close_path)
+            except OSError:
+                pass

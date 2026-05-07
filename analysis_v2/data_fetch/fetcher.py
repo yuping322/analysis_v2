@@ -522,6 +522,8 @@ class DataFetcher:
             "finance_indicators",
             lambda s, sd, ed: self._ds.get_finance_indicators(s, start_date=sd, end_date=ed),
             ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("financial_income")
@@ -530,6 +532,8 @@ class DataFetcher:
             "financial_income",
             lambda s, sd, ed: self._ds.get_financial(s, "income", start_date=sd, end_date=ed),
             ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("financial_balance")
@@ -538,6 +542,8 @@ class DataFetcher:
             "financial_balance",
             lambda s, sd, ed: self._ds.get_financial(s, "balance", start_date=sd, end_date=ed),
             ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("financial_cashflow")
@@ -546,6 +552,8 @@ class DataFetcher:
             "financial_cashflow",
             lambda s, sd, ed: self._ds.get_financial(s, "cashflow", start_date=sd, end_date=ed),
             ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("dividend")
@@ -575,13 +583,13 @@ class DataFetcher:
     @register_handler("limit_data")
     def _fetch_limit_data(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "limit_data", lambda s, sd, ed: self._ds.get_limit_list(s, start_date=sd, end_date=ed), ctx.symbols
+            "limit_data", lambda s, sd, ed: self._ds.get_limit_list(s, start_date=sd, end_date=ed), None
         )
 
     @register_handler("block_trade")
     def _fetch_block_trade(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "block_trade", lambda s, sd, ed: self._ds.get_block_deal(s, start_date=sd, end_date=ed), ctx.symbols
+            "block_trade", lambda s, sd, ed: self._ds.get_block_deal(s, start_date=sd, end_date=ed), None
         )
 
     @register_handler("dragon_tiger")
@@ -626,6 +634,8 @@ class DataFetcher:
             "dragon_tiger_detail",
             lambda s, sd, ed: self._ds.get_dragon_tiger_summary(s, start_date=sd, end_date=ed),
             ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("equity_pledge")
@@ -649,7 +659,7 @@ class DataFetcher:
     @register_handler("repurchase")
     def _fetch_repurchase(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "repurchase", lambda s, sd, ed: self._ds.get_repurchase_data(s, start_date=sd, end_date=ed), ctx.symbols
+            "repurchase", lambda s, sd, ed: self._ds.get_repurchase_data(s, start_date=sd, end_date=ed), None
         )
 
     @register_handler("performance_forecast")
@@ -657,7 +667,9 @@ class DataFetcher:
         return self._fetch_and_store(
             "performance_forecast",
             lambda s, sd, ed: self._ds.get_performance_forecast(s, start_date=sd, end_date=ed),
-            ctx.symbols,
+            None,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("performance_express")
@@ -665,7 +677,9 @@ class DataFetcher:
         return self._fetch_and_store(
             "performance_express",
             lambda s, sd, ed: self._ds.get_performance_express(s, start_date=sd, end_date=ed),
-            ctx.symbols,
+            None,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("institutional_research")
@@ -673,7 +687,9 @@ class DataFetcher:
         return self._fetch_and_store(
             "institutional_research",
             lambda s, sd, ed: self._ds.get_institutional_research(s, start_date=sd, end_date=ed),
-            ctx.symbols,
+            None,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("concept_list")
@@ -791,6 +807,8 @@ class DataFetcher:
             "institution_holdings",
             lambda s, sd, ed: self._ds.get_institution_holdings(s, start_date=sd, end_date=ed),
             ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("ah_premium")
@@ -841,6 +859,8 @@ class DataFetcher:
             "shareholder_changes",
             lambda s, sd, ed: self._ds.get_shareholder_changes(s, start_date=sd, end_date=ed),
             ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     def _auto_handler(self, table_name: str) -> TableHandler | None:

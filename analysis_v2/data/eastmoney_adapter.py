@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import time
+from datetime import datetime
 from typing import Optional, List, Dict
 
 import requests
@@ -53,6 +54,42 @@ def _log_api_error(action: str, e: Exception, level: str = "error") -> None:
         log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
 
 
+def _parse_stock_count(raw: str) -> float:
+    """解析中文格式股数，如 '25.47万' -> 254700, '1.44亿' -> 144000000"""
+    if raw is None or pd.isna(raw) or not isinstance(raw, str):
+        return 0.0
+    raw = raw.strip()
+    if not raw:
+        return 0.0
+    try:
+        multiplier = 1.0
+        if "万" in raw:
+            multiplier = 10000.0
+            raw = raw.replace("万", "")
+        elif "亿" in raw:
+            multiplier = 100000000.0
+            raw = raw.replace("亿", "")
+        return float(raw) * multiplier
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def _parse_change_shares(raw: str) -> float:
+    """解析变动数量，如 '增持25.00万' -> 250000, '减持10.00万' -> -100000"""
+    if raw is None or pd.isna(raw) or not isinstance(raw, str):
+        return 0.0
+    raw = raw.strip()
+    if not raw:
+        return 0.0
+    sign = 1.0
+    if raw.startswith("减持"):
+        sign = -1.0
+        raw = raw[2:]
+    elif raw.startswith("增持"):
+        raw = raw[2:]
+    return sign * _parse_stock_count(raw)
+
+
 class EastMoneyDataSource(AbstractDataSource):
     """东方财富数据源实现
 
@@ -72,15 +109,48 @@ class EastMoneyDataSource(AbstractDataSource):
         if not self._available:
             raise RuntimeError("akshare is not available")
 
-    def _normalize_symbol(self, symbol: str) -> str:
+    def _normalize_symbol(self, symbol: str | None) -> str | None:
+        if symbol is None:
+            return None
         if "." in symbol:
             return symbol.split(".")[0]
         return symbol
 
-    def _normalize_date(self, date: str) -> str:
+    def _normalize_date(self, date) -> str:
         if date is None:
             return None
+        if isinstance(date, datetime):
+            return date.strftime("%Y%m%d")
         return date.replace("-", "")
+
+    def _to_report_date(self, date) -> str:
+        """将任意日期转换为最近季度末日期（如 20250331），用于季度报告类 API。
+        如果日期是未来，返回上一个已完成的报告期。"""
+        if date is None:
+            return None
+        if isinstance(date, str):
+            date = datetime.strptime(date, "%Y-%m-%d")
+        elif not isinstance(date, datetime):
+            date = pd.Timestamp(date)
+        
+        today = pd.Timestamp.today().normalize()
+        date = pd.Timestamp(date).normalize()
+        # 如果传入日期是未来，调整到当前日期
+        if date > today:
+            date = today
+            
+        year = date.year
+        month = date.month
+        # 返回上一个已完成的报告期（当前季度可能还没结束）
+        # 报表截止日：Q1=4/30, Q2=8/31, Q3=10/31, 年报=次年4/30
+        if month <= 3:
+            return f"{year-1}0930"
+        elif month <= 6:
+            return f"{year}0331"  # Q2 可能还没结束，返回 Q1
+        elif month <= 9:
+            return f"{year}0630"
+        else:
+            return f"{year}0930"
 
     def _normalize_df_columns(self, df: pd.DataFrame, col_map: Dict[str, str]) -> pd.DataFrame:
         if df is None or df.empty:
@@ -1052,7 +1122,7 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            df = ak.stock_lhb_stock_statistic_em()
+            df = ak.stock_lhb_stock_statistic_em(symbol="近三月")
             if df is None or df.empty:
                 return pd.DataFrame()
             ak_symbol = self._normalize_symbol(symbol)
@@ -1131,7 +1201,6 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            symbol_code = self._normalize_symbol(symbol)
             if start_date and end_date:
                 dates = self.get_trading_calendar(start_date=start_date, end_date=end_date)
             else:
@@ -1141,20 +1210,24 @@ class EastMoneyDataSource(AbstractDataSource):
             if dates.empty:
                 return pd.DataFrame()
             all_data = []
+            filter_symbol = symbol is not None
+            symbol_code = self._normalize_symbol(symbol) if filter_symbol else None
             for d in dates:
                 date_str = d.strftime("%Y%m%d")
                 try:
                     df = ak.stock_zt_pool_em(date=date_str)
                     if df is not None and not df.empty:
                         if "代码" in df.columns:
-                            df = df[df["代码"] == symbol_code]
+                            if filter_symbol:
+                                df = df[df["代码"] == symbol_code]
                             if not df.empty:
                                 df["limit_type"] = "涨停"
                                 all_data.append(df)
                     df_dt = ak.stock_zt_pool_dtgc_em(date=date_str)
                     if df_dt is not None and not df_dt.empty:
                         if "代码" in df_dt.columns:
-                            df_dt = df_dt[df_dt["代码"] == symbol_code]
+                            if filter_symbol:
+                                df_dt = df_dt[df_dt["代码"] == symbol_code]
                             if not df_dt.empty:
                                 df_dt["limit_type"] = "跌停"
                                 all_data.append(df_dt)
@@ -1187,13 +1260,18 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            sd = self._normalize_date(start_date) if start_date else None
-            ed = self._normalize_date(end_date) if end_date else None
+            today = pd.Timestamp.today().strftime("%Y%m%d")
+            sd = self._normalize_date(start_date) if start_date else today
+            ed = self._normalize_date(end_date) if end_date else today
             df = ak.stock_dzjy_mrtj(start_date=sd, end_date=ed)
             if df is None or df.empty:
                 return pd.DataFrame()
+            if symbol is None:
+                return df
             symbol_code = self._normalize_symbol(symbol)
-            if "代码" in df.columns:
+            if "证券代码" in df.columns:
+                df = df[df["证券代码"] == symbol_code]
+            elif "代码" in df.columns:
                 df = df[df["代码"] == symbol_code]
             elif "SECURITY_CODE" in df.columns:
                 df = df[df["SECURITY_CODE"] == symbol_code]
@@ -1248,12 +1326,18 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            df = ak.stock_restricted_release_queue_em(
-                start_date=self._normalize_date(start_date) if start_date else "",
-                end_date=self._normalize_date(end_date) if end_date else "",
-            )
+            today = pd.Timestamp.today().strftime("%Y%m%d")
+            sd = self._normalize_date(start_date) if start_date else today
+            ed = self._normalize_date(end_date) if end_date else today
+            df = ak.stock_restricted_release_detail_em(start_date=sd, end_date=ed)
             if df is None or df.empty:
                 return pd.DataFrame()
+            if symbol:
+                symbol_code = self._normalize_symbol(symbol)
+                if "股票代码" in df.columns:
+                    df = df[df["股票代码"] == symbol_code]
+                elif "代码" in df.columns:
+                    df = df[df["代码"] == symbol_code]
             return df
         except Exception as e:
             _log_api_error("get_restricted_release", e)
@@ -1268,9 +1352,12 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            df = ak.stock_goodwill_em()
+            report_date = self._to_report_date(end_date)
+            df = ak.stock_sy_em(date=report_date) if report_date else ak.stock_sy_em()
             if df is None or df.empty:
                 return pd.DataFrame()
+            if symbol is None:
+                return df
             symbol_code = self._normalize_symbol(symbol)
             if "代码" in df.columns:
                 df = df[df["代码"] == symbol_code]
@@ -1305,7 +1392,8 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_repurchase_em()
             if df is None or df.empty:
                 return pd.DataFrame()
-            # Filter by symbol
+            if symbol is None:
+                return df
             symbol_code = self._normalize_symbol(symbol)
             if "代码" in df.columns:
                 df = df[df["代码"] == symbol_code]
@@ -1325,10 +1413,17 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_ypfp_em(symbol=ak_symbol)
+            report_date = self._to_report_date(end_date)
+            df = ak.stock_yjyg_em(date=report_date) if report_date else ak.stock_yjyg_em()
             if df is None or df.empty:
                 return pd.DataFrame()
+            if symbol is None:
+                return df
+            ak_symbol = self._normalize_symbol(symbol)
+            if "股票代码" in df.columns:
+                df = df[df["股票代码"] == ak_symbol]
+            elif "代码" in df.columns:
+                df = df[df["代码"] == ak_symbol]
             return df
         except Exception as e:
             _log_api_error(f"get_performance_forecast for {symbol}", e)
@@ -1343,11 +1438,17 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            date_str = self._normalize_date(end_date) if end_date else ""
-            df = ak.stock_yjkb_em(symbol=ak_symbol, date=date_str) if date_str else ak.stock_yjkb_em(symbol=ak_symbol)
+            report_date = self._to_report_date(end_date)
+            df = ak.stock_yjkb_em(date=report_date) if report_date else ak.stock_yjkb_em()
             if df is None or df.empty:
                 return pd.DataFrame()
+            if symbol is None:
+                return df
+            ak_symbol = self._normalize_symbol(symbol)
+            if "股票代码" in df.columns:
+                df = df[df["股票代码"] == ak_symbol]
+            elif "代码" in df.columns:
+                df = df[df["代码"] == ak_symbol]
             return df
         except Exception as e:
             _log_api_error(f"get_performance_express for {symbol}", e)
@@ -1366,6 +1467,8 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_jgdy_tj_em(date=date_str)
             if df is None or df.empty:
                 return pd.DataFrame()
+            if symbol is None:
+                return df
             symbol_code = self._normalize_symbol(symbol)
             if "代码" in df.columns:
                 df = df[df["代码"] == symbol_code]
@@ -1877,18 +1980,32 @@ class EastMoneyDataSource(AbstractDataSource):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_report_fund_hold_detail(symbol=ak_symbol)
+            df = ak.stock_fund_stock_holder(symbol=ak_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"截止日期": "date", "机构数": "num_institutions", "机构持股比例": "hold_ratio", "机构持股市值": "hold_amount", "机构持股变化": "hold_change"}
-            df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                df = self._set_datetime_index(df, "date")
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
-            if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            df = self._to_numeric_cols(df, ["num_institutions", "hold_ratio", "hold_amount", "hold_change"])
+            # 基金持仓明细聚合为机构持仓汇总
+            if "截止日期" in df.columns:
+                df["date"] = pd.to_datetime(df["截止日期"])
+            elif "报告期" in df.columns:
+                df["date"] = pd.to_datetime(df["报告期"])
+            # 按日期聚合：统计机构数、汇总持股比例和持股数量
+            agg_data = []
+            for date_val, group in df.groupby("date"):
+                agg_data.append({
+                    "date": date_val,
+                    "num_institutions": len(group),
+                    "hold_ratio": group["占流通股比例"].sum() if "占流通股比例" in group.columns else None,
+                    "hold_shares": group["持仓数量"].sum() if "持仓数量" in group.columns else None,
+                })
+            df = pd.DataFrame(agg_data)
+            if df.empty:
+                return pd.DataFrame()
+            df = df.set_index("date")
+            if start_date and not df.empty:
+                df = df[pd.to_datetime(df.index) >= pd.Timestamp(start_date)]
+            if end_date and not df.empty:
+                df = df[pd.to_datetime(df.index) <= pd.Timestamp(end_date)]
+            df = self._to_numeric_cols(df, ["num_institutions", "hold_ratio", "hold_shares"])
             return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_institution_holdings for {symbol}", e)
@@ -1902,20 +2019,44 @@ class EastMoneyDataSource(AbstractDataSource):
         """
         self._require_available()
         try:
+            if symbol is None:
+                return pd.DataFrame()
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_gdfx_holding_analyse_em(symbol=ak_symbol)
+            df = ak.stock_shareholder_change_ths(symbol=ak_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"截止日期": "date", "股东名称": "shareholder_name", "持股数量": "hold_shares", "持股比例": "hold_ratio", "持股变化": "hold_change", "股东类型": "shareholder_type"}
+            _cols = df.columns.tolist()
+            col_map = {}
+            if "公告日期" in df.columns:
+                col_map["公告日期"] = "announce_date"
+            elif "变动日期" in df.columns:
+                col_map["变动日期"] = "announce_date"
+            elif "日期" in df.columns:
+                col_map["日期"] = "announce_date"
+            if "变动股东" in df.columns:
+                col_map["变动股东"] = "shareholder"
+            elif "股东名称" in df.columns:
+                col_map["股东名称"] = "shareholder"
+            if "变动数量" in df.columns:
+                col_map["变动数量"] = "change_shares_raw"
+            if "剩余股份总数" in df.columns:
+                col_map["剩余股份总数"] = "after_shares_raw"
+            if not col_map:
+                logger.warning("get_shareholder_changes: unexpected columns=%s, returning empty", _cols)
+                return pd.DataFrame()
             df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"])
+            if "announce_date" in df.columns:
+                df["announce_date"] = pd.to_datetime(df["announce_date"])
             if start_date:
-                df = df[df["date"] >= pd.Timestamp(start_date)]
+                df = df[df["announce_date"] >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df["date"] <= pd.Timestamp(end_date)]
-            df = self._to_numeric_cols(df, ["hold_shares", "hold_ratio", "hold_change"])
-            return df.sort_values(by="date", ascending=False)
+                df = df[df["announce_date"] <= pd.Timestamp(end_date)]
+            if "变动途径" in df.columns:
+                df["change_reason"] = df["变动途径"]
+            df["change_shares"] = df["change_shares_raw"].apply(_parse_change_shares)
+            df["after_shares"] = df["after_shares_raw"].apply(_parse_stock_count)
+            df = self._to_numeric_cols(df, ["change_shares", "after_shares"])
+            return df.sort_values(by="announce_date", ascending=False)
         except Exception as e:
             _log_api_error(f"get_shareholder_changes for {symbol}", e)
             return pd.DataFrame()

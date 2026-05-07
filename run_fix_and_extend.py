@@ -101,14 +101,19 @@ def worker_year(worker_id: int, year: int, dates: list, symbols: list):
             date_dir = store._date_dir(date)
             existing_path = date_dir / "factors.parquet"
 
+            # ── 健康检查：跳过已存在的正常日期 ──
             if existing_path.exists():
                 existing = pd.read_parquet(existing_path)
-                existing_dedup = existing.drop_duplicates(subset=["date", "symbol"])
-                new_syms = set(result.df["symbol"].unique())
-                old_only = existing_dedup[~existing_dedup["symbol"].isin(new_syms)]
-                merged = pd.concat([old_only, result.df], ignore_index=True)
-            else:
-                merged = result.df
+                n_rows = len(existing)
+                n_factors = len([c for c in existing.columns
+                                 if c not in ("date", "symbol") and not c.startswith("raw_")])
+                if n_rows >= 5000 and n_factors >= 150:
+                    print(f"[W{worker_id}] {date}: SKIP ({n_rows} rows, {n_factors} factors — healthy)")
+                    continue
+                # 不健康：删除旧文件，强制重算
+                os.remove(existing_path)
+
+            merged = result.df
 
             merged = merged.drop_duplicates(subset=["date", "symbol"])
             merged["date"] = pd.to_datetime(merged["date"]).dt.strftime("%Y-%m-%d")

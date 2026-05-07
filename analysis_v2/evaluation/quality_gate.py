@@ -146,11 +146,16 @@ class QualityGate:
             "ic_threshold": 0.05,
             "ic_ir_threshold": 0.3,
             "spread_threshold": 0.02,
+            "spread_t_threshold": 2.0,
             "capacity_buffer": 0.1,
             "rolling_window": 60,
             "groups": 5,
             "min_periods": 30,
             "periods": [1, 5, 10, 20],
+            "avg_adv": 1000000,
+            "capacity_min": 100000,
+            "seasonality_max": 0.5,
+            "turnover_max": 1.0,
         }
 
     def validate_factor(
@@ -269,7 +274,7 @@ class QualityGate:
         factor_panel: pd.DataFrame,
         returns_panel: pd.DataFrame
     ) -> GroupReturnResult:
-        """分组收益分析（含 Q1-Q5、单调性、多空累积，向量化 groupby 实现）"""
+        """分组收益分析（含 Q1-Q5、单调性、多空累积，向量化实现）"""
         common_dates = factor_panel.index.intersection(returns_panel.index)
         common_symbols = factor_panel.columns.intersection(returns_panel.columns)
 
@@ -278,47 +283,53 @@ class QualityGate:
 
         factor_aligned = factor_panel.loc[common_dates, common_symbols]
         returns_aligned = returns_panel.loc[common_dates, common_symbols]
-
         groups_n = self.config["groups"]
-        q_returns_dict: dict[int, list[float]] = {i: [] for i in range(1, groups_n + 1)}
-        q1_returns, q5_returns = [], []
-        spread_series = []
 
-        for date in common_dates:
-            f_row = factor_aligned.loc[date].dropna()
-            r_row = returns_aligned.loc[date, f_row.index].dropna()
-            common_idx = f_row.index.intersection(r_row.index)
-            f_row, r_row = f_row[common_idx], r_row[common_idx]
-            if len(f_row) < groups_n * 2:
-                continue
+        factor_long = factor_aligned.stack().rename("factor_value")
+        returns_long = returns_aligned.stack().rename("ret")
+        merged = pd.concat([factor_long, returns_long], axis=1).dropna()
 
-            try:
-                labels = pd.qcut(f_row, groups_n, labels=False, duplicates="drop") + 1
-                grp_means = r_row.groupby(labels).mean()
-                for g, v in grp_means.items():
-                    q_returns_dict[g].append(v)
-                q1 = grp_means.get(1, 0.0)
-                q5 = grp_means.get(groups_n, 0.0)
-                q1_returns.append(q1)
-                q5_returns.append(q5)
-                spread_series.append(q5 - q1)
-            except Exception:
-                continue
-
-        if not q1_returns or not q5_returns:
+        if merged.empty:
             return GroupReturnResult(0, 0, 0, 0, 0, 0)
 
-        q1_return = np.mean(q1_returns)
-        q5_return = np.mean(q5_returns)
+        merged["quantile"] = merged.groupby("date")["factor_value"].transform(
+            lambda x: pd.qcut(x, groups_n, labels=False, duplicates="drop") + 1
+        )
+        merged = merged.dropna(subset=["quantile"])
+
+        if merged.empty:
+            return GroupReturnResult(0, 0, 0, 0, 0, 0)
+
+        grp_returns = merged.groupby(["date", "quantile"])["ret"].mean()
+
+        spread_series_list = []
+        for date in common_dates:
+            if date in grp_returns.index.get_level_values("date"):
+                day_data = grp_returns.loc[date]
+                if 1 in day_data.index and groups_n in day_data.index:
+                    spread_series_list.append(day_data[groups_n] - day_data[1])
+
+        if not spread_series_list:
+            return GroupReturnResult(0, 0, 0, 0, 0, 0)
+
+        ss_array = np.array(spread_series_list)
+
+        q1_return = float(grp_returns.xs(1, level="quantile").mean()) if 1 in grp_returns.index.get_level_values("quantile") else 0.0
+        q5_return = float(grp_returns.xs(groups_n, level="quantile").mean()) if groups_n in grp_returns.index.get_level_values("quantile") else 0.0
         spread_return = q5_return - q1_return
-        ss_array = np.array(spread_series)
 
         spread_t_stat = stats.ttest_1samp(ss_array, 0)[0] if len(ss_array) > 1 else 0
         annualized_spread = spread_return * 252
         cumulative = np.cumsum(ss_array)
         max_drawdown = (cumulative - np.maximum.accumulate(cumulative)).min()
 
-        q_returns = {f"Q{g}": np.mean(q_returns_dict[g]) for g in range(1, groups_n + 1)}
+        q_returns = {}
+        for g in range(1, groups_n + 1):
+            if g in grp_returns.index.get_level_values("quantile"):
+                q_returns[f"Q{g}"] = float(grp_returns.xs(g, level="quantile").mean())
+            else:
+                q_returns[f"Q{g}"] = 0.0
+
         mean_by_q = np.array([q_returns[f"Q{g}"] for g in range(1, groups_n + 1)])
         try:
             monotonicity = float(stats.spearmanr(mean_by_q, np.arange(1, groups_n + 1))[0]) if len(mean_by_q) >= 2 else 0.0
@@ -327,7 +338,11 @@ class QualityGate:
         if np.isnan(monotonicity):
             monotonicity = 0.0
 
-        cum_series = pd.Series(np.cumprod(1 + ss_array), index=common_dates[:len(ss_array)], name="spread_cum")
+        cum_series = pd.Series(
+            np.cumprod(1 + ss_array),
+            index=common_dates[:len(ss_array)],
+            name="spread_cum",
+        )
 
         return GroupReturnResult(
             q1_return=q1_return,
@@ -378,7 +393,7 @@ class QualityGate:
         if len(factor_values) == 0:
             return CapacityResult(0, 0, 0, 0)
 
-        avg_adv = 1000000
+        avg_adv = self.config["avg_adv"]
         factor_range = factor_values.quantile(0.95) - factor_values.quantile(0.05)
         adv_based_capacity = avg_adv * abs(factor_range) * 100 if factor_range != 0 else 0
         dollar_capacity = adv_based_capacity * 30
@@ -486,21 +501,21 @@ class QualityGate:
             warnings.append(f"分组利差过小: {group_result.spread_return:.3f}")
             status = "WARNING"
 
-        if group_result.spread_t_stat < 2.0:
+        if group_result.spread_t_stat < self.config["spread_t_threshold"]:
             warnings.append(f"分组利差t统计不显著: {group_result.spread_t_stat:.2f}")
             status = "WARNING"
 
         # 稳定性检查
-        if stability_result.seasonality_score > 0.5:
+        if stability_result.seasonality_score > self.config["seasonality_max"]:
             warnings.append(f"季节性过强: {stability_result.seasonality_score:.3f}")
             recommendations.append("考虑季节性调整")
 
-        if stability_result.turnover_ratio > 1.0:
+        if stability_result.turnover_ratio > self.config["turnover_max"]:
             warnings.append(f"因子换手率过高: {stability_result.turnover_ratio:.3f}")
             recommendations.append("考虑降低因子频率")
 
         # 容量检查
-        if capacity_result.adv_based_capacity < 100000:
+        if capacity_result.adv_based_capacity < self.config["capacity_min"]:
             warnings.append(f"容量过小: {capacity_result.adv_based_capacity:,.0f}")
             recommendations.append("评估容量限制")
 

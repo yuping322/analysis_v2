@@ -76,7 +76,6 @@ class Evaluator:
         close_data: pd.DataFrame,
         factor_name: str = "factor",
         periods: list[int] = (1, 5, 10, 20),
-        **kwargs,
     ) -> EvaluationResult:
         """
         完整因子评估流程。

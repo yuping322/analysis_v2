@@ -20,14 +20,39 @@ from ..factors.industry import INDUSTRY_FACTORS, NEUTRALIZE_SKIP_FACTORS, SKIP_N
 logger = logging.getLogger(__name__)
 
 # ── batch_compute 因子映射 ──────────────────────────────────────
-# 格式: factor_name → (categroy, has_impl)
 # batch 覆盖的类别: technical, volume, momentum, volatility, return_derived
 _BATCH_CATEGORIES = {"technical", "volume", "momentum", "volatility", "return_derived"}
 
-# 需要额外参数或处理的特例因子
-_BATCH_SPECIAL = {
-    # name → (output_col, func_name, extra_kwargs)
-    # 空表示由 compute_all_technical 统一处理
+# _compute_batch_factors 实际能计算的因子名（含子列名）
+# 不在这个集合里的因子即使类别匹配也走 FactorRegistry 单独计算路径
+# 注意：多输出因子如 macd/kdj/boll 只列出子列，父列名在结果中为 NaN（正常行为）
+_BATCH_COMPUTABLE_FACTORS = {
+    # MA
+    "ma_5", "ma_10", "ma_20", "ma_60", "ma_120",
+    # EMA
+    "ema_5", "ema_12", "ema_26",
+    # RSI
+    "rsi_6", "rsi_14",
+    # MACD 子列（macd 父列名走 individual）
+    "macd_dif", "macd_dea", "macd_hist",
+    # KDJ 子列（kdj 父列名走 individual）
+    "kdj_k", "kdj_d", "kdj_j",
+    # Bollinger
+    "boll_up", "boll", "boll_down", "boll_width",
+    # ATR
+    "atr_14", "atr_6",
+    # Volatility
+    "volatility_20", "volatility_60",
+    # ROC
+    "roc_6", "roc_12", "roc_20",
+    # BIAS
+    "bias_5", "bias_10", "bias_20",
+    # Momentum
+    "momentum_10", "momentum_20",
+    # Volume MA
+    "vol_ma_5", "vol_ma_10", "vol_ma_20",
+    # Amount MA
+    "amount_ma_5", "amount_ma_10", "amount_ma_20",
 }
 
 
@@ -95,11 +120,12 @@ class FactorComputer:
                     len(self.factor_names), len(symbols), date)
 
         # 1. 按类别分组
+        # 优先走 batch 向量化路径，但只对 _compute_batch_factors 实际支持的因子
+        # 不在 _BATCH_COMPUTABLE_FACTORS 里的因子即使类别匹配也走单独计算
         batch_names = []
         individual_names = []
         for name in self.factor_names:
-            inst = FactorRegistry.get(name)
-            if inst is not None and inst.category in _BATCH_CATEGORIES:
+            if name in _BATCH_COMPUTABLE_FACTORS:
                 batch_names.append(name)
             else:
                 individual_names.append(name)
@@ -203,7 +229,11 @@ class FactorComputer:
             return None
 
         # 规范化: 确保有 date, symbol, open, high, low, close, volume, amount
-        daily = daily.reset_index()
+        # 如果 index 是 date 且 columns 里也有 date，直接丢弃 index
+        if "date" in daily.columns and daily.index.name == "date":
+            daily = daily.reset_index(drop=True)
+        elif "date" not in daily.columns:
+            daily = daily.reset_index()
         for col in ["date", "symbol", "open", "high", "low", "close", "volume", "amount"]:
             if col not in daily.columns:
                 daily[col] = np.nan
@@ -252,15 +282,17 @@ class FactorComputer:
 
         # Bollinger
         boll_df = compute_boll(daily)
-        col_map = {"boll_up": "boll_upper", "boll": "boll_mid", "boll_down": "boll_lower"}
-        for src, dst in col_map.items():
-            if src in boll_df.columns:
-                result[dst] = boll_df[src]
+        for col in ["boll_up", "boll", "boll_down", "boll_width"]:
+            if col in boll_df.columns:
+                result[col] = boll_df[col]
 
         # ATR
         atr_df = compute_atr(daily, window=14)
         if "atr_14" in atr_df.columns:
             result["atr_14"] = atr_df["atr_14"]
+        atr6_df = compute_atr(daily, window=6)
+        if "atr_6" in atr6_df.columns:
+            result["atr_6"] = atr6_df["atr_6"]
 
         # Volatility
         for w in [20, 60]:
@@ -297,15 +329,11 @@ class FactorComputer:
             )
             result[f"amount_ma_{w}"] = amt_ma
 
-        # 过滤到目标日期
-        target = pd.Timestamp(date)
-        result = result[result["date"] == target].reset_index(drop=True)
+        # 只保留目标日期的数据
+        result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")
+        result = result[result["date"] == date].reset_index(drop=True)
 
-        # 只保留 caller 要求的因子列
-        keep_cols = {"date", "symbol"} | set(factor_names)
-        result = result[[c for c in result.columns if c in keep_cols]]
-
-        # 补齐缺失的因子列（batch没算出来的设为NaN）
+        # 补齐缺失的因子列（batch 内部没算出但 caller 要求的，设为 NaN）
         missing = [name for name in factor_names if name not in result.columns]
         if missing:
             missing_df = pd.DataFrame(

@@ -81,9 +81,25 @@ class ValidationReport:
                 if s.directional >= 10 and s.hit_rate_1 < 0.45]
 
 
-def _find_bar_index(bars: List[dict], target_time) -> Optional[int]:
+def _to_dt(v):
+    if isinstance(v, str):
+        s = str(v).replace("-", "")[:8]
+        return datetime.strptime(s, "%Y%m%d")
+    if isinstance(v, pd.Timestamp):
+        return v.to_pydatetime()
+    return v
+
+def _precompute_bar_times(bars: List[dict]) -> List[datetime]:
+    return [_to_dt(b["time"]) for b in bars]
+
+
+def _find_bar_index(bars: List[dict], target_time, bar_times: List[datetime] = None) -> Optional[int]:
     """Binary search for first bar index where bar['time'] >= target_time."""
-    times = [b["time"] for b in bars]
+    if bar_times is not None:
+        times = bar_times
+    else:
+        times = [_to_dt(b["time"]) for b in bars]
+    target_time = _to_dt(target_time)
     idx = bisect.bisect_left(times, target_time)
     return idx if idx < len(bars) else None
 
@@ -92,9 +108,10 @@ def compute_forward_returns(
     bars: List[dict],
     signal: SignalEvent,
     lookaheads: List[int] = (1, 3, 5),
+    bar_times: List[datetime] = None,
 ) -> dict:
     result = {}
-    trigger_idx = _find_bar_index(bars, signal.bar_time)
+    trigger_idx = _find_bar_index(bars, signal.bar_time, bar_times)
     if trigger_idx is None:
         return {la: np.nan for la in lookaheads}
 
@@ -184,10 +201,12 @@ class SignalValidator:
         strength_percentile: float = 0.0,
         include_hold: bool = False,
         hold_flat_threshold: float = 0.005,
+        bar_times: List[datetime] = None,
     ) -> ValidationReport:
         grouped: Dict[str, List[dict]] = defaultdict(list)
         bar_count = len(bars)
         directional_total = 0
+        bar_times = bar_times if bar_times is not None else _precompute_bar_times(bars)
 
         for ev in self._events:
             is_dir = ev.is_directional
@@ -195,8 +214,8 @@ class SignalValidator:
                 continue
             if is_dir:
                 directional_total += 1
-            rets = compute_forward_returns(bars, ev, lookaheads)
-            trigger_idx = _find_bar_index(bars, ev.bar_time)
+            rets = compute_forward_returns(bars, ev, lookaheads, bar_times)
+            trigger_idx = _find_bar_index(bars, ev.bar_time, bar_times)
             if trigger_idx is None:
                 continue
             entry = {
@@ -395,49 +414,42 @@ class SignalValidator:
         percentiles: List[float] = None,
         include_hold: bool = False,
     ) -> Dict[str, CalibrationEntry]:
-        """Grid search over strength percentiles to find optimal threshold.
-
-        For each signal, tries each percentile and picks the one that
-        maximizes hit_rate_1 while keeping n_events >= min_events.
-
-        Args:
-            bars: Sorted bar list with 'time', 'close' keys.
-            lookaheads: Forward bars to evaluate.
-            min_events: Minimum number of events needed for statistical validity.
-            percentiles: Strength percentiles to try (default 0.5~0.95).
-
-        Returns:
-            {signal_name: CalibrationEntry} with optimal settings.
-        """
         if percentiles is None:
             percentiles = [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95]
 
+        bar_times = _precompute_bar_times(bars)
         signal_names = sorted(set(e.signal_name for e in self._events if e.is_directional))
         results: Dict[str, CalibrationEntry] = {}
 
         for name in signal_names:
-            entries = [e for e in self._events if e.signal_name == name and e.is_directional]
+            events = [e for e in self._events if e.signal_name == name and e.is_directional]
+            if not events:
+                continue
+
+            precomputed = []
+            for e in events:
+                rets = compute_forward_returns(bars, e, lookaheads, bar_times)
+                trigger_idx = _find_bar_index(bars, e.bar_time, bar_times)
+                if trigger_idx is None:
+                    continue
+                precomputed.append({
+                    "signal_name": e.signal_name,
+                    "direction": e.direction,
+                    "strength": e.strength,
+                    "bar_idx": trigger_idx,
+                    "forward_returns": rets,
+                })
+
+            if not precomputed:
+                continue
+
             pct_results = {}
-
             for pct in percentiles:
-                validator = SignalValidator()
-                for e in entries:
-                    validator.add_event(e.signal_name, e.direction, e.strength, e.bar_time, e.bar_close)
-                report = validator.validate(bars, lookaheads=lookaheads, min_directional=1,
-                                            dedup_per_bar=True, strength_percentile=pct,
-                                            include_hold=include_hold)
-                sig = report.per_signal.get(name)
-                if sig is None:
-                    pct_results[str(pct)] = {"hit_rate_1": 0.0, "n": 0, "sharpe_1": 0.0, "avg_ret_1": 0.0}
-                else:
-                    pct_results[str(pct)] = {
-                        "hit_rate_1": sig.hit_rate_1,
-                        "n": sig.directional,
-                        "sharpe_1": sig.sharpe_1,
-                        "avg_ret_1": sig.avg_ret_1,
-                    }
+                filtered = self._filter_top_percentile(precomputed, pct)
+                deduped = self._dedup_by_bar(filtered)
+                stats = self._compute_stats(deduped, lookaheads)
+                pct_results[str(pct)] = stats
 
-            # Pick optimal: maximize hit_rate_1 for n >= min_events
             candidates = [(p, r) for p, r in pct_results.items() if r["n"] >= min_events]
             if not candidates:
                 candidates = list(pct_results.items())
@@ -448,7 +460,7 @@ class SignalValidator:
                 signal_name=name,
                 optimal_percentile=best_pct,
                 hit_rate_1=best["hit_rate_1"],
-                hit_rate_5=0.0,
+                hit_rate_5=best["hit_rate_5"],
                 n_events=best["n"],
                 sharp_1=best["sharpe_1"],
                 overall_avg_ret_1=best["avg_ret_1"],
@@ -456,3 +468,40 @@ class SignalValidator:
             )
 
         return results
+
+    @staticmethod
+    def _compute_stats(entries: List[dict], lookaheads: List[int]) -> dict:
+        if not entries:
+            return {"hit_rate_1": 0.0, "hit_rate_5": 0.0, "n": 0,
+                    "sharpe_1": 0.0, "avg_ret_1": 0.0}
+
+        rets_1 = [e["forward_returns"].get(1, np.nan) for e in entries]
+        rets_5 = [e["forward_returns"].get(5, np.nan) for e in entries]
+        rets_1_valid = [r for r in rets_1 if not np.isnan(r)]
+        rets_5_valid = [r for r in rets_5 if not np.isnan(r)]
+
+        if not rets_1_valid:
+            return {"hit_rate_1": 0.0, "hit_rate_5": 0.0, "n": 0,
+                    "sharpe_1": 0.0, "avg_ret_1": 0.0}
+
+        hits_1 = sum(1 for e in entries
+                     if not np.isnan(e["forward_returns"].get(1, np.nan))
+                     and ((e["direction"] == "buy" and e["forward_returns"][1] > 0)
+                          or (e["direction"] == "sell" and e["forward_returns"][1] < 0)))
+        hits_5 = sum(1 for e in entries
+                     if not np.isnan(e["forward_returns"].get(5, np.nan))
+                     and ((e["direction"] == "buy" and e["forward_returns"][5] > 0)
+                          or (e["direction"] == "sell" and e["forward_returns"][5] < 0)))
+
+        avg_r1 = float(np.mean(rets_1_valid))
+        h1 = hits_1 / len(rets_1_valid) if rets_1_valid else 0.0
+        h5 = hits_5 / len(rets_5_valid) if rets_5_valid else 0.0
+        s1 = float(np.mean(rets_1_valid) / np.std(rets_1_valid)) if len(rets_1_valid) > 1 and np.std(rets_1_valid) > 0 else 0.0
+
+        return {
+            "hit_rate_1": h1,
+            "hit_rate_5": h5,
+            "n": len(entries),
+            "sharpe_1": s1,
+            "avg_ret_1": avg_r1,
+        }

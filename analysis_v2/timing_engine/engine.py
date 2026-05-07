@@ -9,7 +9,7 @@ import datetime
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import pandas as pd
 
@@ -79,6 +79,7 @@ class TimingEngine:
         self._minute_signals = minute_signals or list(MINUTE_SIGNALS)
 
         per_signal_min_strength: Optional[Dict[str, float]] = None
+        anti_signals: Optional[Set[str]] = None
 
         # 加载配置文件（校准生成，覆盖默认信号列表/权重/阈值）
         if config_path is not None:
@@ -98,6 +99,9 @@ class TimingEngine:
                 if "per_signal_min_strength" in engine_cfg:
                     per_signal_min_strength = dict(engine_cfg["per_signal_min_strength"])
                     logger.info("Config: %d per-signal thresholds loaded", len(per_signal_min_strength))
+                if "anti_signals" in engine_cfg:
+                    anti_signals = set(engine_cfg["anti_signals"])
+                    logger.info("Config: %d anti signals loaded (auto-inverted)", len(anti_signals))
             except Exception as e:
                 logger.warning("Failed to load config %s: %s", config_path, e)
 

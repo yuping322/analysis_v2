@@ -134,7 +134,7 @@ _DEFAULT_PRIORITY = {
 
 
 _METHOD_PRIORITY = {
-    "get_stock_daily": ["eastmoney", "tushare", "akshare", "tickflow", "efinance"],
+    "get_stock_daily": ["akshare", "tickflow", "efinance","eastmoney","tushare"],
     "get_stock_minute": ["eastmoney", "baostock"],
     "get_index_daily": ["eastmoney", "akshare", "baostock"],
 
@@ -148,7 +148,7 @@ _METHOD_PRIORITY = {
     "get_trading_calendar": ["eastmoney"],
     "get_stock_info": ["eastmoney"],
 
-    "get_index_components": ["eastmoney"],
+    "get_index_components": ["eastmoney", "akshare", "tushare", "baostock", "efinance"],
     "get_industry_daily": ["eastmoney"],
     "get_industry_list": ["eastmoney"],
     "get_industry_classification": ["eastmoney"],
@@ -171,7 +171,7 @@ _METHOD_PRIORITY = {
 # - degrade_gracefully: if True, log warning but continue when primary fails
 _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
     "get_stock_daily": {
-        "primary": ["eastmoney", "tushare", "akshare"],
+        "primary": ["akshare", "tushare", "eastmoney"],
         "backup": ["tickflow", "efinance"],
         "degrade_gracefully": True,
     },

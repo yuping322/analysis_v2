@@ -51,6 +51,36 @@ class DataNormalizer:
             if "date" in result.columns:
                 result["date"] = result["date"].dt.date
 
+        # 1a. 中文列名 → 英文列名映射（东方财富等API返回中文列名）
+        _CHINESE_COL_MAP = {
+            "股票代码": "symbol", "代码": "symbol", "SECURITY_CODE": "symbol",
+            "股票简称": "name", "名称": "name", "股票名称": "name",
+            "最新公告日期": "announce_date", "公告日期": "announce_date",
+            "解禁时间": "release_date", "解禁前一交易日收盘价": "release_price",
+            "解禁数量": "release_shares", "实际解禁数量": "release_shares",
+            "实际解禁市值": "release_market_value",
+            "占解禁前流通市值比例": "release_ratio",
+            "限售股类型": "share_type",
+            "计划回购数量区间-下限": "repurchase_shares_low",
+            "计划回购数量区间-上限": "repurchase_shares_high",
+            "计划回购金额区间-下限": "repurchase_amount_low",
+            "计划回购金额区间-上限": "repurchase_amount_high",
+            "已回购股份数量": "repurchase_shares",
+            "已回购金额": "repurchase_amount",
+            "已回购股份价格区间-下限": "price_low",
+            "已回购股份价格区间-上限": "price_high",
+            "计划回购价格区间": "price_range",
+            "实施进度": "status",
+            "接待机构数量": "org_count",
+            "接待方式": "meet_type",
+            "接待人员": "staff",
+            "接待地点": "location",
+            "接待日期": "date",
+            "股票价格": "price",
+            "最新价": "price",
+        }
+        result = result.rename(columns={k: v for k, v in _CHINESE_COL_MAP.items() if k in result.columns})
+
         # 1b. 日期列自动重命名（adapter可能返回date但schema用其他名字）
         date_aliases = {"report_date": "report_date", "announce_date": "announce_date", "release_date": "release_date"}
         for target_col, _ in date_aliases.items():

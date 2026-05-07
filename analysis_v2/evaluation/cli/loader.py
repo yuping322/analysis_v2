@@ -30,6 +30,7 @@ class DataLoader:
     def __init__(self, factor_dir: str | Path, market_dir: str | Path):
         self.factor_dir = Path(factor_dir)
         self.market_dir = Path(market_dir)
+        self._schema_cache: dict[str, set[str]] = {}
 
     # ── 收盘价面板 ─────────────────────────────────────────────
 
@@ -113,18 +114,15 @@ class DataLoader:
         # 按日期过滤
         filtered_files = self._filter_by_date(parquet_files, start_date, end_date)
 
-        # 缓存 schema，避免重复读取
-        _schema_cache: dict[str, set[str]] = {}
-
         # 分批读取，每批只读需要的列
         raw: dict[str, dict[str, pd.Series]] = {}
 
         for fp in filtered_files:
             try:
                 date_str = self._extract_date_from_path(fp)
-                if fp not in _schema_cache:
-                    _schema_cache[fp] = set(pq.read_schema(fp).names)
-                existing = _schema_cache[fp]
+                if fp not in self._schema_cache:
+                    self._schema_cache[fp] = set(pq.read_schema(fp).names)
+                existing = self._schema_cache[fp]
                 cols_to_read = ["date", "symbol"] + [f for f in factor_names if f in existing]
 
                 if len(cols_to_read) <= 2:
@@ -180,13 +178,15 @@ class DataLoader:
             return None, None
 
         # 计算收益率并委托 data.align_panels 实现
-        returns = close_panel.pct_change().shift(-1).dropna(how="all")
+        returns = close_panel.pct_change(fill_method=None).shift(-1).dropna(how="all")
         result = _data_align(factor_panel, returns, min_stocks=min_stocks, min_dates=min_dates)
         if result[0] is None:
             return None, None
         fp, rp = result
-        # 按 rp 的日期截取 close_panel 返回
-        cp = close_panel.loc[rp.index, rp.columns].copy() if isinstance(rp, pd.DataFrame) else close_panel.loc[fp.index, fp.columns].copy()
+        if isinstance(rp, pd.DataFrame):
+            cp = close_panel.loc[rp.index, rp.columns].copy()
+        else:
+            cp = close_panel.loc[fp.index, fp.columns].copy()
         return fp, cp
 
     # ── 辅助 ───────────────────────────────────────────────────

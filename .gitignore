@@ -188,6 +188,9 @@ other/demo_output
 test_results/
 tests/fixtures/
 
+# nohup log files
+nohup*.out
+
 # Generated output directories
 /output/
 /evaluation_results/

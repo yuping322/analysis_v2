@@ -19,7 +19,7 @@ class SignalSlot:
 
     @property
     def is_active(self) -> bool:
-        return self.tier == "predictive"
+        return self.tier in ("predictive", "anti", "rare")
 
 
 @dataclass
@@ -43,12 +43,12 @@ class GoldenSignals:
         return m
 
 
-def classify_tier(hr: float, n: int) -> str:
-    if n >= 5 and hr >= 0.55:
+def classify_tier(hr: float, n: int, min_events: int = 5) -> str:
+    if n >= min_events and hr >= 0.55:
         return "predictive"
-    if n >= 5 and hr < 0.45:
+    if n >= min_events and hr < 0.45:
         return "anti"
-    if n < 3:
+    if n < min_events:
         return "rare"
     return "noise"
 
@@ -73,7 +73,7 @@ class SignalSelector:
             n = c.get("n_events", 0)
             pct = c.get("optimal_percentile", 0.5)
             s = c.get("sharpe_1", 0.0)
-            tier = classify_tier(hr, n)
+            tier = classify_tier(hr, n, min_events=min_events)
             w = 1.5 if tier == "predictive" else (0.5 if tier == "anti" else 1.0)
             return SignalSlot(name=name, hit_rate=hr, n_events=n,
                               optimal_percentile=pct, sharpe=s, tier=tier, weight=w)

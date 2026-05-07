@@ -7,6 +7,7 @@
 import logging
 import os
 import time
+from datetime import datetime
 from typing import Optional, List, Dict
 
 import pandas as pd
@@ -170,11 +171,41 @@ class AKShareDataSource(AbstractDataSource):
             return symbol.split(".")[0]
         return symbol
 
-    def _normalize_date(self, date: str) -> str:
+    def _normalize_date(self, date) -> str:
         """标准化日期格式：YYYY-MM-DD -> YYYYMMDD"""
         if date is None:
             return None
+        if isinstance(date, datetime):
+            return date.strftime("%Y%m%d")
         return date.replace("-", "")
+
+    def _to_report_date(self, date) -> str:
+        """将任意日期转换为最近季度末日期（如 20250331），用于季度报告类 API。
+        如果日期是未来，返回上一个已完成的报告期。"""
+        if date is None:
+            return None
+        if isinstance(date, str):
+            date = datetime.strptime(date, "%Y-%m-%d")
+        elif not isinstance(date, datetime):
+            date = pd.Timestamp(date)
+        
+        today = pd.Timestamp.today().normalize()
+        date = pd.Timestamp(date).normalize()
+        if date > today:
+            date = today
+            
+        year = date.year
+        month = date.month
+        # 返回上一个已完成的报告期
+        # 报表截止日：Q1=4/30, Q2=8/31, Q3=10/31, 年报=次年4/30
+        if month <= 3:
+            return f"{year-1}0930"
+        elif month <= 6:
+            return f"{year}0331"
+        elif month <= 9:
+            return f"{year}0630"
+        else:
+            return f"{year}0930"
 
     def _get_market_code(self, symbol: str) -> str:
         """获取市场代码：6开头=sh，其他=sz"""
@@ -362,7 +393,7 @@ class AKShareDataSource(AbstractDataSource):
         df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
         return df
 
-    _DAILY_FALLBACKS = [_daily_by_em, _daily_by_tencent, _daily_by_sina]
+    _DAILY_FALLBACKS = [_daily_by_tencent, _daily_by_em, _daily_by_sina]
 
     def get_stock_daily(
         self,
@@ -1910,7 +1941,7 @@ class AKShareDataSource(AbstractDataSource):
 
             symbol_code = self._normalize_symbol(symbol)
             all_data = []
-            for d in dates[-30:]:  # 最近30个交易日
+            for d in dates:  # 使用完整日期范围
                 date_str = d.strftime("%Y%m%d")
                 try:
                     df = ak.stock_zt_pool_em(date=date_str)
@@ -2042,8 +2073,8 @@ class AKShareDataSource(AbstractDataSource):
         self._require_available()
         try:
             # stock_sy_em 需要日期参数，默认最近一期
-            date_str = self._normalize_date(end_date) if end_date else ""
-            df = ak.stock_sy_em(date=date_str) if date_str else ak.stock_sy_em()
+            report_date = self._to_report_date(end_date)
+            df = ak.stock_sy_em(date=report_date) if report_date else ak.stock_sy_em()
             if df is None or df.empty:
                 return pd.DataFrame()
             symbol_code = self._normalize_symbol(symbol)
@@ -2109,8 +2140,8 @@ class AKShareDataSource(AbstractDataSource):
         self._require_available()
         try:
             # stock_yjkb_em 需要日期参数
-            date_str = self._normalize_date(end_date) if end_date else ""
-            df = ak.stock_yjkb_em(date=date_str) if date_str else ak.stock_yjkb_em()
+            report_date = self._to_report_date(end_date)
+            df = ak.stock_yjkb_em(date=report_date) if report_date else ak.stock_yjkb_em()
             if df is None or df.empty:
                 return pd.DataFrame()
             symbol_code = self._normalize_symbol(symbol)

@@ -30,13 +30,27 @@ logger = logging.getLogger(__name__)
 
 def _norm_symbol(sym: str) -> str:
     """Normalize symbol to 6-digit code."""
+    if sym is None:
+        return None
     return sym.split(".")[0].zfill(6) if "." in sym else sym.zfill(6)
 
 
-def _symbol_where(sym: str) -> list[str]:
+def _symbol_where(sym: str) -> list[str] | None:
     """Build symbol WHERE values matching stored formats (with/without exchange suffix)."""
+    if sym is None:
+        return None
     norm = _norm_symbol(sym)
     return [sym, norm] if sym != norm else [norm]
+
+
+def _add_symbol_where(where: dict, sym: str | None) -> dict:
+    """Add symbol filter to where dict, skipping if sym is None."""
+    if sym is None:
+        return where
+    sw = _symbol_where(sym)
+    if sw:
+        where["symbol"] = sw
+    return where
 
 
 def _set_date_index(df: pd.DataFrame, col: str = "date") -> pd.DataFrame:
@@ -130,7 +144,7 @@ class StorageDataSource(AbstractDataSource):
         symbols = [symbol] if single else symbol
 
         def _one(sym):
-            where = {"symbol": _symbol_where(sym)}
+            where = _add_symbol_where({}, sym)
             if end_date:
                 where["date"] = (None, end_date)
             if start_date:
@@ -175,7 +189,7 @@ class StorageDataSource(AbstractDataSource):
         symbols = [symbol] if single else symbol
 
         def _one(sym):
-            where = {"symbol": _symbol_where(sym)}
+            where = _add_symbol_where({}, sym)
             if end_date:
                 where["date"] = (None, end_date)
             df = self._manager.read(
@@ -210,7 +224,7 @@ class StorageDataSource(AbstractDataSource):
         self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly"
     ) -> pd.DataFrame:
         tbl_name = f"financial_{table}"
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if period != "ttm":
             where["report_type"] = period
         df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
@@ -222,7 +236,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["report_date"] = (None, end_date)
         df = self._manager.read(
@@ -231,7 +245,7 @@ class StorageDataSource(AbstractDataSource):
         return _set_date_index(df, "report_date")
 
     def get_dividend(self, symbol: str) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         df = self._manager.read("dividend", where=where, order_by=["ex_date DESC"])
         return _set_date_index(df, "ex_date")
 
@@ -342,7 +356,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["date"] = (None, end_date)
         if start_date:
@@ -368,7 +382,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["date"] = (None, end_date)
         df = self._manager.read("north_holdings", where=where, order_by=["date DESC"])
@@ -380,7 +394,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["report_date"] = (None, end_date)
         df = self._manager.read(
@@ -394,7 +408,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["report_date"] = (None, end_date)
         df = self._manager.read(
@@ -429,7 +443,7 @@ class StorageDataSource(AbstractDataSource):
         return pd.DatetimeIndex(df["date"])
 
     def get_stock_info(self, symbol: str) -> Dict:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         df = self._manager.read("stock_info", where=where)
         if df.empty:
             return {}
@@ -448,7 +462,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["date"] = (None, end_date)
         if start_date:
@@ -462,7 +476,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["date"] = (None, end_date)
         if start_date:
@@ -479,7 +493,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["date"] = (None, end_date)
         if start_date:
@@ -494,7 +508,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["date"] = (None, end_date)
         if start_date:
@@ -533,7 +547,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["date"] = (None, end_date)
         if start_date:
@@ -549,7 +563,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["announce_date"] = (None, end_date)
         if start_date:
@@ -566,7 +580,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["report_date"] = (None, end_date)
         if start_date:
@@ -582,7 +596,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["announce_date"] = (None, end_date)
         if start_date:
@@ -599,7 +613,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["announce_date"] = (None, end_date)
         if start_date:
@@ -616,7 +630,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["announce_date"] = (None, end_date)
         if start_date:
@@ -633,7 +647,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["survey_date"] = (None, end_date)
         if start_date:
@@ -669,7 +683,7 @@ class StorageDataSource(AbstractDataSource):
         )
 
     def get_stock_industry(self, symbol: str) -> Dict:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         df = self._manager.read("industry", where=where)
         if df.empty:
             return {}
@@ -681,7 +695,7 @@ class StorageDataSource(AbstractDataSource):
         }
 
     def get_name_history(self, symbol: str) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         return self._manager.read(
             "name_history", where=where, order_by=["effective_date DESC"]
         )
@@ -692,7 +706,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["report_date"] = (None, end_date)
         if start_date:
@@ -714,7 +728,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["report_date"] = (None, end_date)
         if start_date:
@@ -734,7 +748,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["report_date"] = (None, end_date)
         if start_date:
@@ -751,7 +765,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
-        where = {"symbol": _symbol_where(symbol)}
+        where = _add_symbol_where({}, symbol)
         if end_date:
             where["announce_date"] = (None, end_date)
         if start_date:

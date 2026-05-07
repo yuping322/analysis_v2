@@ -155,6 +155,7 @@ def _load_config_path(args):
         if files:
             import logging
             logging.getLogger(__name__).info("Auto-detected config: %s", files[0])
+            print(f"\n  📄 配置文件: {files[0]}\n")
             return files[0]
     except Exception:
         pass
@@ -412,12 +413,15 @@ def run_calibrate(args):
     elif not args.events_file:
         bars_data = ds.get_stock_daily(target, count=days + 20)
         if isinstance(bars_data, pd.DataFrame) and not bars_data.empty:
-            bars_data = bars_data.reset_index()
-        bars = [
-            {"time": pd.Timestamp(row.get("date", row.get("index", row.get("datetime")))).to_pydatetime(),
-             "close": float(row["close"])}
-            for _, row in bars_data.iterrows()
-        ] if isinstance(bars_data, pd.DataFrame) else []
+            bars = [
+                {"time": pd.Timestamp(
+                    row.get("date", row.get("datetime", row.name))
+                ).to_pydatetime() if not isinstance(
+                    row.get("date", row.get("datetime", row.name)), datetime.datetime
+                ) else row.get("date", row.get("datetime", row.name)),
+                 "close": float(row["close"])}
+                for _, row in bars_data.iterrows()
+            ]
         print(f"  下载 {len(bars)} 根 bar")
 
     # ── 校准 ───────────────────────────────────────────
@@ -448,11 +452,14 @@ def run_calibrate(args):
         "intraday_signals": gs.active_daily,
         "minute_signals": gs.active_minute,
         "signal_weights": gs.weight_map,
+        "anti_signals": [s.name for s in gs.minute + gs.daily if s.tier == "anti"],
     }
     per_signal = {}
     for s in gs.minute + gs.daily:
-        if s.hit_rate > 0 and s.tier == "predictive":
+        if s.tier == "predictive" and s.hit_rate > 0:
             per_signal[s.name] = round(max(0.1, 0.3 - (s.hit_rate - 0.5) * 0.6), 2)
+        elif s.tier == "anti" and s.hit_rate > 0:
+            per_signal[s.name] = 0.15
     if per_signal:
         engine_cfg["per_signal_min_strength"] = per_signal
 
@@ -466,7 +473,7 @@ def run_calibrate(args):
         "engine": engine_cfg,
     }
 
-    date_str = datetime.datetime.now().strftime("%Y%m%d")
+    date_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     safe_sym = target.replace('.', '_')
     config_file = f"{output_dir}/{safe_sym}_timing_config_{date_str}.json"
     with open(config_file, "w") as f:

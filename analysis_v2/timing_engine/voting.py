@@ -1,10 +1,11 @@
 """VotingAggregator - 投票聚合决策引擎"""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 import logging
 import pandas as pd
 
 from ..core.types import TradingDecision, VoteSummary, VoteThresholds, WindowedVoteSummary
+from ..core.utils import invert_direction
 
 logger = logging.getLogger(__name__)
 
@@ -13,11 +14,13 @@ class VotingAggregator:
 
     def __init__(self, signal_weights: Optional[Dict[str, float]] = None,
                  thresholds: Optional[VoteThresholds] = None,
-                 per_signal_min_strength: Optional[Dict[str, float]] = None):
+                 per_signal_min_strength: Optional[Dict[str, float]] = None,
+                 anti_signals: Optional[Set[str]] = None):
         from .config import SIGNAL_WEIGHTS
         self._weights = signal_weights or SIGNAL_WEIGHTS
         self._thresholds = thresholds or VoteThresholds()
         self._per_signal_min_strength = per_signal_min_strength or {}
+        self._anti_signals = anti_signals or set()
 
     def aggregate(self, results: List[Any]) -> VoteSummary:
         symbol = results[0].symbol if results else "unknown"
@@ -37,12 +40,13 @@ class VotingAggregator:
                 continue
 
             w = self._get_weight(r.signal_name) * r.strength
+            direction = invert_direction(r.direction) if r.signal_name in self._anti_signals else r.direction
 
-            if r.direction == "buy":
+            if direction == "buy":
                 buy_signals.append(self._result_to_dict(r, w))
                 buy_weighted += w
                 signal_breakdown[r.signal_name] = "buy"
-            elif r.direction == "sell":
+            elif direction == "sell":
                 sell_signals.append(self._result_to_dict(r, w))
                 sell_weighted += w
                 signal_breakdown[r.signal_name] = "sell"
@@ -154,10 +158,11 @@ class VotingAggregator:
                     hold_signals.append(self._result_to_dict(r))
                     continue
                 w = self._get_weight(r.signal_name) * r.strength
-                if r.direction == "buy":
+                direction = invert_direction(r.direction) if r.signal_name in self._anti_signals else r.direction
+                if direction == "buy":
                     buy_signals.append(self._result_to_dict(r, w))
                     buy_weighted += w
-                elif r.direction == "sell":
+                elif direction == "sell":
                     sell_signals.append(self._result_to_dict(r, w))
                     sell_weighted += w
                 else:

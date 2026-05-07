@@ -77,7 +77,7 @@ def build_returns_panel(
     close = close_data.copy()
     returns: dict[int, pd.DataFrame] = {}
     for p in sorted(periods):
-        r = close.pct_change(p).shift(-p)
+        r = close.pct_change(p, fill_method=None).shift(-p)
         r = r.iloc[:-p] if p > 0 else r
         returns[p] = r.dropna(how="all")
     return returns
