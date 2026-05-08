@@ -239,6 +239,11 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
         "backup": [],
         "degrade_gracefully": True,
     },
+    "get_north_money_holdings": {
+        "primary": ["tushare"],
+        "backup": ["eastmoney"],
+        "degrade_gracefully": True,
+    },
     "get_money_flow": {
         "primary": ["eastmoney"],
         "backup": [],

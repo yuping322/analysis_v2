@@ -1120,7 +1120,7 @@ def compute_force_index(df: pd.DataFrame, price_col: str = "close", vol_col: str
     result["force_index"] = grouped.apply(
         lambda g: pd.Series(force_index(g[price_col], g[vol_col]).values, index=g.index),
         include_groups=False,
-    ).reset_index(level=0, drop=True)
+    ).reset_index(level=0, drop=True).squeeze()
     return result
 
 
@@ -1135,7 +1135,7 @@ def compute_force_index_ma(df: pd.DataFrame, ma_window: int = 13) -> pd.DataFram
     def _fi_ma(g):
         fi = force_index(g["close"], g["volume"])
         return pd.Series(ma(fi, ma_window).values, index=g.index)
-    result["force_index_ma"] = grouped.apply(_fi_ma, include_groups=False).reset_index(level=0, drop=True)
+    result["force_index_ma"] = grouped.apply(_fi_ma, include_groups=False).reset_index(level=0, drop=True).squeeze()
     return result
 
 

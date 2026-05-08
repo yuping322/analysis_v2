@@ -118,7 +118,7 @@ class SessionDataSource:
 
     @staticmethod
     def _symbol_filter(symbols: List[str]) -> str:
-        return ", ".join(f"'{s.replace(chr(39), chr(39)+chr(39))}'" for s in symbols)
+        return ", ".join(f"'{s.replace(chr(39), chr(39)+chr(39))}'" for s in symbols if s is not None)
 
     @staticmethod
     def _duckdb_retry(sql: str, max_retries: int = 3, delay: float = 1.0) -> pd.DataFrame:
@@ -225,7 +225,6 @@ class SessionDataSource:
         cols = ", ".join(VALUATION_COLS)
         start_dt = pd.Timestamp(lookback_start)
         end_dt = pd.Timestamp(end_date)
-        import os as _os_val, time as _time_val
         now = _time_val.time()
         parts = []
         for d in pd.date_range(start_dt, end_dt, freq='D'):

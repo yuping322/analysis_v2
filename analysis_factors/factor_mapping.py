@@ -37,7 +37,7 @@ TECHNICAL_FACTORS = [
     FactorMapping("MAC120", "SMA(close,120)/close","MAC120","SMA(close,120)/close","exact", "high", "technical"),
 
     # MACD 系列
-    FactorMapping("MACDC",  "MACD_hist.diff()",    "macdc",   "MACD_hist.diff()",   "exact", "high", "technical"),
+    FactorMapping("MACDC",  "(MACD_hist.diff() ?), 实际=MACD_hist/close",    "macdc",   "MACD_hist/close=(DIF-DEA)*2/close",   "exact", "high", "technical"),
     FactorMapping("VMACD",  "VDIFF-VDEA",          "vmacd",   "VDIFF-VDEA",         "exact", "high", "technical"),
     FactorMapping("VDEA",   "EMA(VDIFF,9)",        "vdea",    "EMA(VDIFF,9)",       "exact", "high", "technical"),
     FactorMapping("VDIFF",  "EMA(v,12)-EMA(v,26)", "vdiff",   "EMA(v,12)-EMA(v,26)","exact", "high", "technical"),

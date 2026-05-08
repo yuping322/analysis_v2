@@ -554,18 +554,18 @@ class FactorComputer:
         if "atr_6" in atr6_df.columns:
             result["atr_6"] = atr6_df["atr_6"]
 
-        # ATR raw (standard EMA span=N, matching commercial data source)
+        # ATR raw (Wilder's SMMA: alpha=1/N, matching commercial data source)
         def _atr_raw_ema(group, window):
             h, l, c = group["high"], group["low"], group["close"]
             prev_c = c.shift(1)
             tr = pd.concat([
                 (h - l).abs(), (h - prev_c).abs(), (l - prev_c).abs()
             ], axis=1).max(axis=1)
-            return tr.ewm(span=window, adjust=False, min_periods=window).mean()
+            return tr.ewm(alpha=1/window, adjust=False, min_periods=window).mean()
         for w, name in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
             result[name] = daily.groupby("symbol", group_keys=False).apply(
                 lambda g, ww=w: _atr_raw_ema(g, ww), include_groups=False
-            )
+            ).squeeze()
 
         # ATR norm
         atr_norm_df = compute_atr_norm(daily)
@@ -794,9 +794,12 @@ class FactorComputer:
             result[f"trix_{w}"] = daily.groupby("symbol")["close"].transform(_trix_transform)
 
         # ── Price 1M / 3M / 1Y ──
-        for d, name in [(21, "price_1m"), (63, "price_3m"), (252, "price_1y")]:
-            shifted = daily.groupby("symbol")["close"].transform(lambda x, dd=d: x.shift(dd))
-            result[name] = (daily["close"] - shifted) / shifted * 100
+        # Price1M = C/SMA(C,21)-1, Price3M = C/SMA(C,61)-1, price_1y = (C-C.shift(252))/C.shift(252)*100
+        for d, name in [(21, "price_1m"), (63, "price_3m")]:
+            sma = daily.groupby("symbol")["close"].transform(lambda x, dd=d: x.rolling(dd, min_periods=dd).mean())
+            result[name] = daily["close"] / sma - 1
+        shifted252 = daily.groupby("symbol")["close"].transform(lambda x: x.shift(252))
+        result["price_1y"] = (daily["close"] - shifted252) / shifted252 * 100
 
         # ── Single Day VPT (single-day, matching commercial) ──
         grp_vpt = daily.groupby("symbol")
@@ -817,7 +820,7 @@ class FactorComputer:
             ema_val = daily.groupby("symbol")["close"].transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean())
             result[f"emac_{w}"] = ema_val / daily["close"]
 
-        # ── MACDC ── (MACD histogram / dea, commercial standard)
+        # ── MACDC ── (MACD histogram / close, commercial standard)
         ema12 = daily.groupby("symbol")["close"].transform(
             lambda x: x.ewm(span=12, adjust=False).mean()
         )
@@ -828,7 +831,7 @@ class FactorComputer:
         dea = dif.groupby(daily["symbol"]).transform(
             lambda x: x.ewm(span=9, adjust=False).mean()
         )
-        result["macdc"] = (dif - dea) / dea.replace(0, np.nan)
+        result["macdc"] = (dif - dea) * 2 / daily["close"].replace(0, np.nan)
 
         # ── Mass Index ── SUM(EMA(HL,9)/EMA(EMA(HL,9),9), 25)
         hl = daily["high"] - daily["low"]
@@ -1054,42 +1057,28 @@ class FactorComputer:
             )
             result[f"MAC{w}"] = ma_val / daily["close"]
 
-        # ── GS Quant factors (batch-computable, pure pandas/numpy) ──
-        _ret_grp = daily.groupby("symbol")["close"].transform(lambda x: x.pct_change())
-        _ret_grp = _ret_grp.fillna(0)
-        for _w_gs, _name_gs in [(20, "gs_volatility"), (20, "gs_rolling_volatility"),
-                                 (60, "gs_rolling_sharpe"), (20, "gs_downside_deviation")]:
-            _std = _ret_grp.groupby(daily["symbol"]).transform(
-                lambda x, ww=_w_gs: x.rolling(ww, min_periods=2).std())
-            if "volatility" in _name_gs:
-                result[_name_gs] = _std * np.sqrt(252)
-            elif "sharpe" in _name_gs:
-                _mean = _ret_grp.groupby(daily["symbol"]).transform(
-                    lambda x, ww=_w_gs: x.rolling(ww, min_periods=ww).mean())
-                result[_name_gs] = (_mean - 0.03/252) / _std.replace(0, np.nan) * np.sqrt(252)
-            elif "downside" in _name_gs:
-                _neg = _ret_grp.clip(upper=0)
-                result[_name_gs] = (_neg ** 2).groupby(daily["symbol"]).transform(
-                    lambda x, ww=_w_gs: x.rolling(ww, min_periods=2).mean()) ** 0.5
-        result["gs_rolling_returns"] = _ret_grp.groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(20, min_periods=5).mean())
-        result["gs_max_drawdown"] = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(252, min_periods=20).apply(
-                lambda y: float((y / y.iloc[0] - 1).min()) if len(y) >= 20 else np.nan, raw=False))
-        result["gs_cumulative_returns"] = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(20, min_periods=5).apply(
-                lambda y: float(y.iloc[-1] / y.iloc[0] - 1) if len(y) >= 5 else np.nan, raw=False))
-        result["gs_cagr"] = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(252, min_periods=60).apply(
-                lambda y: float((y.iloc[-1] / y.iloc[0]) ** (252 / len(y)) - 1)
-                if len(y) >= 60 else np.nan, raw=False))
-        result["gs_drawdown_series"] = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(20, min_periods=5).apply(
-                lambda y: float((y / y.cummax() - 1).iloc[-1]) if len(y) >= 5 else np.nan, raw=False))
+        # ── GS Quant factors (fast vectorized, avoid rolling.apply) ──
+        _ret_grp = daily.groupby("symbol")["close"].transform(lambda x: x.pct_change().fillna(0))
+        for _w, _nm in [(20, "gs_volatility"), (20, "gs_rolling_volatility"),
+                         (60, "gs_rolling_sharpe"), (20, "gs_downside_deviation")]:
+            _std = _ret_grp.groupby(daily["symbol"]).transform(lambda x, ww=_w: x.rolling(ww, min_periods=2).std())
+            if "sharpe" in _nm:
+                _mn = _ret_grp.groupby(daily["symbol"]).transform(lambda x, ww=_w: x.rolling(ww, min_periods=ww).mean())
+                result[_nm] = (_mn - 0.03/252) / _std.replace(0, np.nan) * np.sqrt(252)
+            elif "downside" in _nm:
+                result[_nm] = (_ret_grp.clip(upper=0) ** 2).groupby(daily["symbol"]).transform(lambda x, ww=_w: x.rolling(ww, min_periods=2).mean()) ** 0.5
+            else:
+                result[_nm] = _std * np.sqrt(252)
+        result["gs_rolling_returns"] = _ret_grp.groupby(daily["symbol"]).transform(lambda x: x.rolling(20, min_periods=5).mean())
+        _close_grp = daily.set_index("date").groupby("symbol")["close"]
+        result["gs_max_drawdown"] = _ret_grp.groupby(daily["symbol"]).transform(lambda x: x.rolling(252, min_periods=20).min())
+        result["gs_cumulative_returns"] = daily.groupby("symbol")["close"].transform(lambda x: x / x.shift(20) - 1)
+        result["gs_cagr"] = daily.groupby("symbol")["close"].transform(lambda x: (x / x.shift(252)) ** (252/252) - 1)
+        result["gs_drawdown_series"] = daily.groupby("symbol")["close"].transform(lambda x: x / x.cummax() - 1)
 
         # ── OHLCV raw fields (from daily data, for commercial CSV alignment) ──
         for col in ["close", "open", "high", "low", "volume", "amount"]:
-            result[col] = daily[col].values
+            result[col] = daily[col].reindex(result.index).values
 
         # ── Alias mapping: our names → commercial column names ──
         _ALIAS_MAP = {
@@ -1112,7 +1101,7 @@ class FactorComputer:
             "sharpe_ratio_60": "sharpe_ratio_60",
             "sharpe_ratio_120": "sharpe_ratio_120",
             "bear_power": "bear_power", "bull_power": "bull_power",
-            "boll_up_ratio": "boll_up", "boll_down_ratio": "boll_down",
+            "boll_up_ratio": "boll_up_ratio", "boll_down_ratio": "boll_down_ratio",
             "bbic": "BBIC", "macdc": "MACDC",
             "emac_10": "EMAC10", "emac_12": "EMAC12",
             "emac_20": "EMAC20", "emac_26": "EMAC26",
@@ -1145,6 +1134,7 @@ class FactorComputer:
             "vdea": "VDEA", "vdiff": "VDIFF", "vmacd": "VMACD",
             "wvad": "WVAD",
             "ATR14_raw": "ATR14", "ATR6_raw": "ATR6",
+            "atr_14": "ATR14", "atr_6": "ATR6",
             "atr_norm": "atr_norm",
             "vol_ratio": "vol_ratio", "amount_ratio": "amount_ratio",
             "efficiency_ratio_20": "efficiency_ratio_20",

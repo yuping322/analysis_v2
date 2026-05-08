@@ -92,7 +92,8 @@ def run_backtest_detailed(close: pd.DataFrame, signals: dict, holding_days: int)
         for p in matured:
             try:
                 price = close.loc[dt, p["stock"]]
-                cash += p["shares"] * price * (1 - 0.0003)
+                if pd.notna(price) and price > 0:
+                    cash += p["shares"] * price * (1 - 0.0003 - 0.001)
             except KeyError:
                 pass
         positions = [p for p in positions if p["exit_date"] > dt]
@@ -130,7 +131,7 @@ def run_backtest_detailed(close: pd.DataFrame, signals: dict, holding_days: int)
                 exit_dt = dates[exit_idx]
                 for sym in all_avail:
                     price = close.loc[dt, sym]
-                    shares = (alloc_per_stock / price) * (1 - 0.0003)
+                    shares = alloc_per_stock / (price * (1 + 0.0003))
                     positions.append({
                         "entry_date": dt, "exit_date": exit_dt,
                         "stock": sym, "shares": shares, "entry_price": price,

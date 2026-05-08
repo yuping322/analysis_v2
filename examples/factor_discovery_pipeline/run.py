@@ -61,9 +61,10 @@ def build_ohlcv_panel(start: str, end: str, symbols: set[str]) -> pd.DataFrame:
                     continue
                 try:
                     conn = duckdb.connect()
+                    pf_escaped = str(pf).replace(chr(39), chr(39)+chr(39))
                     chunk = conn.execute(
                         f"SELECT symbol, date, open, high, low, close, volume, amount, turnover_rate "
-                        f"FROM read_parquet('{pf}') WHERE close IS NOT NULL"
+                        f"FROM read_parquet('{pf_escaped}') WHERE close IS NOT NULL"
                     ).fetchdf()
                     conn.close()
                     if not chunk.empty:
@@ -429,7 +430,7 @@ def build_close_panel(symbols: set[str], start: str, end: str) -> pd.DataFrame:
                 if pf.suffix == ".parquet":
                     paths.append(str(pf))
     conn = duckdb.connect()
-    pl = ", ".join(f"'{p}'" for p in paths)
+    pl = ", ".join(f"'{p.replace(chr(39), chr(39)+chr(39))}'" for p in paths)
     df = conn.execute(
         f"SELECT symbol, date, close FROM read_parquet([{pl}], union_by_name=true) WHERE close IS NOT NULL"
     ).fetchdf()

@@ -14,7 +14,6 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-# from analysis_v2.daily_job.store.manager import StoreManager
 from analysis_v2.daily_job.store.schemas import get_table_schema
 
 

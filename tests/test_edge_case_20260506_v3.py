@@ -228,7 +228,7 @@ class TestNumericalOverflow:
         prices = np.full(num_days, base_price)
 
         for i in range(1, num_days):
-            if i &lt;= 20:  # First 20 days: 10% daily increase
+            if i <= 20:  # First 20 days: 10% daily increase
                 prices[i] = prices[i-1] * 1.10
             else:  # After that: normal small fluctuations
                 prices[i] = prices[i-1] * (1 + np.random.normal(0, 0.01))
@@ -254,7 +254,7 @@ class TestNumericalOverflow:
         prices = np.full(num_days, base_price)
 
         for i in range(1, num_days):
-            if i &lt;= 20:  # First 20 days: 10% daily decrease
+            if i <= 20:  # First 20 days: 10% daily decrease
                 prices[i] = prices[i-1] * 0.90
             else:  # After that: normal small fluctuations
                 prices[i] = prices[i-1] * (1 + np.random.normal(0, 0.01))
@@ -455,7 +455,7 @@ class TestCrossMarketPriceRanges:
                 assert isinstance(result, pd.Series)
                 assert len(result) == 100
                 # Check that returns are reasonable (not 1000%+ from precision issues)
-                assert not (np.abs(result.dropna()) &gt; 100).any()
+                assert not (np.abs(result.dropna()) > 100).any()
             except Exception as e:
                 assert isinstance(e, (FloatingPointError, ValueError))
 
@@ -555,5 +555,5 @@ class TestCrossMarketPriceRanges:
             # If they're not identical, at least they shouldn't be wildly different
             penny_mid_corr = results['penny'].corr(results['mid'])
             mid_high_corr = results['mid'].corr(results['high'])
-            assert penny_mid_corr &gt; 0.99, f"Penny-mid correlation: {penny_mid_corr}"
-            assert mid_high_corr &gt; 0.99, f"Mid-high correlation: {mid_high_corr}"
+            assert penny_mid_corr > 0.99, f"Penny-mid correlation: {penny_mid_corr}"
+            assert mid_high_corr > 0.99, f"Mid-high correlation: {mid_high_corr}"

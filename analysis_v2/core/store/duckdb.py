@@ -81,6 +81,7 @@ class DuckDBEngine:
             raw_paths = sorted(raw_dir.glob("*.parquet")) if raw_dir.exists() else []
         elif partition_by is not None:
             raw_paths = sorted(raw_base.rglob("*.parquet"))
+            raw_paths = [p for p in raw_paths if p.parent != raw_base]
         else:
             raw_paths = sorted(raw_base.glob("*.parquet"))
         raw_paths = [p for p in raw_paths if p.suffix == ".parquet" and not p.name.endswith(".tmp")]
@@ -138,7 +139,7 @@ class DuckDBEngine:
             return pd.DataFrame()
 
         where_clause = self._build_where_clause(where) if where else ""
-        paths_str = ", ".join(f"'{p}'" for p in paths)
+        paths_str = ", ".join(f"'{str(p.resolve()).replace(chr(39), chr(39)+chr(39))}'" for p in paths)
 
         sql = f"SELECT {', '.join(columns) if columns else '*'} FROM read_parquet([{paths_str}], union_by_name=true)"
         if where_clause:
@@ -221,11 +222,13 @@ class DuckDBEngine:
                     conditions.append(f"{key} >= {self._fmt(value[0])} AND {key} <= {self._fmt(value[1])}")
                 elif all(isinstance(v, str) and self._looks_like_date(v) for v in value):
                     conditions.append(f"{key} >= {self._fmt(value[0])} AND {key} <= {self._fmt(value[1])}")
+                elif value[0] is None and value[1] is None:
+                    continue
                 else:
-                    formatted_values = ", ".join(self._fmt(v) for v in value)
+                    formatted_values = ", ".join(self._fmt(v) for v in value if v is not None)
                     conditions.append(f"{key} IN ({formatted_values})")
             elif isinstance(value, list):
-                formatted_values = ", ".join(self._fmt(v) for v in value)
+                formatted_values = ", ".join(self._fmt(v) for v in value if v is not None)
                 conditions.append(f"{key} IN ({formatted_values})")
             else:
                 conditions.append(f"{key} = {self._fmt(value)}")
@@ -235,6 +238,8 @@ class DuckDBEngine:
         return bool(re.match(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$", value))
 
     def _fmt(self, value: Any) -> str:
+        if value is None:
+            return "NULL"
         if isinstance(value, bool):
             return "TRUE" if value else "FALSE"
         if isinstance(value, str):

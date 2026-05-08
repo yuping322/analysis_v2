@@ -170,11 +170,15 @@ def run_single_backtest(close: pd.DataFrame, signals: dict, holding_days: int, e
     all_batch_returns = []
 
     for dt in dates:
-        # 1. 卖出到期的持仓
+        # 1. 卖出到期的持仓（扣佣金 0.03% + 印花税 0.1%）
         matured = [p for p in positions if p["exit_date"] <= dt]
         for p in matured:
-            exit_price = close.loc[dt, p["stock"]]
-            cash += p["shares"] * exit_price * (1 - 0.0003)  # 扣卖出佣金
+            try:
+                exit_price = close.loc[dt, p["stock"]]
+                if pd.notna(exit_price) and exit_price > 0:
+                    cash += p["shares"] * exit_price * (1 - 0.0003 - 0.001)
+            except KeyError:
+                pass
         positions = [p for p in positions if p["exit_date"] > dt]
 
         # 2. 收集当日所有信号
@@ -221,7 +225,8 @@ def run_single_backtest(close: pd.DataFrame, signals: dict, holding_days: int, e
 
                 for sym in all_avail:
                     price = entry_prices[sym]
-                    shares = (alloc_per_stock / price) * (1 - 0.0003)
+                    # 买入扣除佣金
+                    shares = alloc_per_stock / (price * (1 + 0.0003))
                     positions.append({
                         "entry_date": dt,
                         "exit_date": exit_dt,
@@ -284,8 +289,8 @@ def compute_benchmark_metrics(strategy_rets: pd.Series, market_rets: pd.Series) 
     sr = strategy_rets[common]
     br = market_rets[common]
 
-    cov = np.cov(sr, br)[0, 1]
-    var = np.var(br)
+    cov = np.cov(sr, br, ddof=0)[0, 1]
+    var = np.var(br, ddof=0)
     beta = cov / var if var > 0 else 0.0
     alpha = sr.mean() - beta * br.mean()
 
@@ -384,11 +389,14 @@ def main():
                         for date_str in filtered:
                             dt = pd.Timestamp(date_str)
                             if dt in signal_mask.index:
-                                signal_mask.loc[dt] = True
+                                entry_idx = dates.get_loc(dt) + entry_offset
                             else:
-                                future = dates[dates > dt]
-                                if len(future) > 0:
-                                    signal_mask.loc[future[0]] = True
+                                future = dates[dates >= dt]
+                                if len(future) == 0:
+                                    continue
+                                entry_idx = dates.get_loc(future[0]) + entry_offset
+                            entry_idx = min(entry_idx, len(dates) - 1)
+                            signal_mask.iloc[entry_idx] = True
                         decomp = decompose_returns(bt["daily_rets"], signal_mask, market_rets)
 
                         results.append(GridResult(

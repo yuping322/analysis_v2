@@ -41,7 +41,7 @@ def ema(series: pd.Series, span: int) -> pd.Series:
     Returns:
         EMA序列
     """
-    return series.ewm(span=span, adjust=False).mean()
+    return series.ewm(span=span, adjust=True).mean()
 
 
 def sma(series: pd.Series, window: int) -> pd.Series:
@@ -305,7 +305,7 @@ def atr(
     high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
 ) -> pd.Series:
     """
-    平均真实波幅 (简单移动平均)
+    平均真实波幅 (Wilder平滑法)
 
     Args:
         high: 最高价序列
@@ -320,7 +320,7 @@ def atr(
     tr2 = abs(high - close.shift(1))
     tr3 = abs(low - close.shift(1))
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-    return tr.rolling(window=window, min_periods=window).mean()
+    return tr.ewm(alpha=1/window, adjust=False).mean()
 
 
 def volatility(
@@ -835,8 +835,9 @@ def sortino_ratio(
     returns = close.pct_change()
     mean_ret = returns.rolling(window=window, min_periods=window).mean()
     downside = returns.clip(upper=0)
-    dd = (downside ** 2).rolling(window=window, min_periods=window).mean()
-    dd = np.sqrt(dd)
+    dd_sq_sum = (downside ** 2).rolling(window=window, min_periods=2).sum()
+    neg_count = (returns < 0).rolling(window=window, min_periods=2).sum()
+    dd = np.sqrt(dd_sq_sum / neg_count.replace(0, np.nan))
     dd = dd.replace(0, np.nan)
     ratio = mean_ret / dd
     if annualize:

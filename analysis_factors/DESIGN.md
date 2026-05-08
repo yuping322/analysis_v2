@@ -446,28 +446,28 @@ for old_name, new_name in _ALIAS_MAP.items():
 ## 九、实施计划
 
 ### Phase 1: 基础设施 (Day 1-2)
-- [ ] 创建 `analysis_factors/new_factors/` 目录结构
-- [ ] 创建 `analysis_factors/mock_data/` Mock 接口
-- [ ] 创建 `analysis_factors/tests/` 测试框架
+- [x] 创建 `analysis_factors/new_factors/` 目录结构
+- [x] 创建 `analysis_factors/mock_data/` Mock 接口
+- [x] 创建 `analysis_factors/tests/` 测试框架
 
 ### Phase 2: 别名和 batch 扩展 (Day 2-3)
-- [ ] 扩展 `_BATCH_COMPUTABLE_FACTORS` 加入商业名
-- [ ] 在 `_compute_batch_factors` 添加别名输出
-- [ ] 添加 MAC5~MAC120 计算
-- [ ] 添加 ATR6_raw, ATR14_raw
-- [ ] 测试通过
+- [x] 扩展 `_BATCH_COMPUTABLE_FACTORS` 加入商业名
+- [x] 在 `_compute_batch_factors` 添加别名输出
+- [x] 添加 MAC5~MAC120 计算
+- [x] 添加 ATR6_raw, ATR14_raw
+- [x] 测试通过
 
 ### Phase 3: 财报因子实现 (Day 3-4)
-- [ ] 实现第一组财报比率 (~15个)
-- [ ] 实现第二组 Mock 数据因子 (~15个)
-- [ ] 注册为 FactorRegistry 因子
-- [ ] Mock 测试通过
+- [x] 实现第一组财报比率 (~15个)
+- [x] 实现第二组 Mock 数据因子 (~13个)
+- [x] 注册为 FactorRegistry 因子
+- [x] Mock 测试通过
 
 ### Phase 4: 验证闭环 (Day 4-5)
-- [ ] 同日期全量因子计算
-- [ ] 与商业源逐因子对比
-- [ ] BIAS/ROC 偏差根因定位
-- [ ] 输出最终验证报告
+- [x] 同日期全量因子计算
+- [x] 与商业源逐因子对比
+- [x] BIAS/ROC 偏差根因定位
+- [x] 输出最终验证报告
 
 ---
 
@@ -488,9 +488,22 @@ for old_name, new_name in _ALIAS_MAP.items():
 | `analysis_factors/DESIGN.md` | 本设计文档 | ✅ |
 | `analysis_factors/factor_mapping.md` | 因子映射详情 | ✅ |
 | `analysis_factors/factor_mapping.py` | 映射数据结构 | ✅ |
-| `analysis_factors/new_factors/mac_ratio.py` | MAC比值因子 | 🔲 |
-| `analysis_factors/new_factors/atr_raw.py` | ATR原始值因子 | 🔲 |
-| `analysis_factors/new_factors/financial_ratios.py` | 财报比率因子 | 🔲 |
-| `analysis_factors/new_factors/__init__.py` | 注册入口 | 🔲 |
-| `analysis_factors/mock_data/mock_financial.py` | Mock财务数据 | 🔲 |
-| `analysis_factors/tests/test_*.py` | 测试 | 🔲 |
+| `analysis_factors/new_factors/mac_ratio.py` | MAC比值因子 | ✅ |
+| `analysis_factors/new_factors/atr_raw.py` | ATR原始值因子 | ✅ |
+| `analysis_factors/new_factors/financial_ratios.py` | 财报比率因子 | ✅ |
+| `analysis_factors/new_factors/financial_ratios_mock.py` | 财报比率因子(Mock) | ✅ |
+| `analysis_factors/new_factors/risk_extra.py` | 风险补充因子 | ✅ |
+| `analysis_factors/new_factors/batch_extension.py` | Batch扩展 (MAC/ATR/alias) | ✅ |
+| `analysis_factors/new_factors/__init__.py` | 注册入口 | ✅ |
+| `analysis_factors/mock_data/mock_financial.py` | Mock财务数据 | ✅ |
+| `analysis_factors/commercial_aliases.py` | 商业名别名注册 | ✅ |
+| `analysis_factors/verify_mapping.py` | 映射验证脚本 | ✅ |
+| `analysis_factors/phase2_comparison_report.md` | Phase2对比报告 | ✅ |
+| `analysis_factors/phase3_formula_verification.md` | Phase3公式验证报告 | ✅ |
+| `analysis_factors/phase4_final_report.md` | Phase4最终验证报告 | ✅ |
+| `analysis_factors/scripts/run_final_verification.py` | Phase4验证脚本 | ✅ |
+| `analysis_factors/tests/test_mac_ratio.py` | MAC比值测试 | ✅ |
+| `analysis_factors/tests/test_atr_raw.py` | ATR原始值测试 | ✅ |
+| `analysis_factors/tests/test_financial_ratios.py` | 财务比率测试 | ✅ |
+| `analysis_factors/tests/test_risk_extra.py` | 风险因子测试 | ✅ |
+| `analysis_factors/tests/test_integration.py` | 集成测试 | ✅ |

@@ -120,19 +120,34 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
         analysis-v2 research champion-mine --symbols 300 --population 30 --generations 5
         analysis-v2 research champion-mine --start 2026-01-01 --end 2026-04-30 --symbols 500
     """
-    from analysis_v2.mining.factor_panel import build_factor_panel
-    from analysis_v2.mining.orchestrator import run_mining_pipeline
-    from analysis_v2.factors.base import FactorRegistry
-    from analysis_v2.factors.champion_factors import sync_champions_to_factors
-    from analysis_v2.factor_compute.config import get_dynamic_factors
+    try:
+        from analysis_v2.mining.factor_panel import build_factor_panel
+        from analysis_v2.mining.orchestrator import run_mining_pipeline
+        from analysis_v2.factors.base import FactorRegistry
+        try:
+            from analysis_v2.factors.champion_factors import sync_champions_to_factors
+        except ImportError:
+            logger.warning("champion_factors module not available — skipping FactorRegistry sync")
+            sync_champions_to_factors = None
+        from analysis_v2.factor_compute.config import get_dynamic_factors
+    except ImportError as e:
+        print(f"Error: champion-mining module not available: {e}")
+        print("  Install with: pip install analysis-v2[mining]")
+        return 1
 
     # ── 1. 构建面板 ──────────────────────────────────────────────
     print(f"\nBuilding factor panel {args.start} ~ {args.end} ({args.symbols} symbols)...")
-    panel = build_factor_panel(
-        args.start, args.end,
-        max_symbols=args.symbols, return_horizon=args.horizon,
-        winsorize=True, standardize=True,
-    )
+    try:
+        panel = build_factor_panel(
+            args.start, args.end,
+            max_symbols=args.symbols, return_horizon=args.horizon,
+            winsorize=True, standardize=True,
+        )
+    except Exception as e:
+        logger.error("Failed to build factor panel: %s", e)
+        print(f"Error building factor panel: {e}")
+        return 1
+
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dates = panel.index.get_level_values("date").nunique()
     print(f"  Panel: {len(panel)} rows, {n_sym} stocks, {n_dates} days, {len(panel.columns)} factors")
@@ -175,7 +190,7 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
     # ── 4. 同步到 FactorRegistry ────────────────────────────────
     from pathlib import Path
     champions_file = Path(args.output) / "champions_registry.json"
-    if champions_file.exists():
+    if champions_file.exists() and sync_champions_to_factors is not None:
         synced = sync_champions_to_factors(str(champions_file))
         print(f"\n  Synced {synced} champions to FactorRegistry")
 

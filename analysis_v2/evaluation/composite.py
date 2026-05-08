@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import glob
 import itertools
+import sys
 import logging
 import os
 import pickle
@@ -301,21 +302,38 @@ def run_enumeration(
     t_start = time.time()
     n_workers = n_workers or min(os.cpu_count() or 4, 10)
 
-    logger.info(f"Using {n_workers} worker processes...")
-    with ProcessPoolExecutor(
-        max_workers=n_workers,
-        initializer=_init_worker,
-        initargs=(zscore_panels, weights, returns, ranked_rets),
-    ) as ex:
-        fut_map = {ex.submit(_eval_worker, t): t for t in tasks}
-        for i, fut in enumerate(as_completed(fut_map), 1):
-            r = fut.result()
+    if sys.platform == 'darwin':
+        n_workers = 1
+        logger.info(f"Using single-threaded enumeration (macOS)...")
+    else:
+        logger.info(f"Using {n_workers} worker processes...")
+
+    if n_workers == 1:
+        # Single-threaded fallback for macOS
+        _init_worker(zscore_panels, weights, returns, ranked_rets)
+        for i, t in enumerate(tasks, 1):
+            r = _eval_worker(t)
             if r:
                 results.append(r)
             if i % 2000 == 0 or i == total or i == 1:
                 pct = i / total * 100
                 rate = i / (time.time() - t_start)
                 logger.info(f"  [{i}/{total}] {pct:.0f}% ({rate:.0f}/s, {len(results)} OK)")
+    else:
+        with ProcessPoolExecutor(
+            max_workers=n_workers,
+            initializer=_init_worker,
+            initargs=(zscore_panels, weights, returns, ranked_rets),
+        ) as ex:
+            fut_map = {ex.submit(_eval_worker, t): t for t in tasks}
+            for i, fut in enumerate(as_completed(fut_map), 1):
+                r = fut.result()
+                if r:
+                    results.append(r)
+                if i % 2000 == 0 or i == total or i == 1:
+                    pct = i / total * 100
+                    rate = i / (time.time() - t_start)
+                    logger.info(f"  [{i}/{total}] {pct:.0f}% ({rate:.0f}/s, {len(results)} OK)")
 
     df = pd.DataFrame(results)
     if len(df) > 0:
@@ -643,14 +661,19 @@ def run_composite_research(
     sdirs = [d for d in sdirs if start <= d.split("date=")[1] <= end]
     dfs = []
     for d in sdirs:
-        fp3 = os.path.join(d, "data_0.parquet")
-        if os.path.exists(fp3):
-            _df = pd.read_parquet(fp3, columns=["symbol", "close"])
-            _df["date"] = d.split("date=")[1]
-            dfs.append(_df)
+        for fname in ("data_0.parquet", "data.parquet"):
+            fp3 = os.path.join(d, fname)
+            if os.path.exists(fp3):
+                _df = pd.read_parquet(fp3, columns=["symbol", "close"])
+                _df["date"] = d.split("date=")[1]
+                dfs.append(_df)
+                break
     c_panel = pd.concat(dfs, ignore_index=True).pivot_table(
         index="date", columns="symbol", values="close"
-    ).sort_index().astype(float)
+    ).sort_index().astype(float) if dfs else None
+    if c_panel is None or c_panel.empty:
+        logger.warning("No stock_daily data available for z-score computation, skipping")
+        return None, sel_df
     rets1 = c_panel.pct_change().shift(-1)
     avg_c = c_panel.mean().sort_values(ascending=False)
     rets1 = rets1[avg_c.head(400).index.intersection(rets1.columns)]

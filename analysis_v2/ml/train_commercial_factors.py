@@ -24,7 +24,7 @@ except ImportError:
     pass
 from sklearn.ensemble import GradientBoostingRegressor
 
-PROJECT_ROOT = Path('/Users/fengzhi/Downloads/git2/analysis_v2')
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FACTORS_DIR = PROJECT_ROOT / 'data_cache' / 'factors'
 COMMERCIAL_DIR = PROJECT_ROOT / 'data_cache' / 'ml_data' / 'factors'
 

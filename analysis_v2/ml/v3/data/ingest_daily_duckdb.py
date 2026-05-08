@@ -74,15 +74,15 @@ def load_market_from_duckdb(
     logger.info("从 DuckDB 读取行情：%s ~ %s", start_date, end_date)
     conn = duckdb.connect(duckdb_path, read_only=True)
     try:
-        query = f"""
+        query = """
             SELECT date, symbol, name,
                    open, high, low, close,
                    volume, amount, turnover
             FROM daily_data
-            WHERE date >= '{start_date}' AND date <= '{end_date}'
+            WHERE date >= ? AND date <= ?
             ORDER BY date, symbol
         """
-        df = conn.execute(query).df()
+        df = conn.execute(query, [start_date, end_date]).df()
     finally:
         conn.close()
 

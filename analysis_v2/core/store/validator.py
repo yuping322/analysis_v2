@@ -115,7 +115,7 @@ class SchemaValidator:
         if target_type in ("float64", "float32"):
             return pd.to_numeric(series, errors="coerce").astype("float64" if target_type == "float64" else "float32")
         if target_type in ("date", "date64"):
-            return pd.to_datetime(series).dt.date
+            return pd.to_datetime(series)
         if target_type in ("timestamp", "datetime"):
             return pd.to_datetime(series)
         if target_type == "bool":

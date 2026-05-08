@@ -1,6 +1,8 @@
 """Final batch recompute for commercial symbols — all fixes applied."""
 import sys, glob, logging, time
-sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
+from pathlib import Path
+_proj = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_proj))
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
 logger = logging.getLogger('batch')
 logger.setLevel(logging.INFO)

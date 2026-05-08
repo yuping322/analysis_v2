@@ -61,13 +61,13 @@ class MarketCache:
         import duckdb
         logger.info("从 DuckDB 加载行情：%s ~ %s", start, end)
         conn = duckdb.connect(duckdb_path, read_only=True)
-        df = conn.execute(f"""
+        df = conn.execute("""
             SELECT date, symbol, name, open, high, low, close,
                    volume, amount, outstanding_share, turnover, adjust
             FROM daily_data
-            WHERE date >= '{start}' AND date <= '{end}'
+            WHERE date >= ? AND date <= ?
             ORDER BY date, symbol
-        """).df()
+        """, [start, end]).df()
         conn.close()
 
         df["date"] = pd.to_datetime(df["date"]).dt.date

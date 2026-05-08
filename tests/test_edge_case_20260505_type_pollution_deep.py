@@ -11,7 +11,6 @@ from datetime import datetime, timedelta
 
 # Import factors to test
 from analysis_v2.factors import (
-    # price_factors,
     volume_factors,
     momentum_factors,
     volatility_factors

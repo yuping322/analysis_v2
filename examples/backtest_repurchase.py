@@ -36,7 +36,8 @@ def read_repurchase_signals(window_dir: Path) -> dict:
     return signals
 
 
-def fetch_one_stock(sym: str, start_date: str, end_date: str) -> pd.DataFrame | None:
+from typing import Optional
+def fetch_one_stock(sym: str, start_date: str, end_date: str) -> Optional[pd.DataFrame]:
     ds = AutoDataSource()
     for attempt in range(5):
         try:
@@ -87,75 +88,90 @@ def load_ohlcv(all_stocks: list[str], start_date: str, end_date: str) -> pd.Data
 
 def run_backtest(close: pd.DataFrame, signals: dict, holding_days: int = 5) -> dict:
     """
-    直接模拟：每天对每个信号批次等额部署资金，持有 holding_days 天
+    正确的每日净值模拟：逐日跟踪每只持仓的市值变化
     """
     dates = close.index
     stocks = close.columns
     signal_items = sorted(signals.items())
 
     init_capital = 1_000_000
-    per_batch = init_capital / holding_days
-
-    # 预处理：每批的 entry/exit 和平均回报
-    batches = []
-    for date_str, stock_codes in signal_items:
-        dt = pd.Timestamp(date_str)
-        if dt not in dates:
-            all_dates = sorted(dates)
-            next_dates = [d for d in all_dates if d >= dt]
-            if not next_dates:
-                continue
-            dt = next_dates[0]
-        avail = [s for s in stock_codes if s in stocks]
-        if not avail:
-            continue
-        idx = dates.get_loc(dt)
-        exit_idx = min(idx + holding_days, len(dates) - 1)
-        exit_dt = dates[exit_idx]
-
-        entry_prices = close.loc[dt, avail]
-        exit_prices = close.loc[exit_dt, avail]
-        rets = (exit_prices / entry_prices - 1).dropna()
-        if len(rets) > 0:
-            batches.append({
-                "entry_date": dt,
-                "exit_date": exit_dt,
-                "n_stocks": len(rets),
-                "avg_return": float(rets.mean()),
-            })
-
-    if not batches:
-        return {"total_return": 0.0, "annual_return": 0.0, "sharpe": 0.0, "max_drawdown": 0.0, "win_rate": 0.0, "trades": 0}
-
-    # 逐日模拟
     cash = init_capital
-    # active: (entry_date, exit_date, cash_deployed, avg_return)
-    active = []
+    # positions: list of {entry_date, exit_date, stock, shares, entry_price}
+    positions = []
     equity = []
+    all_batch_returns = []
 
     for dt in dates:
-        # 结算到期的批次
-        matured = [a for a in active if a["exit_date"] <= dt]
-        for a in matured:
-            cash += a["deployed"] * (1 + a["avg_return"])
-        active = [a for a in active if a["exit_date"] > dt]
+        # 1. 卖出到期的持仓（扣除佣金 0.03% + 印花税 0.1%）
+        matured = [p for p in positions if p["exit_date"] <= dt]
+        for p in matured:
+            try:
+                exit_price = close.loc[dt, p["stock"]]
+                if pd.notna(exit_price) and exit_price > 0:
+                    cash += p["shares"] * exit_price * (1 - 0.0003 - 0.001)
+            except KeyError:
+                pass
+        positions = [p for p in positions if p["exit_date"] > dt]
 
-        # 开新批次
-        for b in batches:
-            if b["entry_date"] == dt and cash >= per_batch:
-                active.append({
-                    "entry_date": b["entry_date"],
-                    "exit_date": b["exit_date"],
-                    "deployed": per_batch,
-                    "avg_return": b["avg_return"],
-                })
-                cash -= per_batch
+        # 2. 买入当日信号
+        for date_str, stock_codes in signal_items:
+            entry_dt = pd.Timestamp(date_str)
+            if entry_dt not in dates:
+                future = dates[dates >= entry_dt]
+                if len(future) == 0:
+                    continue
+                entry_dt = future[0]
+            if entry_dt == dt:
+                avail = [s for s in stock_codes if s in stocks]
+                if avail and cash >= 1000:
+                    entry_prices = close.loc[dt, avail]
+                    valid = entry_prices.notna() & (entry_prices > 0)
+                    avail = [s for s, v in zip(avail, valid) if v]
+                    if avail:
+                        n = len(avail)
+                        alloc_per_stock = cash / n
+                        idx = dates.get_loc(dt)
+                        exit_idx = min(idx + holding_days, len(dates) - 1)
+                        exit_dt = dates[exit_idx]
 
-        # 当日净值
-        position_val = sum(a["deployed"] * (1 + a["avg_return"]) for a in active)
+                        for sym in avail:
+                            price = entry_prices[sym]
+                            # 防御：去重列名导致返回 Series
+                            if isinstance(price, pd.Series):
+                                price = float(price.iloc[0])
+                            # 买入扣除佣金：实际可用资金 = alloc_per_stock / (1 + 0.0003)
+                            shares = alloc_per_stock / (price * (1 + 0.0003))
+                            positions.append({
+                                "entry_date": dt,
+                                "exit_date": exit_dt,
+                                "stock": sym,
+                                "shares": float(shares),
+                                "entry_price": float(price),
+                            })
+                            cash -= alloc_per_stock
+
+                        # 记录这批的平均收益
+                        exit_prices = close.loc[exit_dt, avail]
+                        rets = (exit_prices / entry_prices[avail] - 1).dropna()
+                        if len(rets) > 0:
+                            all_batch_returns.append(float(rets.mean()))
+
+        # 3. 计算当日持仓市值
+        position_val = 0.0
+        for p in positions:
+            try:
+                price = close.loc[dt, p["stock"]]
+                # 防御：确保 price 是标量
+                if isinstance(price, pd.Series):
+                    price = price.iloc[0] if len(price) > 0 else np.nan
+                if pd.notna(price) and price > 0:
+                    position_val += float(p["shares"] * price)
+            except (KeyError, IndexError):
+                pass
         equity.append(float(cash + position_val))
 
     equity = np.array(equity, dtype=float)
+    equity = np.maximum(equity, 1e-6)
     daily_rets = pd.Series(np.diff(equity) / equity[:-1], index=dates[1:])
 
     total_return = (equity[-1] / equity[0]) - 1
@@ -165,8 +181,8 @@ def run_backtest(close: pd.DataFrame, signals: dict, holding_days: int = 5) -> d
     dd = equity / np.maximum.accumulate(equity) - 1
     max_dd = float(dd.min())
 
-    all_avg = np.array([b["avg_return"] for b in batches])
-    win_rate = float((all_avg > 0).mean())
+    arr = np.array(all_batch_returns) if all_batch_returns else np.array([0.0])
+    win_rate = float((arr > 0).mean())
 
     return {
         "total_return": float(total_return),
@@ -174,7 +190,7 @@ def run_backtest(close: pd.DataFrame, signals: dict, holding_days: int = 5) -> d
         "sharpe": float(sharpe),
         "max_drawdown": float(max_dd),
         "win_rate": float(win_rate),
-        "trades": len(batches),
+        "trades": len(all_batch_returns),
         "equity_curve": list(equity),
         "equity_dates": [str(d.date()) for d in dates],
     }

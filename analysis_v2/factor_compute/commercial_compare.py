@@ -35,8 +35,9 @@ from analysis_v2.factors.batch_compute import (
     compute_rolling_beta, compute_zscore,
 )
 
+_proj_root = Path(__file__).resolve().parents[2]
 STOCK_DAILY_DIR = Path(os.environ.get('STOCK_DAILY_DIR',
-    '/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/daily/stock_daily'))
+    str(_proj_root / 'data_cache' / 'market_data' / 'daily' / 'stock_daily')))
 
 
 def get_parquet_files(lookback_start: str, date: str) -> list[str]:
@@ -51,9 +52,11 @@ def get_parquet_files(lookback_start: str, date: str) -> list[str]:
 
 def get_all_symbols(all_files: list[str], date: str) -> list[str]:
     conn = duckdb.connect()
+    file_list = ', '.join(f"'{f.replace(chr(39), chr(39)+chr(39))}'" for f in all_files)
+    date_escaped = date.replace(chr(39), chr(39)+chr(39))
     syms = conn.execute(f"""
-        SELECT DISTINCT symbol FROM read_parquet({repr(all_files)})
-        WHERE date = '{date}'::DATE
+        SELECT DISTINCT symbol FROM read_parquet([{file_list}])
+        WHERE date = '{date_escaped}'::DATE
         ORDER BY symbol
     """).fetchall()
     conn.close()
@@ -65,9 +68,10 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     t0 = time.time()
 
     conn = duckdb.connect()
-    sym_str = ','.join([repr(s) for s in batch_symbols])
+    file_list = ', '.join(f"'{f.replace(chr(39), chr(39)+chr(39))}'" for f in all_files)
+    sym_str = ', '.join(f"'{s.replace(chr(39), chr(39)+chr(39))}'" for s in batch_symbols)
     daily = conn.execute(f"""
-        SELECT * FROM read_parquet({repr(all_files)})
+        SELECT * FROM read_parquet([{file_list}])
         WHERE symbol IN ({sym_str})
         ORDER BY symbol, date
     """).fetchdf()
@@ -278,7 +282,7 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         br_num = hc.rolling(26, min_periods=1).sum()
         br_den = lc.rolling(26, min_periods=1).sum().replace(0, np.nan)
         br = br_num / br_den * 100
-        return pd.DataFrame({'ar': ar, 'br': br, 'arbr': ar / br.replace(0, np.nan)})
+        return pd.DataFrame({'ar': ar, 'br': br, 'arbr': ar - br})
     arb = daily.groupby('symbol', group_keys=False).apply(_ar_br, include_groups=False)
     cols['ar'] = arb['ar']
     cols['br'] = arb['br']
@@ -300,7 +304,7 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     # WVAD / MAWVAD
     def _wvad(g):
         cr = (g['close'] - g['open']) / (g['high'] - g['low']).replace(0, np.nan)
-        wvad = (cr * g['volume']).cumsum()
+        wvad = (cr * g['volume']).rolling(6, min_periods=1).sum()
         return pd.DataFrame({'wvad': wvad, 'mawvad': wvad.rolling(6, min_periods=1).mean()})
     wv = daily.groupby('symbol', group_keys=False).apply(_wvad, include_groups=False)
     cols['wvad'] = wv['wvad']
@@ -379,10 +383,9 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         cols['macdc'] = (dif - dea) * 2 / daily['close']
         hl = daily['high'] - daily['low']
         hl_grp = hl.groupby(daily['symbol'])
-        ema9 = hl_grp.transform(lambda x: x.ewm(span=9, adjust=False).mean())
-        ema26_hl = hl_grp.transform(lambda x: x.ewm(span=26, adjust=False).mean())
-        em_ratio = ema9 / ema26_hl
-        cols['mass'] = em_ratio.groupby(daily['symbol']).transform(
+        ema1 = hl_grp.transform(lambda x: x.ewm(span=9, adjust=False).mean())
+        ema2 = ema1.groupby(daily['symbol']).transform(lambda x: x.ewm(span=9, adjust=False).mean()).replace(0, np.nan)
+        cols['mass'] = (ema1 / ema2).groupby(daily['symbol']).transform(
             lambda x: x.rolling(25, min_periods=1).sum()
         )
     except Exception as e:
@@ -639,8 +642,8 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         'roc_20': 'ROC20', 'roc_60': 'ROC60', 'roc_120': 'ROC120',
         'cci_10': 'CCI10', 'cci_15': 'CCI15',
         'cci_20': 'CCI20', 'cci_88': 'CCI88',
-        'aroon_up_25': 'arron_up_25',
-        'aroon_down_25': 'arron_down_25',
+        'aroon_up_25': 'aroon_up_25',
+        'aroon_down_25': 'aroon_down_25',
         'macdc': 'MACDC',
         'roc_10': 'ROC10',
         'bias_6': 'BIAS6', 'bias_12': 'BIAS12', 'bias_24': 'BIAS24',
@@ -672,14 +675,10 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
 
 def compute_batch_factors(batch_symbols, batch_id, all_files, date):
     """Compute ALL factors for a batch of symbols (stdout suppressed in worker)."""
-    _devnull = os.open(os.devnull, os.O_WRONLY)
-    _old_stdout = os.dup(1)
-    os.dup2(_devnull, 1)
-    try:
+    import io
+    import contextlib
+    with contextlib.redirect_stdout(io.StringIO()):
         return _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date)
-    finally:
-        os.dup2(_old_stdout, 1)
-        os.close(_devnull)
 
 
 def run_compute_and_compare(
@@ -687,7 +686,7 @@ def run_compute_and_compare(
     lookback_start: str = '2025-06-01',
     symbols_per_batch: int = 400,
     n_workers: int = 6,
-    project_root: str = '/Users/fengzhi/Downloads/git2/analysis_v2',
+    project_root: str = "",
     save: bool = True,
     compare: bool = True,
 ) -> dict:
@@ -695,7 +694,10 @@ def run_compute_and_compare(
 
     Returns dict with keys: result_df, comparison_df, metrics
     """
-    project_root = Path(project_root)
+    if not project_root:
+        project_root = Path(__file__).resolve().parents[2]
+    else:
+        project_root = Path(project_root)
     all_files = get_parquet_files(lookback_start, date)
 
     print(f'\n=== Computing factors for {date} ===')

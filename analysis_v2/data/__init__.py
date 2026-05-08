@@ -21,24 +21,40 @@ logger = logging.getLogger(__name__)
 try:
     import py_mini_racer
 
-    _orig_eval = py_mini_racer.MiniRacer.eval
+    _orig_MiniRacer = py_mini_racer.MiniRacer
 
-    def _safe_eval(self, *args, **kwargs):
-        try:
-            return _orig_eval(self, *args, **kwargs)
-        except AttributeError:
-            return None
-
-    py_mini_racer.MiniRacer.eval = _safe_eval
-
-    orig_del = py_mini_racer.MiniRacer.__del__
-    def _safe_mini_racer_del(self):
-        if getattr(self, 'ext', None) is not None:
+    class _SafeMiniRacer:
+        def __init__(self, *args, **kwargs):
+            self._impl = None
             try:
-                orig_del(self)
-            except Exception:
-                pass
-    py_mini_racer.MiniRacer.__del__ = _safe_mini_racer_del
+                self._impl = _orig_MiniRacer(*args, **kwargs)
+            except AttributeError:
+                logger.debug("py_mini_racer.MiniRacer() failed (dlsym), using stub", exc_info=True)
+
+        def eval(self, *args, **kwargs):
+            if self._impl is None:
+                return None
+            try:
+                return self._impl.eval(*args, **kwargs)
+            except AttributeError:
+                return None
+
+        def call(self, *args, **kwargs):
+            if self._impl is None:
+                return None
+            try:
+                return self._impl.call(*args, **kwargs)
+            except AttributeError:
+                return None
+
+        def __del__(self):
+            if self._impl is not None:
+                try:
+                    _orig_MiniRacer.__del__(self._impl)
+                except Exception:
+                    pass
+
+    py_mini_racer.MiniRacer = _SafeMiniRacer
 except (ImportError, AttributeError):
     pass
 

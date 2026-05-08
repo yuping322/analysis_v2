@@ -228,7 +228,7 @@ def _add_forward_returns(
             return panel
 
         conn = duckdb.connect()
-        path_list = ", ".join(f"'{p}'" for p in paths)
+        path_list = ", ".join(f"'{p.replace(chr(39), chr(39)+chr(39))}'" for p in paths)
         close_df = conn.execute(
             f"SELECT symbol, date, close FROM read_parquet([{path_list}], union_by_name=true) "
             f"WHERE close IS NOT NULL ORDER BY symbol, date"

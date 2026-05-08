@@ -1,10 +1,10 @@
-"""下载全部财务数据 — finance_indicators + financial_balance/income/cashflow"""
+"""快速补充 financial_income 和 financial_cashflow 数据"""
 import os, sys, logging, time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-logger = logging.getLogger("dl_fin_all")
+logger = logging.getLogger("dl_fin_ic")
 
 for _var in ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"]:
     os.environ.pop(_var, None)
@@ -18,9 +18,6 @@ from analysis_v2.data_fetch.schemas import get_table_schema
 
 BASE = Path(__file__).resolve().parents[2]
 
-import akshare as ak
-ak.stock_profit_sheet_by_report_em(symbol='SH600000')
-
 ds = AutoDataSource(cache_ttl=300)
 DataSourceContext.set_data_source(ds)
 
@@ -29,9 +26,6 @@ normalizer = DataNormalizer()
 
 with open(BASE / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt") as f:
     all_symbols = [l.strip() for l in f if l.strip()][:900]
-
-START_DATE = "2023-01-01"
-END_DATE = "2026-05-08"
 
 def fetch_financial(sym, table_name, table_type):
     try:
@@ -52,25 +46,6 @@ def fetch_financial(sym, table_name, table_type):
                 return df
     except Exception as e:
         logger.debug(f"fetch_financial {sym} {table_type}: {e}")
-    return None
-
-def fetch_indicators(sym):
-    try:
-        raw = ds.get_finance_indicators(sym, start_date=START_DATE, end_date=END_DATE)
-        if raw is not None and not raw.empty:
-            df = normalizer.normalize("finance_indicators", raw, {"symbol": sym})
-            if not df.empty:
-                schema_def = get_table_schema("finance_indicators")
-                for col, dtype in schema_def.schema.items():
-                    if col not in df.columns:
-                        continue
-                    if dtype in ("float64", "float32"):
-                        df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
-                    elif dtype in ("date", "timestamp", "datetime"):
-                        df[col] = pd.to_datetime(df[col], errors="coerce")
-                return df
-    except Exception as e:
-        logger.debug(f"fetch_indicators {sym}: {e}")
     return None
 
 def save_combined(table_name, all_rows, schema, t0):
@@ -118,7 +93,7 @@ def save_combined(table_name, all_rows, schema, t0):
         logger.warning(f"{table_name}: NO DATA")
     return None
 
-def download_table(table_name, table_type, fetch_fn, all_symbols):
+def download_table(table_name, table_type, all_symbols):
     schema = get_table_schema(table_name)
     logger.info(f"Downloading {table_name} ({len(all_symbols)} symbols, workers=8)...")
     t0 = time.time()
@@ -128,7 +103,7 @@ def download_table(table_name, table_type, fetch_fn, all_symbols):
     with ThreadPoolExecutor(max_workers=8) as pool:
         for batch_start in range(0, len(all_symbols), BATCH):
             batch = all_symbols[batch_start:batch_start + BATCH]
-            futures = {pool.submit(fetch_fn, sym): sym for sym in batch}
+            futures = {pool.submit(fetch_financial, sym, table_name, table_type): sym for sym in batch}
             for f in as_completed(futures):
                 result = f.result()
                 if result is not None:
@@ -141,20 +116,18 @@ def download_table(table_name, table_type, fetch_fn, all_symbols):
     return save_combined(table_name, all_rows, schema, t0)
 
 results = {}
-results["finance_indicators"] = download_table(
-    "finance_indicators", "indicators", fetch_indicators, all_symbols
-)
-
-for table_name, table_type in [("financial_balance", "balance"), ("financial_income", "income"), ("financial_cashflow", "cashflow")]:
-    results[table_name] = download_table(
-        table_name, table_type, lambda s, tt=table_type: fetch_financial(s, table_name, tt), all_symbols
-    )
+for table_name, table_type in [("financial_income", "income"), ("financial_cashflow", "cashflow")]:
+    results[table_name] = download_table(table_name, table_type, all_symbols)
 
 logger.info("=" * 60)
 logger.info("SUMMARY:")
+with open(BASE / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt") as f:
+    target_symbols = set(l.strip() for l in f if l.strip()[:900])
+
 for name, df in results.items():
     if df is not None:
-        logger.info(f"  {name}: {len(df)} rows, {df['symbol'].nunique()} symbols")
+        in_target = df[df['symbol'].isin(target_symbols)] if 'symbol' in df.columns else df
+        logger.info(f"  {name}: {len(df)} rows, {df['symbol'].nunique()} symbols (in_target: {len(in_target)} rows, {in_target['symbol'].nunique() if 'symbol' in in_target.columns else 'N/A'} syms)")
     else:
         logger.info(f"  {name}: NO DATA")
 logger.info("ALL DONE")

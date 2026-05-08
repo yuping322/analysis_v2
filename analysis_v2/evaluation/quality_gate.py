@@ -317,9 +317,13 @@ class QualityGate:
         if merged.index.names == [None, None]:
             merged.index = merged.index.set_names(["date", "symbol"])
 
-        merged["quantile"] = merged.groupby(level="date")["factor_value"].transform(
-            lambda x: pd.qcut(x, groups_n, labels=False, duplicates="drop") + 1
-        )
+        def assign_quantiles(x):
+            q = pd.qcut(x, groups_n, labels=False, duplicates="drop") + 1
+            if q.isna().all():
+                q = pd.Series([groups_n // 2 + 1] * len(x), index=x.index)
+            return q
+
+        merged["quantile"] = merged.groupby(level="date")["factor_value"].transform(assign_quantiles)
         merged = merged.dropna(subset=["quantile"])
 
         if merged.empty:

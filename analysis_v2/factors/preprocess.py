@@ -112,7 +112,8 @@ def standardize_series(
         try:
             series = pd.to_numeric(series, errors='raise')
         except (ValueError, TypeError):
-            return series
+            logger.warning("standardize_series: cannot convert to numeric, returning NaN series")
+            return pd.Series(np.nan, index=series.index)
 
     s = series.copy().replace([np.inf, -np.inf], np.nan)
 
@@ -158,7 +159,8 @@ def neutralize_series(
 
     if market_cap is not None:
         if not pd.api.types.is_numeric_dtype(market_cap):
-            return series
+            logger.warning("neutralize_series: market_cap is not numeric, returning NaN series")
+            return pd.Series(np.nan, index=series.index)
         mc_values = market_cap.reindex(securities).fillna(market_cap.mean())
         try:
             mc = np.log(mc_values)

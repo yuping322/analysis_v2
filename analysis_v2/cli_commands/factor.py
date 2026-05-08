@@ -42,7 +42,8 @@ def _cmd_composite(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.evaluation.composite import run_composite_research
         run_composite_research(args.cache_dir, args.start, args.end,
-                               args.icir_threshold, args.corr_threshold)
+                               args.icir_threshold, args.corr_threshold,
+                               max_k=args.max_factors)
         print("\nComposite research complete.")
         return 0
     except ImportError as e:

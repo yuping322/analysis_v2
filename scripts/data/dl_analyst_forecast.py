@@ -2,11 +2,14 @@
 """
 补充 analyst_forecast 数据到 900 只股票
 """
-import sys, time, logging
+import sys, time, logging, os
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+PROJECT = "/Users/fengzhi/Downloads/git2/analysis_v2"
+sys.path.insert(0, PROJECT)
+os.chdir(PROJECT)
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
 import pandas as pd
@@ -21,7 +24,7 @@ ds.invalidate_cache()
 fetcher = DataFetcher()
 normalizer = DataNormalizer()
 
-repo_root = Path(__file__).resolve().parent
+repo_root = Path(PROJECT)
 all_symbols = (repo_root / "all_symbols.txt").read_text().strip().splitlines()
 print(f"Loaded {len(all_symbols)} symbols")
 
@@ -70,7 +73,6 @@ if rows:
 else:
     print(f"analyst_forecast: NO DATA")
 
-# Final count
 final_symbols = set()
 for f in base.rglob("*.parquet"):
     df = pd.read_parquet(f)

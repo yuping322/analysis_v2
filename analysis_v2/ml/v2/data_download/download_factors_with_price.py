@@ -68,15 +68,15 @@ def get_price_for_date(date: str, duckdb_path: str = DUCKDB_PATH, max_retries: i
             conn = duckdb.connect(duckdb_path, read_only=True)
             
             # 查询所有可用字段
-            query = f"""
+            query = """
                 SELECT 
                     symbol, name, open, high, low, close, volume, amount,
                     outstanding_share, turnover, adjust
                 FROM daily_data 
-                WHERE date = '{date}'
+                WHERE date = ?
             """
             
-            result = conn.execute(query).fetchall()
+            result = conn.execute(query, [date]).fetchall()
             
             # 转换为嵌套字典
             price_dict = {}

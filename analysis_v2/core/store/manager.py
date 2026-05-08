@@ -58,13 +58,17 @@ class StoreManager:
                 partition_path = self._partition.raw_partition_path(table, schema_def.storage_layer, schema_def.partition_by, partition_value)
                 if partition_path.exists():
                     target_name = self._partition.generate_filename(partition_value)
-                    for old_file in partition_path.glob("*.parquet"):
+                    for old_file in partition_path.glob("part_*.parquet"):
                         if old_file.name == target_name:
                             continue
                         try:
                             old_file.unlink()
                         except OSError:
-                            logger.debug("Failed to clean old part file: %s", old_file)
+                            logger.warning("清理旧文件失败: %s", old_file)
+                self._partition.write_partition_parquet(
+                    table, schema_def.storage_layer, schema_def.partition_by,
+                    partition_value, df=new_df, primary_key=schema_def.primary_key,
+                )
 
         self._invalidate_cache(table)
         logger.info("Wrote %d rows to table=%s partition=%s", len(data), table, partition_value)
@@ -131,7 +135,7 @@ class StoreManager:
                 schema_def.partition_by, partition_value)
             if partition_path.exists():
                 target_name = self._partition.generate_filename(partition_value)
-                for old_file in partition_path.glob("*.parquet"):
+                for old_file in partition_path.glob("part_*.parquet"):
                     if old_file.name == target_name:
                         continue
                     try:

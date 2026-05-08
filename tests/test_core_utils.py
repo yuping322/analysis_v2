@@ -29,7 +29,6 @@ from analysis_v2.core.utils import (
     trim_result,
 )
 from analysis_v2.factors.preprocess import cross_sectional_rank
-)
 
 
 # ─── safe_divide ──────────────────────────────────────────────────────────────

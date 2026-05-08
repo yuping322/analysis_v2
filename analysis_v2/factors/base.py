@@ -125,21 +125,24 @@ class FactorBase(ABC):
 
         computed = {}
         errors = []
+        error_lock = threading.Lock()
         from ..data.abstract_data_source import DataSourceContext
         _main_ds = DataSourceContext.get_data_source()
 
-        for sym in symbols:
+        def _compute_one(sym: str):
             try:
                 DataSourceContext.set_data_source(_main_ds)
-                result = self.compute(sym, end_date=end_date, **kwargs)
-                computed[sym] = result
+                return sym, self.compute(sym, end_date=end_date, **kwargs), None
             except Exception as e:
-                if self.error_policy == "strict":
-                    raise FactorComputeError(
-                        f"Factor '{self.name}' compute failed for {sym}: {e}"
-                    ) from e
-                errors.append({"symbol": sym, "error": str(e)})
-                computed[sym] = pd.Series(dtype=float)
+                with error_lock:
+                    errors.append({"symbol": sym, "error": str(e)})
+                return sym, pd.Series(dtype=float), e
+
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            futures = {ex.submit(_compute_one, s): s for s in symbols}
+            for fut in as_completed(futures):
+                sym, result, err = fut.result()
+                computed[sym] = result
 
         if self.error_policy == "strict" and errors:
             raise FactorComputeError(

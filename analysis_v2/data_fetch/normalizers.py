@@ -112,6 +112,13 @@ class DataNormalizer:
             "板块代码": "concept_code", "板块名称": "concept_name",
             # 财务数据
             "净利润": "net_profit", "营业收入": "operating_revenue", "营业利润": "operating_profit",
+            # 业绩快报 (performance_express: ak.stock_yjkb_em 返回带连字符的列名)
+            "营业收入-营业收入": "operating_revenue", "净利润-净利润": "net_profit",
+            "营业收入-去年同期": "operating_revenue_last", "净利润-去年同期": "net_profit_last",
+            # 业绩预告 (performance_forecast: ak.stock_yjyg_em)
+            "预告类型": "forecast_type", "预测数值": "net_profit_lower",
+            "业绩变动幅度": "change_ratio_lower",
+            "业绩变动原因": "change_reason", "预测指标": "period",
             "资产总计": "total_assets", "负债合计": "total_liabilities",
             "每股收益": "eps", "每股净资产": "bps", "净资产收益率": "roe",
             "销售毛利率": "gross_margin", "净利润率": "net_margin",
@@ -239,6 +246,13 @@ class DataNormalizer:
             down = result["下跌家数"].fillna(0).astype("int64")
             result["stock_count"] = up + down
 
+        # 1e. performance_forecast: API returns single values, copy lower→upper when upper is NaN
+        if table_name == "performance_forecast":
+            if "net_profit_upper" in result.columns and result["net_profit_upper"].isna().all():
+                result["net_profit_upper"] = result["net_profit_lower"] if "net_profit_lower" in result.columns else pd.NA
+            if "change_ratio_upper" in result.columns and result["change_ratio_upper"].isna().all():
+                result["change_ratio_upper"] = result["change_ratio_lower"] if "change_ratio_lower" in result.columns else pd.NA
+
         # 2. 从上下文补全缺失的 PK 列
         for pk_col in schema_def.primary_key:
             if pk_col not in result.columns and pk_col in context:
@@ -259,6 +273,10 @@ class DataNormalizer:
         for col in schema_def.schema:
             if col not in result.columns:
                 result[col] = pd.NA
+
+        # 3b. 财务表 report_type 必须不为空（作为 PK 之一）
+        if table_name.startswith("financial_") and "report_type" in result.columns:
+            result["report_type"] = result["report_type"].fillna("quarterly")
 
         # 4. 只保留 schema 中定义的列
         valid_cols = list(schema_def.schema.keys())
