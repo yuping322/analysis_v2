@@ -9,20 +9,32 @@ import pandas as pd
 from analysis_v2.core.config import DEFAULT_COUNT, FACTOR_CACHE_DIR, LOG_FORMAT, LOG_LEVEL
 
 
-def _display_width(s: str) -> int:
+def _ensure_str(v: Any) -> str:
+    if isinstance(v, str):
+        return v
+    if isinstance(v, tuple):
+        return ", ".join(str(x) for x in v)
+    return str(v)
+
+
+def _display_width(s: Any) -> int:
+    text = _ensure_str(s)
     width = 0
-    for ch in s:
-        if unicodedata.east_asian_width(ch) in ("F", "W", "A"):
-            width += 2
-        else:
+    for ch in text:
+        try:
+            if unicodedata.east_asian_width(ch) in ("F", "W", "A"):
+                width += 2
+            else:
+                width += 1
+        except (TypeError, ValueError):
             width += 1
     return width
 
 
 def _print_table(df: pd.DataFrame) -> None:
-    cols = list(df.columns)
+    cols = [_ensure_str(c) for c in df.columns]
     col_widths = [_display_width(c) for c in cols]
-    rows = [[str(v) for v in row] for row in df.values]
+    rows = [[_ensure_str(v) for v in row] for row in df.values]
     for row in rows:
         for i, cell in enumerate(row):
             w = _display_width(cell)
@@ -30,8 +42,9 @@ def _print_table(df: pd.DataFrame) -> None:
                 col_widths[i] = w
 
     def _pad(s: str, width: int) -> str:
-        dw = _display_width(s)
-        return s + " " * max(0, width - dw)
+        text = _ensure_str(s)
+        dw = _display_width(text)
+        return text + " " * max(0, width - dw)
 
     header = "  ".join(_pad(cols[i], col_widths[i]) for i in range(len(cols)))
     print(header)

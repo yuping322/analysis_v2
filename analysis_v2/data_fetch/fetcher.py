@@ -21,11 +21,13 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import pandas as pd
@@ -272,6 +274,8 @@ class DataFetcher:
 
     @register_handler("money_flow")
     def _fetch_money_flow(self, ctx: FetchContext) -> int:
+        if self._should_skip("money_flow", ctx):
+            return 0
         total = 0
         for sym in ctx.symbols:
             try:
@@ -280,8 +284,12 @@ class DataFetcher:
                     df = self._normalizer.normalize(
                         "money_flow", raw, {"symbol": sym}
                     )
-                    self._upsert_write("money_flow", df)
-                    total += len(df)
+                    if ctx.is_single_day:
+                        target_date = pd.Timestamp(ctx.end_date.date())
+                        df = df[df["date"] == target_date] if "date" in df.columns else df
+                    if not df.empty:
+                        self._upsert_write("money_flow", df)
+                        total += len(df)
             except Exception as e:
                 logger.debug("  money_flow %s: %s", sym, e)
         if total:
@@ -309,6 +317,8 @@ class DataFetcher:
 
     @register_handler("north_holdings")
     def _fetch_north_holdings(self, ctx: FetchContext) -> int:
+        if self._should_skip("north_holdings", ctx):
+            return 0
         total = 0
         latest_date = None
         for sym in ctx.symbols:
@@ -318,16 +328,19 @@ class DataFetcher:
                     df = self._normalizer.normalize(
                         "north_holdings", raw, {"symbol": sym}
                     )
-                    # Track latest date across all symbols
-                    try:
-                        if isinstance(df.index, pd.DatetimeIndex):
-                            sym_latest = df.index.max()
-                            if latest_date is None or sym_latest > latest_date:
-                                latest_date = sym_latest
-                    except Exception:
-                        pass
-                    self._upsert_write("north_holdings", df)
-                    total += len(df)
+                    if ctx.is_single_day:
+                        target_date = pd.Timestamp(ctx.end_date.date())
+                        df = df[df["date"] == target_date] if "date" in df.columns else df
+                    if not df.empty:
+                        try:
+                            if isinstance(df.index, pd.DatetimeIndex):
+                                sym_latest = df.index.max()
+                                if latest_date is None or sym_latest > latest_date:
+                                    latest_date = sym_latest
+                        except Exception:
+                            pass
+                        self._upsert_write("north_holdings", df)
+                        total += len(df)
             except Exception as e:
                 logger.debug("  north_holdings %s: %s", sym, e)
         if total:
@@ -350,40 +363,45 @@ class DataFetcher:
 
     @register_handler("industry")
     def _fetch_industry(self, ctx: FetchContext) -> int:
-        if not ctx.force and self._manager.exists("industry"):
+        if self._should_skip("industry", ctx):
             return 0
         df = self._ds.get_industry_classification(ctx.symbols)
         if df is not None and not df.empty:
-            # 统一列名：adapter 返回 industry，schema 使用 industry_l1
             if "industry" in df.columns and "industry_l1" not in df.columns:
                 df = df.rename(columns={"industry": "industry_l1"})
-            self._upsert_write_meta("industry", df)
+            df["fetch_date"] = datetime.now().date()
+            self._upsert_write("industry", df)
             return len(df)
         return 0
 
     @register_handler("stock_info")
     def _fetch_stock_info(self, ctx: FetchContext) -> int:
-        if not ctx.force and self._manager.exists("stock_info"):
+        if self._should_skip("stock_info", ctx):
             return 0
         total = 0
+        rows = []
         for sym in ctx.symbols:
             info = self._ds.get_stock_info(sym)
             if info:
-                df = pd.DataFrame([info])
-                self._upsert_write_meta("stock_info", df)
-                total += 1
+                rows.append(info)
+        if rows:
+            df = pd.DataFrame(rows)
+            df["fetch_date"] = datetime.now().date()
+            self._upsert_write("stock_info", df)
+            total = len(df)
         if total:
             logger.info("stock_info stored %d symbols", total)
         return total
 
     @register_handler("trading_calendar")
     def _fetch_trading_calendar(self, ctx: FetchContext) -> int:
-        if not ctx.force and self._manager.exists("trading_calendar"):
+        if self._should_skip("trading_calendar", ctx):
             return 0
         df = self._ds.get_trading_calendar()
         if df is not None and len(df) > 0:
             cal_df = pd.DataFrame({"date": df, "is_trading_day": True})
-            self._upsert_write_meta("trading_calendar", cal_df)
+            cal_df["fetch_date"] = datetime.now().date()
+            self._upsert_write("trading_calendar", cal_df)
             return len(cal_df)
         return 0
 
@@ -463,6 +481,7 @@ class DataFetcher:
         context_key: str = "symbol",
         start_date: str | None = None,
         end_date: str | None = None,
+        context_data: dict | None = None,
     ) -> int:
         """通用的 per-symbol fetch 辅助函数（复用原有逻辑）。"""
         total = 0
@@ -470,7 +489,8 @@ class DataFetcher:
             try:
                 raw = fetch_fn(None, start_date, end_date)
                 if raw is not None and not raw.empty:
-                    df = self._normalizer.normalize(table_name, raw)
+                    ctx = context_data or {}
+                    df = self._normalizer.normalize(table_name, raw, ctx)
                     self._upsert_write(table_name, df)
                     total += len(df)
                     logger.info("  %s: stored %d rows", table_name, len(df))
@@ -510,30 +530,24 @@ class DataFetcher:
     def _fetch_financial_income(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "financial_income",
-            lambda s, sd, ed: self._ds.get_financial(s, "income", start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_financial(s, "income", period="quarterly"),
             ctx.symbols,
-            start_date=ctx.start_date,
-            end_date=ctx.end_date,
         )
 
     @register_handler("financial_balance")
     def _fetch_financial_balance(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "financial_balance",
-            lambda s, sd, ed: self._ds.get_financial(s, "balance", start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_financial(s, "balance", period="quarterly"),
             ctx.symbols,
-            start_date=ctx.start_date,
-            end_date=ctx.end_date,
         )
 
     @register_handler("financial_cashflow")
     def _fetch_financial_cashflow(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "financial_cashflow",
-            lambda s, sd, ed: self._ds.get_financial(s, "cashflow", start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_financial(s, "cashflow", period="quarterly"),
             ctx.symbols,
-            start_date=ctx.start_date,
-            end_date=ctx.end_date,
         )
 
     @register_handler("dividend")
@@ -566,14 +580,65 @@ class DataFetcher:
 
     @register_handler("limit_data")
     def _fetch_limit_data(self, ctx: FetchContext) -> int:
-        return self._fetch_and_store(
-            "limit_data", lambda s, sd, ed: self._ds.get_limit_list(s, start_date=sd, end_date=ed), None
-        )
+        try:
+            calendar = self._ds.get_trading_calendar()
+            if calendar is None or len(calendar) == 0:
+                logger.warning("  limit_data: no trading calendar available")
+                return 0
+            if ctx.is_single_day:
+                dates = [pd.Timestamp(ctx.end_date_str)]
+            else:
+                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                end_ts = pd.Timestamp(ctx.end_date_str)
+                dates = [d for d in calendar if start_ts <= d <= end_ts]
+            dates = sorted(dates, reverse=True)
+
+            date_strs = []
+            for dt in dates:
+                date_str = dt.strftime("%Y-%m-%d")
+                if not ctx.force:
+                    schema = get_table_schema("limit_data")
+                    if schema.partition_by and self._manager.has_partition("limit_data", date_str):
+                        continue
+                date_strs.append(date_str)
+            if not date_strs:
+                logger.info("  limit_data: all %d dates already cached", len(dates))
+                return 0
+
+            total = 0
+            with ThreadPoolExecutor(max_workers=min(8, len(date_strs))) as pool:
+                future_map = {}
+                for date_str in date_strs:
+                    future = pool.submit(self._fetch_limit_data_single, date_str)
+                    future_map[future] = date_str
+                for future in as_completed(future_map):
+                    try:
+                        total += future.result()
+                    except Exception as e:
+                        logger.debug("  limit_data %s failed: %s", future_map[future], e)
+            if total:
+                logger.info("  limit_data: stored %d rows (%d dates)", total, len(date_strs))
+            return total
+        except Exception as e:
+            logger.warning("  limit_data handler failed: %s", e)
+            return 0
+
+    def _fetch_limit_data_single(self, date_str: str) -> int:
+        try:
+            raw = self._ds.get_limit_list(None, start_date=date_str, end_date=date_str)
+            if raw is not None and not raw.empty:
+                df = self._normalizer.normalize("limit_data", raw, {"date": date_str})
+                self._upsert_write("limit_data", df)
+                return len(df)
+        except Exception as e:
+            logger.debug("  limit_data %s failed: %s", date_str, e)
+        return 0
 
     @register_handler("block_trade")
     def _fetch_block_trade(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "block_trade", lambda s, sd, ed: self._ds.get_block_deal(s, start_date=sd, end_date=ed), None
+            "block_trade", lambda s, sd, ed: self._ds.get_block_deal(s, start_date=sd, end_date=ed), None,
+            start_date=ctx.start_date, end_date=ctx.end_date,
         )
 
     @register_handler("dragon_tiger")
@@ -633,13 +698,79 @@ class DataFetcher:
 
     @register_handler("dragon_tiger_detail")
     def _fetch_dragon_tiger_detail(self, ctx: FetchContext) -> int:
-        return self._fetch_and_store(
-            "dragon_tiger_detail",
-            lambda s, sd, ed: self._ds.get_dragon_tiger_summary(s, start_date=sd, end_date=ed),
-            ctx.symbols,
-            start_date=ctx.start_date,
-            end_date=ctx.end_date,
-        )
+        try:
+            calendar = self._ds.get_trading_calendar()
+            if calendar is None or len(calendar) == 0:
+                logger.warning("  dragon_tiger_detail: no trading calendar available")
+                return 0
+            if ctx.is_single_day:
+                dates = [pd.Timestamp(ctx.end_date_str)]
+            else:
+                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                end_ts = pd.Timestamp(ctx.end_date_str)
+                dates = [d for d in calendar if start_ts <= d <= end_ts]
+            dates = sorted(dates, reverse=True)
+
+            date_strs = []
+            for dt in dates:
+                date_str = dt.strftime("%Y-%m-%d")
+                if not ctx.force:
+                    schema = get_table_schema("dragon_tiger_detail")
+                    if schema.partition_by and self._manager.has_partition("dragon_tiger_detail", date_str):
+                        continue
+                date_strs.append(date_str)
+            if not date_strs:
+                return 0
+
+            all_symbols = set()
+            for date_str in date_strs:
+                try:
+                    dt_list = self._ds.get_dragon_tiger_list(date_str)
+                    if dt_list is None or dt_list.empty:
+                        continue
+                    sym_col = next((c for c in ["code", "symbol", "代码", "CODE"] if c in dt_list.columns), None)
+                    if not sym_col:
+                        continue
+                    syms = set(str(s) for s in dt_list[sym_col].dropna().tolist())
+                    if ctx.symbols:
+                        syms &= set(ctx.symbols)
+                    all_symbols |= syms
+                except Exception as e:
+                    logger.debug("  dragon_tiger_detail %s symbol scan failed: %s", date_str, e)
+
+            if not all_symbols:
+                return 0
+
+            total = 0
+            sd_str = ctx.start_date_str
+            ed_str = ctx.end_date_str
+            with ThreadPoolExecutor(max_workers=min(8, len(all_symbols))) as pool:
+                future_map = {}
+                for sym in all_symbols:
+                    future = pool.submit(self._fetch_dragon_tiger_detail_single, sym, sd_str, ed_str)
+                    future_map[future] = sym
+                for future in as_completed(future_map):
+                    try:
+                        total += future.result()
+                    except Exception as e:
+                        logger.debug("  dragon_tiger_detail %s failed: %s", future_map[future], e)
+            if total:
+                logger.info("  dragon_tiger_detail: stored %d rows (%d symbols)", total, len(all_symbols))
+            return total
+        except Exception as e:
+            logger.warning("  dragon_tiger_detail fetch failed: %s", e)
+            return 0
+
+    def _fetch_dragon_tiger_detail_single(self, symbol: str, start_date: str | None, end_date: str) -> int:
+        try:
+            raw = self._ds.get_dragon_tiger_summary(symbol, start_date=start_date, end_date=end_date)
+            if raw is not None and not raw.empty:
+                df = self._normalizer.normalize("dragon_tiger_detail", raw, {"symbol": symbol})
+                self._upsert_write("dragon_tiger_detail", df)
+                return len(df)
+        except Exception as e:
+            logger.debug("  dragon_tiger_detail for %s failed: %s", symbol, e)
+        return 0
 
     @register_handler("equity_pledge")
     def _fetch_equity_pledge(self, ctx: FetchContext) -> int:
@@ -691,13 +822,17 @@ class DataFetcher:
 
     @register_handler("institutional_research")
     def _fetch_institutional_research(self, ctx: FetchContext) -> int:
-        return self._fetch_and_store(
-            "institutional_research",
-            lambda s, sd, ed: self._ds.get_institutional_research(s, start_date=sd, end_date=ed),
-            None,
-            start_date=ctx.start_date,
-            end_date=ctx.end_date,
-        )
+        try:
+            return self._fetch_and_store(
+                "institutional_research",
+                lambda s, sd, ed: self._ds.get_institutional_research(s, start_date=sd, end_date=ed),
+                None,
+                start_date=ctx.start_date,
+                end_date=ctx.end_date,
+            )
+        except Exception as e:
+            logger.warning("  institutional_research handler failed: %s", e)
+            return 0
 
     @register_handler("concept_list")
     def _fetch_concept_list(self, ctx: FetchContext) -> int:
@@ -706,7 +841,7 @@ class DataFetcher:
             if raw is not None and not raw.empty:
                 raw["fetch_date"] = datetime.now().date()
                 df = self._normalizer.normalize("concept_list", raw)
-                self._upsert_write_meta("concept_list", df)
+                self._upsert_write("concept_list", df)
                 logger.info("  concept_list: stored %d concepts", len(df))
                 concept_col = (
                     "concept_code" if "concept_code" in df.columns else df.columns[0]
@@ -726,7 +861,7 @@ class DataFetcher:
                             member_df = self._normalizer.normalize(
                                 "concept_member", member_raw, ctx_data
                             )
-                            self._upsert_write_meta("concept_member", member_df)
+                            self._upsert_write("concept_member", member_df)
                             total += len(member_df)
                     except Exception as e:
                         logger.debug("  concept_member %s: %s", code, e)
@@ -740,11 +875,15 @@ class DataFetcher:
 
     @register_handler("concept_member")
     def _fetch_concept_member(self, ctx: FetchContext) -> int:
-        try:
+        existing_concepts = self._manager.read("concept_list")
+        if existing_concepts is None or existing_concepts.empty:
+            logger.info("  concept_member: no concept_list found, fetching concept_list first")
+            self._fetch_concept_list(ctx)
             existing_concepts = self._manager.read("concept_list")
             if existing_concepts is None or existing_concepts.empty:
-                logger.warning("  concept_member: no existing concept_list found, skipping")
+                logger.warning("  concept_member: still no concept_list data, skipping")
                 return 0
+        try:
             concept_col = (
                 "concept_code" if "concept_code" in existing_concepts.columns else existing_concepts.columns[0]
             )
@@ -763,7 +902,7 @@ class DataFetcher:
                         member_df = self._normalizer.normalize(
                             "concept_member", member_raw, ctx_data
                         )
-                        self._upsert_write_meta("concept_member", member_df)
+                        self._upsert_write("concept_member", member_df)
                         total += len(member_df)
                 except Exception as e:
                     logger.debug("  concept_member %s: %s", code, e)
@@ -778,16 +917,18 @@ class DataFetcher:
     @register_handler("name_history")
     def _fetch_name_history(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "name_history", lambda s, sd, ed: self._ds.get_name_history(s, start_date=sd, end_date=ed), ctx.symbols
+            "name_history", lambda s, sd, ed: self._ds.get_name_history(s), ctx.symbols
         )
 
     @register_handler("st_history")
     def _fetch_st_history(self, ctx: FetchContext) -> int:
         try:
             raw = self._ds.get_st_stocks()
-            if raw is not None and not raw.empty:
+            if raw is None:
+                return 0
+            st_list = raw if isinstance(raw, list) else (raw.tolist() if hasattr(raw, 'tolist') else [])
+            if st_list:
                 today = datetime.now().date()
-                st_list = raw if isinstance(raw, list) else raw.tolist()
                 rows = []
                 for s in st_list:
                     rows.append(
@@ -795,7 +936,7 @@ class DataFetcher:
                     )
                 df = pd.DataFrame(rows)
                 df = self._normalizer.normalize("st_history", df)
-                self._upsert_write_meta("st_history", df)
+                self._upsert_write("st_history", df)
                 logger.info("  st_history: stored %d ST stocks", len(df))
                 return len(df)
         except Exception as e:
@@ -852,13 +993,28 @@ class DataFetcher:
 
     @register_handler("index_valuation")
     def _fetch_index_valuation(self, ctx: FetchContext) -> int:
-        indices = INDEX_VALUATION_CODES
-        return self._fetch_and_store(
-            "index_valuation",
-            lambda s: self._ds.get_index_valuation(s),
-            indices,
-            "index_code",
-        )
+        if self._should_skip("index_valuation", ctx):
+            return 0
+        total = 0
+        for idx in INDEX_VALUATION_CODES:
+            df = self._ds.get_index_valuation(
+                idx, start_date=ctx.start_date_str, end_date=ctx.end_date_str
+            )
+            if df is not None and not df.empty:
+                normalized = self._normalizer.normalize(
+                    "index_valuation", df, {"index_code": idx}
+                )
+                if ctx.is_single_day:
+                    target_date = pd.Timestamp(ctx.end_date.date())
+                    normalized = (
+                        normalized[normalized["date"] == target_date]
+                        if "date" in normalized.columns
+                        else normalized
+                    )
+                if not normalized.empty:
+                    self._upsert_write("index_valuation", normalized)
+                    total += len(normalized)
+        return total
 
     @register_handler("shareholder_changes")
     def _fetch_shareholder_changes(self, ctx: FetchContext) -> int:
@@ -869,6 +1025,25 @@ class DataFetcher:
             start_date=ctx.start_date,
             end_date=ctx.end_date,
         )
+
+    @register_handler("market_spot")
+    def _fetch_market_spot(self, ctx: FetchContext) -> int:
+        """Convenience snapshot of daily market data (close/volume/pe/pb/market_cap).
+        Overlaps with stock_daily + stock_valuation; kept as independent fetch for
+        cross-validation and API-level consistency checks.
+        """
+        if self._should_skip("market_spot", ctx):
+            return 0
+        df = self._ds.get_market_spot(ctx.end_date_str)
+        if df is not None and not df.empty:
+            df = df.reset_index()
+            if ctx.is_single_day:
+                target_date = ctx.end_date
+                df = df[df["date"].dt.date == target_date.date()] if "date" in df.columns else df
+            if not df.empty:
+                self._upsert_write("market_spot", df)
+                return len(df)
+        return 0
 
     def _auto_handler(self, table_name: str) -> TableHandler | None:
         """根据 schema 的 provider_method 自动创建 handler。
@@ -1211,6 +1386,196 @@ class DataFetcher:
 
         logger.info("=== Auto update done ===")
         return overall_ok
+
+    # ===== Maintenance =====
+
+    def clean(self, dry_run: bool = False) -> dict:
+        """清理垃圾数据：part 残留文件、错位数据、过期锁文件。
+
+        Returns:
+            清理统计 {removed_files, freed_bytes, removed_dirs}
+        """
+        base = Path(self._manager.base_dir)
+        stats = {"removed_files": 0, "freed_bytes": 0, "removed_dirs": 0}
+
+        # ── 1. 清理 part_*.parquet 残留 ──
+        for part_file in base.rglob("part_*.parquet"):
+            if part_file.suffix == ".parquet" and part_file.name.startswith("part_"):
+                size = part_file.stat().st_size
+                stats["freed_bytes"] += size
+                stats["removed_files"] += 1
+                if dry_run:
+                    logger.info("[dry-run] Would remove: %s (%d bytes)", part_file, size)
+                else:
+                    part_file.unlink()
+                    logger.debug("Removed stale part file: %s", part_file)
+
+        # ── 2. 清理错位数据目录：schema 定义 storage_layer 与实际目录不符 ──
+        known_layers = {"daily", "event", "quarterly", "meta", "snapshot"}
+        table_layer_map = {}
+        for table_name, schema_def in TABLES.list_all().items():
+            table_layer_map[table_name] = schema_def.storage_layer
+
+        for layer in known_layers:
+            layer_dir = base / layer
+            if not layer_dir.exists():
+                continue
+            for entry in layer_dir.iterdir():
+                if not entry.is_dir():
+                    continue
+                table_name = entry.name
+                expected_layer = table_layer_map.get(table_name)
+                if expected_layer is not None and expected_layer != layer:
+                    size = sum(f.stat().st_size for f in entry.rglob("*.parquet"))
+                    stats["freed_bytes"] += size
+                    stats["removed_dirs"] += 1
+                    if dry_run:
+                        logger.info("[dry-run] Would remove misplaced: %s (%d bytes)", entry, size)
+                    else:
+                        import shutil
+                        shutil.rmtree(entry)
+                        logger.info("Removed misplaced data: %s -> should be in %s/", entry, expected_layer)
+
+        # ── 3. 清理过期锁文件（> 1 小时） ──
+        lock_dir = base / "_locks"
+        if lock_dir.exists():
+            cutoff = time.time() - 3600
+            for lock_file in lock_dir.glob("*.lock"):
+                if lock_file.stat().st_mtime < cutoff:
+                    size = lock_file.stat().st_size
+                    stats["freed_bytes"] += size
+                    stats["removed_files"] += 1
+                    if dry_run:
+                        logger.info("[dry-run] Would remove stale lock: %s", lock_file)
+                    else:
+                        lock_file.unlink()
+                        logger.debug("Removed stale lock: %s", lock_file)
+
+        # ── 4. 清理根目录下的孤立 .parquet 文件（不在任何表目录下） ──
+        for orphan_file in base.glob("*.parquet"):
+            size = orphan_file.stat().st_size
+            stats["freed_bytes"] += size
+            stats["removed_files"] += 1
+            if dry_run:
+                logger.info("[dry-run] Would remove orphan: %s (%d bytes)", orphan_file, size)
+            else:
+                orphan_file.unlink()
+                logger.info("Removed orphan file: %s", orphan_file)
+
+        if dry_run:
+            logger.info(
+                "[dry-run] Would clean: %d files, %d dirs, %.1f MB",
+                stats["removed_files"], stats["removed_dirs"],
+                stats["freed_bytes"] / (1024 * 1024),
+            )
+        else:
+            logger.info(
+                "Clean complete: %d files, %d dirs, %.1f MB freed",
+                stats["removed_files"], stats["removed_dirs"],
+                stats["freed_bytes"] / (1024 * 1024),
+            )
+        return stats
+
+    def migrate(self, dry_run: bool = False) -> dict:
+        """迁移旧 flat 格式数据到新分区格式。
+
+        Returns:
+            {table: {old_rows, new_rows, status}}
+        """
+        results = {}
+        base = Path(self._manager.base_dir)
+
+        tables_to_migrate = {
+            "quarterly": {
+                "finance_indicators": "report_date",
+                "financial_income": "report_date",
+                "financial_balance": "report_date",
+                "financial_cashflow": "report_date",
+                "shareholder": "report_date",
+                "analyst_forecast": "report_date",
+            },
+            "meta": {
+                "stock_info": "fetch_date",
+                "industry": "fetch_date",
+                "trading_calendar": "fetch_date",
+                "concept_list": "fetch_date",
+                "concept_member": "fetch_date",
+                "dividend": "ex_date",
+                "name_history": "effective_date",
+                "st_history": "date",
+            },
+        }
+
+        for layer, table_map in tables_to_migrate.items():
+            for table_name, part_col in table_map.items():
+                old_path = base / layer / table_name / "data.parquet"
+                if not old_path.exists():
+                    continue
+
+                if dry_run:
+                    df = pd.read_parquet(old_path)
+                    results[table_name] = {
+                        "old_rows": len(df), "new_rows": len(df),
+                        "status": "ready",
+                    }
+                    logger.info(
+                        "[dry-run] %s: %d rows -> partition by %s (%s partitions)",
+                        table_name, len(df), part_col,
+                        df[part_col].nunique() if part_col in df.columns else "<column missing>",
+                    )
+                    continue
+
+                try:
+                    df = pd.read_parquet(old_path)
+                    old_rows = len(df)
+
+                    if part_col not in df.columns or df[part_col].isna().all():
+                        if part_col == "fetch_date":
+                            df["fetch_date"] = pd.Timestamp(
+                                os.path.getmtime(old_path), unit="s"
+                            ).date()
+                        else:
+                            logger.warning(
+                                "%s: partition column '%s' missing or all-NaN, skipping",
+                                table_name, part_col,
+                            )
+                            results[table_name] = {
+                                "old_rows": old_rows, "new_rows": 0,
+                                "status": "skipped: partition column missing",
+                            }
+                            continue
+
+                    df[part_col] = pd.to_datetime(df[part_col], errors="coerce").dt.date
+                    df = df.dropna(subset=[part_col])
+
+                    for _pv, group in df.groupby(part_col):
+                        pv_str = str(_pv).split(" ")[0]
+                        self._manager.upsert_write(table_name, group, partition_value=pv_str)
+
+                    bak_path = old_path.with_suffix(".parquet.bak")
+                    old_path.rename(bak_path)
+
+                    results[table_name] = {
+                        "old_rows": old_rows,
+                        "new_rows": len(df),
+                        "status": "ok",
+                        "partitions": df[part_col].nunique(),
+                    }
+                    logger.info(
+                        "%s: %d rows -> %d partitions (%s), backup: %s",
+                        table_name, old_rows, df[part_col].nunique(), part_col, bak_path,
+                    )
+                except Exception as e:
+                    results[table_name] = {
+                        "old_rows": 0, "new_rows": 0,
+                        "status": f"error: {e}",
+                    }
+                    logger.error("%s migration failed: %s", table_name, e)
+
+        ok = sum(1 for r in results.values() if r["status"] == "ok")
+        err = sum(1 for r in results.values() if r["status"] != "ok")
+        logger.info("Migration complete: %d ok, %d skipped/error, %d total", ok, err, len(results))
+        return results
 
 
 # ===== CLI =====

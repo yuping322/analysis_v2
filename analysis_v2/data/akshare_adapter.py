@@ -12,6 +12,9 @@ from typing import Optional, List, Dict
 
 import pandas as pd
 import akshare as ak
+import requests as requests_module
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from .abstract_data_source import (
     AbstractDataSource,
@@ -26,6 +29,42 @@ from ..core.utils import safe_divide, normalize_chinese_date
 from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
 
 logger = logging.getLogger(__name__)
+
+# ── Custom requests session for East Money APIs ──────────────────────────
+# AKShare's stock_*_sheet_by_report_em functions call requests.get() without
+# timeouts on inner paged data requests. Under concurrent load this causes
+# HTTP hangs, which trigger the router's 10s timeout, fill the call pool
+# with zombie threads, and blow the circuit breaker — making ALL subsequent
+# symbols return empty instantly ("all sources exhausted").
+#
+# The fix: a dedicated Session with connection pooling + HTTP retries +
+# default (connect, read) timeouts, installed as a transparent wrapper
+# around requests.get at module load time.
+_EM_SESSION = requests_module.Session()
+_EM_RETRY = Retry(
+    total=3,
+    backoff_factor=1.0,
+    status_forcelist=[429, 500, 502, 503, 504],
+    allowed_methods=["GET"],
+)
+_EM_ADAPTER = HTTPAdapter(
+    max_retries=_EM_RETRY,
+    pool_connections=32,
+    pool_maxsize=32,
+)
+_EM_SESSION.mount("https://", _EM_ADAPTER)
+_EM_SESSION.mount("http://", _EM_ADAPTER)
+
+_original_requests_get = requests_module.get
+
+
+def _patched_requests_get(url, **kwargs):
+    kwargs.setdefault("timeout", (5, 30))
+    return _EM_SESSION.get(url, **kwargs)
+
+
+requests_module.get = _patched_requests_get
+# ── End session patch ────────────────────────────────────────────────────
 
 
 RETRYABLE_EXCEPTIONS = (
@@ -167,6 +206,8 @@ class AKShareDataSource(AbstractDataSource):
 
     def _normalize_symbol(self, symbol: str) -> str:
         """标准化股票代码：去掉交易所后缀"""
+        if symbol is None:
+            return None
         if "." in symbol:
             return symbol.split(".")[0]
         return symbol
@@ -689,19 +730,36 @@ class AKShareDataSource(AbstractDataSource):
             else:
                 em_symbol = f"SZ{norm_symbol}"
 
-            # 调用对应的东方财富 API
-            if table == "income":
-                with bypass_proxy():
-                    df = ak.stock_profit_sheet_by_report_em(symbol=em_symbol)
-            elif table == "balance":
-                with bypass_proxy():
-                    df = ak.stock_balance_sheet_by_report_em(symbol=em_symbol)
-            elif table == "cashflow":
-                with bypass_proxy():
-                    df = ak.stock_cash_flow_sheet_by_report_em(symbol=em_symbol)
-            else:
+            # 调用对应的东方财富 API (带连接错误重试)
+            _API_FN = {
+                "income": ak.stock_profit_sheet_by_report_em,
+                "balance": ak.stock_balance_sheet_by_report_em,
+                "cashflow": ak.stock_cash_flow_sheet_by_report_em,
+            }
+            fn = _API_FN.get(table)
+            if fn is None:
                 logger.error(f"未知的财务报表类型: {table}")
                 return pd.DataFrame()
+
+            df = None
+            for attempt in range(3):
+                try:
+                    with bypass_proxy():
+                        df = fn(symbol=em_symbol)
+                    break
+                except RETRYABLE_EXCEPTIONS as e:
+                    if attempt < 2:
+                        delay = 2.0 * (2 ** attempt)
+                        logger.warning(
+                            f"财务API连接失败 ({symbol}, {table}), "
+                            f"第{attempt + 1}次重试, 等待{delay:.0f}s: {e}"
+                        )
+                        time.sleep(delay)
+                        continue
+                    logger.error(
+                        f"财务API连接失败, 已重试3次 ({symbol}, {table}): {e}"
+                    )
+                    return pd.DataFrame()
 
             if df is None or df.empty:
                 logger.warning(f"AKShare financial API 返回空数据: {symbol}, {table}")
@@ -1545,46 +1603,47 @@ class AKShareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         """获取AH股溢价数据
 
-        使用 ak.stock_zh_ah_daily 获取AH股溢价历史数据。
-        注意：API 使用 start_year/end_year 参数而非日期。
+        使用 ak.stock_zh_ah_spot_em 获取AH股溢价实时数据。
+        注意：这是实时快照数据，不包含历史时间序列。
+        返回的 DataFrame 包含 A股代码、A/H股价格、溢价率等信息。
         """
         self._require_available()
         try:
-            # stock_zh_ah_daily 使用默认参数返回全部数据
-            df = ak.stock_zh_ah_daily()
+            df = ak.stock_zh_ah_spot_em()
 
             if df is None or df.empty:
                 return pd.DataFrame()
 
             col_map = {
-                "日期": "date",
                 "A股代码": "a_symbol",
                 "A股简称": "a_name",
-                "A股价格": "a_price",
+                "最新价-RMB": "a_price",
                 "H股代码": "h_symbol",
                 "H股简称": "h_name",
-                "H股价格": "h_price",
-                "AH溢价": "premium",
+                "最新价-HKD": "h_price",
+                "溢价": "premium_rate",
             }
 
             df = self._normalize_df_columns(df, col_map)
 
             keep_cols = [c for c in col_map.values() if c in df.columns]
-            if "date" not in keep_cols:
+            if not keep_cols:
                 return pd.DataFrame()
-            df = df[keep_cols]
-            df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["a_price", "h_price", "premium"])
 
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
-            if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+            df = df[keep_cols]
+
+            if symbol:
+                sym = self._normalize_symbol(symbol).replace(".XSHE", "").replace(".XSHG", "")
+                if "a_symbol" in df.columns:
+                    df = df[df["a_symbol"] == sym]
+
+            df = self._to_numeric_cols(df, ["a_price", "h_price", "premium_rate"])
 
             if df.empty:
                 return pd.DataFrame()
 
-            return df.sort_index()
+            df["date"] = pd.Timestamp.today().date()
+            return df
         except Exception as e:
             _log_api_error(f"get_ah_premium for {symbol}", e)
             return pd.DataFrame()
@@ -1845,160 +1904,18 @@ class AKShareDataSource(AbstractDataSource):
             df = ak.stock_lhb_stock_statistic_em()
             if df is None or df.empty:
                 return pd.DataFrame()
+            if symbol is None:
+                return df
             ak_symbol = self._normalize_symbol(symbol)
-            if "代码" in df.columns:
+            if "证券代码" in df.columns:
+                df = df[df["证券代码"] == ak_symbol]
+            elif "代码" in df.columns:
                 df = df[df["代码"] == ak_symbol]
-            elif "CODE" in df.columns:
-                df = df[df["CODE"] == ak_symbol]
+            elif "SECURITY_CODE" in df.columns:
+                df = df[df["SECURITY_CODE"] == ak_symbol]
             return df
         except Exception as e:
             _log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
-            return pd.DataFrame()
-
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
-        """涨停股池
-
-        东方财富页面: https://quote.eastmoney.com/ztb/detail#type=ztgc
-        API: https://push2ex.eastmoney.com/getTopicZTPool
-        """
-
-        self._require_available()
-        try:
-            fmt_date = date.replace("-", "")
-            df = ak.stock_zt_pool_em(date=fmt_date)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            col_map = {
-                "代码": "code", "名称": "name", "最新价": "close",
-                "涨跌幅": "change_pct", "连板数": "limit_count",
-                "封板资金": "limit_amount", "首次封板时间": "first_limit_time",
-                "最后封板时间": "last_limit_time", "涨停统计": "reason",
-            }
-            df = self._normalize_df_columns(df, col_map)
-            return df
-        except Exception as e:
-            _log_api_error(f"get_limit_up_pool for {date}", e)
-            return pd.DataFrame()
-
-    def get_limit_down_pool(self, date: str) -> pd.DataFrame:
-        """跌停股池
-
-        东方财富页面: https://quote.eastmoney.com/ztb/detail#type=dtgc
-        API: https://push2ex.eastmoney.com/getTopicDTPool
-        """
-
-        self._require_available()
-        try:
-            fmt_date = date.replace("-", "")
-            df = ak.stock_zt_pool_dtgc_em(date=fmt_date)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_limit_down_pool for {date}", e)
-            return pd.DataFrame()
-
-    def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """涨跌停统计
-
-        东方财富页面: https://quote.eastmoney.com/ztb/detail#type=zrzt
-        API: https://push2ex.eastmoney.com/getYesterdayZTPool
-        """
-
-        self._require_available()
-        try:
-            if end_date:
-                fmt_date = end_date.replace("-", "")
-            else:
-                fmt_date = pd.Timestamp.today().strftime("%Y%m%d")
-            df = ak.stock_zt_pool_previous_em(date=fmt_date)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_limit_stats", e)
-            return pd.DataFrame()
-
-    def get_limit_list(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        """个股涨跌停历史列表"""
-        self._require_available()
-        try:
-            # AKShare 无直接个股涨跌停历史 API，使用 stock_zt_pool_previous_em 间接获取
-            # 获取日期范围
-            if start_date and end_date:
-                dates = pd.bdate_range(start=start_date, end=end_date)
-            elif start_date:
-                dates = pd.bdate_range(start=start_date, periods=60)
-            elif end_date:
-                dates = pd.bdate_range(end=end_date, periods=60)
-            else:
-                dates = pd.bdate_range(end=pd.Timestamp.today(), periods=30)
-
-            symbol_code = self._normalize_symbol(symbol)
-            all_data = []
-            for d in dates:  # 使用完整日期范围
-                date_str = d.strftime("%Y%m%d")
-                try:
-                    df = ak.stock_zt_pool_em(date=date_str)
-                    if df is not None and not df.empty:
-                        if "代码" in df.columns:
-                            df = df[df["代码"] == symbol_code]
-                            if not df.empty:
-                                df["date"] = d.strftime("%Y-%m-%d")
-                                df["limit_type"] = "涨停"
-                                all_data.append(df)
-                except Exception as e:
-                    logger.debug("get_limit_list: limit up pool failed for %s: %s", d, e)
-                    continue
-                try:
-                    df = ak.stock_zt_pool_dtgc_em(date=date_str)
-                    if df is not None and not df.empty:
-                        if "代码" in df.columns:
-                            df = df[df["代码"] == symbol_code]
-                            if not df.empty:
-                                df["date"] = d.strftime("%Y-%m-%d")
-                                df["limit_type"] = "跌停"
-                                all_data.append(df)
-                except Exception as e:
-                    logger.debug("get_limit_list: limit down pool failed for %s: %s", d, e)
-                    continue
-
-            if not all_data:
-                return pd.DataFrame()
-            return pd.concat(all_data, ignore_index=True)
-        except Exception as e:
-            _log_api_error(f"get_limit_list for {symbol}", e)
-            return pd.DataFrame()
-
-    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """大宗交易
-
-        东方财富页面: https://data.eastmoney.com/dzjy/mrtj.html
-        API: https://datacenter-web.eastmoney.com/api/data/v1/get
-        """
-
-        self._require_available()
-        try:
-            sd = self._normalize_date(start_date) if start_date else None
-            ed = self._normalize_date(end_date) if end_date else None
-            # stock_dzjy_mrtj: 大宗交易每日统计，按日期范围获取
-            df = ak.stock_dzjy_mrtj(start_date=sd, end_date=ed)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            # 按 symbol 过滤
-            symbol_code = self._normalize_symbol(symbol)
-            if "代码" in df.columns:
-                df = df[df["代码"] == symbol_code]
-            elif "SECURITY_CODE" in df.columns:
-                df = df[df["SECURITY_CODE"] == symbol_code]
-            return df
-        except Exception as e:
-            _log_api_error(f"get_block_deal for {symbol}", e)
             return pd.DataFrame()
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
@@ -2018,6 +1935,63 @@ class AKShareDataSource(AbstractDataSource):
             return df
         except Exception as e:
             _log_api_error(f"get_block_deal_summary for {date}", e)
+            return pd.DataFrame()
+
+    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+        """涨停股池"""
+        self._require_available()
+        try:
+            nd = self._normalize_date(date)
+            df = ak.stock_zt_pool_em(date=nd)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_limit_up_pool for {date}", e)
+            return pd.DataFrame()
+
+    def get_limit_down_pool(self, date: str) -> pd.DataFrame:
+        """跌停股池"""
+        self._require_available()
+        try:
+            nd = self._normalize_date(date)
+            df = ak.stock_zt_pool_dtgc_em(date=nd)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_limit_down_pool for {date}", e)
+            return pd.DataFrame()
+
+    def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """涨跌停统计数据"""
+        self._require_available()
+        try:
+            nd = self._normalize_date(end_date) if end_date else self._normalize_date(start_date) if start_date else None
+            df = ak.stock_zt_pool_em(date=nd) if nd else pd.DataFrame()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_limit_stats for {start_date}-{end_date}", e)
+            return pd.DataFrame()
+
+    def get_limit_list(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """个股涨跌停历史列表"""
+        return self.get_dragon_tiger_summary(symbol, start_date, end_date)
+
+    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """个股大宗交易"""
+        self._require_available()
+        try:
+            nd_start = self._normalize_date(start_date) if start_date else None
+            nd_end = self._normalize_date(end_date) if end_date else None
+            df = ak.stock_dzjy_mrmx(symbol=symbol, start_date=nd_start, end_date=nd_end)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_block_deal for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 8. 公司事件 ====================
@@ -2255,30 +2229,45 @@ class AKShareDataSource(AbstractDataSource):
 
         东方财富页面: https://data.eastmoney.com/gpzy/nameChange.aspx
         API: https://datacenter-web.eastmoney.com/api/data/v1/get
+
+        当前实现：stock_change_name_em 已从 akshare >=1.18 中移除，
+        改用 stock_info_sz_change_name（深市全量）和 stock_info_change_name（新浪）作为替代。
         """
 
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_change_name_em(symbol=ak_symbol)
-            if df is None or df.empty:
+            code = symbol.split(".")[-1] if "." in symbol else symbol
+            code = code.zfill(6)
+
+            df = ak.stock_info_sz_change_name()
+            if df is not None and not df.empty:
+                df_sym = df[df["证券代码"].astype(str).str.zfill(6) == code]
+                if not df_sym.empty:
+                    df = df_sym.rename(columns={
+                        "变更日期": "date",
+                        "变更前全称": "old_name",
+                        "变更后全称": "new_name",
+                        "证券代码": "symbol",
+                    })
+                    keep_cols = [c for c in ["date", "old_name", "new_name", "symbol"] if c in df.columns]
+                    if "date" in keep_cols:
+                        df = df[keep_cols]
+                        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                        df = df.set_index("date")
+                        return df.sort_index()
+
+            df = ak.stock_info_change_name(symbol=ak_symbol)
+            if df is None or df.empty or len(df) < 2:
                 return pd.DataFrame()
-            col_map = {
-                "变更日期": "date",
-                "变更前": "old_name",
-                "变更后": "new_name",
-                "股票代码": "symbol",
-            }
-            df = self._normalize_df_columns(df, col_map)
-            keep_cols = [c for c in ["date", "old_name", "new_name", "symbol"] if c in df.columns]
-            if "date" not in keep_cols:
-                return pd.DataFrame()
-            df = df[keep_cols]
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"], errors="coerce")
-                df = df.set_index("date")
-                df.index = pd.DatetimeIndex(df.index)
-            return df.sort_index()
+            rows = []
+            for i in range(len(df) - 1):
+                rows.append({
+                    "old_name": df.iloc[i]["name"],
+                    "new_name": df.iloc[i + 1]["name"],
+                    "symbol": code,
+                })
+            return pd.DataFrame(rows) if rows else pd.DataFrame()
         except Exception as e:
             _log_api_error(f"get_name_history for {symbol}", e)
             return pd.DataFrame()
@@ -3190,36 +3179,45 @@ def get_etf_hist_sina(
 def get_name_history_sina(symbol: str) -> pd.DataFrame:
     """通过新浪获取股票更名历史
 
+    主路径：stock_info_sz_change_name（深市全量，含日期）
+    回退路径：stock_info_change_name（新浪单股，无日期）
+
     返回字段: date, old_name, new_name, symbol
     """
     try:
         ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
+        code = ak_symbol.zfill(6)
+
+        df_all = ak.stock_info_sz_change_name()
+        if df_all is not None and not df_all.empty:
+            df_sym = df_all[df_all["证券代码"].astype(str).str.zfill(6) == code]
+            if not df_sym.empty:
+                df = df_sym.rename(columns={
+                    "变更日期": "date",
+                    "变更前全称": "old_name",
+                    "变更后全称": "new_name",
+                    "证券代码": "symbol",
+                })
+                keep_cols = [c for c in ["date", "old_name", "new_name", "symbol"] if c in df.columns]
+                if "date" in keep_cols:
+                    df = df[keep_cols]
+                    df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                    df = df.set_index("date")
+                    df.index = pd.DatetimeIndex(df.index)
+                    return df.sort_index()
 
         df = ak.stock_info_change_name(symbol=ak_symbol)
-
-        if df is None or df.empty:
+        if df is None or df.empty or len(df) < 2:
             return pd.DataFrame()
 
-        col_map = {
-            "日期": "date",
-            "变更前": "old_name",
-            "变更后": "new_name",
-            "代码": "symbol",
-        }
-
-        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-
-        keep_cols = [c for c in ["date", "old_name", "new_name", "symbol"] if c in df.columns]
-        if "date" not in keep_cols:
-            return pd.DataFrame()
-
-        df = df[keep_cols]
-        if "date" in df.columns:
-            df["date"] = pd.to_datetime(df["date"], errors="coerce")
-            df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index)
-
-        return df.sort_index()
+        rows = []
+        for i in range(len(df) - 1):
+            rows.append({
+                "old_name": df.iloc[i]["name"],
+                "new_name": df.iloc[i + 1]["name"],
+                "symbol": code,
+            })
+        return pd.DataFrame(rows) if rows else pd.DataFrame()
     except Exception as e:
         logger.error(f"get_name_history_sina for {symbol} failed: {e}")
         return pd.DataFrame()

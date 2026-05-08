@@ -32,11 +32,12 @@ def tokenize(expression: str) -> list[tuple[str, str]]:
     """Tokenize a MyLanguage formula expression.
 
     Args:
-        expression: Formula string
+        expression: Formula string (case-insensitive — will be normalized to uppercase)
 
     Returns:
         List of (token_type, token_value) tuples
     """
+    expression = expression.upper()
     tokens: list[tuple[str, str]] = []
     for match in TOKEN_RE.finditer(expression):
         kind = match.lastgroup

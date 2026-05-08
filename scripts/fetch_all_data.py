@@ -56,20 +56,21 @@ def fetch_financial(sym, fin_type, table_name):
         return None
 
 
-def write_partitioned(all_dfs, partition_col, out_dir):
+def write_partitioned(all_dfs, partition_col, out_dir, batch_tag="0000", is_first=False):
     if all_dfs.empty:
         logger.warning("  No data to write")
         return
 
     grouped = list(all_dfs.groupby(partition_col))
-    logger.info("  Writing %d partitions (%.0f rows)...", len(grouped), len(all_dfs))
+    logger.debug("  Writing %d partitions (%.0f rows)...", len(grouped), len(all_dfs))
 
-    # 先清空旧分区
-    if out_dir.exists():
-        for d in out_dir.iterdir():
-            if d.is_dir():
-                shutil.rmtree(d)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if is_first:
+        # 首批次：清空旧分区，保证一致性
+        if out_dir.exists():
+            for d in out_dir.iterdir():
+                if d.is_dir():
+                    shutil.rmtree(d)
+        out_dir.mkdir(parents=True, exist_ok=True)
 
     for part_val, group in grouped:
         part_str = str(part_val)
@@ -78,8 +79,7 @@ def write_partitioned(all_dfs, partition_col, out_dir):
 
         df_to_write = group.drop(columns=[partition_col], errors="ignore")
         table = pa.Table.from_pandas(df_to_write, preserve_index=False)
-        pq.write_table(table, part_dir / "part_0000.parquet")
-    logger.info("  Done: %d partitions", len(grouped))
+        pq.write_table(table, part_dir / f"part_{batch_tag}.parquet")
 
 
 def fetch_table(table_name, symbols, workers=10, batch_size=500):
@@ -103,7 +103,6 @@ def fetch_table(table_name, symbols, workers=10, batch_size=500):
     n_syms = len(symbols)
     total_rows = 0
     total_ok = 0
-    batch_buf = []
 
     for batch_start in range(0, n_syms, batch_size):
         batch = symbols[batch_start:batch_start + batch_size]
@@ -125,28 +124,24 @@ def fetch_table(table_name, symbols, workers=10, batch_size=500):
             continue
 
         batch_df = pd.concat(results, ignore_index=True)
-        batch_buf.append(batch_df)
         total_rows += len(batch_df)
         total_ok += batch_ok
 
-        logger.info("  [batch %d/%d] %d/%d ok, %d rows (cumulative %d sym, %d rows)",
+        # 立即写入本批次
+        t0_w = time.time()
+        is_first = (batch_num == 1)
+        write_partitioned(batch_df, partition_col, out_dir, batch_tag=f"{batch_num:04d}", is_first=is_first)
+        logger.info("  [batch %d/%d] %d/%d ok, %d rows (cum %d sym, %d rows, write %.0fs)",
                     batch_num, total_batches, batch_ok, len(batch),
-                    len(batch_df), total_ok, total_rows)
+                    len(batch_df), total_ok, total_rows, time.time() - t0_w)
         del results, batch_df
         gc.collect()
 
-    if not batch_buf:
+    if total_ok == 0:
         logger.warning("[%s] No data fetched!", table_name)
         return
 
-    final_df = pd.concat(batch_buf, ignore_index=True)
-    del batch_buf
-    gc.collect()
-
-    logger.info("[%s] Total: %d symbols, %d rows, writing...", table_name, total_ok, total_rows)
-    t0 = time.time()
-    write_partitioned(final_df, partition_col, out_dir)
-    logger.info("[%s] Write done in %.0fs", table_name, time.time() - t0)
+    logger.info("[%s] Done: %d symbols, %d rows", table_name, total_ok, total_rows)
 
 
 def main():

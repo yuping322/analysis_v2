@@ -23,6 +23,9 @@ logger = logging.getLogger(__name__)
 # batch 覆盖的类别: technical, volume, momentum, volatility, return_derived
 _BATCH_CATEGORIES = {"technical", "volume", "momentum", "volatility", "return_derived"}
 
+# Size-derived factors that require cross-sectional orthogonalization
+_SIZE_DERIVED_FACTORS = {"cube_of_size", "non_linear_size"}
+
 # _compute_batch_factors 实际能计算的因子名（含子列名）
 # 不在这个集合里的因子即使类别匹配也走 FactorRegistry 单独计算路径
 # 注意：多输出因子如 macd/kdj/boll 只列出子列，父列名在结果中为 NaN（正常行为）
@@ -79,7 +82,7 @@ _BATCH_COMPUTABLE_FACTORS = {
     "single_day_vpt", "single_day_vpt_6", "single_day_vpt_12",
     "volume_1m",
     "rank_1m",
-    "emac_10", "emac_12", "emac_20", "emac_26", "emac_60", "emac_120",
+    "emac_5", "emac_10", "emac_12", "emac_20", "emac_26", "emac_60", "emac_120",
     "macdc",
     # ── Extended statistics ──
     "sharpe_ratio_20", "sharpe_ratio_60", "sharpe_ratio_120",
@@ -135,11 +138,10 @@ _BATCH_COMPUTABLE_FACTORS = {
     "ATR6_raw", "ATR14_raw",
     # ── Turnover ──
     "average_share_turnover_quarterly",
-    # ── Growth ──
-    "earnings_growth", "revenue_growth",
-    "total_profit_growth_rate", "net_asset_growth_rate", "total_asset_growth_rate",
-    "operating_profit_growth_rate", "sales_growth",
-    "np_parent_growth",
+    # ── Growth ── (NOT batch-computable — require financial statement data,
+    # NOT loaded in _compute_batch_factors. Routes through FactorRegistry.)
+    # "earnings_growth", "revenue_growth",
+    # "np_parent_growth",
     # ── Commercial alias names ──
     "VOL5", "VOL10", "VOL20", "VOL60", "VOL120", "VOL240",
     "DAVOL5", "DAVOL10", "DAVOL20",
@@ -165,9 +167,14 @@ _BATCH_COMPUTABLE_FACTORS = {
     "EMAC10", "EMAC12", "EMAC20", "EMAC26", "EMAC60", "EMAC120",
     "single_day_VPT", "single_day_VPT_6", "single_day_VPT_12",
     "Volume1M",
-    "circulating_market_cap", "market_cap",
-    "natural_log_of_market_cap", "cube_of_size",
-    "price_no_fq",
+    # ⚠️ These valuation/fundamental factors are NOT batch-computable.
+    # They require get_valuation()/get_financial() which _compute_batch_factors
+    # does NOT call. They MUST route through the FactorRegistry individual path.
+    # Keeping them in _BATCH_COMPUTABLE_FACTORS causes them to be NaN-filled,
+    # and run_fast_batch_recompute.py can overwrite valid cached data with NaN.
+    # "circulating_market_cap", "market_cap",
+    # "natural_log_of_market_cap", "cube_of_size",
+    # "price_no_fq",
     "arron_up_25", "arron_down_25",
     # ── RSRS ──
     "zscore", "zscore_slope",
@@ -247,10 +254,13 @@ class FactorComputer:
         # 优先走 batch 向量化路径，但只对 _compute_batch_factors 实际支持的因子
         # 不在 _BATCH_COMPUTABLE_FACTORS 里的因子即使类别匹配也走单独计算
         batch_names = []
+        size_derived_names = []
         individual_names = []
         for name in self.factor_names:
             if name in _BATCH_COMPUTABLE_FACTORS:
                 batch_names.append(name)
+            elif name in _SIZE_DERIVED_FACTORS:
+                size_derived_names.append(name)
             else:
                 individual_names.append(name)
 
@@ -268,7 +278,19 @@ class FactorComputer:
                 for name in batch_names:
                     errors.append({"factor": name, "error": str(e)})
 
-        # 3. 计算逐因子
+        # 3. 计算 size-derived 因子（截面正交化）
+        size_derived_result = None
+        if size_derived_names:
+            try:
+                size_derived_result = self._compute_size_derived_factors(
+                    size_derived_names, symbols, date,
+                )
+            except Exception as e:
+                logger.error("Size-derived factor computation failed: %s", e)
+                for name in size_derived_names:
+                    errors.append({"factor": name, "error": str(e)})
+
+        # 4. 计算逐因子
         individual_result = None
         if individual_names:
             try:
@@ -284,15 +306,20 @@ class FactorComputer:
                 for name in individual_names:
                     errors.append({"factor": name, "error": str(e)})
 
-        # 4. 合并结果
-        if batch_result is not None and individual_result is not None and not individual_result.empty:
-            merged = batch_result.merge(
-                individual_result, on=["date", "symbol"], how="outer",
-            )
-        elif batch_result is not None:
-            merged = batch_result
-        elif individual_result is not None:
-            merged = individual_result
+        # 5. 合并结果
+        all_results = []
+        if batch_result is not None and not batch_result.empty:
+            all_results.append(batch_result)
+        if size_derived_result is not None and not size_derived_result.empty:
+            all_results.append(size_derived_result)
+        if individual_result is not None and not individual_result.empty:
+            all_results.append(individual_result)
+        if len(all_results) > 1:
+            merged = all_results[0]
+            for other in all_results[1:]:
+                merged = merged.merge(other, on=["date", "symbol"], how="outer")
+        elif len(all_results) == 1:
+            merged = all_results[0]
         else:
             merged = pd.DataFrame()
 
@@ -309,6 +336,80 @@ class FactorComputer:
                     len(merged), len(merged.columns) if not merged.empty else 0, len(errors))
 
         return FactorResult(df=merged, errors=errors, postprocess=pp_status)
+
+    def _compute_size_derived_factors(
+        self,
+        factor_names: List[str],
+        symbols: List[str],
+        date: str,
+    ) -> Optional[pd.DataFrame]:
+        """Compute size-derived factors requiring cross-sectional standardization.
+
+        cube_of_size and non_linear_size need z-scored ln(market_cap),
+        which requires cross-sectional mean/std across all stocks.
+        The FactorRegistry per-stock path cannot compute these, so we
+        compute them here from the full cross-section of valuation data.
+
+        Formulas (Barra/Axioma standard):
+          size_z = zscore(ln(market_cap))   # cross-sectional
+          cube_of_size = size_z ** 3
+          non_linear_size = size_z ** 3 - 0.5 * size_z
+
+        The negation produces the correct sign: small caps → positive,
+        large caps → negative, matching the commercial reference data.
+        """
+        from ..data.abstract_data_source import DataSourceContext
+
+        ds = DataSourceContext.get_data_source()
+        if ds is None:
+            logger.warning("No data source for size-derived factors")
+            return None
+
+        val_data = ds.get_valuation(symbols, end_date=date)
+        if not val_data:
+            logger.warning("No valuation data for size-derived factors")
+            return None
+
+        market_caps: Dict[str, float] = {}
+        if isinstance(val_data, dict):
+            for sym, df in val_data.items():
+                if df is not None and not df.empty and "market_cap" in df.columns:
+                    mc = df["market_cap"].astype(float).iloc[-1]
+                    if pd.notna(mc) and mc > 0:
+                        market_caps[sym] = float(mc)
+        elif isinstance(val_data, pd.DataFrame) and not val_data.empty:
+            if "market_cap" in val_data.columns:
+                for sym in symbols:
+                    subset = val_data[val_data["symbol"] == sym] if "symbol" in val_data.columns else val_data
+                    if not subset.empty:
+                        mc = subset["market_cap"].astype(float).iloc[-1]
+                        if pd.notna(mc) and mc > 0:
+                            market_caps[sym] = float(mc)
+
+        if len(market_caps) < 2:
+            logger.warning("Insufficient valid market_cap data for size-derived factors")
+            return None
+
+        mc_s = pd.Series(market_caps)
+        ln_mc = np.log(mc_s)
+        size_mean = ln_mc.mean()
+        size_std = ln_mc.std()
+        size_z = (ln_mc - size_mean) / size_std
+
+        result = pd.DataFrame({"symbol": mc_s.index.tolist()})
+        result["date"] = date
+
+        for name in factor_names:
+            values = -(size_z ** 3)
+            if name == "non_linear_size":
+                values = -(size_z ** 3 - 0.5 * size_z)
+            result[name] = values.values
+
+        logger.info(
+            "Computed %d size-derived factors for %d symbols on %s (mean_ln=%.2f, std_ln=%.2f)",
+            len(factor_names), len(result), date, size_mean, size_std,
+        )
+        return result
 
     def _compute_batch_factors(
         self,
@@ -432,13 +533,26 @@ class FactorComputer:
             if col in boll_df.columns:
                 result[col] = boll_df[col]
 
-        # ATR
+        # ATR (existing - Wilder's EMA alpha=1/N, keeps backward compat)
         atr_df = compute_atr(daily, window=14)
         if "atr_14" in atr_df.columns:
             result["atr_14"] = atr_df["atr_14"]
         atr6_df = compute_atr(daily, window=6)
         if "atr_6" in atr6_df.columns:
             result["atr_6"] = atr6_df["atr_6"]
+
+        # ATR raw (standard EMA span=N, matching commercial data source)
+        def _atr_raw_ema(group, window):
+            h, l, c = group["high"], group["low"], group["close"]
+            prev_c = c.shift(1)
+            tr = pd.concat([
+                (h - l).abs(), (h - prev_c).abs(), (l - prev_c).abs()
+            ], axis=1).max(axis=1)
+            return tr.ewm(span=window, adjust=False, min_periods=window).mean()
+        for w, name in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
+            result[name] = daily.groupby("symbol", group_keys=False).apply(
+                lambda g, ww=w: _atr_raw_ema(g, ww), include_groups=False
+            )
 
         # ATR norm
         atr_norm_df = compute_atr_norm(daily)
@@ -499,47 +613,48 @@ class FactorComputer:
             if f"bias_{w}" in bdf.columns:
                 result[f"bias_{w}"] = bdf[f"bias_{w}"]
 
-        # ── Volume: turnover rate rolling mean (commercial standard)
-        # Use turnover_rate if available, else fall back to volume
-        daily["_tr"] = daily["turnover_rate"] if "turnover_rate" in daily.columns else daily["volume"]
+        # ── Volume base: prefer turnover_rate (换手率) to match commercial data & FactorRegistry path (volume.py:29) ──
+        _vol_base = daily["turnover_rate"] if "turnover_rate" in daily.columns else daily["volume"]
+
+        # ── Volume: rolling mean of vol_base (commercial standard VOL5～VOL240)
         for w in [5, 10, 20, 60, 120, 240]:
-            result[f"vol_{w}"] = daily.groupby("symbol")["_tr"].transform(
+            result[f"vol_{w}"] = _vol_base.groupby(daily["symbol"]).transform(
                 lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
             )
 
-        # ── DAVOL ── (turnover_rate-based for commercial compatibility)
-        tr_ma_120 = daily.groupby("symbol")["_tr"].transform(
+        # ── DAVOL ── VOL_w / VOL120 (volume-based, commercial standard)
+        vol_ma_120 = _vol_base.groupby(daily["symbol"]).transform(
             lambda x: x.rolling(120, min_periods=1).mean()
         ).replace(0, np.nan)
         for w in [5, 10, 20]:
-            result[f"davol_{w}"] = result.get(f"vol_{w}", 
-                daily.groupby("symbol")["_tr"].transform(lambda x, ww=w: x.rolling(ww, min_periods=1).mean())
-            ) / tr_ma_120
+            result[f"davol_{w}"] = result.get(f"vol_{w}",
+                _vol_base.groupby(daily["symbol"]).transform(lambda x, ww=w: x.rolling(ww, min_periods=1).mean())
+            ) / vol_ma_120
 
-        # ── VSTD ──
+        # ── VSTD ── (uses raw volume to match FactorRegistry)
         for w in [10, 20]:
             result[f"vstd_{w}"] = daily.groupby("symbol")["volume"].transform(
                 lambda x, ww=w: x.rolling(ww, min_periods=2).std()
             )
 
-        # ── VROC ── (turnover_rate-based)
+        # ── VROC ── (volume-based, commercial standard)
         for w in [6, 12]:
-            shifted = daily.groupby("symbol")["_tr"].transform(lambda x, ww=w: x.shift(ww))
+            shifted = daily.groupby("symbol")["volume"].transform(lambda x, ww=w: x.shift(ww))
             shifted = shifted.replace(0, np.nan)
-            result[f"vroc_{w}"] = (daily["_tr"] - shifted) / shifted * 100
+            result[f"vroc_{w}"] = (daily["volume"] - shifted) / shifted * 100
 
         # ── VEMA ──
         def _vol_ema(group, span):
             return group.ewm(span=span, adjust=False).mean()
         for w in [5, 10, 12, 26]:
-            result[f"vema_{w}"] = daily.groupby("symbol")["volume"].transform(
+            result[f"vema_{w}"] = _vol_base.groupby(daily["symbol"]).transform(
                 lambda x, ww=w: _vol_ema(x, ww)
             )
 
-        # ── VOSC ── (turnover_rate-based for commercial compatibility)
-        v12_tr = daily.groupby("symbol")["_tr"].transform(lambda x: x.ewm(span=12, adjust=False).mean())
-        v26_tr = daily.groupby("symbol")["_tr"].transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
-        result["vosc"] = (v12_tr - v26_tr) / v26_tr * 100
+        # ── VOSC ── (volume-based, commercial standard)
+        v12 = _vol_base.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=12, adjust=False).mean())
+        v26 = _vol_base.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
+        result["vosc"] = (v12 - v26) / v26 * 100
 
         # ── TVMA / TVSTD ──
         for w in [6, 20]:
@@ -578,7 +693,7 @@ class FactorComputer:
             br_num = hc.rolling(26, min_periods=1).sum()
             br_den = lc.rolling(26, min_periods=1).sum().replace(0, np.nan)
             br = br_num / br_den * 100
-            return pd.DataFrame({"ar": ar, "br": br, "arbr": ar / br.replace(0, np.nan)})
+            return pd.DataFrame({"ar": ar, "br": br, "arbr": ar - br})
         arb = daily.groupby("symbol", group_keys=False).apply(_ar_br, include_groups=False)
         result["ar"] = arb["ar"]
         result["br"] = arb["br"]
@@ -597,10 +712,10 @@ class FactorComputer:
         result["vr"] = vup / vdn.replace(0, np.nan) * 100
         del daily["_vr_up"], daily["_vr_down"]
 
-        # ── WVAD / MAWVAD ──
+        # ── WVAD / MAWVAD ── SUM((C-O)/(H-L)*v, 6) rolling
         def _wvad(g):
             cr = (g["close"] - g["open"]) / (g["high"] - g["low"]).replace(0, np.nan)
-            wvad = (cr * g["volume"]).cumsum()
+            wvad = (cr * g["volume"]).rolling(6, min_periods=1).sum()
             return pd.DataFrame({"wvad": wvad, "mawvad": wvad.rolling(6, min_periods=1).mean()})
         wv = daily.groupby("symbol", group_keys=False).apply(_wvad, include_groups=False)
         result["wvad"] = wv["wvad"]
@@ -614,7 +729,7 @@ class FactorComputer:
         result["vdea"] = vdiff.groupby(daily["symbol"]).transform(
             lambda x: x.ewm(span=9, adjust=False).mean()
         ).values
-        result["vmacd"] = ((vdiff - result["vdea"].values) * 2).values
+        result["vmacd"] = (vdiff - result["vdea"].values).values
 
         # ── Amount Ratio / Volume Ratio ──
         result["amount_ratio"] = daily["amount"] / daily.groupby("symbol")["amount"].transform(
@@ -645,7 +760,10 @@ class FactorComputer:
                         return np.nan
                     try:
                         slope = np.polyfit(np.arange(ww), x_clean.iloc[:ww], 1)[0]
-                        return slope / x_clean.iloc[-1] * 100
+                        denom = x_clean.iloc[-1]
+                        if denom == 0:
+                            return np.nan
+                        return slope / denom * 100
                     except (np.linalg.LinAlgError, ValueError, TypeError):
                         return np.nan
                 return col.rolling(ww, min_periods=ww).apply(_plrc_window, raw=False)
@@ -674,55 +792,61 @@ class FactorComputer:
         result["single_day_vpt_6"] = _vpt_cumsum.groupby(daily["symbol"]).transform(lambda x: x.rolling(6, min_periods=1).mean())
         result["single_day_vpt_12"] = _vpt_cumsum.groupby(daily["symbol"]).transform(lambda x: x.rolling(12, min_periods=1).mean())
 
-        # ── Rank 1M ──
-        shifted21 = daily.groupby("symbol")["close"].transform(lambda x: x.shift(21))
-        result["rank_1m"] = (daily["close"] - shifted21) / shifted21 * 100
+        # ── Rank 1M ── 1 - pct_rank(ret_21), cross-sectional percentile rank
+        ret_21 = daily.groupby("symbol")["close"].transform(lambda x: x / x.shift(21) - 1)
+        result["rank_1m"] = 1.0 - ret_21.groupby(daily["date"]).transform(
+            lambda x: x.rank(pct=True, na_option='bottom')
+        )
 
         # ── EMAC ── EMA / close (commercial standard: ratio of EMA to current price)
-        for w in [10, 12, 20, 26, 60, 120]:
+        for w in [5, 10, 12, 20, 26, 60, 120]:
             ema_val = daily.groupby("symbol")["close"].transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean())
             result[f"emac_{w}"] = ema_val / daily["close"]
 
-        try:
-            # ── MACDC ──
-            ema12 = daily.groupby("symbol")["close"].transform(lambda x: x.ewm(span=12, adjust=False).mean())
-            ema26 = daily.groupby("symbol")["close"].transform(lambda x: x.ewm(span=26, adjust=False).mean())
-            dif = ema12 - ema26
-            dea = dif.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean())
-            result["macdc"] = (dif - dea) / dea.replace(0, np.nan)
+        # ── MACDC ── (MACD histogram / dea, commercial standard)
+        ema12 = daily.groupby("symbol")["close"].transform(
+            lambda x: x.ewm(span=12, adjust=False).mean()
+        )
+        ema26 = daily.groupby("symbol")["close"].transform(
+            lambda x: x.ewm(span=26, adjust=False).mean()
+        )
+        dif = ema12 - ema26
+        dea = dif.groupby(daily["symbol"]).transform(
+            lambda x: x.ewm(span=9, adjust=False).mean()
+        )
+        result["macdc"] = (dif - dea) / dea.replace(0, np.nan)
 
-            # ── Mass Index ──
-            hl = daily["high"] - daily["low"]
-            hl_grp = hl.groupby(daily["symbol"])
-            ema1 = hl_grp.transform(lambda x: x.ewm(span=9, adjust=False).mean())
-            ema2 = ema1.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean())
-            em_ratio = (ema1 / ema2.replace(0, np.nan)).fillna(0)
-            result["mass"] = em_ratio.groupby(daily["symbol"]).transform(
-                lambda x: x.rolling(25, min_periods=1).sum()
-            )
-        except Exception as e:
-            logger.debug("batch MACD/Mass section failed: %s", e)
+        # ── Mass Index ── SUM(EMA(HL,9)/EMA(EMA(HL,9),9), 25)
+        hl = daily["high"] - daily["low"]
+        hl_grp = hl.groupby(daily["symbol"])
+        ema1 = hl_grp.transform(lambda x: x.ewm(span=9, adjust=False).mean())
+        ema2 = ema1.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean()).replace(0, np.nan)
+        result["mass"] = (ema1 / ema2).groupby(daily["symbol"]).transform(
+            lambda x: x.rolling(25, min_periods=1).sum()
+        )
 
         # ── Statistics (Sharpe, Variance, Skewness, Kurtosis) ──
         _ret = daily.groupby("symbol")["close"].transform(lambda x: x.pct_change())
+        _rf_daily = 0.03 / 252
         for w in [20, 60, 120]:
             grp_w = _ret.groupby(daily["symbol"])
             result[f"sharpe_ratio_{w}"] = grp_w.transform(
-                lambda x, ww=w: (x.rolling(ww, min_periods=2).mean() / x.rolling(ww, min_periods=2).std().replace(0, np.nan)) * np.sqrt(252)
+                lambda x, ww=w: ((x.rolling(ww, min_periods=ww).mean() - _rf_daily) / x.rolling(ww, min_periods=ww).std().replace(0, np.nan)) * np.sqrt(252)
             )
-            result[f"variance_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).var())
-            result[f"skewness_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).skew())
-            result[f"kurtosis_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).kurt())
+            result[f"variance_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).var())
+            result[f"skewness_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).skew())
+            result[f"kurtosis_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).kurt())
 
         # ── Momentum (126d) ──
         shifted126 = daily.groupby("symbol")["close"].transform(lambda x: x.shift(126))
         result["momentum"] = (daily["close"] - shifted126) / shifted126
 
-        # ── Cumulative Range ──
-        h20 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(20, min_periods=1).max())
-        l20 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(20, min_periods=1).min())
-        m20 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(20, min_periods=1).mean())
-        result["cumulative_range"] = (h20 - l20) / m20
+        # ── Cumulative Range ── mean((H-L)/prev_close, 20)
+        prev_close = daily.groupby("symbol")["close"].transform(lambda x: x.shift(1)).replace(0, np.nan)
+        daily_range = (daily["high"] - daily["low"]) / prev_close
+        result["cumulative_range"] = daily_range.groupby(daily["symbol"]).transform(
+            lambda x: x.rolling(20, min_periods=1).mean()
+        )
 
         # ── Historical Sigma ──
         def _hist_sigma_transform(col):
@@ -891,6 +1015,7 @@ class FactorComputer:
         )
 
         # ── Turnover-based averages ──
+        daily["_tr"] = daily["turnover_rate"] if "turnover_rate" in daily.columns else daily["volume"]
         for w, name in [(20, "average_turnover_20d"), (60, "average_turnover_60d"), (120, "average_turnover_120d")]:
             result[name] = daily.groupby("symbol")["_tr"].transform(
                 lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
@@ -903,6 +1028,9 @@ class FactorComputer:
         )
         result["share_turnover_monthly"] = daily.groupby("symbol")["_tr"].transform(
             lambda x: x.rolling(21, min_periods=1).mean()
+        )
+        result["average_share_turnover_quarterly"] = daily.groupby("symbol")["_tr"].transform(
+            lambda x: x.rolling(60, min_periods=1).mean()
         )
 
         # ── MAC ratio: MA/close (commercial standard) ──
@@ -918,7 +1046,6 @@ class FactorComputer:
             "vol_60": "VOL60", "vol_120": "VOL120", "vol_240": "VOL240",
             "davol_5": "DAVOL5", "davol_10": "DAVOL10", "davol_20": "DAVOL20",
             "vroc_6": "VROC6", "vroc_12": "VROC12",
-            "vstd_10": "VSTD10", "vstd_20": "VSTD20",
             "vema_5": "VEMA5", "vema_10": "VEMA10", "vema_12": "VEMA12", "vema_26": "VEMA26",
             "vosc": "VOSC",
             "tvma_6": "TVMA6", "tvma_20": "TVMA20",
@@ -959,7 +1086,7 @@ class FactorComputer:
             "roc_20": "ROC20", "roc_60": "ROC60", "roc_120": "ROC120",
             "cci_10": "CCI10", "cci_15": "CCI15",
             "cci_20": "CCI20", "cci_88": "CCI88",
-            "atr_14": "ATR14", "atr_6": "ATR6",
+            "ATR14_raw": "ATR14", "ATR6_raw": "ATR6",
             "atr_norm": "atr_norm",
             "vol_ratio": "vol_ratio", "amount_ratio": "amount_ratio",
             "efficiency_ratio_20": "efficiency_ratio_20",
@@ -1104,6 +1231,90 @@ class FactorComputer:
                     return True
 
         return False
+
+    def _compute_size_derived_factors(
+        self,
+        factor_names: List[str],
+        symbols: List[str],
+        date: str,
+    ) -> Optional[pd.DataFrame]:
+        """Compute size-derived factors with cross-sectional orthogonalization.
+
+        These factors (cube_of_size, non_linear_size) require all stocks'
+        market_cap data for a given date to compute z-scores and residuals.
+        The raw per-symbol FactorRegistry approach cannot do this.
+
+        Formula (matches commercial reference data):
+          1. z = zscore(ln(market_cap)) across all symbols
+          2. cube_of_size = residuals(z^3 ~ z)  [orthogonalized cube]
+          3. non_linear_size = residuals(z^3 ~ z)  [same as cube_of_size]
+        """
+        if not factor_names:
+            return None
+
+        from ..data.abstract_data_source import DataSourceContext
+        ds = DataSourceContext.get_data_source()
+        if ds is None:
+            logger.warning("No data source for size-derived factors")
+            return None
+
+        # Load market_cap for all symbols
+        try:
+            mc_data = {}
+            for sym in symbols:
+                val = ds.get_valuation(sym, end_date=date)
+                if isinstance(val, pd.DataFrame) and not val.empty:
+                    if "market_cap" in val.columns:
+                        mc = val["market_cap"].dropna()
+                        if not mc.empty:
+                            mc_data[sym] = mc.iloc[-1]  # latest value before date
+        except Exception as e:
+            logger.warning("Failed to load market_cap for size-derived: %s", e)
+            return None
+
+        if not mc_data:
+            logger.warning("No market_cap data for size-derived factors")
+            return None
+
+        mc_series = pd.Series(mc_data, dtype=float)
+        mc_series = mc_series[mc_series > 0]
+        if len(mc_series) < 5:
+            return None
+
+        ln_mc = np.log(mc_series)
+        mu = ln_mc.mean()
+        sigma = ln_mc.std()
+
+        z = (ln_mc - mu) / sigma
+        z3 = z ** 3
+
+        # Orthogonalize z^3 against z: residual = z^3 - (alpha + beta * z)
+        X = np.column_stack([np.ones(len(z)), z.values])
+        coeff, _, _, _ = lstsq(X, z3.values)
+        resid = z3.values - X @ coeff
+
+        # Build result DataFrame
+        records = []
+        for sym in symbols:
+            if sym in mc_series.index:
+                s_idx = mc_series.index.get_loc(sym)
+                row = {"date": date, "symbol": sym}
+                if "cube_of_size" in factor_names:
+                    row["cube_of_size"] = float(resid[s_idx])
+                if "non_linear_size" in factor_names:
+                    row["non_linear_size"] = float(resid[s_idx])
+                records.append(row)
+
+        if not records:
+            return None
+
+        result = pd.DataFrame(records)
+        logger.info(
+            "Computed %d size-derived factors for %d symbols on %s "
+            "(ln_mc mean=%.3f, std=%.3f)",
+            len(factor_names), len(result), date, mu, sigma,
+        )
+        return result
 
     def _parse_multi_column(self, col: str, symbol_set: set):
         """解析多列因子的列名，返回 (subcol, symbol)

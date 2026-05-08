@@ -27,9 +27,9 @@ class ARFactor(FactorBase):
         result = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
         return _trim_result(result, count)
 
-@FactorRegistry.register("arbr", aliases=["ARBR"])
+@FactorRegistry.register("a_arbr", aliases=["ARBR"])
 class ARBRFactor(FactorBase):
-    name = "arbr"
+    name = "a_arbr"
     category = "sentiment"
     description = "ARBR = AR - BR"
 

@@ -3,7 +3,7 @@
 
 基于日K线OHLCV数据计算的动量类因子，category="momentum"
 """
-from typing import Optional
+from typing import Optional, List
 
 import numpy as np
 import pandas as pd
@@ -119,7 +119,29 @@ class MASSFactor(FactorBase):
 class Rank1mFactor(FactorBase):
     name = "rank_1m"
     category = "momentum"
-    description = "1减去过去一个月收益率排名与股票总数的比值（单股票滚动百分位近似）"
+    description = "截面排名：过去20日收益率在所有股票中的百分位"
+
+    def compute_batch(self, symbols: List[str], end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
+        count = kwargs.get("count", 250)
+        fetch_count = max(count + 50, 300)
+        df = self.data_source.get_stock_daily(symbols, start_date=None, end_date=end_date, count=fetch_count)
+        if isinstance(df, dict):
+            dfs = [v for v in df.values() if isinstance(v, pd.DataFrame) and not v.empty]
+            daily = pd.concat(dfs) if dfs else pd.DataFrame()
+        else:
+            daily = df if isinstance(df, pd.DataFrame) else pd.DataFrame()
+        if daily.empty:
+            return pd.DataFrame()
+        daily = daily.sort_values(['symbol', 'date']).reset_index(drop=True)
+        daily['_ret_20d'] = daily.groupby('symbol')['close'].transform(lambda x: x.pct_change(20))
+        max_date = daily['date'].max()
+        target = daily[daily['date'] == max_date].copy()
+        if target.empty:
+            return pd.DataFrame()
+        target['_rank'] = target['_ret_20d'].rank(pct=True, ascending=False)
+        rank_dict = dict(zip(target['symbol'], target['_rank']))
+        result = pd.DataFrame([rank_dict], index=[pd.Timestamp(end_date)] if end_date else [max_date])
+        return result
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs

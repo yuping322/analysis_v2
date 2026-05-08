@@ -39,6 +39,15 @@ _SOURCE_CALL_TIMEOUT = 10.0
 _INFLIGHT_RETRY_DELAY = 0.5
 _INFLIGHT_MAX_WAIT = 30.0
 
+# Per-method timeout overrides (seconds).
+# Methods that make multiple sequential HTTP requests (e.g., financial reports)
+# need more time than the default _SOURCE_CALL_TIMEOUT.
+_SOURCE_CALL_TIMEOUT_OVERRIDES: Dict[str, float] = {
+    "get_financial": 180.0,
+    "get_limit_list": 120.0,
+    "get_institutional_research": 30.0,
+}
+
 
 class ErrorType(Enum):
     RETRYABLE = "retryable"
@@ -111,6 +120,8 @@ _RETRY_CONFIG = {
     "get_market_spot": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
     "get_industry_classification": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
     "get_dragon_tiger_list": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_limit_list": {"max_retries": 1, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_institutional_research": {"max_retries": 1, "backoff": 1.0, "backoff_factor": 2.0},
     "get_limit_up_pool": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_limit_down_pool": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_fund_nav": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
@@ -160,6 +171,8 @@ _METHOD_PRIORITY = {
     "get_industry_classification": ["eastmoney"],
 
     "get_dragon_tiger_list": ["eastmoney"],
+    "get_limit_list": ["eastmoney", "akshare"],
+    "get_institutional_research": ["eastmoney", "akshare"],
     "get_limit_up_pool": ["eastmoney"],
     "get_limit_down_pool": ["eastmoney"],
     "get_concept_list": ["eastmoney"],
@@ -187,8 +200,8 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
         "degrade_gracefully": True,
     },
     "get_financial": {
-        "primary": ["akshare"],
-        "backup": ["eastmoney"],
+        "primary": ["baostock"],
+        "backup": ["akshare", "eastmoney"],
         "degrade_gracefully": True,
     },
     "get_finance_indicators": {
@@ -224,7 +237,7 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
         "degrade_gracefully": True,
     },
     "get_ah_premium": {
-        "primary": ["eastmoney"],
+        "primary": ["akshare", "eastmoney"],
         "backup": ["lixinger"],
         "degrade_gracefully": True,
     },
@@ -259,7 +272,7 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
         "degrade_gracefully": True,
     },
     "get_st_stocks": {
-        "primary": ["eastmoney"],
+        "primary": ["akshare", "eastmoney"],
         "backup": ["lixinger"],
         "degrade_gracefully": True,
     },
@@ -309,7 +322,7 @@ class AutoDataSource(AbstractDataSource):
     @classmethod
     def _get_call_pool(cls) -> ThreadPoolExecutor:
         if cls._shared_call_pool is None:
-            cls._shared_call_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="source_call")
+            cls._shared_call_pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix="source_call")
         return cls._shared_call_pool
 
     @classmethod
@@ -363,6 +376,9 @@ class AutoDataSource(AbstractDataSource):
             all_sources.update(sources)
         for method_sources in _METHOD_PRIORITY.values():
             all_sources.update(method_sources)
+        for strategy in _METHOD_SOURCE_STRATEGY.values():
+            all_sources.update(strategy.get("primary", []))
+            all_sources.update(strategy.get("backup", []))
 
         for source_name in all_sources:
             try:
@@ -591,6 +607,7 @@ class AutoDataSource(AbstractDataSource):
         source = self._sources.get(source_name)
         if source is None:
             return None
+        _timeout = _SOURCE_CALL_TIMEOUT_OVERRIDES.get(func_name, _SOURCE_CALL_TIMEOUT)
 
         backup_methods = getattr(source, "_BACKUP_METHODS", {}).get(func_name, [])
         all_methods = [func_name] + backup_methods
@@ -621,7 +638,7 @@ class AutoDataSource(AbstractDataSource):
                     logger.warning(
                         f"{source_name}.{method_name} timed out (%.1fs), "
                         f"attempt {attempt + 1}/{max_retries}",
-                        _SOURCE_CALL_TIMEOUT,
+                        _timeout,
                     )
                     if method_name == func_name:
                         continue
@@ -665,15 +682,16 @@ class AutoDataSource(AbstractDataSource):
 
     def _call_with_timeout(self, method, args, kwargs, source_name, method_name):
         """Call a method with a timeout using the shared thread pool."""
+        timeout = _SOURCE_CALL_TIMEOUT_OVERRIDES.get(method_name, _SOURCE_CALL_TIMEOUT)
         future = self._get_call_pool().submit(method, *args, **kwargs)
         try:
-            return future.result(timeout=_SOURCE_CALL_TIMEOUT)
+            return future.result(timeout=timeout)
         except FutureTimeoutError:
             cancelled = future.cancel()
             if not cancelled:
                 logger.warning(
                     "%s.%s timed out (%.1fs) and could not be cancelled — thread still running",
-                    source_name, method_name, _SOURCE_CALL_TIMEOUT,
+                    source_name, method_name, timeout,
                 )
             raise
 

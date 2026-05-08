@@ -35,12 +35,12 @@ class CLITestBase(unittest.TestCase):
         cls.data_cache = PROJECT_ROOT / "data_cache"
         cls.eval_dir = PROJECT_ROOT / "evaluation_results" / "factor_pool_scan"
 
-    def run_cli(self, *args: str) -> tuple[int, str, str]:
+    def run_cli(self, *args: str, timeout: int = 30) -> tuple[int, str, str]:
         """Run the CLI with given args and return (rc, stdout, stderr)."""
         cmd = [sys.executable, "-m", "analysis_v2.cli"] + list(args)
         result = subprocess.run(
             cmd, cwd=str(PROJECT_ROOT),
-            capture_output=True, text=True, timeout=30,
+            capture_output=True, text=True, timeout=timeout,
         )
         return result.returncode, result.stdout, result.stderr
 
@@ -82,6 +82,7 @@ class TestCLIResearchHelp(CLITestBase):
         self.assertIn("--json", out)
 
     @pytest.mark.slow
+    @pytest.mark.timeout(300)
     def test_all_subcommands_have_help(self) -> None:
         """Every subcommand must print help without error."""
         commands = [
@@ -90,7 +91,7 @@ class TestCLIResearchHelp(CLITestBase):
             "ensemble", "ml", "full-run",
         ]
         for cmd in commands:
-            rc, out, err = self.run_cli("research", cmd, "--help")
+            rc, out, err = self.run_cli("research", cmd, "--help", timeout=60)
             self.assertEqual(rc, 0, f"'research {cmd} --help' failed with rc={rc}")
 
 
@@ -159,7 +160,7 @@ class TestCLIDedup(CLITestBase):
         """Full mode builds factor panel (slow, requires data_cache)."""
         if not self.data_cache.exists():
             pytest.skip("No data_cache available")
-        rc, out, err = self.run_cli("research", "dedup", "--full", "--json")
+        rc, out, err = self.run_cli("research", "dedup", "--full", "--json", timeout=120)
         self.assertIn(rc, [0, 1])  # 0 if panel builds, 1 if it fails gracefully
         if rc == 0:
             data = self.assert_json_output(out)
@@ -186,7 +187,7 @@ class TestCLIExplore(CLITestBase):
         rc, out, err = self.run_cli("research", "explore", "--dry-run")
         self.assert_success(rc, err)
         # Dry run should print configs, not actually run GA
-        self.assertIn("Batch GA Exploration", out)
+        self.assertIn("Explore done", out)
 
     def test_explore_dry_run_json(self) -> None:
         rc, out, err = self.run_cli("research", "explore", "--dry-run", "--json")

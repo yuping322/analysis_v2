@@ -303,7 +303,7 @@ def atr(
     high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
 ) -> pd.Series:
     """
-    平均真实波幅
+    平均真实波幅 (Wilder平滑法)
 
     Args:
         high: 最高价序列
@@ -318,7 +318,7 @@ def atr(
     tr2 = abs(high - close.shift(1))
     tr3 = abs(low - close.shift(1))
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-    return ema(tr, window)
+    return tr.ewm(alpha=1/window, adjust=False).mean()
 
 
 def volatility(
@@ -885,6 +885,8 @@ def kama(close: pd.Series, window: int = 20) -> pd.Series:
     """
     c = close.values.astype(float)
     n = len(c)
+    if n < window:
+        return pd.Series(np.nan, index=close.index)
     change = np.abs(c[window:] - c[:n - window])
     abs_diff = np.abs(np.diff(c, prepend=c[0]))
     volatility = np.cumsum(abs_diff)
@@ -977,13 +979,6 @@ def high_low_ratio(high: pd.Series, low: pd.Series) -> pd.Series:
 def close_open_ratio(close: pd.Series, open_: pd.Series) -> pd.Series:
     """收开比"""
     return close / open_.replace(0, np.nan)
-
-
-def efficiency_ratio(close: pd.Series, window: int = 20) -> pd.Series:
-    """价格效率比 = abs(close - close.shift(w)) / sum(abs(diff))"""
-    direction = (close - close.shift(window)).abs()
-    volatility = close.diff().abs().rolling(window, min_periods=1).sum()
-    return direction / volatility.replace(0, np.nan)
 
 
 def ma_multi_align(close: pd.Series, windows: tuple[int, ...] = (5, 10, 20, 60)) -> pd.Series:

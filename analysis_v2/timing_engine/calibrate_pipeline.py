@@ -49,7 +49,8 @@ def _warm_tushare_cache(ds, symbol: str, dates: List[str]):
             _pipeline_daily_cache[key] = raw
         return raw
 
-    # Warm: try each date, if all empty wait 60s and retry
+    # Warm: try each date, if all empty wait with exponential backoff and retry
+    backoff = 5
     for attempt in range(3):
         ok = 0
         for d in dates:
@@ -63,8 +64,10 @@ def _warm_tushare_cache(ds, symbol: str, dates: List[str]):
                 ok += 1
         if ok > 0:
             break
-        logger.warning("  All data empty (attempt %d/3), waiting 60s for rate limit reset...", attempt + 1)
-        time.sleep(60)
+        if attempt < 2:
+            logger.warning("  All data empty (attempt %d/3), waiting %ds before retry...", attempt + 1, backoff)
+            time.sleep(backoff)
+            backoff *= 2
 
     ds.get_stock_daily = _cached_get
     DataSourceContext.set_data_source(ds)
@@ -316,11 +319,16 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
         })
 
     # 7. Parameter calibration (grid search on daily signals)
+    # Skip market-breadth and market-sentiment signals that don't depend on symbol
+    _SKIP_CALIBRATE = {"adl_divergence", "mcclellan", "above_ma_ratio", "nhl_ratio",
+                       "breadth_thrust", "crowding_ratio", "gisi"}
     logger.info("Calibrating signal parameters (grid search)...")
     param_cal = ParameterCalibrator()
     from .config import PRE_MARKET_SIGNALS
+    cal_signals = [s for s in PRE_MARKET_SIGNALS if s not in _SKIP_CALIBRATE]
+    logger.info("  %d signals to calibrate (skipped %d market-level)", len(cal_signals), len(PRE_MARKET_SIGNALS) - len(cal_signals))
     param_results = param_cal.calibrate_multi(
-        list(PRE_MARKET_SIGNALS), symbol=symbol, end_date=dates[-1],
+        cal_signals, symbol=symbol, end_date=dates[-1],
     )
     print_calibration_report(param_results)
 

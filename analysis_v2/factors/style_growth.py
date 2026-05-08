@@ -79,7 +79,7 @@ class NpParentGrowthFactor(FactorBase):
 
 @FactorRegistry.register(
     "revenue_growth",
-    aliases=["营收增长率"],
+    aliases=["营收增长率", "sales_growth"],
 )
 class RevenueGrowthFactor(FactorBase):
     name = "revenue_growth"

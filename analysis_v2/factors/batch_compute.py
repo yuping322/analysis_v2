@@ -248,7 +248,10 @@ def compute_atr(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
 def compute_boll(
     df: pd.DataFrame, window: int = 20, num_std: float = 2.0, price_col: str = "close"
 ) -> pd.DataFrame:
-    """计算布林带"""
+    """计算布林带
+
+    Note: boll_up/boll_down 除以 close 以对齐商业数据源格式。
+    """
     result = df[["date", "symbol"]].copy()
     if df.empty:
         result["boll_up"] = pd.Series(dtype=float)
@@ -260,12 +263,13 @@ def compute_boll(
 
     def _boll_group(g):
         upper, mid, lower = boll(g[price_col], window, num_std)
+        close_series = g[price_col]
         return pd.DataFrame(
             {
-                "boll_up": upper,
+                "boll_up": upper / close_series,
                 "boll": mid,
-                "boll_down": lower,
-                "boll_width": upper - lower,
+                "boll_down": lower / close_series,
+                "boll_width": (upper - lower) / close_series,
             }
         )
 
@@ -838,10 +842,10 @@ def compute_all_technical(
         upper, mid, lower = boll(g["close"], 20, 2.0)
         return pd.DataFrame(
             {
-                "boll_up": upper,
+                "boll_up": upper / g["close"],
                 "boll": mid,
-                "boll_down": lower,
-                "boll_width": upper - lower,
+                "boll_down": lower / g["close"],
+                "boll_width": (upper - lower) / g["close"],
             }
         )
     boll_df = _apply_per_symbol(grouped, _boll_group)
@@ -1103,19 +1107,6 @@ def compute_kurtosis(df: pd.DataFrame, window: int = 20, price_col: str = "close
     return result
 
 
-def compute_efficiency_ratio(df: pd.DataFrame, window: int = 20, price_col: str = "close") -> pd.DataFrame:
-    """价格效率比"""
-    from ..indicators.indicators import efficiency_ratio
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"efficiency_ratio_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"efficiency_ratio_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: efficiency_ratio(x, window)
-    )
-    return result
-
-
 def compute_force_index(df: pd.DataFrame, price_col: str = "close", vol_col: str = "volume") -> pd.DataFrame:
     """力量指数"""
     from ..indicators.indicators import force_index
@@ -1125,7 +1116,8 @@ def compute_force_index(df: pd.DataFrame, price_col: str = "close", vol_col: str
         return result
     grouped = df.groupby("symbol")
     result["force_index"] = grouped.apply(
-        lambda g: pd.Series(force_index(g[price_col], g[vol_col]).values, index=g.index)
+        lambda g: pd.Series(force_index(g[price_col], g[vol_col]).values, index=g.index),
+        include_groups=False,
     ).reset_index(level=0, drop=True)
     return result
 
@@ -1141,7 +1133,7 @@ def compute_force_index_ma(df: pd.DataFrame, ma_window: int = 13) -> pd.DataFram
     def _fi_ma(g):
         fi = force_index(g["close"], g["volume"])
         return pd.Series(ma(fi, ma_window).values, index=g.index)
-    result["force_index_ma"] = grouped.apply(_fi_ma).reset_index(level=0, drop=True)
+    result["force_index_ma"] = grouped.apply(_fi_ma, include_groups=False).reset_index(level=0, drop=True)
     return result
 
 
@@ -1153,9 +1145,16 @@ def compute_cmf(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
         result[f"cmf_{window}"] = pd.Series(dtype=float)
         return result
     grouped = df.groupby("symbol")
-    result[f"cmf_{window}"] = grouped.apply(
-        lambda g: pd.Series(cmf_20(g["high"], g["low"], g["close"], g["volume"]).values, index=g.index)
-    ).reset_index(level=0, drop=True)
+    cmf_vals = grouped.apply(
+        lambda g: pd.Series(cmf_20(g["high"], g["low"], g["close"], g["volume"]).values, index=g.index),
+        include_groups=False,
+    )
+    if isinstance(cmf_vals, pd.DataFrame):
+        cmf_vals = cmf_vals.stack().dropna()
+        cmf_vals = cmf_vals.reset_index(level=0, drop=True)
+    else:
+        cmf_vals = cmf_vals.reset_index(level=0, drop=True)
+    result[f"cmf_{window}"] = cmf_vals
     return result
 
 

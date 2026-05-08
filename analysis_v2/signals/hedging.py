@@ -11,13 +11,17 @@ class PairsCointegrationSignal(SignalBase):
     signal_type = "hedging"
     description = "配对协整信号"
 
-    def __init__(self, leg2_symbol: str, window: int = 60, entry_z: float = 2.0, data_source=None):
+    def __init__(self, leg2_symbol: Optional[str] = None, window: int = 60, entry_z: float = 2.0, data_source=None):
         super().__init__(data_source)
         self.leg2_symbol = leg2_symbol
         self.window = window
         self.entry_z = entry_z
 
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+        if self.leg2_symbol is None:
+            logger = __import__('logging').getLogger(__name__)
+            logger.warning("PairsCointegrationSignal requires leg2_symbol — skipping detection")
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         df1 = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 20)
         df2 = self.data_source.get_stock_daily(self.leg2_symbol, end_date=end_date, count=self.window + 20)
         if df1.empty or df2.empty:
@@ -74,13 +78,17 @@ class SpreadMeanReversionSignal(SignalBase):
     signal_type = "hedging"
     description = "价差均值回复信号"
 
-    def __init__(self, leg2_symbol: str, window: int = 60, entry_z: float = 2.0, data_source=None):
+    def __init__(self, leg2_symbol: Optional[str] = None, window: int = 60, entry_z: float = 2.0, data_source=None):
         super().__init__(data_source)
         self.leg2_symbol = leg2_symbol
         self.window = window
         self.entry_z = entry_z
 
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+        if self.leg2_symbol is None:
+            logger = __import__('logging').getLogger(__name__)
+            logger.warning("SpreadMeanReversionSignal requires leg2_symbol — skipping detection")
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         df1 = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 20)
         df2 = self.data_source.get_stock_daily(self.leg2_symbol, end_date=end_date, count=self.window + 20)
         if df1.empty or df2.empty:
@@ -125,13 +133,17 @@ class RatioSpreadSignal(SignalBase):
     signal_type = "hedging"
     description = "比率价差信号"
 
-    def __init__(self, leg2_symbol: str, window: int = 60, entry_z: float = 2.0, data_source=None):
+    def __init__(self, leg2_symbol: Optional[str] = None, window: int = 60, entry_z: float = 2.0, data_source=None):
         super().__init__(data_source)
         self.leg2_symbol = leg2_symbol
         self.window = window
         self.entry_z = entry_z
 
     def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+        if self.leg2_symbol is None:
+            logger = __import__('logging').getLogger(__name__)
+            logger.warning("RatioSpreadSignal requires leg2_symbol — skipping detection")
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         df1 = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.window + 20)
         df2 = self.data_source.get_stock_daily(self.leg2_symbol, end_date=end_date, count=self.window + 20)
         if df1.empty or df2.empty:

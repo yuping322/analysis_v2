@@ -345,7 +345,7 @@ INDUSTRY_FACTORS: set[str] = set(SHENWAN_L1_INDUSTRIES.values())
 NEUTRALIZE_ENABLED_FACTORS: set[str] = set()
 
 # 中性化跳过因子 — 它们本身就是中性化的自变量
-NEUTRALIZE_SKIP_FACTORS: set[str] = {"size", "non_linear_size"}
+NEUTRALIZE_SKIP_FACTORS: set[str] = {"size", "non_linear_size", "cube_of_size"}
 
 # 所有跳过中性化的因子（size + 行业）
 SKIP_NEUTRALIZE_FACTORS: set[str] = NEUTRALIZE_SKIP_FACTORS | INDUSTRY_FACTORS

@@ -171,9 +171,9 @@ class DAVOL20Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("vstd_10", aliases=["VSTD10", "vstd10"])
+@FactorRegistry.register("a_vstd_10", aliases=["VSTD10", "vstd10"])
 class VSTD10Factor(FactorBase):
-    name = "vstd_10"
+    name = "a_vstd_10"
     category = "volume"
     description = "10日成交量标准差"
 
@@ -187,9 +187,9 @@ class VSTD10Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("vstd_20", aliases=["VSTD20", "vstd20"])
+@FactorRegistry.register("a_vstd_20", aliases=["VSTD20", "vstd20"])
 class VSTD20Factor(FactorBase):
-    name = "vstd_20"
+    name = "a_vstd_20"
     category = "volume"
     description = "20日成交量标准差"
 
@@ -203,9 +203,9 @@ class VSTD20Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("vroc_6", aliases=["VROC6", "vroc6"])
+@FactorRegistry.register("a_vroc_6", aliases=["VROC6", "vroc6"])
 class VROC6Factor(FactorBase):
-    name = "vroc_6"
+    name = "a_vroc_6"
     category = "volume"
     description = "6日成交量变动率"
 
@@ -231,7 +231,8 @@ class VROC12Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = safe_divide(df['volume'] - df['volume'].shift(12), df['volume'].shift(12)) * 100
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = safe_divide(series - series.shift(12), series.shift(12)) * 100
         return _trim_result(result, count)
 
 
@@ -247,7 +248,8 @@ class VEMA5Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ema(df['volume'], 5)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ema(series, 5)
         return _trim_result(result, count)
 
 
@@ -263,7 +265,8 @@ class VEMA10Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ema(df['volume'], 10)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ema(series, 10)
         return _trim_result(result, count)
 
 
@@ -279,7 +282,8 @@ class VEMA12Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ema(df['volume'], 12)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ema(series, 12)
         return _trim_result(result, count)
 
 
@@ -295,7 +299,8 @@ class VEMA26Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ema(df['volume'], 26)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = ema(series, 26)
         return _trim_result(result, count)
 
 
@@ -311,8 +316,9 @@ class VOSCFactor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        vema12 = ema(df['volume'], 12)
-        vema26 = ema(df['volume'], 26)
+        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        vema12 = ema(series, 12)
+        vema26 = ema(series, 26)
         vema26_safe = vema26.replace(0, np.nan)
         result = (vema12 - vema26) / vema26_safe * 100
         return _trim_result(result, count)

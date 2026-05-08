@@ -12,7 +12,7 @@
 - capitalization            总股本
 - circulating_cap           流通股本
 - natural_log_of_market_cap 市值对数
-- cube_of_size              规模立方（衍生）
+- cube_of_size              规模立方（正交化：residuals(z^3~z)，z=zscore(ln(market_cap))）
 
 数据通过 AbstractDataSource 抽象接口获取：
 - get_valuation() → pe_ratio, pb_ratio, ps_ratio, pcf_ratio, market_cap, circulating_market_cap
@@ -416,7 +416,7 @@ class NaturalLogOfMarketCapFactor(FactorBase):
 class CubeOfSizeFactor(FactorBase):
     name = "cube_of_size"
     category = "valuation"
-    description = "规模立方 (log(market_cap))^3"
+    description = "规模立方 (正交化：residuals(z^3~z)，z=zscore(ln(market_cap)))"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -434,7 +434,8 @@ class CubeOfSizeFactor(FactorBase):
         valid = series > 0
         result = pd.Series(dtype=float, index=series.index)
         ln_mc = np.log(series[valid])
-        result[valid] = ln_mc ** 3
+        result[valid] = ln_mc ** 3  # raw cube; cross-sectional orthogonalization
+        # is applied in FactorComputer._compute_size_derived_factors()
         result[~valid] = np.nan
 
         if end_date:

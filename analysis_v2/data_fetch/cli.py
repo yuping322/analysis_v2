@@ -8,6 +8,12 @@
     python -m analysis_v2.data_fetch.cli --date 2026-04-28
     python -m analysis_v2.data_fetch.cli --start 2026-03-01 --end 2026-03-15
     python -m analysis_v2.data_fetch.cli --backfill --years 5
+
+    # 维护
+    python -m analysis_v2.data_fetch.cli --clean --dry-run
+    python -m analysis_v2.data_fetch.cli --clean
+    python -m analysis_v2.data_fetch.cli --migrate --dry-run
+    python -m analysis_v2.data_fetch.cli --migrate
 """
 import argparse
 import logging
@@ -29,6 +35,9 @@ def main():
     parser.add_argument("--force", action="store_true", help="强制刷新（忽略缓存）")
     parser.add_argument("--symbols", type=str, nargs="*", help="股票代码列表，默认全市场")
     parser.add_argument("--verbose", action="store_true", help="详细日志")
+    parser.add_argument("--clean", action="store_true", help="清理垃圾数据（part残留/错位数据/过期锁）")
+    parser.add_argument("--migrate", action="store_true", help="迁移旧 flat 格式 → 新分区格式")
+    parser.add_argument("--dry-run", action="store_true", help="预览模式（配合 --clean / --migrate）")
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -37,6 +46,17 @@ def main():
     )
 
     fetcher = DataFetcher()
+
+    if args.clean:
+        logging.info("=== Clean mode ===")
+        fetcher.clean(dry_run=args.dry_run)
+        return
+
+    if args.migrate:
+        logging.info("=== Migrate mode ===")
+        fetcher.migrate(dry_run=args.dry_run)
+        return
+
     symbols = args.symbols or DEFAULT_SYMBOLS
     start_time = time.time()
     tables = args.table if args.table else None

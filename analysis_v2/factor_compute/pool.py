@@ -109,8 +109,12 @@ def make_factors(c, o, h, l, v, a, pe, mc):
 
     for w in [5, 10, 20, 60, 120]:
         reg(f'volatility_{w}', rets.rolling(w, min_periods=max(5, w//4)).std().fillna(0))
-    reg('atr_14', (h - l).rolling(14).mean().fillna(0))
-    reg('atr_6', (h - l).rolling(6).mean().fillna(0))
+    tr1 = h.values - l.values
+    tr2 = np.abs(h.values - c.shift(1).values)
+    tr3 = np.abs(l.values - c.shift(1).values)
+    tr = pd.DataFrame(np.maximum(np.maximum(tr1, tr2), tr3), index=h.index, columns=h.columns)
+    reg('atr_14', tr.ewm(alpha=1/14, adjust=False).mean().fillna(0))
+    reg('atr_6', tr.ewm(alpha=1/6, adjust=False).mean().fillna(0))
 
     for w in [3, 5, 10, 20, 60, 120]:
         reg(f'momentum_{w}', c.pct_change(w).fillna(0))

@@ -2,7 +2,7 @@ from .base import CacheTable, TABLES
 
 FINANCE_INDICATORS = CacheTable(
     name="finance_indicators",
-    partition_by=None,
+    partition_by="report_date",
     ttl_hours=2160,
     schema={
         "symbol": "string",
@@ -34,7 +34,7 @@ FINANCE_INDICATORS = CacheTable(
 
 FINANCIAL_INCOME = CacheTable(
     name="financial_income",
-    partition_by=None,
+    partition_by="report_date",
     ttl_hours=2160,
     schema={
         "symbol": "string",
@@ -73,7 +73,7 @@ FINANCIAL_INCOME = CacheTable(
 
 FINANCIAL_BALANCE = CacheTable(
     name="financial_balance",
-    partition_by=None,
+    partition_by="report_date",
     ttl_hours=2160,
     schema={
         "symbol": "string",
@@ -110,7 +110,7 @@ FINANCIAL_BALANCE = CacheTable(
 
 FINANCIAL_CASHFLOW = CacheTable(
     name="financial_cashflow",
-    partition_by=None,
+    partition_by="report_date",
     ttl_hours=2160,
     schema={
         "symbol": "string",
@@ -133,7 +133,7 @@ FINANCIAL_CASHFLOW = CacheTable(
 
 SHAREHOLDER = CacheTable(
     name="shareholder",
-    partition_by=None,
+    partition_by="report_date",
     ttl_hours=2160,
     schema={
         "symbol": "string",
@@ -151,7 +151,7 @@ SHAREHOLDER = CacheTable(
 
 ANALYST_FORECAST = CacheTable(
     name="analyst_forecast",
-    partition_by=None,
+    partition_by="report_date",
     ttl_hours=2160,
     schema={
         "symbol": "string",

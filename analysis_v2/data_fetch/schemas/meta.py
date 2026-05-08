@@ -2,14 +2,15 @@ from .base import CacheTable, TABLES
 
 STOCK_INFO = CacheTable(
     name="stock_info",
-    partition_by=None,
+    partition_by="fetch_date",
     ttl_hours=720,
     schema={
         "symbol": "string",
         "name": "string",
         "list_date": "date",
+        "fetch_date": "date",
     },
-    primary_key=["symbol"],
+    primary_key=["symbol", "fetch_date"],
     aggregation_enabled=False,
     storage_layer="meta",
     frequency="none",
@@ -18,7 +19,7 @@ STOCK_INFO = CacheTable(
 
 INDUSTRY = CacheTable(
     name="industry",
-    partition_by=None,
+    partition_by="fetch_date",
     ttl_hours=720,
     schema={
         "symbol": "string",
@@ -26,8 +27,9 @@ INDUSTRY = CacheTable(
         "industry_l2": "string",
         "industry_l3": "string",
         "source": "string",
+        "fetch_date": "date",
     },
-    primary_key=["symbol"],
+    primary_key=["symbol", "fetch_date"],
     aggregation_enabled=False,
     storage_layer="meta",
     frequency="none",
@@ -36,13 +38,14 @@ INDUSTRY = CacheTable(
 
 TRADING_CALENDAR = CacheTable(
     name="trading_calendar",
-    partition_by=None,
+    partition_by="fetch_date",
     ttl_hours=720,
     schema={
         "date": "date",
         "is_trading_day": "bool",
+        "fetch_date": "date",
     },
-    primary_key=["date"],
+    primary_key=["date", "fetch_date"],
     aggregation_enabled=False,
     storage_layer="meta",
     frequency="none",
@@ -51,7 +54,7 @@ TRADING_CALENDAR = CacheTable(
 
 DIVIDEND = CacheTable(
     name="dividend",
-    partition_by=None,
+    partition_by="ex_date",
     ttl_hours=720,
     schema={
         "symbol": "string",
@@ -69,7 +72,7 @@ DIVIDEND = CacheTable(
 
 CONCEPT_LIST = CacheTable(
     name="concept_list",
-    partition_by=None,
+    partition_by="fetch_date",
     ttl_hours=720,
     schema={
         "concept_code": "string",
@@ -78,7 +81,7 @@ CONCEPT_LIST = CacheTable(
         "source": "string",
         "fetch_date": "date",
     },
-    primary_key=["concept_code"],
+    primary_key=["concept_code", "fetch_date"],
     aggregation_enabled=False,
     storage_layer="meta",
     frequency="none",
@@ -87,7 +90,7 @@ CONCEPT_LIST = CacheTable(
 
 CONCEPT_MEMBER = CacheTable(
     name="concept_member",
-    partition_by=None,
+    partition_by="fetch_date",
     ttl_hours=720,
     schema={
         "concept_code": "string",
@@ -95,7 +98,7 @@ CONCEPT_MEMBER = CacheTable(
         "include_date": "date",
         "fetch_date": "date",
     },
-    primary_key=["concept_code", "symbol"],
+    primary_key=["concept_code", "symbol", "fetch_date"],
     aggregation_enabled=False,
     storage_layer="meta",
     frequency="none",
@@ -104,7 +107,7 @@ CONCEPT_MEMBER = CacheTable(
 
 NAME_HISTORY = CacheTable(
     name="name_history",
-    partition_by=None,
+    partition_by="effective_date",
     ttl_hours=720,
     schema={
         "symbol": "string",
@@ -122,7 +125,7 @@ NAME_HISTORY = CacheTable(
 
 ST_HISTORY = CacheTable(
     name="st_history",
-    partition_by=None,
+    partition_by="date",
     ttl_hours=720,
     schema={
         "symbol": "string",

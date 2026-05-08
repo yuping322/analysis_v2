@@ -7,6 +7,17 @@ from . import event
 from . import meta
 from . import snapshot
 
+# Convention: the partition_by column is the table's primary time dimension.
+# Different tables use different field names because the semantics differ:
+#   date          - trading date (daily OHLCV, money flow, etc.)
+#   report_date   - financial reporting period end (quarterly fundamentals)
+#   announce_date - public announcement date (equity pledge, performance forecast, etc.)
+#   release_date  - restricted share release date
+#   survey_date   - institutional research survey date
+#   ex_date       - ex-dividend date
+#   effective_date- name change effective date
+#   fetch_date    - snapshot date: when metadata was fetched (stock_info, industry, etc.)
+
 
 def get_table_schema(name: str) -> CacheTable | None:
     return TABLES.get_or_none(name)

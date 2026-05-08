@@ -31,7 +31,7 @@ t_start = time.time()
 for i, d in enumerate(dates):
     t0 = time.time()
     try:
-        result = compute_factors(d, symbols, force=False)
+        result = compute_factors(d, symbols, force=True)
         t1 = time.time()
         fc = result.get('meta', {}).get('factor_count', '?')
         sc = result.get('meta', {}).get('symbol_count', '?')

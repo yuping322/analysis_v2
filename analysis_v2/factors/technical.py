@@ -109,9 +109,9 @@ class MA120Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("ema_5", aliases=["EMA5", "ema5"])
+@FactorRegistry.register("a_ema_5", aliases=["ema5"])
 class EMA5Factor(FactorBase):
-    name = "ema_5"
+    name = "a_ema_5"
     category = "technical"
     description = "5日指数移动平均线"
 
@@ -297,21 +297,93 @@ class AroonDownFactor(FactorBase):
 #     return (tp - tp_mean) / (0.015 * tp_mad.replace(0, np.nan))
 
 
-# (已删除) mac_5 与 ma_5 完全重复，统一使用 ma_5
-# @FactorRegistry.register("mac_5", aliases=["MAC5", "mac5"])
-# class MAC5Factor(FactorBase):
-#     name = "mac_5"
-#     category = "technical"
-#     description = "5日移动平均线"
-# 
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + 50, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         result = ma(df['close'], 5)
-#         return _trim_result(result, count)
+# =============================================================================
+# MAC5~MAC120: SMA/close 比值 (商业数据源标准，与 batch compute 一致)
+# =============================================================================
+
+@FactorRegistry.register("MAC5", aliases=["mac5"])
+class MAC5Factor(FactorBase):
+    name = "MAC5"
+    category = "technical"
+    description = "收盘价与5日SMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma5 = df['close'].rolling(5, min_periods=5).mean()
+        result = safe_divide(ma5, df['close'])
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("MAC10", aliases=["mac10"])
+class MAC10Factor(FactorBase):
+    name = "MAC10"
+    category = "technical"
+    description = "收盘价与10日SMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma10 = df['close'].rolling(10, min_periods=10).mean()
+        result = safe_divide(ma10, df['close'])
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("MAC20", aliases=["mac20"])
+class MAC20Factor(FactorBase):
+    name = "MAC20"
+    category = "technical"
+    description = "收盘价与20日SMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma20 = df['close'].rolling(20, min_periods=20).mean()
+        result = safe_divide(ma20, df['close'])
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("MAC60", aliases=["mac60"])
+class MAC60Factor(FactorBase):
+    name = "MAC60"
+    category = "technical"
+    description = "收盘价与60日SMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma60 = df['close'].rolling(60, min_periods=60).mean()
+        result = safe_divide(ma60, df['close'])
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("MAC120", aliases=["mac120"])
+class MAC120Factor(FactorBase):
+    name = "MAC120"
+    category = "technical"
+    description = "收盘价与120日SMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        ma120 = df['close'].rolling(120, min_periods=120).mean()
+        result = safe_divide(ma120, df['close'])
+        return _trim_result(result, count)
 
 
 # (已删除) mac_10 与 ma_10 完全重复，统一使用 ma_10
@@ -797,6 +869,23 @@ class Momentum10Factor(FactorBase):
 # EMAC 均线比值因子
 # =============================================================================
 
+@FactorRegistry.register("emac_5", aliases=["EMAC5"])
+class EMAC5Factor(FactorBase):
+    name = "emac_5"
+    category = "technical"
+    description = "收盘价与5日EMA的比值"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        ema5 = df['close'].ewm(span=5, adjust=False).mean()
+        result = safe_divide(ema5, df['close'])
+        return _trim_result(result, count)
+
+
 @FactorRegistry.register("emac_10", aliases=["EMAC10"])
 class EMAC10Factor(FactorBase):
     name = "emac_10"
@@ -907,16 +996,14 @@ class EMAC60Factor(FactorBase):
 class MACDCFactor(FactorBase):
     name = "macdc"
     category = "technical"
-    description = "MACD柱状图变化 = MACD柱状图的差值 (macd 因子的派生引用)"
+    description = "MACD柱状图 / 收盘价 (商业平台标准)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        try:
-            macd_factor = FactorRegistry.get("macd")
-        except ValueError:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
             return pd.Series(dtype=float)
-        if macd_factor is None:
-            return pd.Series(dtype=float)
-        result_df = macd_factor.compute(symbol, end_date=end_date, **kwargs)
-        if result_df.empty:
-            return pd.Series(dtype=float)
-        return result_df['macd_hist'].diff()
+        dif, dea, hist = macd(df['close'])
+        result = safe_divide(hist, df['close'])
+        return _trim_result(result, count)

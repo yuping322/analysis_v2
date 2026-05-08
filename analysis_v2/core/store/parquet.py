@@ -34,7 +34,10 @@ class PartitionManager:
     def _normalize_partition_value(partition_by: str | None, value: str | None) -> str | None:
         if value is None or partition_by is None:
             return value
-        if partition_by in ("date", "report_date", "announce_date", "release_date", "survey_date"):
+        if partition_by in (
+            "date", "report_date", "announce_date", "release_date", "survey_date",
+            "fetch_date", "effective_date", "ex_date", "include_date",
+        ):
             value = value.split(" ")[0]
             if len(value) == 8 and value.isdigit():
                 value = f"{value[:4]}-{value[4:6]}-{value[6:8]}"

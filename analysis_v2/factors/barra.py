@@ -9,7 +9,7 @@ Barra风格因子模块 (CNE5/CNE6)
 - earnings_yield            盈利收益率（净利润 / 市值）
 - book_to_price             账面市值比（净资产 / 市值）
 - size                      规模因子（ln(市值)）
-- non_linear_size           非线性市值（size^3 - 0.5 * size）
+- non_linear_size           非线性市值（正交化市值立方，匹配商业参考数据）
 - profitability             盈利能力因子（Barra CNE6：营业利润/净资产）
 - growth                    成长因子（Barra CNE6：营收增长率）
 - leverage                  杠杆因子（Barra CNE6：总负债/总资产）
@@ -566,11 +566,15 @@ class SizeFactor(FactorBase):
     "non_linear_size", aliases=["non_linear_size", "非线性市值"]
 )
 class NonLinearSizeFactor(FactorBase):
-    """非线性市值因子：size^3 - 0.5 * size，Barra CNE6公式。"""
+    """非线性市值因子：residuals(z^3 ~ z)，z = zscore(ln(market_cap))。
+
+    截面正交化：先 z-score 市值对数，再对 z^3 与 z 做 OLS 回归取残差。
+    此公式匹配商业参考数据（非原始 size^3 - 0.5*size）。
+    """
 
     name = "non_linear_size"
     category = "barra"
-    description = "非线性市值（size^3 - 0.5 * size）"
+    description = "非线性市值（正交化市值立方）"
 
     def compute(
         self,

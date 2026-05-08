@@ -7,7 +7,10 @@
 import json
 import logging
 import os
+import socket
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Optional, List, Dict
 
@@ -30,7 +33,20 @@ from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_A
 
 logger = logging.getLogger(__name__)
 
-RETRYABLE_EXCEPTIONS = (ConnectionError, TimeoutError, OSError)
+_NETWORK_TIMEOUT = 30
+_CIRCUIT_THRESHOLD = 5
+_CIRCUIT_COOLDOWN = 300
+
+@contextmanager
+def _network_timeout(seconds: float = _NETWORK_TIMEOUT):
+    old = socket.getdefaulttimeout()
+    socket.setdefaulttimeout(seconds)
+    try:
+        yield
+    finally:
+        socket.setdefaulttimeout(old)
+
+RETRYABLE_EXCEPTIONS = (ConnectionError, TimeoutError, OSError, socket.timeout)
 
 def _classify_error(e: Exception) -> str:
     if isinstance(e, RETRYABLE_EXCEPTIONS):
@@ -101,6 +117,7 @@ class EastMoneyDataSource(AbstractDataSource):
         self._daily_cache: Dict[str, pd.DataFrame] = {}
         self._circuit_open_until: float = 0.0
         self._consecutive_failures: int = 0
+        socket.setdefaulttimeout(_NETWORK_TIMEOUT)
 
     def is_available(self) -> bool:
         return self._available
@@ -108,6 +125,11 @@ class EastMoneyDataSource(AbstractDataSource):
     def _require_available(self):
         if not self._available:
             raise RuntimeError("akshare is not available")
+
+    @staticmethod
+    def _safe_ak_call(fn, *args, **kwargs):
+        with _network_timeout():
+            return fn(*args, **kwargs)
 
     def _normalize_symbol(self, symbol: str | None) -> str | None:
         if symbol is None:
@@ -284,12 +306,14 @@ class EastMoneyDataSource(AbstractDataSource):
             if cached is not None:
                 return cached
 
-            df = ak.stock_zh_a_hist(
-                symbol=ak_symbol, period="daily",
-                start_date=self._normalize_date(start_date) if start_date else "19900101",
-                end_date=self._normalize_date(end_date) if end_date else "20500101",
-                adjust=adj,
-            )
+            df = pd.DataFrame()
+            with _network_timeout():
+                df = ak.stock_zh_a_hist(
+                    symbol=ak_symbol, period="daily",
+                    start_date=self._normalize_date(start_date) if start_date else "19900101",
+                    end_date=self._normalize_date(end_date) if end_date else "20500101",
+                    adjust=adj,
+                )
             if df is not None and not df.empty:
                 col_map = {"日期": "date", "开盘": "open", "最高": "high", "最低": "low", "收盘": "close", "成交量": "volume", "成交额": "amount", "换手率": "turnover_rate"}
                 df = self._normalize_df_columns(df, col_map)
@@ -307,6 +331,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     df = df.rename(columns={vol_col: "volume"})
                 df = df.sort_index()
                 self._daily_cache[cache_key] = df
+                self._consecutive_failures = 0
                 return df
         except Exception as e:
             _log_api_error(f"get_stock_daily for {symbol}", e)
@@ -317,7 +342,13 @@ class EastMoneyDataSource(AbstractDataSource):
         df = self._fetch_daily_from_tencent(symbol, start_date, end_date, count)
         if not df.empty:
             self._daily_cache[cache_key] = df
+            self._consecutive_failures = 0
             return df
+        self._consecutive_failures += 1
+        if self._consecutive_failures >= _CIRCUIT_THRESHOLD:
+            self._circuit_open_until = time.time() + _CIRCUIT_COOLDOWN
+            logger.error("circuit breaker OPEN for %ds after %d consecutive failures",
+                         _CIRCUIT_COOLDOWN, self._consecutive_failures)
         return pd.DataFrame()
 
     def get_stock_minute(self, symbol: str, date: str, freq: MinuteFreq = "5min") -> pd.DataFrame:
@@ -331,7 +362,9 @@ class EastMoneyDataSource(AbstractDataSource):
             tx_symbol = f"{prefix}{code}"
             freq_map = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
             period = freq_map.get(freq, "5")
-            df = ak.stock_zh_a_minute(symbol=tx_symbol, period=period, adjust="")
+            df = pd.DataFrame()
+            with _network_timeout():
+                df = ak.stock_zh_a_minute(symbol=tx_symbol, period=period, adjust="")
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"day": "date", "open": "open", "close": "close", "high": "high", "low": "low", "volume": "volume", "amount": "amount"})
@@ -783,7 +816,9 @@ class EastMoneyDataSource(AbstractDataSource):
         """
         self._require_available()
         try:
-            df = ak.stock_zh_a_spot()
+            df = pd.DataFrame()
+            with _network_timeout():
+                df = ak.stock_zh_a_spot()
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {"code": "symbol", "代码": "symbol", "name": "name", "名称": "name", "trade": "close", "最新价": "close", "pricechange": "change_pct", "涨跌幅": "change_pct", "volume": "volume", "成交量": "volume", "amount": "amount", "成交额": "amount", "mktcap": "market_cap", "总市值": "market_cap", "nmc": "circulating_market_cap", "流通市值": "circulating_market_cap", "pe": "pe_ratio", "市盈率-动态": "pe_ratio", "pb": "pb_ratio", "市净率": "pb_ratio", "turnoverratio": "turnover_rate", "换手率": "turnover_rate"}
@@ -1051,12 +1086,12 @@ class EastMoneyDataSource(AbstractDataSource):
                 all_dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_date)
             else:
                 end_approx = pd.Timestamp.today()
-                start_approx = end_approx - pd.Timedelta(days=60)
+                start_approx = end_approx - pd.Timedelta(days=365)
                 all_dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_approx.strftime("%Y%m%d"))
             if all_dates.empty:
                 return pd.DataFrame()
             all_data = []
-            for d in all_dates[-20:]:
+            for d in all_dates:
                 date_str = d.strftime("%Y%m%d")
                 try:
                     if is_sh:
@@ -1103,10 +1138,8 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_lhb_detail_em(start_date=fmt_date, end_date=fmt_date)
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"代码": "code", "名称": "name", "最新价": "close", "涨跌幅": "change_pct", "换手率": "turnover_rate", "成交额": "amount", "龙虎榜净买额": "net_inflow", "买入额": "buy_amount", "卖出额": "sell_amount", "上榜原因": "reason"}
+            col_map = {"代码": "symbol", "名称": "name", "收盘价": "close", "涨跌幅": "change_pct", "换手率": "turnover_rate", "成交额": "amount", "龙虎榜净买额": "net_amount", "龙虎榜买入额": "buy_amount", "龙虎榜卖出额": "sell_amount", "上榜原因": "reason", "序号": "rank"}
             df = self._normalize_df_columns(df, col_map)
-            if "code" in df.columns:
-                df = df.set_index("code")
             return df
         except Exception as e:
             _log_api_error(f"get_dragon_tiger_list for {date}", e)
@@ -1211,8 +1244,10 @@ class EastMoneyDataSource(AbstractDataSource):
             all_data = []
             filter_symbol = symbol is not None
             symbol_code = self._normalize_symbol(symbol) if filter_symbol else None
-            for d in dates:
+
+            def _fetch_date(d):
                 date_str = d.strftime("%Y%m%d")
+                results = []
                 try:
                     df = ak.stock_zt_pool_em(date=date_str)
                     if df is not None and not df.empty:
@@ -1221,7 +1256,7 @@ class EastMoneyDataSource(AbstractDataSource):
                                 df = df[df["代码"] == symbol_code]
                             if not df.empty:
                                 df["limit_type"] = "涨停"
-                                all_data.append(df)
+                                results.append(df)
                     df_dt = ak.stock_zt_pool_dtgc_em(date=date_str)
                     if df_dt is not None and not df_dt.empty:
                         if "代码" in df_dt.columns:
@@ -1229,15 +1264,28 @@ class EastMoneyDataSource(AbstractDataSource):
                                 df_dt = df_dt[df_dt["代码"] == symbol_code]
                             if not df_dt.empty:
                                 df_dt["limit_type"] = "跌停"
-                                all_data.append(df_dt)
+                                results.append(df_dt)
                 except Exception as e:
                     logger.debug("get_limit_list: limit pool fetch failed for %s: %s", date_str, e)
-                    continue
-                time.sleep(0.05)
+                time.sleep(0.3)
+                return results
+
+            with ThreadPoolExecutor(max_workers=min(8, len(dates))) as pool:
+                future_map = {}
+                for d in dates:
+                    future = pool.submit(_fetch_date, d)
+                    if future is not None:
+                        future_map[future] = d
+                for future in as_completed(future_map):
+                    try:
+                        results = future.result(timeout=10)
+                        all_data.extend(results)
+                    except Exception as e:
+                        logger.debug("get_limit_list: future failed for %s: %s", future_map[future], e)
             if not all_data:
                 return pd.DataFrame()
             result = pd.concat(all_data, ignore_index=True)
-            col_map = {"代码": "symbol", "名称": "name", "最新价": "close", "涨跌幅": "change_pct", "连板数": "limit_count", "封板资金": "limit_amount"}
+            col_map = {"代码": "symbol", "名称": "name", "最新价": "close", "涨跌幅": "change_pct", "连板数": "limit_count", "封板资金": "limit_amount", "首次封板时间": "first_limit_time", "最后封板时间": "last_limit_time"}
             result = self._normalize_df_columns(result, col_map)
             if "date" not in result.columns and "日期" in result.columns:
                 result = result.rename(columns={"日期": "date"})
@@ -1525,19 +1573,45 @@ class EastMoneyDataSource(AbstractDataSource):
 
         东方财富页面: https://data.eastmoney.com/gpzy/nameChange.aspx
         API: https://datacenter-web.eastmoney.com/api/data/v1/get
+
+        当前实现：stock_rename_history_em 已从 akshare 中移除，
+        改用 stock_info_sz_change_name（深市全量）和 stock_info_change_name（新浪）作为替代。
         """
 
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_rename_history_em(symbol=ak_symbol)
-            if df is None or df.empty:
+            code = symbol.split(".")[-1] if "." in symbol else symbol
+            code = code.zfill(6)
+
+            df = ak.stock_info_sz_change_name()
+            if df is not None and not df.empty:
+                df_sym = df[df["证券代码"].astype(str).str.zfill(6) == code]
+                if not df_sym.empty:
+                    df = df_sym.rename(columns={
+                        "变更日期": "date",
+                        "变更前全称": "old_name",
+                        "变更后全称": "new_name",
+                        "证券代码": "symbol",
+                    })
+                    keep_cols = [c for c in ["date", "old_name", "new_name", "symbol"] if c in df.columns]
+                    if "date" in keep_cols:
+                        df = df[keep_cols]
+                        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                        df = df.set_index("date")
+                        return df.sort_index()
+
+            df = ak.stock_info_change_name(symbol=ak_symbol)
+            if df is None or df.empty or len(df) < 2:
                 return pd.DataFrame()
-            col_map = {"变更日期": "date", "变更前": "old_name", "变更后": "new_name"}
-            df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                df = self._set_datetime_index(df, "date")
-            return df.sort_index()
+            rows = []
+            for i in range(len(df) - 1):
+                rows.append({
+                    "old_name": df.iloc[i]["name"],
+                    "new_name": df.iloc[i + 1]["name"],
+                    "symbol": code,
+                })
+            return pd.DataFrame(rows) if rows else pd.DataFrame()
         except Exception as e:
             _log_api_error(f"get_name_history for {symbol}", e)
             return pd.DataFrame()
@@ -1551,7 +1625,9 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            df = ak.stock_zh_a_spot()
+            df = pd.DataFrame()
+            with _network_timeout():
+                df = ak.stock_zh_a_spot()
             if df is None or df.empty:
                 return []
             name_col = None

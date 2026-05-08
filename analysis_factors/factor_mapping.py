@@ -29,12 +29,12 @@ TECHNICAL_FACTORS = [
     FactorMapping("EMAC26", "EMA(close,26)/close", "emac_26", "EMA(close,26)/close", "exact", "high", "technical"),
     FactorMapping("EMAC120","EMA(close,120)/close","emac_120","EMA(close,120)/close","exact", "high", "technical"),
 
-    # MAC 比值系列 (需新增)
-    FactorMapping("MAC5",   "SMA(close,5)/close",  None, "SMA(close,5)/close",  "comm_only", "high", "technical", "需新增mac_5"),
-    FactorMapping("MAC10",  "SMA(close,10)/close", None, "SMA(close,10)/close", "comm_only", "high", "technical", "需新增mac_10"),
-    FactorMapping("MAC20",  "SMA(close,20)/close", None, "SMA(close,20)/close", "comm_only", "high", "technical", "需新增mac_20"),
-    FactorMapping("MAC60",  "SMA(close,60)/close", None, "SMA(close,60)/close", "comm_only", "high", "technical", "需新增mac_60"),
-    FactorMapping("MAC120", "SMA(close,120)/close",None, "SMA(close,120)/close","comm_only", "high", "technical", "需新增mac_120"),
+    # MAC 比值系列 (SMA/close)
+    FactorMapping("MAC5",   "SMA(close,5)/close",  "MAC5",  "SMA(close,5)/close",  "exact", "high", "technical"),
+    FactorMapping("MAC10",  "SMA(close,10)/close", "MAC10", "SMA(close,10)/close", "exact", "high", "technical"),
+    FactorMapping("MAC20",  "SMA(close,20)/close", "MAC20", "SMA(close,20)/close", "exact", "high", "technical"),
+    FactorMapping("MAC60",  "SMA(close,60)/close", "MAC60", "SMA(close,60)/close", "exact", "high", "technical"),
+    FactorMapping("MAC120", "SMA(close,120)/close","MAC120","SMA(close,120)/close","exact", "high", "technical"),
 
     # MACD 系列
     FactorMapping("MACDC",  "MACD_hist.diff()",    "macdc",   "MACD_hist.diff()",   "exact", "high", "technical"),
@@ -62,9 +62,9 @@ TECHNICAL_FACTORS = [
     FactorMapping("CCI20",  "CCI(N=20)",           "cci_20",  "CCI(N=20)",           "exact", "high", "technical"),
     FactorMapping("CCI88",  "CCI(N=88)",           "cci_88",  "CCI(N=88)",           "exact", "high", "technical"),
 
-    # ATR (原始值 vs 归一化)
-    FactorMapping("ATR6",   "EMA(TR,6) 绝对值",   None,       "EMA(TR,6)/close",     "comm_only", "medium", "technical", "需新增atr_6_raw"),
-    FactorMapping("ATR14",  "EMA(TR,14) 绝对值",  None,       "EMA(TR,14)/close",    "comm_only", "medium", "technical", "需新增atr_14_raw"),
+    # ATR (原始值)
+    FactorMapping("ATR6",   "EMA(TR,6) 绝对值",   "ATR6_raw", "EMA(TR,6) 绝对值",   "exact", "medium", "technical"),
+    FactorMapping("ATR14",  "EMA(TR,14) 绝对值",  "ATR14_raw","EMA(TR,14) 绝对值",  "exact", "medium", "technical"),
 
     # 布林带
     FactorMapping("boll_up", "SMA20+2*std20",      "boll_up",  "SMA20+2*std20",       "exact", "high", "technical"),
@@ -79,9 +79,9 @@ TECHNICAL_FACTORS = [
     FactorMapping("PLRC12", "polyfit(t,C/mean(C),12).slope","plrc_12", "同上",         "exact", "high", "technical"),
     FactorMapping("PLRC24", "polyfit(t,C/mean(C),24).slope","plrc_24", "同上",         "exact", "high", "technical"),
     FactorMapping("PSY",    "up_days(12)/12*100",   "psy",      "up_days(12)/12*100",  "exact", "high", "technical"),
-    FactorMapping("AR",     "SUM(H-O,26)/SUM(O-L,26)*100", "ar", "同上",              "exact", "medium", "technical", "已注册待输出"),
-    FactorMapping("BR",     "SUM(H-pC,26)/SUM(pC-L,26)*100","br", "同上",             "exact", "medium", "technical", "已注册待输出"),
-    FactorMapping("ARBR",   "AR-BR",                "arbr",     "AR-BR",               "exact", "medium", "technical", "已注册待输出"),
+    FactorMapping("AR",     "SUM(H-O,26)/SUM(O-L,26)*100", "ar", "同上",              "exact", "medium", "technical", ""),
+    FactorMapping("BR",     "SUM(H-pC,26)/SUM(pC-L,26)*100","br", "同上",             "exact", "medium", "technical", ""),
+    FactorMapping("ARBR",   "AR-BR",                "arbr",     "AR-BR",               "exact", "medium", "technical", ""),
     FactorMapping("VR",     "volume_ratio(N=26)",   "vr",       "volume_ratio(26)",    "exact", "medium", "technical"),
     FactorMapping("WVAD",   "SUM((C-O)/(H-L)*v,6)", "wvad",     "SUM((C-O)/(H-L)*v,6)","exact", "medium", "technical"),
     FactorMapping("CR20",   "SUM(rise,20)/SUM(fall,20)*100","cr_20","同上",            "exact", "high", "technical"),
@@ -141,7 +141,7 @@ VOLUME_FACTORS = [
     FactorMapping("Volume1M","SMA(v,20)*SMA(ret,20)","volume_1m","SMA(v,20)*SMA(ret,20)","exact", "high", "volume"),
     FactorMapping("share_turnover_monthly","turnover.roll(20).mean()","share_turnover_monthly","同上","exact","high","volume"),
     FactorMapping("average_share_turnover_annual","turnover.roll(240).mean()","average_share_turnover_annual","同上","exact","high","volume"),
-    FactorMapping("average_share_turnover_quarterly","turnover.roll(60).mean()",None,"turnover.roll(60).mean()","comm_only","medium","volume","需新增"),
+    FactorMapping("average_share_turnover_quarterly","turnover.roll(60).mean()",None,"turnover.roll(60).mean()","comm_only","medium","volume","已添加batch计算"),
     FactorMapping("turnover_volatility","std(turnover,20)","turnover_volatility","std(turnover,20)","exact","high","volume"),
 ]
 
@@ -151,9 +151,9 @@ VOLUME_FACTORS = [
 VALUATION_FACTORS = [
     FactorMapping("market_cap", "总市值(亿)", "market_cap", "总市值(亿)", "exact", "high", "valuation"),
     FactorMapping("circulating_market_cap","流通市值(亿)","circulating_market_cap","流通市值(亿)","exact","high","valuation"),
-    FactorMapping("size","ln(市值)","size","ln(市值)","exact","high","valuation"),
-    FactorMapping("non_linear_size","size^3-0.5*size","non_linear_size","size^3-0.5*size","exact","high","valuation"),
-    FactorMapping("cube_of_size","ln(市值)^3","cube_of_size","ln(市值)^3","exact","high","valuation"),
+    FactorMapping("size","zscore(ln(市值))","size","zscore(ln(市值))","exact","high","valuation"),
+    FactorMapping("non_linear_size","residuals(z^3~z), z=zscore(ln(市值))","non_linear_size","residuals(z^3~z), z=zscore(ln(市值))","exact","high","valuation"),
+    FactorMapping("cube_of_size","residuals(z^3~z), z=zscore(ln(市值))","cube_of_size","residuals(z^3~z), z=zscore(ln(市值))","exact","high","valuation"),
     FactorMapping("natural_log_of_market_cap","ln(市值)","natural_log_of_market_cap","ln(市值)","exact","high","valuation"),
     FactorMapping("earnings_to_price_ratio","1/PE","earnings_yield","净利TTM/市值","semantic","high","valuation"),
     FactorMapping("earnings_yield","净利TTM/市值","earnings_yield","净利TTM/市值","exact","high","valuation"),
@@ -162,7 +162,7 @@ VALUATION_FACTORS = [
     FactorMapping("cash_flow_to_price_ratio","1/PCF","cash_flow_to_price_ratio","1/PCF","exact","high","valuation"),
     FactorMapping("predicted_earnings_to_price_ratio","预测EPS/C","predicted_earnings_to_price_ratio","预测EPS/C","exact","medium","valuation"),
     FactorMapping("cfo_to_ev","经营CFTTM/EV","cfo_to_ev","经营CFTTM/EV","exact","high","valuation"),
-    FactorMapping("sales_to_price_ratio","营业TTM/市值",None,"营业TTM/市值","comm_only","medium","valuation","需新增"),
+    FactorMapping("sales_to_price_ratio","营业TTM/市值",None,"营业TTM/市值","comm_only","medium","valuation","已注册financials.py"),
     FactorMapping("PEG","PE/(盈利增长率*100)","PEG","PE/(盈利增长率*100)","exact","high","valuation"),
 ]
 
@@ -171,15 +171,15 @@ VALUATION_FACTORS = [
 
 FINANCIAL_FACTORS = [
     # 盈利
-    FactorMapping("EBIT","净利+所得税+利息","ebit","净利+所得税+利息","exact","high","financial","已注册待计算"),
-    FactorMapping("EBITDA","EBIT+折旧+摊销","ebitda","EBIT+折旧+摊销","exact","high","financial","已注册待计算"),
+    FactorMapping("EBIT","净利+所得税+利息","ebit","净利+所得税+利息","exact","high","financial",""),
+    FactorMapping("EBITDA","EBIT+折旧+摊销","ebitda","EBIT+折旧+摊销","exact","high","financial",""),
     FactorMapping("total_profit_ttm","利润总额TTM","total_profit_ttm","利润总额TTM","exact","high","financial"),
     FactorMapping("gross_profit_ttm","毛利TTM","gross_profit_ttm","毛利TTM","exact","high","financial"),
     FactorMapping("gross_income_ratio","毛利率","gross_income_ratio","毛利率","exact","high","financial"),
     FactorMapping("profit_margin_ttm","净利率TTM","net_profit_margin_pct","净利率TTM","semantic","high","financial"),
     FactorMapping("net_profit_ratio","净利率","net_profit_ratio","净利率","exact","high","financial"),
     FactorMapping("operating_profit_ratio","营业利润率","operating_profit_ratio","营业利润率","exact","high","financial"),
-    FactorMapping("operating_profit_to_operating_revenue","营业利润/营业总收入",None,"营业利润/营业总收入","comm_only","medium","financial","可新增"),
+    FactorMapping("operating_profit_to_operating_revenue","营业利润/营业总收入",None,"营业利润/营业总收入","comm_only","medium","financial","已注册style_quality.py"),
     FactorMapping("operating_profit_to_total_profit","营业利润/利润总额",None,"营业利润/利润总额","comm_only","low","financial","可新增"),
     FactorMapping("ROAEBITTTM","(利润总额TTM+利息TTM)/平均总资产","ROAEBITTTM","同上","exact","high","financial"),
     FactorMapping("net_profit_to_total_operate_revenue_ttm","净利TTM/营业TTM",None,"净利TTM/营业TTM","comm_only","medium","financial","可新增"),
@@ -191,8 +191,8 @@ FINANCIAL_FACTORS = [
     FactorMapping("net_asset_per_share","(归母权益-其他)/总股本","net_asset_per_share","(归母权益-其他)/总股本","exact","high","financial"),
     FactorMapping("operating_revenue_per_share","营业/总股本","operating_revenue_per_share","营业/总股本","exact","high","financial"),
     FactorMapping("operating_revenue_per_share_ttm","营业TTM/总股本","operating_revenue_per_share_ttm","营业TTM/总股本","exact","high","financial"),
-    FactorMapping("total_operating_revenue_per_share","营业总/总股本",None,"营业总/总股本","comm_only","medium","financial","可新增"),
-    FactorMapping("total_operating_revenue_per_share_ttm","营业总TTM/总股本",None,"营业总TTM/总股本","comm_only","medium","financial","可新增"),
+    FactorMapping("total_operating_revenue_per_share","营业总/总股本",None,"营业总/总股本","comm_only","medium","financial","已注册financials.py"),
+    FactorMapping("total_operating_revenue_per_share_ttm","营业总TTM/总股本",None,"营业总TTM/总股本","comm_only","medium","financial","已注册financials.py"),
     FactorMapping("operating_profit_per_share","营业利润/总股本","operating_profit_per_share","营业利润/总股本","exact","high","financial"),
     FactorMapping("operating_profit_per_share_ttm","营业利润TTM/总股本","operating_profit_per_share_ttm","营业利润TTM/总股本","exact","high","financial"),
     FactorMapping("capital_reserve_fund_per_share","资本公积金/总股本","capital_reserve_fund_per_share","资本公积金/总股本","exact","medium","financial"),
@@ -210,8 +210,8 @@ FINANCIAL_FACTORS = [
     FactorMapping("net_operate_cash_flow_to_operate_income","经营CF/营业利润","ocf_to_op_profit","经营CF/营业利润","semantic","high","financial"),
     FactorMapping("net_operate_cash_flow_to_total_liability","经营CFTTM/总负债",None,"经营CFTTM/总负债","comm_only","medium","financial","需新增"),
     FactorMapping("net_operate_cash_flow_to_total_current_liability","经营CFTTM/流动负债",None,"经营CFTTM/流动负债","comm_only","medium","financial","需新增"),
-    FactorMapping("net_operate_cash_flow_to_asset","经营CFTTM/总资产",None,"经营CFTTM/总资产","comm_only","medium","financial","已注册待计算"),
-    FactorMapping("net_operate_cash_flow_to_net_debt","经营CFTTM/净债务",None,"经营CFTTM/净债务","comm_only","low","financial","需新增"),
+    FactorMapping("net_operate_cash_flow_to_asset","经营CFTTM/总资产",None,"经营CFTTM/总资产","comm_only","medium","financial","已注册style_quality.py"),
+    FactorMapping("net_operate_cash_flow_to_net_debt","经营CFTTM/净债务",None,"经营CFTTM/净债务","comm_only","low","financial","已注册financial_ratios_mock.py"),
     FactorMapping("net_operating_cash_flow_coverage","经营CF/总负债",None,"经营CF/总负债","comm_only","low","financial","需新增"),
     FactorMapping("goods_sale_and_service_render_cash_ttm","销售收现TTM","goods_sale_and_service_render_cash_ttm","销售收现TTM","exact","medium","financial"),
     FactorMapping("goods_service_cash_to_operating_revenue_ttm","销售收现/营收比","goods_service_cash_to_operating_revenue_ttm","同上","exact","medium","financial"),
@@ -234,20 +234,20 @@ FINANCIAL_FACTORS = [
 
     # 流动性
     FactorMapping("current_ratio","流动资产/流动负债","current_ratio","流动资产/流动负债","exact","high","financial"),
-    FactorMapping("quick_ratio","(流动资产-存货)/流动负债",None,"(流动资产-存货)/流动负债","comm_only","medium","financial","已注册待计算"),
-    FactorMapping("super_quick_ratio","(货币+交易金融)/流动负债",None,"(货币+交易金融)/流动负债","comm_only","medium","financial","需新增"),
+    FactorMapping("quick_ratio","(流动资产-存货)/流动负债",None,"(流动资产-存货)/流动负债","comm_only","medium","financial","已注册,走individual path"),
+    FactorMapping("super_quick_ratio","(货币+交易金融)/流动负债",None,"(货币+交易金融)/流动负债","comm_only","medium","financial","已注册在financial_ratios_mock.py"),
     FactorMapping("cash_to_current_liability","货币资金/流动负债","cash_to_current_liability","货币资金/流动负债","exact","medium","financial"),
     FactorMapping("liquidity","换手率综合","liquidity_barra","换手率综合","semantic","high","financial"),
     FactorMapping("interest_carry_current_liability","带息流动负债","interest_carry_current_liability","带息流动负债","exact","medium","financial"),
     FactorMapping("interest_free_current_liability","无息流动负债","interest_free_current_liability","无息流动负债","exact","medium","financial"),
 
     # 周转率
-    FactorMapping("asset_turnover_ttm","营收TTM/平均总资产",None,"营收TTM/平均总资产","comm_only","medium","financial","已注册待计算"),
+    FactorMapping("asset_turnover_ttm","营收TTM/平均总资产",None,"营收TTM/平均总资产","comm_only","medium","financial","已注册financial_ratios_mock.py"),
     FactorMapping("equity_turnover_rate","营收TTM/平均总权益","equity_turnover_rate","营收TTM/平均总权益","exact","high","financial"),
     FactorMapping("fixed_assets_turnover_rate","营收TTM/平均固定资产","fixed_assets_turnover_rate","同上","exact","high","financial"),
     FactorMapping("total_asset_turnover_rate","同asset_turnover_ttm",None,"重复","comm_only","low","financial"),
     FactorMapping("current_asset_turnover_rate","营收TTM/平均流动资产","current_asset_turnover_rate","同上","exact","high","financial"),
-    FactorMapping("inventory_turnover_rate","营业成本/平均存货",None,"营业成本/平均存货","comm_only","medium","financial","已注册待计算"),
+    FactorMapping("inventory_turnover_rate","营业成本/平均存货",None,"营业成本/平均存货","comm_only","medium","financial","已注册style_quality.py"),
     FactorMapping("inventory_turnover_days","360/存货周转率","inventory_turnover_days","360/存货周转率","exact","high","financial"),
     FactorMapping("account_receivable_turnover_rate","营收TTM/平均应收账款","account_receivable_turnover_rate","同上","exact","high","financial"),
     FactorMapping("account_receivable_turnover_days","360/应收账款周转率","account_receivable_turnover_days","同上","exact","high","financial"),
@@ -261,12 +261,12 @@ FINANCIAL_FACTORS = [
     FactorMapping("financial_expense_ttm","财务费用TTM","financial_expense_ttm","财务费用TTM","exact","medium","financial"),
     FactorMapping("financial_expense_rate","财务费用率","financial_expense_rate","财务费用率","exact","medium","financial"),
     FactorMapping("sale_expense_ttm","销售费用TTM","sale_expense_ttm","销售费用TTM","exact","medium","financial"),
-    FactorMapping("sale_expense_to_operating_revenue","销售费用率",None,"销售费用率","comm_only","medium","financial","已注册待计算"),
+    FactorMapping("sale_expense_to_operating_revenue","销售费用率",None,"销售费用率","comm_only","medium","financial","已注册style_quality.py"),
     FactorMapping("net_interest_expense","利息支出-利息收入","net_interest_expense","利息支出-利息收入","exact","medium","financial"),
     FactorMapping("operating_cost_to_operating_revenue_ratio","营业成本/营业总收入",None,"营业成本/营业总收入","comm_only","medium","financial","可新增"),
     FactorMapping("operating_tax_to_operating_revenue_ratio_ttm","营业税金/营业总收入",None,"营业税金/营业总收入","comm_only","low","financial","可新增"),
     FactorMapping("operating_cost_ttm","营业成本TTM","operating_cost_ttm","营业成本TTM","exact","medium","financial"),
-    FactorMapping("total_operating_cost_ttm","营业总成本TTM",None,"营业总成本TTM","comm_only","medium","financial","可新增"),
+    FactorMapping("total_operating_cost_ttm","营业总成本TTM",None,"营业总成本TTM","comm_only","medium","financial","已注册financials.py"),
 
     # 其他
     FactorMapping("net_debt","总债务-货币资金","net_debt","总债务-货币资金","exact","medium","financial"),
@@ -295,10 +295,10 @@ GROWTH_FACTORS = [
     FactorMapping("operating_revenue_growth_rate","营收同比增长","revenue_growth","营收同比增长","semantic","high","growth"),
     FactorMapping("net_profit_growth_rate","净利同比增长","earnings_growth","净利同比增长","semantic","high","growth"),
     FactorMapping("total_profit_growth_rate","利润总额增长率","total_profit_growth_rate","利润总额增长率","exact","high","growth"),
-    FactorMapping("total_asset_growth_rate","总资产增长率",None,"总资产增长率","comm_only","medium","growth","需新增"),
+    FactorMapping("total_asset_growth_rate","总资产增长率",None,"总资产增长率","comm_only","medium","growth","已注册financials.py"),
     FactorMapping("net_asset_growth_rate","净资产增长率","net_asset_growth_rate","净资产增长率","exact","high","growth"),
     FactorMapping("np_parent_company_owners_growth_rate","归母净利增长率","np_parent_growth","归母净利增长率","semantic","high","growth"),
-    FactorMapping("operating_profit_growth_rate","营业利润增长率",None,"营业利润增长率","comm_only","medium","growth","可新增"),
+    FactorMapping("operating_profit_growth_rate","营业利润增长率",None,"营业利润增长率","comm_only","medium","growth","已注册style_quality.py"),
     FactorMapping("financing_cash_growth_rate","筹资CF增长率","financing_cash_growth_rate","筹资CF增长率","exact","medium","growth"),
     FactorMapping("net_operate_cashflow_growth_rate","经营CF增长率","net_operate_cashflow_growth_rate","经营CF增长率","exact","medium","growth"),
     FactorMapping("earnings_growth","盈利增长率YoY","earnings_growth","盈利增长率YoY","exact","high","growth"),
@@ -352,11 +352,11 @@ BENEISH_FACTORS = [
     FactorMapping("DEGM_8y","(1+DEGM)^(1/8)-1","DEGM_8y","8年复合毛利率增长","exact","medium","quality"),
     FactorMapping("ACCA","CFO/总资产-ROA_TTM","ACCA","应计项目差异","exact","high","quality"),
 
-    FactorMapping("roe_ttm","净利TTM/平均净资产",None,"净利TTM/平均净资产","comm_only","high","quality","已注册待计算"),
-    FactorMapping("roe_ttm_8y","ROE8年几何均值",None,"ROE8年均值","comm_only","low","quality","需8年数据"),
-    FactorMapping("roa_ttm","净利TTM/平均总资产",None,"净利TTM/平均总资产","comm_only","high","quality","已注册待计算"),
-    FactorMapping("roa_ttm_8y","ROA8年几何均值",None,"ROA8年均值","comm_only","low","quality","需8年数据"),
-    FactorMapping("roic_ttm","营业利润*(1-t)/(净债务+净资产)",None,"ROIC","comm_only","high","quality","已注册待计算"),
+    FactorMapping("roe_ttm","净利TTM/平均净资产","roe_ttm","净利TTM/平均净资产","exact","high","quality","style_quality.py ROETTMQualityFactor"),
+    FactorMapping("roe_ttm_8y","ROE8年几何均值","roe_ttm_8y","ROE8年均值","exact","low","quality","style_quality.py ROETTM8YFactor"),
+    FactorMapping("roa_ttm","净利TTM/平均总资产","roa_ttm","净利TTM/平均总资产","exact","high","quality","financials.py ROATTMFactor"),
+    FactorMapping("roa_ttm_8y","ROA8年几何均值","roa_ttm_8y","ROA8年均值","exact","low","quality","style_quality.py ROATTM8YFactor"),
+    FactorMapping("roic_ttm","营业利润*(1-t)/(净债务+净资产)","roic_ttm","ROIC","exact","high","quality","financials.py ROICTTMFactor"),
     FactorMapping("rnoa_ttm","经营利润TTM/平均净经营资产","rnoa_ttm","净经营资产收益率","exact","high","quality"),
 ]
 

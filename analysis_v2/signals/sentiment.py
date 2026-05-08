@@ -391,6 +391,7 @@ def compute_new_high_ratio(
     data_source,
     date: Optional[str] = None,
     window: int = 60,
+    max_sample: int = 200,
 ) -> Dict[str, float]:
     """
     计算创新高股票占比。
@@ -401,6 +402,8 @@ def compute_new_high_ratio(
         数据源实例
     window : int
         创新高周期（默认60日）
+    max_sample : int
+        最大抽样股票数（默认200，防止遍历全市场）
 
     返回
     ----
@@ -419,10 +422,14 @@ def compute_new_high_ratio(
         if not symbols:
             return {"new_high_ratio": 0.0, "description": "无股票数据"}
 
+        if len(symbols) > max_sample:
+            rng = np.random.default_rng(42)
+            symbols = rng.choice(symbols, size=max_sample, replace=False).tolist()
+
         new_high_count = 0
         total_count = 0
 
-        for symbol in symbols:  # NOTE: May be slow for large markets
+        for symbol in symbols:
             try:
                 hist_df = data_source.get_stock_daily(
                     symbol=symbol,

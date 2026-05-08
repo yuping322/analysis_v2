@@ -61,6 +61,7 @@ class SessionDataSource:
         self._analyst_forecast: Dict[str, pd.DataFrame] = {}
         self._financial_income: Dict[str, pd.DataFrame] = {}
         self._financial_balance: Dict[str, pd.DataFrame] = {}
+        self._financial_cashflow: Dict[str, pd.DataFrame] = {}
         self._industry: Dict[str, dict] = {}
         self._end_date = end_date
 
@@ -81,17 +82,24 @@ class SessionDataSource:
 
     def _preload_index_daily(self, lookback_start, end_date):
         import glob as _glob
+        from pathlib import Path as _Path
         base = f"{self._base_dir}/daily/index_daily"
         if not self._path_exists(base):
             return
         con = duckdb.connect()
         try:
-            all_files = sorted(_glob.glob(f"{base}/**/*.parquet", recursive=True))
-            if not all_files:
+            parts = []
+            for d in pd.date_range(pd.Timestamp(lookback_start), pd.Timestamp(end_date), freq='D'):
+                dkey = f"date={d.strftime('%Y-%m-%d')}"
+                dp = _Path(base) / dkey
+                if dp.is_dir():
+                    files = sorted(_glob.glob(f"{dp}/*.parquet"))
+                    parts.extend(files)
+            if not parts:
                 return
-            paths = ", ".join(f"'{p}'" for p in all_files)
-            df = con.execute(f"""SELECT index_code as symbol, date, close FROM read_parquet([{paths}], hive_partitioning=true)
-                                 WHERE date >= DATE '{lookback_start}' AND date <= DATE '{end_date}'
+            paths = ", ".join(f"'{p}'" for p in parts)
+            df = con.execute(f"""SELECT index_code as symbol, date, close FROM read_parquet([{paths}], union_by_name=true)
+                                 WHERE date >= '{lookback_start}' AND date <= '{end_date}'
                                  ORDER BY symbol, date""").fetchdf()
         except Exception:
             return
@@ -116,18 +124,23 @@ class SessionDataSource:
             return
 
         import glob as _glob
-        all_files = sorted(_glob.glob(f"{base}/**/*.parquet", recursive=True))
-        all_files = [f for f in all_files if "part_remaining" not in f]
-        if not all_files:
-            logger.warning("No stock_daily parquet files found")
-            return
-
+        from pathlib import Path as _Path
         sym_filter = self._symbol_filter(symbols)
         con = duckdb.connect()
         try:
             cols = ", ".join(DAILY_COLS)
-            paths = ", ".join(f"'{p}'" for p in all_files)
-            sql = f"""SELECT {cols} FROM read_parquet([{paths}], hive_partitioning=true, union_by_name=true)
+            parts = []
+            for d in pd.date_range(pd.Timestamp(lookback_start), pd.Timestamp(end_date), freq='D'):
+                dkey = f"date={d.strftime('%Y-%m-%d')}"
+                dp = _Path(base) / dkey
+                if dp.is_dir():
+                    files = sorted(_glob.glob(f"{dp}/*.parquet"))
+                    files = [f for f in files if "part_remaining" not in f and "part_final" not in f]
+                    parts.extend(files)
+            if not parts:
+                return
+            paths = ", ".join(f"'{p}'" for p in parts)
+            sql = f"""SELECT {cols} FROM read_parquet([{paths}], union_by_name=true)
                        WHERE date >= '{lookback_start}' AND date <= '{end_date}'
                          AND symbol IN ({sym_filter})
                        ORDER BY symbol, date"""
@@ -137,6 +150,8 @@ class SessionDataSource:
             return
         finally:
             con.close()
+
+        df = df.drop_duplicates(subset=['symbol', 'date'], keep='last')
 
         if df.empty:
             logger.warning("stock_daily empty for %s ~ %s", lookback_start, end_date)
@@ -223,6 +238,9 @@ class SessionDataSource:
         con = duckdb.connect()
         try:
             return con.execute(sql).fetchdf()
+        except Exception as e:
+            logger.error("_batch_query failed for %s: %s", table_alias, e)
+            return pd.DataFrame()
         finally:
             con.close()
 
@@ -232,77 +250,69 @@ class SessionDataSource:
 
         # finance_indicators: quarterly, single file, indexed by report_date
         p = f"{base}/quarterly/finance_indicators"
-        if self._path_exists(p):
-            files = self._glob_all_files(p)
-            if files:
-                ps = ", ".join(f"'{x}'" for x in files)
-                df = self._batch_query(ps, "*", "fi", sym_filter, "report_date", lookback_start, end_date)
-                if not df.empty:
-                    for sym, g in df.groupby("symbol"):
-                        g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
-                        self._finance_indicators[str(sym)] = g
+        _cache_fi = self._try_load_table(p, sym_filter, "report_date", lookback_start, end_date)
+        if _cache_fi is not None:
+            for sym, g in _cache_fi.groupby("symbol"):
+                g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
+                self._finance_indicators[str(sym)] = g
+        logger.info("  finance_indicators cached: %d symbols", len(self._finance_indicators))
 
         # money_flow: daily, partitioned by date
         p = f"{base}/daily/money_flow"
-        if self._path_exists(p):
-            files = self._glob_all_files(p)
-            if files:
-                ps = ", ".join(f"'{x}'" for x in files)
-                df = self._batch_query(ps, "*", "mf", sym_filter, "date", lookback_start, end_date)
-                if not df.empty:
-                    for sym, g in df.groupby("symbol"):
-                        g = g.sort_values("date").set_index(pd.to_datetime(g["date"]))
-                        self._money_flow[str(sym)] = g
+        _cache_mf = self._try_load_table(p, sym_filter, "date", lookback_start, end_date)
+        if _cache_mf is not None:
+            for sym, g in _cache_mf.groupby("symbol"):
+                g = g.sort_values("date").set_index(pd.to_datetime(g["date"]))
+                self._money_flow[str(sym)] = g
+        logger.info("  money_flow cached: %d symbols", len(self._money_flow))
 
         # north_holdings: daily, partitioned by date
         p = f"{base}/daily/north_holdings"
-        if self._path_exists(p):
-            files = self._glob_all_files(p)
-            if files:
-                ps = ", ".join(f"'{x}'" for x in files)
-                df = self._batch_query(ps, "*", "nh", sym_filter, "date", lookback_start, end_date)
-                if not df.empty:
-                    for sym, g in df.groupby("symbol"):
-                        g = g.sort_values("date").set_index(pd.to_datetime(g["date"]))
-                        self._north_holdings[str(sym)] = g
+        _cache_nh = self._try_load_table(p, sym_filter, "date", lookback_start, end_date)
+        if _cache_nh is not None:
+            for sym, g in _cache_nh.groupby("symbol"):
+                g = g.sort_values("date").set_index(pd.to_datetime(g["date"]))
+                self._north_holdings[str(sym)] = g
+        logger.info("  north_holdings cached: %d symbols", len(self._north_holdings))
 
         # shareholder: quarterly
         p = f"{base}/quarterly/shareholder"
-        if self._path_exists(p):
-            files = self._glob_all_files(p)
-            if files:
-                ps = ", ".join(f"'{x}'" for x in files)
-                df = self._batch_query(ps, "*", "sh", sym_filter, "report_date", lookback_start, end_date)
-                if not df.empty:
-                    for sym, g in df.groupby("symbol"):
-                        g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
-                        self._shareholder[str(sym)] = g
+        _cache_sh = self._try_load_table(p, sym_filter, "report_date", lookback_start, end_date)
+        if _cache_sh is not None:
+            for sym, g in _cache_sh.groupby("symbol"):
+                g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
+                self._shareholder[str(sym)] = g
+        logger.info("  shareholder cached: %d symbols", len(self._shareholder))
 
         # analyst_forecast: quarterly, single file
         p = f"{base}/quarterly/analyst_forecast"
-        if self._path_exists(p):
-            files = self._glob_all_files(p)
-            if files:
-                ps = ", ".join(f"'{x}'" for x in files)
-                df = self._batch_query(ps, "*", "af", sym_filter, "report_date", lookback_start, end_date)
-                if not df.empty:
-                    for sym, g in df.groupby("symbol"):
-                        g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
-                        self._analyst_forecast[str(sym)] = g
+        _cache_af = self._try_load_table(p, sym_filter, "report_date", lookback_start, end_date)
+        if _cache_af is not None:
+            for sym, g in _cache_af.groupby("symbol"):
+                g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
+                self._analyst_forecast[str(sym)] = g
+        logger.info("  analyst_forecast cached: %d symbols", len(self._analyst_forecast))
 
-        # financial_income / balance: quarterly (may be empty)
-        for tbl, cache in [("financial_income", "_financial_income"), ("financial_balance", "_financial_balance")]:
+        # financial_income / balance / cashflow: quarterly
+        for tbl, cache in [("financial_income", "_financial_income"), ("financial_balance", "_financial_balance"), ("financial_cashflow", "_financial_cashflow")]:
             p = f"{base}/quarterly/{tbl}"
-            if self._path_exists(p):
-                files = self._glob_all_files(p)
-                if files:
-                    ps = ", ".join(f"'{x}'" for x in files)
-                    extra = "AND report_type = 'quarterly'"
-                    df = self._batch_query(ps, "*", tbl, sym_filter, "report_date", lookback_start, end_date, extra)
-                    if not df.empty:
-                        for sym, g in df.groupby("symbol"):
-                            g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
-                            getattr(self, cache)[str(sym)] = g
+            _cache_fin = self._try_load_table(p, sym_filter, "report_date", lookback_start, end_date,
+                                              extra_where="AND report_type = 'quarterly'")
+            if _cache_fin is not None:
+                for sym, g in _cache_fin.groupby("symbol"):
+                    g = g.drop_duplicates(subset="report_date", keep="last").set_index(pd.to_datetime(g["report_date"]))
+                    g = g.sort_index()
+                    numeric_cols = g.select_dtypes(include='number').columns
+                    if len(numeric_cols) > 0:
+                        g[numeric_cols] = g[numeric_cols].ffill()
+                        g[numeric_cols] = g[numeric_cols].bfill()
+                    if tbl == "financial_balance":
+                        if "total_equity" in g.columns and "total_assets" in g.columns and "total_liabilities" in g.columns:
+                            g["total_equity"] = g["total_equity"].fillna(g["total_assets"] - g["total_liabilities"])
+                        if "current_assets" not in g.columns and "total_assets" in g.columns and "non_current_assets" in g.columns:
+                            pass
+                    getattr(self, cache)[str(sym)] = g
+            logger.info("  %s cached: %d symbols", tbl, len(getattr(self, cache)))
 
         # industry: meta table (small, read all at once)
         p = f"{base}/meta/industry"
@@ -328,8 +338,42 @@ class SessionDataSource:
 
         n_cached = sum(1 for d in [self._finance_indicators, self._money_flow, self._north_holdings,
                                     self._shareholder, self._analyst_forecast,
-                                    self._financial_income, self._financial_balance] if d)
+                                    self._financial_income, self._financial_balance,
+                                    self._financial_cashflow] if d)
         logger.info("Cached %d raw data tables for %d symbols", n_cached, len(symbols))
+
+    def _try_load_table(self, base_path, sym_filter, date_col, lookback_start, end_date,
+                        extra_where=""):
+        if not self._path_exists(base_path):
+            return None
+        from os.path import isfile, join as osp_join
+        root_file = osp_join(base_path, "data.parquet")
+        if isfile(root_file):
+            files = [root_file]
+        else:
+            files = self._glob_all_files(base_path)
+        if not files:
+            return None
+        ps = ", ".join(f"'{x}'" for x in files)
+        try:
+            extra = extra_where
+            is_hive = "report_date=" in base_path or (len(files) > 1 and "report_date=" in files[1])
+            hive_flag = "hive_partitioning=true, " if is_hive and not isfile(root_file) else ""
+            sql = f"""SELECT * FROM read_parquet([{ps}], {hive_flag}union_by_name=true)
+                       WHERE {date_col} >= '{lookback_start}' AND {date_col} <= '{end_date}'
+                         AND symbol IN ({sym_filter}) {extra}
+                       ORDER BY symbol, {date_col}"""
+            con = duckdb.connect()
+            try:
+                df = con.execute(sql).fetchdf()
+            finally:
+                con.close()
+            if df.empty:
+                return None
+            return df
+        except Exception as e:
+            logger.error("Failed to load %s: %s", base_path, e)
+            return None
 
     # ── 缓存读取 ──────────────────────────────────────────────────────
 
@@ -355,7 +399,8 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return pd.DataFrame()
+        return self._ds.get_stock_daily(symbol, start_date=start_date, end_date=end_date,
+                                        count=count, adjust=adjust)
 
     def get_valuation(
         self,
@@ -376,7 +421,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return pd.DataFrame()
+        return self._ds.get_valuation(symbol, start_date=start_date, end_date=end_date)
 
     def get_index_daily(self, symbol, start_date=None, end_date=None, count=None):
         sym_str = str(symbol)
@@ -389,7 +434,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return pd.DataFrame()
+        return self._ds.get_index_daily(symbol, start_date=start_date, end_date=end_date, count=count)
 
     # ── raw 数据缓存读取 ─────────────────────────────────────────────
 
@@ -404,10 +449,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return pd.DataFrame()
-        #
-        #
-        return pd.DataFrame()
+        return self._ds.get_finance_indicators(symbol, start_date=start_date, end_date=end_date)
 
     def get_money_flow(self, symbol, start_date=None, end_date=None):
         sym_str = str(symbol)
@@ -420,7 +462,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return pd.DataFrame()
+        return self._ds.get_money_flow(symbol, start_date=start_date, end_date=end_date)
 
     def get_north_money_holdings(self, symbol, start_date=None, end_date=None):
         sym_str = str(symbol)
@@ -433,7 +475,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return pd.DataFrame()
+        return self._ds.get_north_money_holdings(symbol, start_date=start_date, end_date=end_date)
 
     def get_shareholder_data(self, symbol, start_date=None, end_date=None):
         sym_str = str(symbol)
@@ -446,7 +488,7 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return pd.DataFrame()
+        return self._ds.get_shareholder_data(symbol, start_date=start_date, end_date=end_date)
 
     def get_analyst_forecast(self, symbol, start_date=None, end_date=None):
         sym_str = str(symbol)
@@ -459,24 +501,30 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return pd.DataFrame()
+        return self._ds.get_analyst_forecast(symbol, start_date=start_date, end_date=end_date)
 
-    def get_financial(self, symbol, table=None, period=None):
+    def get_financial(self, symbol, table=None, period="quarterly"):
         if table == "income":
             cached = self._financial_income.get(str(symbol))
         elif table == "balance":
             cached = self._financial_balance.get(str(symbol))
+        elif table == "cashflow":
+            cached = self._financial_cashflow.get(str(symbol))
         else:
             cached = None
         if cached is not None:
+            if period == "ttm":
+                df = cached.copy()
+                df[:] = df.rolling(4, min_periods=4).sum()
+                return df
             return cached
-        return pd.DataFrame()
+        return self._ds.get_financial(symbol, table=table, period=period)
 
     def get_stock_industry(self, symbol):
         cached = self._industry.get(str(symbol))
         if cached is not None:
             return pd.DataFrame([cached])
-        return pd.DataFrame()
+        return self._ds.get_stock_industry(symbol)
 
     # ── 其余方法透传 ──────────────────────────────────────────────────
 
