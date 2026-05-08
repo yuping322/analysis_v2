@@ -5,6 +5,8 @@
 
 需要设置环境变量 LIXINGER_TOKEN 或在 analysis_v2/core/config.py 中配置 LIXINGER_TOKEN。
 """
+from __future__ import annotations
+
 
 import logging
 import time

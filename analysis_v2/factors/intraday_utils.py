@@ -1,4 +1,6 @@
 """日内因子共享工具函数"""
+from __future__ import annotations
+
 
 import pandas as pd
 

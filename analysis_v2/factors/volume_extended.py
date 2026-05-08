@@ -3,6 +3,8 @@
 
 成交量Z值、量比等
 """
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 import numpy as np

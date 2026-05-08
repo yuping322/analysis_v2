@@ -1,6 +1,8 @@
 """
 因子计算基类与注册表
 """
+from __future__ import annotations
+
 import ast
 import logging
 import threading
@@ -123,24 +125,21 @@ class FactorBase(ABC):
 
         computed = {}
         errors = []
-        error_lock = threading.Lock()
         from ..data.abstract_data_source import DataSourceContext
         _main_ds = DataSourceContext.get_data_source()
 
-        def _compute_one(sym: str):
+        for sym in symbols:
             try:
                 DataSourceContext.set_data_source(_main_ds)
-                return sym, self.compute(sym, end_date=end_date, **kwargs), None
-            except Exception as e:
-                with error_lock:
-                    errors.append({"symbol": sym, "error": str(e)})
-                return sym, pd.Series(dtype=float), e
-
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            futures = {ex.submit(_compute_one, s): s for s in symbols}
-            for fut in as_completed(futures):
-                sym, result, err = fut.result()
+                result = self.compute(sym, end_date=end_date, **kwargs)
                 computed[sym] = result
+            except Exception as e:
+                if self.error_policy == "strict":
+                    raise FactorComputeError(
+                        f"Factor '{self.name}' compute failed for {sym}: {e}"
+                    ) from e
+                errors.append({"symbol": sym, "error": str(e)})
+                computed[sym] = pd.Series(dtype=float)
 
         if self.error_policy == "strict" and errors:
             raise FactorComputeError(
@@ -766,9 +765,12 @@ class FactorRegistry:
         results = {}
         errors = []
         _lock = threading.Lock()
+        from ..data.abstract_data_source import DataSourceContext
+        _main_ds = DataSourceContext.get_data_source()
 
         def _comp(name):
             try:
+                DataSourceContext.set_data_source(_main_ds)
                 df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs)
                 with _lock:
                     results[name] = df

@@ -1,4 +1,6 @@
 """Shared CLI utilities: table formatting, JSON/human output, result rendering."""
+from __future__ import annotations
+
 
 import json
 import unicodedata

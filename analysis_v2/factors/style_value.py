@@ -18,6 +18,8 @@
 - get_valuation() → pe_ratio, pb_ratio, ps_ratio, pcf_ratio, market_cap, circulating_market_cap
 - get_stock_daily() → OHLCV + turnover_rate
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import pandas as pd

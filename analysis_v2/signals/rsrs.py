@@ -3,6 +3,8 @@ RSRS择时信号
 
 Resistance Support Relative Strength (阻力支撑相对强度)
 """
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 from scipy import stats

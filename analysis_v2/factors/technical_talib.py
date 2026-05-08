@@ -10,6 +10,8 @@ TA-Lib 因子注册
     rsi = compute_factor("talib_RSI_14", "000001.XSHE")
     macd_df = compute_factor("talib_MACD", "000001.XSHE")
 """
+from __future__ import annotations
+
 
 from ..indicators.talib_wrapper import _TALIB_AVAILABLE
 

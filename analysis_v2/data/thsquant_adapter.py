@@ -16,6 +16,8 @@
     ANALYSIS_THSQUANT_SESSION_FILE   # Session 文件路径
     ANALYSIS_THSQUANT_EXECUTOR_PATH   # thsquant-api-executor.js 路径
 """
+from __future__ import annotations
+
 
 import json
 import logging

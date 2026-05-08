@@ -2,7 +2,7 @@
 import pandas as pd
 import numpy as np
 import pytest
-from analysis_v2.factors.base import Factor
+# from analysis_v2.factors.base import Factor
 from analysis_v2.factors import (
     MomentumClose020,
     VolatilityStd060,

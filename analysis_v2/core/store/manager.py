@@ -57,7 +57,10 @@ class StoreManager:
             if schema_def.partition_by and partition_value:
                 partition_path = self._partition.raw_partition_path(table, schema_def.storage_layer, schema_def.partition_by, partition_value)
                 if partition_path.exists():
-                    for old_file in partition_path.glob("part_*.parquet"):
+                    target_name = self._partition.generate_filename(partition_value)
+                    for old_file in partition_path.glob("*.parquet"):
+                        if old_file.name == target_name:
+                            continue
                         try:
                             old_file.unlink()
                         except OSError:
@@ -127,7 +130,10 @@ class StoreManager:
                 table, schema_def.storage_layer,
                 schema_def.partition_by, partition_value)
             if partition_path.exists():
-                for old_file in partition_path.glob("part_*.parquet"):
+                target_name = self._partition.generate_filename(partition_value)
+                for old_file in partition_path.glob("*.parquet"):
+                    if old_file.name == target_name:
+                        continue
                     try:
                         old_file.unlink()
                     except OSError:

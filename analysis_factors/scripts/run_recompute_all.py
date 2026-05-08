@@ -1,4 +1,5 @@
 """Full recompute: run _compute_batch_factors for ALL symbols and merge into parquet."""
+from analysis_v2.factor_compute.runner import get_commercial_symbols
 import sys, glob, logging, time
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
 logging.basicConfig(level=logging.WARNING)
@@ -13,10 +14,7 @@ base = "data_cache/market_data/daily/stock_daily"
 all_parts = sorted(glob.glob(f"{base}/date=*"))
 start = (pd.Timestamp(DATE) - pd.Timedelta(days=375)).strftime("%Y-%m-%d")
 
-# Get ALL symbols from the target date
-target_data = pd.read_parquet(f"{base}/date={DATE}/data.parquet")
-target_data = target_data[target_data["adjust"] == "qfq"]
-symbols = sorted(target_data["symbol"].unique())
+symbols = get_commercial_symbols()
 print(f"Symbols: {len(symbols)}")
 
 # Load historical data for ALL symbols

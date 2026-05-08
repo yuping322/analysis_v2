@@ -8,6 +8,8 @@
 4. 返回模型对象和元数据
 5. 实盘模式：直接取最新，无 OOS 约束
 """
+from __future__ import annotations
+
 import json
 import pickle
 import tempfile

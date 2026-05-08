@@ -1,4 +1,6 @@
 """All interface-specific exception classes."""
+from __future__ import annotations
+
 
 
 class InterfaceError(Exception):

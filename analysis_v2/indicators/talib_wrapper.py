@@ -7,6 +7,8 @@ TA-Lib 通用封装器
 - 输出统一返回 pandas Series 或 Series 元组
 - 保留原始索引
 """
+from __future__ import annotations
+
 
 try:
     import talib

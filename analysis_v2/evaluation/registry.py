@@ -3,6 +3,8 @@ Layer 8: Factor Library Management
 
 Manages factor metadata, versioning, and registry for production deployment.
 """
+from __future__ import annotations
+
 
 import json
 import logging

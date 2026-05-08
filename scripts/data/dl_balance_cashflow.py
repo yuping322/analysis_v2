@@ -11,46 +11,22 @@ for v in ["http_proxy","https_proxy","HTTP_PROXY","HTTPS_PROXY"]:
 
 import pandas as pd
 import numpy as np
-import akshare as ak
+from analysis_v2.data.router import AutoDataSource
 from analysis_v2.data_fetch.fetcher import DataFetcher
 from analysis_v2.data_fetch.normalizers import DataNormalizer
 from analysis_v2.data_fetch.schemas import get_table_schema
-import requests as req_mod
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
-
-SESSION = req_mod.Session()
-RETRY = Retry(total=3, backoff_factor=1.0, status_forcelist=[429,500,502,503,504], allowed_methods=["GET"])
-ADAPTER = HTTPAdapter(max_retries=RETRY, pool_connections=32, pool_maxsize=32)
-SESSION.mount("https://", ADAPTER)
-SESSION.mount("http://", ADAPTER)
-original_get = req_mod.get
-
-def patched_get(url, timeout=(5, 30), **kw):
-    return SESSION.get(url, timeout=timeout, **kw)
-
-req_mod.get = patched_get
 
 BASE = Path(__file__).resolve().parents[2]
+ds = AutoDataSource()
 fetcher = DataFetcher()
 normalizer = DataNormalizer()
 
-with open(BASE / "all_symbols.txt") as f:
+with open(BASE / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt") as f:
     all_symbols = [l.strip() for l in f if l.strip()]
-
-API_FUNCS = {
-    "balance": ak.stock_balance_sheet_by_report_em,
-    "cashflow": ak.stock_cash_flow_sheet_by_report_em,
-}
-
-def em_symbol(sym):
-    c = sym.split(".")[0]
-    return f"SH{c}" if c.startswith("6") else f"SZ{c}"
 
 def fetch_one(sym, table_type):
     try:
-        em_sym = em_symbol(sym)
-        df = API_FUNCS[table_type](symbol=em_sym)
+        df = ds.get_financial(sym, table=table_type, period="quarterly")
         if df is None or df.empty:
             return None, None
         table_name = f"financial_{table_type}"
@@ -95,5 +71,4 @@ for table_type in ["balance", "cashflow"]:
     else:
         logger.warning(f"{table_name}: NO DATA")
 
-req_mod.get = original_get
 logger.info("ALL DONE")

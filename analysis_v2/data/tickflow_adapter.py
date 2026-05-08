@@ -6,6 +6,8 @@
 需要安装 tickflow: pip install tickflow
 需要设置环境变量 TICKFLOW_API_KEY 或在 analysis_v2/core/config.py 中配置 TICKFLOW_API_KEY。
 """
+from __future__ import annotations
+
 
 import logging
 import time

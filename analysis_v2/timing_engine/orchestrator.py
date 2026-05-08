@@ -5,6 +5,8 @@ Replaces both SignalOrchestrator and MinuteSignalOrchestrator.
 Signal selection is done by passing signal_names, eliminating the
 duplication between daily and minute pipelines.
 """
+from __future__ import annotations
+
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional, Any

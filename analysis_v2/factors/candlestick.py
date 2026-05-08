@@ -3,6 +3,8 @@ K线特征因子
 
 基于OHLC计算的单日K线特征
 """
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 import numpy as np

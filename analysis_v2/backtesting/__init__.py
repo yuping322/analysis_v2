@@ -1,4 +1,6 @@
 """Backtesting module — backtesting, portfolio analysis, and risk management."""
+from __future__ import annotations
+
 from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.backtesting.metrics import (
     BacktestMetrics,

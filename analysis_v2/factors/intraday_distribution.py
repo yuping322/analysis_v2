@@ -2,6 +2,8 @@
 日内收益率分布形态因子
 包括峰度、涨跌区间比、上涨下跌比和肥尾比率。
 """
+from __future__ import annotations
+
 
 from typing import Optional
 

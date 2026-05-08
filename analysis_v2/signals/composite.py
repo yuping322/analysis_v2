@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import Optional, Dict, List, Tuple
 import pandas as pd
 import numpy as np

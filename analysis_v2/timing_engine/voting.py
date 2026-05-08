@@ -1,4 +1,6 @@
 """VotingAggregator - 投票聚合决策引擎"""
+from __future__ import annotations
+
 
 from typing import Any, Dict, List, Optional, Set
 import logging

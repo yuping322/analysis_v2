@@ -128,10 +128,15 @@ class DataFetcher:
         if ctx.force:
             return False
         schema = get_table_schema(table_name)
-        if not schema.partition_by or not ctx.is_single_day:
-            # 非分区表或范围查询不跳过
-            return self._manager.exists(table_name) if not schema.partition_by else False
-        return self._manager.has_partition(table_name, ctx.end_date_str)
+        if not schema.partition_by:
+            return self._manager.exists(table_name)
+        if ctx.is_single_day:
+            return self._manager.has_partition(table_name, ctx.end_date_str)
+        # 范围模式：检查本地最新分区是否已覆盖 end_date，避免重复拉取
+        latest = self._manager.latest_partition_value(table_name)
+        if latest is not None and latest >= ctx.end_date_str:
+            return True
+        return False
 
     def _date_range_to_count(
         self, start_date: Optional[datetime], end_date: datetime,
@@ -152,6 +157,8 @@ class DataFetcher:
             if df is None or df.empty:
                 continue
             flat = df.reset_index()
+            if "date" not in flat.columns and "index" in flat.columns:
+                flat = flat.rename(columns={"index": "date"})
             flat["symbol"] = sym
             frames.append(flat)
         if not frames:
@@ -383,6 +390,7 @@ class DataFetcher:
         for sym in ctx.symbols:
             info = self._ds.get_stock_info(sym)
             if info:
+                info["symbol"] = sym
                 rows.append(info)
         if rows:
             df = pd.DataFrame(rows)
@@ -1222,7 +1230,7 @@ class DataFetcher:
         yesterday = (end_dt - timedelta(days=1)).strftime("%Y-%m-%d")
 
         if symbols is None:
-            symbols_file = PROJECT_ROOT / "all_symbols.txt"
+            symbols_file = PROJECT_ROOT / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt"
             if symbols_file.exists():
                 symbols = symbols_file.read_text().strip().splitlines()
             else:
@@ -1436,12 +1444,20 @@ class DataFetcher:
                         shutil.rmtree(entry)
                         logger.info("Removed misplaced data: %s -> should be in %s/", entry, expected_layer)
 
-        # ── 3. 清理过期锁文件（> 1 小时） ──
+        # ── 3. 清理过期锁文件（> 1 小时，且原进程已不存在） ──
         lock_dir = base / "_locks"
         if lock_dir.exists():
             cutoff = time.time() - 3600
             for lock_file in lock_dir.glob("*.lock"):
                 if lock_file.stat().st_mtime < cutoff:
+                    try:
+                        pid_str = lock_file.read_text().strip()
+                        pid = int(pid_str)
+                        os.kill(pid, 0)
+                        logger.debug("Lock %s still held by PID %d, skipping cleanup", lock_file, pid)
+                        continue
+                    except (ValueError, OSError):
+                        pass
                     size = lock_file.stat().st_size
                     stats["freed_bytes"] += size
                     stats["removed_files"] += 1

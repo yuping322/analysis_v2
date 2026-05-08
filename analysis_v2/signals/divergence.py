@@ -3,6 +3,8 @@
 
 检测价格与指标之间的背离
 """
+from __future__ import annotations
+
 from typing import Optional, Tuple
 
 import pandas as pd
@@ -151,7 +153,11 @@ class RSIDivergenceSignal(SignalBase):
                     }
                 )
 
-        return pd.DataFrame(signals)
+        if signals:
+            return pd.DataFrame(signals)
+        return pd.DataFrame(
+            columns=["date", "type", "direction", "strength", "metadata"]
+        )
 
 
 class MACDDivergenceSignal(SignalBase):
@@ -252,4 +258,8 @@ class MACDDivergenceSignal(SignalBase):
                     }
                 )
 
-        return pd.DataFrame(signals)
+        if signals:
+            return pd.DataFrame(signals)
+        return pd.DataFrame(
+            columns=["date", "type", "direction", "strength", "metadata"]
+        )

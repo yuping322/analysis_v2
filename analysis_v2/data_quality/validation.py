@@ -6,6 +6,8 @@
     run_validation(mode="weekly")
     run_validation(mode="trust-matrix")
 """
+from __future__ import annotations
+
 
 import time
 from datetime import datetime

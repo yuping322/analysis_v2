@@ -2,6 +2,8 @@
 
 通过 eFinance 库提供数据，侧重：实时行情、快速数据获取。
 """
+from __future__ import annotations
+
 
 import logging
 import time

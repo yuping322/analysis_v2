@@ -1,4 +1,6 @@
 """Backtest domain — backtesting, portfolio optimization, risk analysis, strategy management."""
+from __future__ import annotations
+
 
 import argparse
 import json
@@ -59,13 +61,15 @@ def _cmd_backtest_batch(args: argparse.Namespace) -> int:
     from analysis_v2.data import get_stock_daily
 
     factors = [f.strip() for f in args.factors.split(",")]
-    symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
+    if not args.symbols:
+        print("Error: --symbols required (e.g. --symbols 000001.SZ,600519.SH)"); return 1
+    symbols = [s.strip() for s in args.symbols.split(",")]
     start, end = args.start or "2024-01-01", args.end or "2025-12-31"
     try:
         api = FactorAPI()
         result = api.get_factors(securities=symbols, factors=factors, start_date=start, end_date=end)
         close_dfs = []
-        for sym in (symbols or []):
+        for sym in symbols:
             df = get_stock_daily(sym, start_date=start, end_date=end)
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
@@ -90,14 +94,16 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
     from analysis_v2.factors import FactorAPI
     from analysis_v2.data import get_stock_daily
 
+    if not args.symbols:
+        print("Error: --symbols required (e.g. --symbols 000001.SZ,600519.SH)"); return 1
+    symbols = [s.strip() for s in args.symbols.split(",")]
     factor_names = [args.factor1, args.factor2]
-    symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
     start, end = args.start or "2024-01-01", args.end or "2025-12-31"
     try:
         api = FactorAPI()
         result = api.get_factors(securities=symbols, factors=factor_names, start_date=start, end_date=end)
         close_dfs = []
-        for sym in (symbols or []):
+        for sym in symbols:
             df = get_stock_daily(sym, start_date=start, end_date=end)
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
@@ -118,14 +124,16 @@ def _cmd_backtest_walk_forward(args: argparse.Namespace) -> int:
     from analysis_v2.factors import FactorAPI
     from analysis_v2.data import get_stock_daily
 
-    symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
+    if not args.symbols:
+        print("Error: --symbols required (e.g. --symbols 000001.SZ,600519.SH)"); return 1
+    symbols = [s.strip() for s in args.symbols.split(",")]
     start, end = args.start or "2020-01-01", args.end or "2025-12-31"
     try:
         api = FactorAPI()
         result = api.get_factors(securities=symbols, factors=[args.factor], start_date=start, end_date=end)
         factor_data = result.data[args.factor]
         close_dfs = []
-        for sym in (symbols or []):
+        for sym in symbols:
             df = get_stock_daily(sym, start_date=start, end_date=end)
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
@@ -156,7 +164,10 @@ def _cmd_optimize(args: argparse.Namespace) -> int:
             black_litterman_optimization, compute_efficient_frontier, OptimizationConstraints
 
         if not args.returns:
-            print("Error: --returns required (path to returns CSV)"); return 1
+            print("Error: --returns required (path to returns CSV, not factor name)")
+            print("  Hint: Did you mean 'backtest' instead of 'backtest optimize'?")
+            print("    backtest --factor <name> --symbols <syms> --output-dir <dir>")
+            return 1
         try:
             returns = pd.read_csv(args.returns)
         except FileNotFoundError:
@@ -224,6 +235,9 @@ def _cmd_risk(args: argparse.Namespace) -> int:
             return pd.read_csv(path)
         except FileNotFoundError:
             print(f"Error: {label} not found: {path}")
+            print(f"  Hint: Use 'backtest' command to generate returns, e.g.:")
+            print(f"    analysis-v2 backtest --factor rsi_14 --symbols 000001.SZ --output-dir backtest_results/")
+            print(f"  Then export returns with: analysis-v2 backtest result --extract-returns ...")
             return None
 
     if args.type in ("volatility", "drawdown", "benchmark"):
@@ -307,7 +321,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── run ──
     pr = sub.add_parser("run", help="单因子回测")
     pr.add_argument("--factor", type=str, required=True)
-    pr.add_argument("--symbols", type=str)
+    pr.add_argument("--symbols", type=str, required=True)
     pr.add_argument("--start", type=str)
     pr.add_argument("--end", type=str)
     pr.add_argument("--benchmark", type=str, default="000300.SH")
@@ -321,7 +335,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── batch ──
     pb = sub.add_parser("batch", help="批量回测")
     pb.add_argument("--factors", type=str, required=True)
-    pb.add_argument("--symbols", type=str)
+    pb.add_argument("--symbols", type=str, required=True)
     pb.add_argument("--start", type=str)
     pb.add_argument("--end", type=str)
     pb.add_argument("--n-quantiles", type=int, default=5)
@@ -332,7 +346,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pc = sub.add_parser("compare", help="因子对比")
     pc.add_argument("--factor1", type=str, required=True)
     pc.add_argument("--factor2", type=str, required=True)
-    pc.add_argument("--symbols", type=str)
+    pc.add_argument("--symbols", type=str, required=True)
     pc.add_argument("--start", type=str)
     pc.add_argument("--end", type=str)
     pc.set_defaults(handler=_cmd_backtest_compare)
@@ -340,7 +354,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── walk-forward ──
     pw = sub.add_parser("walk-forward", help="步进优化回测")
     pw.add_argument("--factor", type=str, required=True)
-    pw.add_argument("--symbols", type=str)
+    pw.add_argument("--symbols", type=str, required=True)
     pw.add_argument("--train", type=int, default=24)
     pw.add_argument("--test", type=int, default=6)
     pw.add_argument("--start", type=str)
@@ -350,8 +364,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── optimize ──
     po = sub.add_parser("optimize", help="组合优化")
     po.add_argument("--method", default="mean_variance", choices=["mean_variance", "risk_parity", "black_litterman"])
-    po.add_argument("--returns", type=str)
-    po.add_argument("--covariance", type=str)
+    po.add_argument("--returns", type=str, required=True)
     po.add_argument("--constraints", type=str)
     po.set_defaults(handler=_cmd_optimize)
 
@@ -377,7 +390,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── strategy ──
     pst = sub.add_parser("strategy", help="策略管理")
     pst.add_argument("--list", action="store_true")
-    pst.add_argument("--run", type=str)
+    pst.add_argument("--run", action="store_true")
     pst.add_argument("--name", type=str)
     pst.add_argument("--symbols", type=str)
     pst.add_argument("--start", type=str)

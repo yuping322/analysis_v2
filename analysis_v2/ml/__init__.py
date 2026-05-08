@@ -12,6 +12,8 @@ analysis_v2.ml — ML 模型层
     ml_config.MLConfig                   — 统一配置
     factor_combo.*                       — LightGBM factor combination
 """
+from __future__ import annotations
+
 
 from analysis_v2.ml.ml_config import MLConfig
 from analysis_v2.ml.factor_combo import (

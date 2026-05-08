@@ -7,8 +7,18 @@ from analysis_v2.backtesting.trade_analyzer import (
 
 
 def test_round_trip():
-    rt = RoundTrip(entry_date="2024-01-01", exit_date="2024-01-10", pnl=0.0)
-    assert rt.pnl == 0.0
+    rt = RoundTrip(
+        code="A",
+        buy_date="2024-01-01",
+        sell_date="2024-01-10",
+        buy_price=10.0,
+        sell_price=11.0,
+        shares=100,
+        pnl=100.0,
+        pnl_pct=0.1,
+        holding_days=9,
+    )
+    assert rt.pnl == 100.0
 
 
 def test_trade_analysis_result():

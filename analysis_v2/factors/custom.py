@@ -12,6 +12,8 @@
 - get_valuation() → 估值数据（用于score）
 - get_stock_daily_batch() → 批量日线（用于get_single_factor_list）
 """
+from __future__ import annotations
+
 
 from typing import Optional, List
 import logging

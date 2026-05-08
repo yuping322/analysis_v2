@@ -6,6 +6,8 @@
   replay    回放验证
   calibrate 一键校准模式
 """
+from __future__ import annotations
+
 
 import argparse
 import datetime

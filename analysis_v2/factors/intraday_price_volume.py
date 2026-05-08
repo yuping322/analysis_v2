@@ -3,6 +3,8 @@
 
 基于 5 分钟级别的分时数据，计算价格与成交量的协同特征。
 """
+from __future__ import annotations
+
 
 from typing import Optional
 

@@ -3,6 +3,8 @@
 基于 AKShare 开源库的数据源适配器，
 对接东方财富、新浪、同花顺、巨潮资讯等多数据源。
 """
+from __future__ import annotations
+
 
 import logging
 import os
@@ -43,6 +45,8 @@ logger = logging.getLogger(__name__)
 _EM_SESSION = requests_module.Session()
 _EM_RETRY = Retry(
     total=3,
+    connect=3,
+    read=3,
     backoff_factor=1.0,
     status_forcelist=[429, 500, 502, 503, 504],
     allowed_methods=["GET"],
@@ -1873,6 +1877,9 @@ class AKShareDataSource(AbstractDataSource):
         东方财富页面: https://data.eastmoney.com/stock/tradedetail.html
         API: https://datacenter-web.eastmoney.com/api/data/v1/get
         """
+        if date is None:
+            logger.warning("get_dragon_tiger_list called with None date, returning empty")
+            return pd.DataFrame()
 
         self._require_available()
         try:
@@ -1893,27 +1900,50 @@ class AKShareDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """龙虎榜统计
+        """龙虎榜经纪商明细
 
         东方财富页面: https://data.eastmoney.com/stock/tradedetail.html
-        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        API: stock_lhb_stock_detail_em — 按标的+日期返回经纪商买卖明细
         """
 
         self._require_available()
         try:
-            df = ak.stock_lhb_stock_statistic_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
             if symbol is None:
-                return df
-            ak_symbol = self._normalize_symbol(symbol)
-            if "证券代码" in df.columns:
-                df = df[df["证券代码"] == ak_symbol]
-            elif "代码" in df.columns:
-                df = df[df["代码"] == ak_symbol]
-            elif "SECURITY_CODE" in df.columns:
-                df = df[df["SECURITY_CODE"] == ak_symbol]
-            return df
+                return pd.DataFrame()
+            symbol_code = self._normalize_symbol(symbol)
+            if start_date and end_date:
+                dates = self.get_trading_calendar(start_date=start_date, end_date=end_date)
+            else:
+                end_approx = pd.Timestamp.today()
+                start_approx = end_approx - pd.Timedelta(days=365)
+                dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_approx.strftime("%Y%m%d"))
+            if dates.empty:
+                return pd.DataFrame()
+            all_data = []
+            for d in dates:
+                date_str = d.strftime("%Y%m%d")
+                try:
+                    df_buy = ak.stock_lhb_stock_detail_em(symbol=symbol_code, date=date_str, flag="买入")
+                    if df_buy is not None and not df_buy.empty:
+                        df_buy["type"] = "买入"
+                        df_buy["date"] = pd.to_datetime(date_str)
+                        all_data.append(df_buy)
+                    df_sell = ak.stock_lhb_stock_detail_em(symbol=symbol_code, date=date_str, flag="卖出")
+                    if df_sell is not None and not df_sell.empty:
+                        df_sell["type"] = "卖出"
+                        df_sell["date"] = pd.to_datetime(date_str)
+                        all_data.append(df_sell)
+                except Exception as e:
+                    logger.debug("get_dragon_tiger_summary: failed for %s %s: %s", symbol_code, date_str, e)
+                    continue
+                time.sleep(0.1)
+            if not all_data:
+                return pd.DataFrame()
+            result = pd.concat(all_data, ignore_index=True)
+            col_map = {"营业部名称": "broker", "买入金额": "buy_amount", "卖出金额": "sell_amount", "净买入金额": "net_amount"}
+            result = self._normalize_df_columns(result, col_map)
+            result = self._to_numeric_cols(result, ["buy_amount", "sell_amount", "net_amount"])
+            return result
         except Exception as e:
             _log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
             return pd.DataFrame()
@@ -2138,7 +2168,8 @@ class AKShareDataSource(AbstractDataSource):
         self._require_available()
         try:
             # stock_jgdy_tj_em 使用日期参数，不支持 symbol 过滤
-            date_str = self._normalize_date(start_date) if start_date else "20240101"
+            from ..core.config import DEFAULT_EARLIEST_DATE_YMD
+            date_str = self._normalize_date(start_date) if start_date else DEFAULT_EARLIEST_DATE_YMD
             df = ak.stock_jgdy_tj_em(date=date_str)
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -2438,7 +2469,8 @@ class AKShareDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            date_str = "2024"  # 默认最新年
+            from ..core.config import DEFAULT_FUND_PORTFOLIO_YEAR
+            date_str = DEFAULT_FUND_PORTFOLIO_YEAR
             df = ak.fund_portfolio_hold_em(symbol=fund_code, date=date_str)
             if df is None or df.empty:
                 return pd.DataFrame()

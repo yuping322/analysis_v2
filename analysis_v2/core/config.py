@@ -15,6 +15,8 @@
          ANALYSIS_LOG_LEVEL=DEBUG
          ANALYSIS_DUCKDB_THREADS=8
 """
+from __future__ import annotations
+
 
 import os
 from pathlib import Path
@@ -255,6 +257,25 @@ MAX_FETCH_COUNT = 10000
 MAX_WORKERS = 4
 
 # =====================================================================
+# 13. 默认时间配置（统一管理，避免代码中硬编码日期）
+# =====================================================================
+
+# 默认最早回溯日期（YYYY-MM-DD），未指定时间时数据最多追溯到该日
+DEFAULT_EARLIEST_DATE = get_env("DEFAULT_EARLIEST_DATE", "2024-01-01")
+
+# 同上，YYYYMMDD 格式（用于 akshare / 东方财富等数据源 API）
+DEFAULT_EARLIEST_DATE_YMD = get_env("DEFAULT_EARLIEST_DATE_YMD", "20240101")
+
+# 因子重算默认起始日期
+DEFAULT_RECOMPUTE_START = get_env("DEFAULT_RECOMPUTE_START", "2024-01-01")
+
+# 基金持仓默认年份
+DEFAULT_FUND_PORTFOLIO_YEAR = get_env("DEFAULT_FUND_PORTFOLIO_YEAR", "2024")
+
+# 计算目标日期（如 run_all.py 等入口脚本用到的默认日期）
+DEFAULT_COMPUTE_DATE = get_env("DEFAULT_COMPUTE_DATE", "2024-06-03")
+
+# =====================================================================
 # 导出列表
 # =====================================================================
 
@@ -297,4 +318,7 @@ __all__ = [
     "MOOTDX_BESTIP", "MOOTDX_TIMEOUT",
     # Daily Job
     "LOOKBACK_DAYS", "DEFAULT_COUNT", "FACTOR_FALLBACK_COUNT", "MAX_FETCH_COUNT", "MAX_WORKERS",
+    # 默认时间
+    "DEFAULT_EARLIEST_DATE", "DEFAULT_EARLIEST_DATE_YMD",
+    "DEFAULT_RECOMPUTE_START", "DEFAULT_FUND_PORTFOLIO_YEAR", "DEFAULT_COMPUTE_DATE",
 ]

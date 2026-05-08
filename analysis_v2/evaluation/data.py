@@ -112,7 +112,16 @@ def align_panels(
         aligned_returns = {}
         for p in periods:
             rp = returns_panel[p]
-            cd = factor_panel.index.intersection(rp.index)
+            fp_index = factor_panel.index
+            rp_index = rp.index
+            if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+                if fp_index.tz is not None and rp_index.tz is None:
+                    rp_index = rp_index.tz_localize(fp_index.tz)
+                elif fp_index.tz is None and rp_index.tz is not None:
+                    fp_index = fp_index.tz_localize(rp_index.tz)
+                elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+                    fp_index = fp_index.tz_convert(rp_index.tz)
+            cd = fp_index.intersection(rp_index)
             cs = factor_panel.columns.intersection(rp.columns)
             fp = factor_panel.loc[cd, cs].copy()
             rp_aligned = rp.loc[cd, cs].copy()
@@ -124,16 +133,34 @@ def align_panels(
             return None, None
         first_rp = aligned_returns[periods[0]]
         if first_rp.empty or first_rp.columns.empty:
-            return factor_panel.loc[:, []].copy(), aligned_returns
-        cd = factor_panel.index.intersection(first_rp.index)
+            return pd.DataFrame(columns=factor_panel.columns), aligned_returns
+        fp_index = fp.index
+        first_rp_index = first_rp.index
+        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(first_rp_index, pd.DatetimeIndex):
+            if fp_index.tz is not None and first_rp_index.tz is None:
+                first_rp_index = first_rp_index.tz_localize(fp_index.tz)
+            elif fp_index.tz is None and first_rp_index.tz is not None:
+                fp_index = fp_index.tz_localize(first_rp_index.tz)
+            elif fp_index.tz is not None and first_rp_index.tz is not None and fp_index.tz != first_rp_index.tz:
+                fp_index = fp_index.tz_convert(first_rp_index.tz)
+        cd = fp_index.intersection(first_rp_index)
         if len(cd) < min_dates:
-            return None, None
-        aligned_factor = factor_panel.loc[cd, first_rp.columns].copy()
+            return pd.DataFrame(columns=factor_panel.columns, index=cd), aligned_returns
+        aligned_factor = fp.loc[cd, first_rp.columns].copy()
         if aligned_factor.notna().sum(axis=1).ge(min_stocks).sum() < min_dates:
             return None, None
         return aligned_factor, aligned_returns
 
-    cd = factor_panel.index.intersection(returns_panel.index)
+    fp_index = factor_panel.index
+    rp_index = returns_panel.index
+    if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+        if fp_index.tz is not None and rp_index.tz is None:
+            rp_index = rp_index.tz_localize(fp_index.tz)
+        elif fp_index.tz is None and rp_index.tz is not None:
+            fp_index = fp_index.tz_localize(rp_index.tz)
+        elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+            fp_index = fp_index.tz_convert(rp_index.tz)
+    cd = fp_index.intersection(rp_index)
     cs = factor_panel.columns.intersection(returns_panel.columns)
     fp = factor_panel.loc[cd, cs].copy()
     rp = returns_panel.loc[cd, cs].copy()

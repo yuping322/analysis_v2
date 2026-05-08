@@ -1,8 +1,10 @@
 """因子计算模块配置"""
+from __future__ import annotations
+
 from ..core.config import LOOKBACK_DAYS, INDICES
 
 
-DEFAULT_SYMBOLS = ["000001.SZ", "000002.SZ", "600000.SH"]
+DEFAULT_SYMBOLS = ["002001.SZ", "002415.SZ", "002594.SZ"]
 
 
 def _load_all_registered_factors(exclude_categories=None):

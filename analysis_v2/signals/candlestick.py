@@ -1,6 +1,8 @@
 """
 K线形态信号
 """
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 import numpy as np

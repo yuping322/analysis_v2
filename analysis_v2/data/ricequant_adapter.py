@@ -12,6 +12,8 @@
     ANALYSIS_RICEQUANT_CLI_PATH    # ricequant_data_cli.js 路径
     ANALYSIS_RICEQUANT_NOTEBOOK_URL  # Notebook URL (可选)
 """
+from __future__ import annotations
+
 
 import json
 import logging

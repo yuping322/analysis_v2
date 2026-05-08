@@ -8,6 +8,8 @@
 
 所有指标函数都是纯函数，给定相同输入必定返回相同输出。
 """
+from __future__ import annotations
+
 from typing import Tuple, Optional
 
 import numpy as np
@@ -39,7 +41,7 @@ def ema(series: pd.Series, span: int) -> pd.Series:
     Returns:
         EMA序列
     """
-    return series.ewm(span=span, adjust=True).mean()
+    return series.ewm(span=span, adjust=False).mean()
 
 
 def sma(series: pd.Series, window: int) -> pd.Series:
@@ -303,7 +305,7 @@ def atr(
     high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
 ) -> pd.Series:
     """
-    平均真实波幅 (Wilder平滑法)
+    平均真实波幅 (简单移动平均)
 
     Args:
         high: 最高价序列
@@ -318,7 +320,7 @@ def atr(
     tr2 = abs(high - close.shift(1))
     tr3 = abs(low - close.shift(1))
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-    return tr.ewm(alpha=1/window, adjust=False).mean()
+    return tr.rolling(window=window, min_periods=window).mean()
 
 
 def volatility(
@@ -831,24 +833,15 @@ def sortino_ratio(
         Sortino比率序列
     """
     returns = close.pct_change()
-
-    def _sortino(x):
-        mean_ret = x.mean()
-        downside = x[x < 0]
-        if len(downside) < 2:
-            return np.nan
-        dd = np.sqrt(np.mean(downside ** 2))
-        if dd == 0:
-            return np.nan
-        ratio = mean_ret / dd
-        if annualize:
-            ratio = ratio * np.sqrt(252)
-        return ratio
-
-    result = returns.rolling(window=window, min_periods=window).apply(
-        _sortino, raw=False
-    )
-    return result
+    mean_ret = returns.rolling(window=window, min_periods=window).mean()
+    downside = returns.clip(upper=0)
+    dd = (downside ** 2).rolling(window=window, min_periods=window).mean()
+    dd = np.sqrt(dd)
+    dd = dd.replace(0, np.nan)
+    ratio = mean_ret / dd
+    if annualize:
+        ratio = ratio * np.sqrt(252)
+    return ratio
 
 
 def atr_norm(

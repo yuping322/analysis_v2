@@ -2,6 +2,8 @@
 
 Includes charts, tear sheets, and markdown report generation (formerly reporting/).
 """
+from __future__ import annotations
+
 from analysis_v2.visualization.charts import (
     plot_correlation_heatmap,
     plot_equity_curve,

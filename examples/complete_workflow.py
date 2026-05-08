@@ -46,6 +46,7 @@ from analysis_v2.data_fetch.fetcher import DataFetcher
 from analysis_v2.core.store import StoreManager
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.data_fetch.schemas import TABLES
+from analysis_v2.data.router import AutoDataSource
 
 
 def _to_multiindex(stock_data: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -92,25 +93,24 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
         return [sym, norm] if sym != norm else [norm]
 
     def _fetch_stock_daily_akshare(sym: str, start: str, end: str) -> pd.DataFrame:
-        """使用 akshare 直接获取股票日线数据（更快）"""
-        import akshare as ak
+        """使用 AutoDataSource 获取股票日线数据"""
+        ds = AutoDataSource()
         code = _norm_symbol(sym)
         try:
-            df = ak.stock_zh_a_hist(symbol=code, period="daily",
-                                    start_date=start.replace("-", ""),
-                                    end_date=end.replace("-", ""),
-                                    adjust="qfq")
+            df = ds.get_stock_daily(code, start_date=start, end_date=end, adjust="qfq")
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={
-                "日期": "date", "开盘": "open", "最高": "high", "最低": "low",
-                "收盘": "close", "成交量": "volume", "成交额": "amount",
-            })
-            df["date"] = pd.to_datetime(df["date"])
-            df = df[(df["date"] >= pd.Timestamp(start)) & (df["date"] <= pd.Timestamp(end))]
-            return df.set_index("date")
+            if not isinstance(df.index, pd.DatetimeIndex):
+                if "date" in df.columns:
+                    df["date"] = pd.to_datetime(df["date"])
+                    df = df.set_index("date")
+                elif df.index.name == "date":
+                    pass
+                else:
+                    return df
+            return df
         except Exception as e:
-            logger.warning(f"akshare 获取 {sym} 失败: {e}")
+            logger.warning(f"AutoDataSource 获取 {sym} 失败: {e}")
             return pd.DataFrame()
 
     def _read_stock_daily(sym: str, start: str, end: str) -> pd.DataFrame:
@@ -127,11 +127,11 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             return df
-        # fallback: 直接通过akshare获取
-        logger.info(f"  缓存中无 {sym} 数据，通过akshare获取...")
+        # fallback: 通过AutoDataSource获取
+        logger.info(f"  缓存中无 {sym} 数据，通过AutoDataSource获取...")
         return _fetch_stock_daily_akshare(sym, start, end)
 
-    # 直接从持久化存储或akshare读取股票数据（跳过慢速fetcher）
+    # 直接从持久化存储或AutoDataSource读取股票数据（跳过慢速fetcher）
     logger.info(f"获取 {len(symbols)} 只股票数据...")
     stock_data = {}
     for symbol in symbols:
@@ -157,17 +157,18 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
 
     # 获取基准指数数据（跳过慢速fetcher）
     def _fetch_index_daily_akshare(start: str, end: str) -> pd.DataFrame:
-        import akshare as ak
+        ds = AutoDataSource()
         try:
-            df = ak.stock_zh_index_daily(symbol="sh000300")
+            df = ds.get_index_daily("000300", start_date=start, end_date=end)
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"date": "date", "close": "close"})
-            df["date"] = pd.to_datetime(df["date"])
-            df = df[(df["date"] >= pd.Timestamp(start)) & (df["date"] <= pd.Timestamp(end))]
-            return df.set_index("date")["close"]
+            if not isinstance(df.index, pd.DatetimeIndex):
+                if "date" in df.columns:
+                    df["date"] = pd.to_datetime(df["date"])
+                    df = df.set_index("date")
+            return df
         except Exception as e:
-            logger.warning(f"akshare 获取基准指数失败: {e}")
+            logger.warning(f"AutoDataSource 获取基准指数失败: {e}")
             return None
 
     def _read_index_daily(index_code: str, start: str, end: str) -> pd.DataFrame:
@@ -183,8 +184,8 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             return df
-        # fallback: 通过akshare获取
-        logger.info("  缓存中无基准数据，通过akshare获取...")
+        # fallback: 通过AutoDataSource获取
+        logger.info("  缓存中无基准数据，通过AutoDataSource获取...")
         return _fetch_index_daily_akshare(start, end)
 
     benchmark_raw = _read_index_daily('000300.SH', start_date, end_date)

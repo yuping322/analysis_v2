@@ -3,6 +3,8 @@
 
 示例信号实现，展示如何基于 core.indicators 构建
 """
+from __future__ import annotations
+
 from typing import Optional
 
 import numpy as np

@@ -2,6 +2,8 @@
 从 OSS 下载因子文件并自动拼接当天的股票价格
 简化版：下载哪天的因子，就补充哪天的价格
 """
+from __future__ import annotations
+
 import os
 import logging
 from pathlib import Path

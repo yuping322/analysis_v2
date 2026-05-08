@@ -5,6 +5,8 @@
 - 对财务/质量等需要逐股票计算的因子，走 FactorRegistry 传统路径
 - SessionDataSource 预缓存数据，避免重复 Parquet IO
 """
+from __future__ import annotations
+
 
 import logging
 from dataclasses import dataclass, field
@@ -72,8 +74,8 @@ _BATCH_COMPUTABLE_FACTORS = {
     "psy", "vr",
     "wvad", "mawvad",
     "vdiff", "vdea", "vmacd",
-    "bear_power", "bull_power",
-    "cr_20", "bbic",
+    "bear_power", "bull_power", "bear_power_raw", "bull_power_raw",
+    "cr_20", "bbic", "boll_up_ratio", "boll_down_ratio",
     "mass",
     # ── Extended price factors ──
     "plrc_6", "plrc_12", "plrc_24",
@@ -126,10 +128,12 @@ _BATCH_COMPUTABLE_FACTORS = {
     # ── Turnover ──
     "average_turnover_20d", "average_turnover_60d", "average_turnover_120d",
     "turnover_volatility",
-    # ── GS Quant ──
+    # ── GS Quant (batch-computable, pure pandas/numpy) ──
     "gs_volatility", "gs_downside_deviation",
     "gs_rolling_sharpe", "gs_rolling_returns", "gs_rolling_volatility",
     "gs_max_drawdown", "gs_cumulative_returns", "gs_cagr", "gs_drawdown_series",
+    # ── OHLCV raw fields (from daily data) ──
+    "close", "open", "high", "low", "volume", "amount",
     # ── Aroon ──
     "aroon_up_25", "aroon_down_25", "aroon_down",
     # ── MAC ratio (MA/close) ──
@@ -163,6 +167,12 @@ _BATCH_COMPUTABLE_FACTORS = {
     "CCI10", "CCI15", "CCI20", "CCI88",
     "ATR14", "ATR6",
     "EMA5",
+    "AR", "BR", "ARBR",
+    "CR20",
+    "PLRC6", "PLRC12", "PLRC24",
+    "MAWVAD",
+    "VDEA", "VDIFF", "VMACD",
+    "WVAD",
     "BBIC", "MACDC",
     "EMAC10", "EMAC12", "EMAC20", "EMAC26", "EMAC60", "EMAC120",
     "single_day_VPT", "single_day_VPT_6", "single_day_VPT_12",
@@ -428,13 +438,13 @@ class FactorComputer:
             logger.warning("No data source for batch compute")
             return None
 
-        # 加载日线数据
-        lookback = self.lookback_days
+        # 加载日线数据（Price1Y 需要 >252 个交易日，用 550 个自然日确保足够）
         import datetime
-        start = (pd.Timestamp(date) - pd.Timedelta(days=int(lookback * 1.5))).strftime("%Y-%m-%d")
+        cal_days = max(int(self.lookback_days * 1.5), 550)
+        start = (pd.Timestamp(date) - pd.Timedelta(days=cal_days)).strftime("%Y-%m-%d")
         try:
             raw = ds.get_stock_daily(
-                symbols, start_date=start, end_date=date,
+                symbols, start_date=start, end_date=date, adjust="qfq",
             )
         except Exception as e:
             logger.error("Failed to load daily data for batch compute: %s", e)
@@ -532,6 +542,9 @@ class FactorComputer:
         for col in ["boll_up", "boll", "boll_down", "boll_width"]:
             if col in boll_df.columns:
                 result[col] = boll_df[col]
+        # Bollinger ratio to close (matching commercial)
+        result["boll_up_ratio"] = result["boll_up"] / daily["close"]
+        result["boll_down_ratio"] = result["boll_down"] / daily["close"]
 
         # ATR (existing - Wilder's EMA alpha=1/N, keeps backward compat)
         atr_df = compute_atr(daily, window=14)
@@ -739,10 +752,12 @@ class FactorComputer:
             lambda x: x.rolling(5, min_periods=1).mean()
         ).replace(0, np.nan)
 
-        # ── Bear/Bull Power ──
+        # ── Bear/Bull Power (ratio to close, matching commercial) ──
         ema13 = daily.groupby("symbol")["close"].transform(lambda x: x.ewm(span=13, adjust=False).mean())
-        result["bull_power"] = daily["high"] - ema13
-        result["bear_power"] = daily["low"] - ema13
+        result["bull_power_raw"] = daily["high"] - ema13
+        result["bear_power_raw"] = daily["low"] - ema13
+        result["bull_power"] = (daily["high"] - ema13) / daily["close"]
+        result["bear_power"] = (daily["low"] - ema13) / daily["close"]
 
         # ── CR20 / BBIC ──
         prev_close = daily.groupby("symbol")["close"].transform(lambda x: x.shift(1)).replace(0, np.nan)
@@ -783,14 +798,13 @@ class FactorComputer:
             shifted = daily.groupby("symbol")["close"].transform(lambda x, dd=d: x.shift(dd))
             result[name] = (daily["close"] - shifted) / shifted * 100
 
-        # ── Single Day VPT ──
+        # ── Single Day VPT (single-day, matching commercial) ──
         grp_vpt = daily.groupby("symbol")
         _pc = grp_vpt["close"].transform(lambda x: x.pct_change().fillna(0))
-        _vpt_vol = _pc * daily["volume"]
-        _vpt_cumsum = _vpt_vol.groupby(daily["symbol"]).transform(lambda x: x.cumsum())
-        result["single_day_vpt"] = _vpt_cumsum
-        result["single_day_vpt_6"] = _vpt_cumsum.groupby(daily["symbol"]).transform(lambda x: x.rolling(6, min_periods=1).mean())
-        result["single_day_vpt_12"] = _vpt_cumsum.groupby(daily["symbol"]).transform(lambda x: x.rolling(12, min_periods=1).mean())
+        _vpt_single = _pc * daily["volume"]
+        result["single_day_vpt"] = _vpt_single
+        result["single_day_vpt_6"] = _vpt_single.groupby(daily["symbol"]).transform(lambda x: x.rolling(6, min_periods=1).mean())
+        result["single_day_vpt_12"] = _vpt_single.groupby(daily["symbol"]).transform(lambda x: x.rolling(12, min_periods=1).mean())
 
         # ── Rank 1M ── 1 - pct_rank(ret_21), cross-sectional percentile rank
         ret_21 = daily.groupby("symbol")["close"].transform(lambda x: x / x.shift(21) - 1)
@@ -1040,6 +1054,43 @@ class FactorComputer:
             )
             result[f"MAC{w}"] = ma_val / daily["close"]
 
+        # ── GS Quant factors (batch-computable, pure pandas/numpy) ──
+        _ret_grp = daily.groupby("symbol")["close"].transform(lambda x: x.pct_change())
+        _ret_grp = _ret_grp.fillna(0)
+        for _w_gs, _name_gs in [(20, "gs_volatility"), (20, "gs_rolling_volatility"),
+                                 (60, "gs_rolling_sharpe"), (20, "gs_downside_deviation")]:
+            _std = _ret_grp.groupby(daily["symbol"]).transform(
+                lambda x, ww=_w_gs: x.rolling(ww, min_periods=2).std())
+            if "volatility" in _name_gs:
+                result[_name_gs] = _std * np.sqrt(252)
+            elif "sharpe" in _name_gs:
+                _mean = _ret_grp.groupby(daily["symbol"]).transform(
+                    lambda x, ww=_w_gs: x.rolling(ww, min_periods=ww).mean())
+                result[_name_gs] = (_mean - 0.03/252) / _std.replace(0, np.nan) * np.sqrt(252)
+            elif "downside" in _name_gs:
+                _neg = _ret_grp.clip(upper=0)
+                result[_name_gs] = (_neg ** 2).groupby(daily["symbol"]).transform(
+                    lambda x, ww=_w_gs: x.rolling(ww, min_periods=2).mean()) ** 0.5
+        result["gs_rolling_returns"] = _ret_grp.groupby(daily["symbol"]).transform(
+            lambda x: x.rolling(20, min_periods=5).mean())
+        result["gs_max_drawdown"] = daily.groupby("symbol")["close"].transform(
+            lambda x: x.rolling(252, min_periods=20).apply(
+                lambda y: float((y / y.iloc[0] - 1).min()) if len(y) >= 20 else np.nan, raw=False))
+        result["gs_cumulative_returns"] = daily.groupby("symbol")["close"].transform(
+            lambda x: x.rolling(20, min_periods=5).apply(
+                lambda y: float(y.iloc[-1] / y.iloc[0] - 1) if len(y) >= 5 else np.nan, raw=False))
+        result["gs_cagr"] = daily.groupby("symbol")["close"].transform(
+            lambda x: x.rolling(252, min_periods=60).apply(
+                lambda y: float((y.iloc[-1] / y.iloc[0]) ** (252 / len(y)) - 1)
+                if len(y) >= 60 else np.nan, raw=False))
+        result["gs_drawdown_series"] = daily.groupby("symbol")["close"].transform(
+            lambda x: x.rolling(20, min_periods=5).apply(
+                lambda y: float((y / y.cummax() - 1).iloc[-1]) if len(y) >= 5 else np.nan, raw=False))
+
+        # ── OHLCV raw fields (from daily data, for commercial CSV alignment) ──
+        for col in ["close", "open", "high", "low", "volume", "amount"]:
+            result[col] = daily[col].values
+
         # ── Alias mapping: our names → commercial column names ──
         _ALIAS_MAP = {
             "vol_5": "VOL5", "vol_10": "VOL10", "vol_20": "VOL20",
@@ -1061,6 +1112,7 @@ class FactorComputer:
             "sharpe_ratio_60": "sharpe_ratio_60",
             "sharpe_ratio_120": "sharpe_ratio_120",
             "bear_power": "bear_power", "bull_power": "bull_power",
+            "boll_up_ratio": "boll_up", "boll_down_ratio": "boll_down",
             "bbic": "BBIC", "macdc": "MACDC",
             "emac_10": "EMAC10", "emac_12": "EMAC12",
             "emac_20": "EMAC20", "emac_26": "EMAC26",
@@ -1086,6 +1138,12 @@ class FactorComputer:
             "roc_20": "ROC20", "roc_60": "ROC60", "roc_120": "ROC120",
             "cci_10": "CCI10", "cci_15": "CCI15",
             "cci_20": "CCI20", "cci_88": "CCI88",
+            "ar": "AR", "br": "BR", "arbr": "ARBR",
+            "cr_20": "CR20",
+            "plrc_6": "PLRC6", "plrc_12": "PLRC12", "plrc_24": "PLRC24",
+            "mawvad": "MAWVAD",
+            "vdea": "VDEA", "vdiff": "VDIFF", "vmacd": "VMACD",
+            "wvad": "WVAD",
             "ATR14_raw": "ATR14", "ATR6_raw": "ATR6",
             "atr_norm": "atr_norm",
             "vol_ratio": "vol_ratio", "amount_ratio": "amount_ratio",
@@ -1119,6 +1177,7 @@ class FactorComputer:
             "sortino_ratio_120": "sortino_ratio_120",
             "volatility_120": "volatility_120", "volatility_250": "volatility_250",
             "vstd_6": "VSTD6",
+            "vstd_10": "VSTD10", "vstd_20": "VSTD20",
             "roc_10": "ROC10",
             "bias_6": "BIAS6", "bias_12": "BIAS12", "bias_24": "BIAS24",
             "average_turnover_20d": "average_turnover_20d",
@@ -1130,8 +1189,11 @@ class FactorComputer:
         }
 
         for our_name, comm_name in _ALIAS_MAP.items():
-            if our_name in result.columns and comm_name not in result.columns:
-                result[comm_name] = result[our_name]
+            if our_name in result.columns:
+                if comm_name not in result.columns:
+                    result[comm_name] = result[our_name]
+                else:
+                    result[comm_name] = result[comm_name].fillna(result[our_name])
 
         # 只保留目标日期的数据
         result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")
@@ -1290,7 +1352,7 @@ class FactorComputer:
 
         # Orthogonalize z^3 against z: residual = z^3 - (alpha + beta * z)
         X = np.column_stack([np.ones(len(z)), z.values])
-        coeff, _, _, _ = lstsq(X, z3.values)
+        coeff, _, _, _ = np.linalg.lstsq(X, z3.values, rcond=None)
         resid = z3.values - X @ coeff
 
         # Build result DataFrame

@@ -20,9 +20,9 @@ dates = [r[0] for r in con.execute("SELECT DISTINCT date::VARCHAR FROM 'data_cac
 con.close()
 print(f"Dates to process: {len(dates)}")
 
-# Get symbols (use all available)
-from analysis_v2.factor_compute.runner import _get_symbols_with_data
-syms = [s["symbol"] for s in _get_symbols_with_data("data_cache/market_data", min_days=60)]
+# Get symbols (use commercial subset ~900)
+from analysis_v2.factor_compute.runner import get_commercial_symbols
+syms = get_commercial_symbols()
 print(f"Symbols: {len(syms)}")
 
 batch_factor_list = list(_BATCH_COMPUTABLE_FACTORS)

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .manager import StoreManager
 from .parquet import PartitionManager, AtomicWriter
 from .duckdb import DuckDBEngine

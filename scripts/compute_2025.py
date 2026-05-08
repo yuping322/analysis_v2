@@ -4,7 +4,7 @@ logging.basicConfig(level=logging.WARNING)
 logging.getLogger('duckdb').setLevel(logging.ERROR)
 
 from analysis_v2.factor_compute.data import init_data_source
-from analysis_v2.factor_compute.runner import compute_factors
+from analysis_v2.factor_compute.runner import compute_factors, get_commercial_symbols
 from analysis_v2.factor_compute.config import ALL_FACTORS
 FACTORS = [f for f in ALL_FACTORS if not f.startswith('alpha')]
 print(f'Skip alpha101/191: {len(ALL_FACTORS)} -> {len(FACTORS)} factors')
@@ -18,12 +18,7 @@ dates = [r[0] for r in c1.execute(
 ).fetchall()]
 c1.close()
 
-c2 = duckdb.connect()
-symbols = [r[0] for r in c2.execute(
-    "SELECT DISTINCT symbol FROM 'data_cache/market_data/daily/stock_daily/**/*.parquet' "
-    "WHERE date >= '2025-01-01' GROUP BY symbol ORDER BY symbol LIMIT 500"
-).fetchall()]
-c2.close()
+symbols = get_commercial_symbols()
 
 print(f'Dates: {len(dates)}, Symbols: {len(symbols)}, Factors: {len(ALL_FACTORS)}', flush=True)
 t_start = time.time()

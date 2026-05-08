@@ -1,4 +1,6 @@
 """统一表达式求值器 — 支持 Python 语法和 MyLanguage 语法两种前端。"""
+from __future__ import annotations
+
 
 import ast
 import logging

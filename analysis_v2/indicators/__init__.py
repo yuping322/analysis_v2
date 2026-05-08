@@ -8,6 +8,8 @@
 
 所有指标函数都是纯函数，给定相同输入必定返回相同输出。
 """
+from __future__ import annotations
+
 
 from .indicators import (
     ma,

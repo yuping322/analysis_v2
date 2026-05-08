@@ -18,6 +18,8 @@ Qlib Alpha158/360 因子注册
     factor = create_qlib_factor("RSI10", factor_set="Alpha158")
     result = factor.compute("000001.XSHE")
 """
+from __future__ import annotations
+
 
 from typing import List, Optional
 import pandas as pd

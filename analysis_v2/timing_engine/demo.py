@@ -17,6 +17,8 @@ Demo flow:
     5. RealtimeSignalRunner bridges to signal detection
     6. Print statistics
 """
+from __future__ import annotations
+
 
 import logging
 import time

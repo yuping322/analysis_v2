@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 """
 轻量级因子验证 - 不执行实际计算，只分析代码结构

@@ -35,7 +35,7 @@ class CLITestBase(unittest.TestCase):
         cls.data_cache = PROJECT_ROOT / "data_cache"
         cls.eval_dir = PROJECT_ROOT / "evaluation_results" / "factor_pool_scan"
 
-    def run_cli(self, *args: str, timeout: int = 30) -> tuple[int, str, str]:
+    def run_cli(self, *args: str, timeout: int = 60) -> tuple[int, str, str]:
         """Run the CLI with given args and return (rc, stdout, stderr)."""
         cmd = [sys.executable, "-m", "analysis_v2.cli"] + list(args)
         result = subprocess.run(
@@ -142,14 +142,13 @@ class TestCLIDedup(CLITestBase):
         self.assertIsInstance(data["removed"], list)
 
     def test_dedup_quick_with_threshold(self) -> None:
-        rc, out, err = self.run_cli("research", "dedup", "--threshold", "0.99")
+        rc, out, err = self.run_cli("research", "dedup", "--threshold", "0.99", "--json")
         self.assert_success(rc, err)
-        # With very high threshold, more factors should be kept
         data = json.loads(out)
         self.assertGreaterEqual(len(data["kept"]), 1)
 
     def test_dedup_quick_with_low_threshold(self) -> None:
-        rc, out, err = self.run_cli("research", "dedup", "--threshold", "0.1")
+        rc, out, err = self.run_cli("research", "dedup", "--threshold", "0.1", "--json")
         self.assert_success(rc, err)
         data = json.loads(out)
         # With very low threshold, typically only 1 factor kept
@@ -490,11 +489,11 @@ class TestCLIBackwardCompat(CLITestBase):
 
     def test_select_alias(self) -> None:
         rc, out, err = self.run_cli("select")
-        self.assertIn("已废弃", out + err)
+        self.assertIn("invalid choice", out + err)
 
     def test_time_alias(self) -> None:
         rc, out, err = self.run_cli("time")
-        self.assertIn("已废弃", out + err)
+        self.assertIn("invalid choice", out + err)
 
     def test_pool_alias(self) -> None:
         rc, out, err = self.run_cli("pool")

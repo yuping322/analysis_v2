@@ -3,6 +3,8 @@
 
 CMF、Force Index、VWMA、OBV斜率等量价结合因子
 """
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 import numpy as np

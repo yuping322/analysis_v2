@@ -14,6 +14,8 @@
         --date-end 2024-12-31 \
         --out output/research/ml_vs_rule_2024.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

@@ -340,21 +340,28 @@ def load_panels(cache_dir, start, end):
     logger.info(f"Loading {len(sdirs)} stock_daily dirs...")
     dfs = []
     for d in sdirs:
-        f = os.path.join(d, "data_0.parquet")
-        if os.path.exists(f):
-            date_str = d.split("date=")[1]
-            df = pd.read_parquet(f, columns=["symbol", "open", "high", "low", "close", "volume", "amount"])
-            df["date"] = date_str
-            dfs.append(df)
-    ohlcv = pd.concat(dfs, ignore_index=True)
+        for fname in ("data_0.parquet", "data.parquet"):
+            f = os.path.join(d, fname)
+            if os.path.exists(f):
+                date_str = d.split("date=")[1]
+                df = pd.read_parquet(f, columns=["symbol", "open", "high", "low", "close", "volume", "amount"])
+                df["date"] = date_str
+                dfs.append(df)
+                break
+    ohlcv = pd.concat(dfs, ignore_index=True) if dfs else None
 
     vdirs = sorted(glob.glob(str(base / "stock_valuation" / f"date=[{start[0]}]*")))
     vdirs = [d for d in vdirs if start <= d.split("date=")[1] <= end]
     vdfs = []
     for d in vdirs:
-        df = pd.read_parquet(os.path.join(d, "data.parquet"), columns=["symbol", "pe_ratio", "market_cap"])
-        df["date"] = d.split("date=")[1]
-        vdfs.append(df)
+        date_str = d.split("date=")[1]
+        for fname in ("data.parquet", "part_0000.parquet", "part_0001.parquet", "part_0002.parquet", "part_0003.parquet", "part_0004.parquet"):
+            fpath = os.path.join(d, fname)
+            if os.path.exists(fpath):
+                df = pd.read_parquet(fpath, columns=["symbol", "pe_ratio", "market_cap"])
+                df["date"] = date_str
+                vdfs.append(df)
+                break
     val = pd.concat(vdfs, ignore_index=True) if vdfs else None
 
     def pivot(df, col):

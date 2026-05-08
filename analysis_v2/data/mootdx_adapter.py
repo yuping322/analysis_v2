@@ -14,6 +14,8 @@
 
 mootdx 文档: https://github.com/mootdx/mootdx
 """
+from __future__ import annotations
+
 
 import logging
 import threading

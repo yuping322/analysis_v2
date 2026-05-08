@@ -10,41 +10,37 @@ for v in ["http_proxy","https_proxy","HTTP_PROXY","HTTPS_PROXY"]:
     os.environ.pop(v, None)
 
 import pandas as pd
-import akshare as ak
-ak.stock_profit_sheet_by_report_em(symbol='SH600000')
 
+from analysis_v2.data.router import AutoDataSource
 from analysis_v2.data_fetch.fetcher import DataFetcher
 from analysis_v2.data_fetch.normalizers import DataNormalizer
 from analysis_v2.data_fetch.schemas import get_table_schema
+from analysis_v2.core.store.manager import StoreManager
+from analysis_v2.data_fetch.schemas import TABLES
 
 BASE = Path(__file__).resolve().parents[2]
+manager = StoreManager(str(BASE / "data_cache/market_data"), table_registry=TABLES)
+
+df_income = manager.read("financial_income")
+ds = AutoDataSource()
 fetcher = DataFetcher()
 normalizer = DataNormalizer()
-
-df_income = pd.read_parquet(str(BASE / "data_cache/market_data/quarterly/financial_income/data.parquet"))
 income_symbols = sorted(df_income["symbol"].dropna().unique().tolist())
 logger.info(f"Income has {len(income_symbols)} symbols")
 
-def em_symbol(sym):
-    c = sym.split(".")[0]
-    return f"SH{c}" if c.startswith("6") else f"SZ{c}"
-
 _inner_pool = ThreadPoolExecutor(max_workers=4)
 
-def call_akshare(func, symbol, timeout=150):
-    future = _inner_pool.submit(func, symbol=symbol)
+def call_with_timeout(func, symbol, timeout=150, **kwargs):
+    future = _inner_pool.submit(func, symbol, **kwargs)
     try:
         return future.result(timeout=timeout)
     except TimeoutError:
         future.cancel()
         raise
-    except Exception:
-        raise
 
 def fetch_one(sym, table_type):
     try:
-        em_sym = em_symbol(sym)
-        df = call_akshare(API_FUNCS[table_type], em_sym)
+        df = call_with_timeout(ds.get_financial, sym, table=table_type, period="quarterly")
         if df is not None and not df.empty:
             table_name = f"financial_{table_type}"
             norm_df = normalizer.normalize(table_name, df, {"symbol": sym})
@@ -53,11 +49,6 @@ def fetch_one(sym, table_type):
     except Exception as e:
         pass
     return None
-
-API_FUNCS = {
-    "balance": ak.stock_balance_sheet_by_report_em,
-    "cashflow": ak.stock_cash_flow_sheet_by_report_em,
-}
 
 for table_type in ["balance", "cashflow"]:
     table_name = f"financial_{table_type}"

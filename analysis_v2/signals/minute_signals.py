@@ -3,6 +3,8 @@
 Duplicate-pattern signal classes that mirror existing daily signal logic
 but use get_stock_minute() instead of get_stock_daily().
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import numpy as np

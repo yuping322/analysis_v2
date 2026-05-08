@@ -1,4 +1,6 @@
 """Evaluation CLI module — evaluate, discover, load, report."""
+from __future__ import annotations
+
 from analysis_v2.evaluation.cli.cmd_evaluate import cmd_evaluate
 from analysis_v2.evaluation.cli.config import EvaluationConfig
 from analysis_v2.evaluation.cli.discovery import FactorDiscovery

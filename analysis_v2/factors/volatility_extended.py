@@ -3,6 +3,8 @@
 
 Parkinson、Garman-Klass 等高效波动率估计
 """
+from __future__ import annotations
+
 from typing import Optional
 
 import numpy as np

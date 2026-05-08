@@ -1,4 +1,6 @@
 """统一表达式函数实现 — 所有表达式引擎共享的单一函数库。"""
+from __future__ import annotations
+
 
 from typing import Any, Tuple, Union
 

@@ -9,6 +9,8 @@ GS-Quant 风格因子计算函数
 2. 返回计算结果，不负责数据存储
 3. 依赖 scipy, statsmodels（可选依赖）
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import logging

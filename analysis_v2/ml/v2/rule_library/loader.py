@@ -9,6 +9,8 @@ YAML → 数据结构。
 
 StrategyDict 与 SearchSpace 的字段名与 schema 保持一致。
 """
+from __future__ import annotations
+
 
 from pathlib import Path
 from typing import Dict, List, Optional, Union

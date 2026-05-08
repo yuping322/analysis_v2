@@ -22,6 +22,8 @@
         end_date="2024-06-30",
     )
 """
+from __future__ import annotations
+
 
 import logging
 from typing import Optional

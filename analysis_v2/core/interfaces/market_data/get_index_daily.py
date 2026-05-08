@@ -1,4 +1,6 @@
 """get_index_daily interface."""
+from __future__ import annotations
+
 
 from typing import Any, Optional
 

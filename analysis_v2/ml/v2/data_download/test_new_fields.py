@@ -2,6 +2,8 @@
 测试新增字段的脚本
 验证 download_factors_with_price.py 修改后的功能
 """
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

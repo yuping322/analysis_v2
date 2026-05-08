@@ -59,18 +59,8 @@ def get_dates_with_data(year: int) -> list:
 
 
 def get_all_symbols() -> list:
-    import duckdb
-    base = str(Path(PROJECT) / "data_cache" / "market_data" / "daily" / "stock_daily")
-    con = duckdb.connect()
-    rows = con.execute(f"""
-        SELECT DISTINCT symbol
-        FROM '{base}/**/*.parquet'
-        GROUP BY symbol
-        HAVING COUNT(DISTINCT date) >= 250
-        ORDER BY symbol
-    """).fetchall()
-    con.close()
-    return [r[0] for r in rows]
+    from analysis_v2.factor_compute.runner import get_commercial_symbols
+    return get_commercial_symbols()
 
 
 def worker_year(worker_id: int, year: int, dates: list, symbols: list):

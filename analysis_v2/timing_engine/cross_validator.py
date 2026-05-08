@@ -1,4 +1,6 @@
 """CrossValidator - 共振信号检测 for real-time market timing engine."""
+from __future__ import annotations
+
 
 from typing import Dict, List, Optional, Tuple
 import logging

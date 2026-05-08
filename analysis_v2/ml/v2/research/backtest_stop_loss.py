@@ -15,6 +15,8 @@
         --data data_cache/ml_data/factors_weekly \
         --out output/research/stop_loss_backtest.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

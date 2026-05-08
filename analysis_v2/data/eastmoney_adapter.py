@@ -3,6 +3,8 @@
 通过 AKShare 库调用东方财富（EastMoney）数据源的 API，
 侧重：龙虎榜、涨跌停、资金流、北向深度、概念板块、可转债等。
 """
+from __future__ import annotations
+
 
 import json
 import logging
@@ -111,6 +113,8 @@ class EastMoneyDataSource(AbstractDataSource):
 
     通过 AKShare 调用东方财富 API，侧重交易事件、板块概念、资金流等。
     """
+
+    _szse_unavailable = False
 
     def __init__(self):
         self._available = True
@@ -1073,40 +1077,50 @@ class EastMoneyDataSource(AbstractDataSource):
         API: https://datacenter-web.eastmoney.com/api/data/v1/get
         """
         self._require_available()
+        if not symbol.startswith('6') and EastMoneyDataSource._szse_unavailable:
+            return pd.DataFrame()
         try:
             ak_symbol = self._normalize_symbol(symbol)
             is_sh = ak_symbol.startswith("6")
-            if start_date and end_date:
-                all_dates = self.get_trading_calendar(start_date=start_date, end_date=end_date)
-            elif start_date:
-                end_approx = pd.Timestamp(start_date) + pd.Timedelta(days=90)
-                all_dates = self.get_trading_calendar(start_date=start_date, end_date=end_approx.strftime("%Y%m%d"))
-            elif end_date:
-                start_approx = pd.Timestamp(end_date) - pd.Timedelta(days=90)
-                all_dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_date)
+
+            fmt_start = self._normalize_date(start_date) if start_date else None
+            fmt_end = self._normalize_date(end_date) if end_date else None
+
+            if is_sh:
+                df = ak.stock_margin_sse(start_date=fmt_start or "20000101", end_date=fmt_end or "20991231")
             else:
-                end_approx = pd.Timestamp.today()
-                start_approx = end_approx - pd.Timedelta(days=365)
-                all_dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_approx.strftime("%Y%m%d"))
-            if all_dates.empty:
-                return pd.DataFrame()
-            all_data = []
-            for d in all_dates:
-                date_str = d.strftime("%Y%m%d")
-                try:
-                    if is_sh:
-                        df = ak.stock_margin_sse(start_date=date_str, end_date=date_str)
-                    else:
+                if start_date and end_date:
+                    all_dates = self.get_trading_calendar(start_date=start_date, end_date=end_date)
+                elif start_date:
+                    end_approx = pd.Timestamp(start_date) + pd.Timedelta(days=90)
+                    all_dates = self.get_trading_calendar(start_date=start_date, end_date=end_approx.strftime("%Y%m%d"))
+                elif end_date:
+                    start_approx = pd.Timestamp(end_date) - pd.Timedelta(days=90)
+                    all_dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_date)
+                else:
+                    end_approx = pd.Timestamp.today()
+                    start_approx = end_approx - pd.Timedelta(days=365)
+                    all_dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_approx.strftime("%Y%m%d"))
+                if all_dates.empty:
+                    return pd.DataFrame()
+                all_data = []
+                for d in all_dates:
+                    date_str = d.strftime("%Y%m%d")
+                    if EastMoneyDataSource._szse_unavailable:
+                        break
+                    try:
                         df = ak.stock_margin_szse(date=date_str)
-                    if df is not None and not df.empty:
-                        all_data.append(df)
-                except Exception as e:
-                    logger.debug("get_margin_trading: margin data fetch failed for %s: %s", date_str, e)
-                    continue
-                time.sleep(0.1)
-            if not all_data:
-                return pd.DataFrame()
-            df = pd.concat(all_data, ignore_index=True)
+                        if df is not None and not df.empty:
+                            all_data.append(df)
+                    except Exception as e:
+                        EastMoneyDataSource._szse_unavailable = True
+                        logger.debug("get_margin_trading: szse fetch failed for %s: %s", date_str, e)
+                        continue
+                    time.sleep(0.1)
+                if not all_data:
+                    return pd.DataFrame()
+                df = pd.concat(all_data, ignore_index=True)
+
             col_map = {"信用交易日期": "date", "日期": "date", "融资余额": "margin_balance", "融资买入额": "margin_buy", "融资偿还额": "margin_repay", "融券余量": "short_balance", "融券卖出量": "short_sell"}
             df = self._normalize_df_columns(df, col_map)
             if "date" in df.columns:
@@ -1131,6 +1145,9 @@ class EastMoneyDataSource(AbstractDataSource):
         东方财富页面: https://data.eastmoney.com/stock/tradedetail.html
         API: https://datacenter-web.eastmoney.com/api/data/v1/get
         """
+        if date is None:
+            logger.warning("get_dragon_tiger_list called with None date, returning empty")
+            return pd.DataFrame()
 
         self._require_available()
         try:
@@ -1146,23 +1163,50 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        """龙虎榜统计
+        """龙虎榜经纪商明细
 
         东方财富页面: https://data.eastmoney.com/stock/tradedetail.html
-        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        API: stock_lhb_stock_detail_em — 按标的+日期返回经纪商买卖明细
         """
 
         self._require_available()
         try:
-            df = ak.stock_lhb_stock_statistic_em(symbol="近三月")
-            if df is None or df.empty:
+            if symbol is None:
                 return pd.DataFrame()
-            ak_symbol = self._normalize_symbol(symbol)
-            if "代码" in df.columns:
-                df = df[df["代码"] == ak_symbol]
-            elif "CODE" in df.columns:
-                df = df[df["CODE"] == ak_symbol]
-            return df
+            symbol_code = self._normalize_symbol(symbol)
+            if start_date and end_date:
+                dates = self.get_trading_calendar(start_date=start_date, end_date=end_date)
+            else:
+                end_approx = pd.Timestamp.today()
+                start_approx = end_approx - pd.Timedelta(days=365)
+                dates = self.get_trading_calendar(start_date=start_approx.strftime("%Y%m%d"), end_date=end_approx.strftime("%Y%m%d"))
+            if dates.empty:
+                return pd.DataFrame()
+            all_data = []
+            for d in dates:
+                date_str = d.strftime("%Y%m%d")
+                try:
+                    df_buy = ak.stock_lhb_stock_detail_em(symbol=symbol_code, date=date_str, flag="买入")
+                    if df_buy is not None and not df_buy.empty:
+                        df_buy["type"] = "买入"
+                        df_buy["date"] = pd.to_datetime(date_str)
+                        all_data.append(df_buy)
+                    df_sell = ak.stock_lhb_stock_detail_em(symbol=symbol_code, date=date_str, flag="卖出")
+                    if df_sell is not None and not df_sell.empty:
+                        df_sell["type"] = "卖出"
+                        df_sell["date"] = pd.to_datetime(date_str)
+                        all_data.append(df_sell)
+                except Exception as e:
+                    logger.debug("get_dragon_tiger_summary: failed for %s %s: %s", symbol_code, date_str, e)
+                    continue
+                time.sleep(0.1)
+            if not all_data:
+                return pd.DataFrame()
+            result = pd.concat(all_data, ignore_index=True)
+            col_map = {"营业部名称": "broker", "买入金额": "buy_amount", "卖出金额": "sell_amount", "净买入金额": "net_amount"}
+            result = self._normalize_df_columns(result, col_map)
+            result = self._to_numeric_cols(result, ["buy_amount", "sell_amount", "net_amount"])
+            return result
         except Exception as e:
             _log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
             return pd.DataFrame()
@@ -1510,7 +1554,8 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            date_str = self._normalize_date(start_date) if start_date else "20240101"
+            from ..core.config import DEFAULT_EARLIEST_DATE_YMD
+            date_str = self._normalize_date(start_date) if start_date else DEFAULT_EARLIEST_DATE_YMD
             df = ak.stock_jgdy_tj_em(date=date_str)
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -1761,7 +1806,8 @@ class EastMoneyDataSource(AbstractDataSource):
 
         self._require_available()
         try:
-            df = ak.fund_portfolio_hold_em(symbol=fund_code, date="2024")
+            from ..core.config import DEFAULT_FUND_PORTFOLIO_YEAR
+            df = ak.fund_portfolio_hold_em(symbol=fund_code, date=DEFAULT_FUND_PORTFOLIO_YEAR)
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {"季度": "quarter", "股票代码": "symbol", "股票名称": "name", "持仓占比": "hold_ratio", "持仓股数": "hold_shares", "持仓市值": "hold_amount"}
@@ -2002,19 +2048,51 @@ class EastMoneyDataSource(AbstractDataSource):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_gdfx_top_10_em(symbol=ak_symbol)
-            if df is None or df.empty:
+            # akshare stock_gdfx_top_10_em is broken (KeyError 'sdgd'),
+            # call API directly
+            cols = ",".join([
+                "SECURITY_CODE", "END_DATE", "HOLDER_NAME", "HOLD_NUM",
+                "HOLD_NUM_RATIO", "HOLDER_MARKET_CAP", "SHARES_TYPE",
+                "HOLDER_RANK", "HOLD_NUM_CHANGE",
+            ])
+            params = {
+                "sortColumns": "HOLDER_RANK",
+                "sortTypes": "1",
+                "pageSize": 500,
+                "pageNumber": 1,
+                "reportName": "RPT_F10_EH_HOLDERS",
+                "columns": cols,
+                "source": "WEB", "client": "WEB",
+                "filter": f'(SECURITY_CODE="{ak_symbol}")',
+            }
+            r = requests.get(
+                "https://datacenter-web.eastmoney.com/api/data/v1/get",
+                params=params, timeout=15,
+            )
+            data = r.json()
+            if not data.get("success") or not data.get("result", {}).get("data"):
                 return pd.DataFrame()
-            col_map = {"截止日期": "date", "股东名称": "shareholder_name", "持股数量": "hold_shares", "持股比例": "hold_ratio", "持股市值": "hold_amount", "股东类型": "shareholder_type"}
+            rows = data["result"]["data"]
+            df = pd.DataFrame(rows)
+            if df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "END_DATE": "report_date", "HOLDER_NAME": "shareholder_name",
+                "HOLD_NUM": "holding_shares", "HOLD_NUM_RATIO": "holding_ratio",
+                "HOLDER_MARKET_CAP": "hold_amount",
+                "SHARES_TYPE": "shareholder_type",
+                "HOLDER_RANK": "rank",
+                "HOLD_NUM_CHANGE": "change",
+            }
             df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"])
+            if "report_date" in df.columns:
+                df["report_date"] = pd.to_datetime(df["report_date"])
             if start_date:
-                df = df[df["date"] >= pd.Timestamp(start_date)]
+                df = df[df["report_date"] >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df["date"] <= pd.Timestamp(end_date)]
-            df = self._to_numeric_cols(df, ["hold_shares", "hold_ratio", "hold_amount"])
-            return df.sort_values(by="date", ascending=False)
+                df = df[df["report_date"] <= pd.Timestamp(end_date)]
+            df = self._to_numeric_cols(df, ["holding_shares", "holding_ratio", "hold_amount"])
+            return df.sort_values(by="report_date", ascending=False)
         except Exception as e:
             _log_api_error(f"get_top_shareholders for {symbol}", e)
             return pd.DataFrame()

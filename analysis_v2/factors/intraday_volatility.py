@@ -2,6 +2,8 @@
 日内波动率相关因子
 包括已实现方差、双幂变差、跳跃指标、跳跃占比、分位数波动率和间歇性指标。
 """
+from __future__ import annotations
+
 
 from typing import Optional
 

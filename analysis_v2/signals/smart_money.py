@@ -9,6 +9,8 @@
 - 机构持仓信号
 - 股东增减持信号
 """
+from __future__ import annotations
+
 
 from typing import Optional
 from datetime import datetime, timedelta

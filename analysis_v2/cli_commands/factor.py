@@ -1,4 +1,6 @@
 """Factor domain — factor computation, evaluation, expression, validation, stability."""
+from __future__ import annotations
+
 
 import argparse
 import json
@@ -154,6 +156,9 @@ def _cmd_api(args: argparse.Namespace) -> int:
 
 
 def _cmd_series(args: argparse.Namespace) -> int:
+    if hasattr(args, 'timeout') and args.timeout:
+        from analysis_v2.data.router import set_default_timeout
+        set_default_timeout(float(args.timeout))
     result = read_single_factor(args.name, args.symbol, args.end, args.count)
     if args.json: print(_to_json(result))
     else: _to_human(result, f"Series: {args.name} @ {args.symbol}")
@@ -164,7 +169,7 @@ def _cmd_series(args: argparse.Namespace) -> int:
 
 def _cmd_compute(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.factor_compute.runner import compute_factors, _get_symbols_with_data, _generate_date_range
+        from analysis_v2.factor_compute.runner import compute_factors, get_commercial_symbols, _generate_date_range
         from analysis_v2.factor_compute.data import init_data_source
         from analysis_v2.core.config import CACHE_DIR
 
@@ -172,8 +177,7 @@ def _cmd_compute(args: argparse.Namespace) -> int:
         init_data_source(data_dir)
         if args.symbols: symbols = [s.strip() for s in args.symbols.split(",")]
         else:
-            available = _get_symbols_with_data(data_dir, min_days=args.min_days or 60)
-            symbols = [s["symbol"] for s in available] if available else []
+            symbols = get_commercial_symbols()
         if not symbols: logger.error("No symbols"); return 1
 
         if args.date:
@@ -214,11 +218,24 @@ def _cmd_expr(args: argparse.Namespace) -> int:
     if args.action == "compile":
         if not args.formula: print("Error: formula required"); return 1
         valid, errors, _ = validate_formula(args.formula)
-        if not valid: print(f"Errors: {errors}"); return 1
+        if not valid:
+            print(f"Errors: {errors}"); return 1
         ast = compile_formula(args.formula)
         print(f"OK: {ast}"); return 0
     elif args.action == "compute":
         if not args.formula or not args.symbol: print("Error: --formula and --symbol required"); return 1
+        import re
+        lower_formula = args.formula.lower()
+        simple_match = re.match(r'^([a-z]+)_(\d+)$', lower_formula)
+        if simple_match:
+            func_name = simple_match.group(1).upper()
+            window = simple_match.group(2)
+            if func_name in {"MA", "SMA", "EMA", "STD"}:
+                print(f"Hint: '{args.formula}' is a factor name. To use it as an expression, try:")
+                print(f"  --formula '{func_name}(CLOSE, {window})'")
+                print(f"  Or use it directly: analysis-v2 factor series --name {args.formula} --symbol {args.symbol}")
+                return 1
+
         from analysis_v2.data import _ensure_initialized, get_stock_daily
         _ensure_initialized()
         ohlcv = get_stock_daily(args.symbol, end_date=args.end, count=args.count)
@@ -283,6 +300,52 @@ def _cmd_stability(args: argparse.Namespace) -> int:
         logger.error("IC stability analysis failed: %s", e)
         print(f"Error: {e}")
         return 1
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    """商业数据对比流水线"""
+    try:
+        from analysis_v2.factor_compute.commercial_compare import run_compute_and_compare
+    except ImportError as e:
+        print(f"Error: commercial_compare module not available: {e}")
+        return 1
+
+    dates = []
+    for d in args.dates:
+        if '..' in d:
+            import datetime
+            parts = d.split('..')
+            start = datetime.date.fromisoformat(parts[0])
+            end = datetime.date.fromisoformat(parts[1])
+            step = datetime.timedelta(days=1)
+            cur = start
+            while cur <= end:
+                dates.append(cur.isoformat())
+                cur += step
+        else:
+            dates.append(d)
+
+    combined_metrics = []
+    for date in dates:
+        result = run_compute_and_compare(
+            date=date,
+            lookback_start=args.lookback,
+            symbols_per_batch=args.batch_size,
+            n_workers=args.workers,
+            save=not args.no_save,
+            compare=not args.no_compare,
+        )
+        combined_metrics.append(result['metrics'])
+
+    if len(dates) > 1:
+        print(f'\n{"="*90}')
+        print(f'Multi-date summary ({len(dates)} dates):')
+        print(f'{"="*90}')
+        for m in combined_metrics:
+            print(f'  {m["date"]}: {m["symbols"]} symbols, {m["elapsed_s"]}s, {m["result_rows"]} rows × {m["result_cols"]} cols')
+        import pandas as pd
+        pd.DataFrame(combined_metrics).to_csv(f'compare_metrics_{dates[0]}_{dates[-1]}.csv', index=False)
+    return 0
 
 
 # ═══ Register ═══════════════════════════════════════════════
@@ -358,6 +421,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.add_argument("--symbol", type=str, required=True)
     ps.add_argument("--end", type=str)
     ps.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    ps.add_argument("--timeout", type=float, help="数据源调用超时(秒)")
     ps.set_defaults(handler=_cmd_series)
 
     # ── compute ──
@@ -405,3 +469,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── stability (P2) ──
     pstb = sub.add_parser("stability", help="多年滚动IC_IR稳定性分析")
     pstb.set_defaults(handler=_cmd_stability)
+
+    # ── compare ──
+    pco = sub.add_parser("compare", help="分批并发算因子 + 与商业数据对比")
+    pco.add_argument("dates", type=str, nargs="+", help="日期(s) 如 2026-03-04 或 2026-03-01..2026-03-07")
+    pco.add_argument("--lookback", default="2025-06-01", help="回看起始日期")
+    pco.add_argument("--batch-size", type=int, default=400, help="每批股票数")
+    pco.add_argument("--workers", type=int, default=6, help="并发进程数")
+    pco.add_argument("--no-save", action="store_true", help="不保存因子结果")
+    pco.add_argument("--no-compare", action="store_true", help="不与商业数据对比")
+    pco.set_defaults(handler=_cmd_compare)

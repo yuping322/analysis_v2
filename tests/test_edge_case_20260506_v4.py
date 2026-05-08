@@ -261,7 +261,7 @@ class TestTimeBoundaries:
                 assert len(result) == 100
                 # On suspension days, return should be 0 or NaN
                 suspension_returns = result.iloc[30:41].dropna()
-                if len(suspension_returns) &gt; 0:
+                if len(suspension_returns) > 0:
                     assert np.allclose(suspension_returns, 0, atol=1e-6)
             except Exception as e:
                 assert isinstance(e, (ValueError, FloatingPointError))

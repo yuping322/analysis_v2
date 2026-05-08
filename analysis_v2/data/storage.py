@@ -169,19 +169,42 @@ class StorageDataSource(AbstractDataSource):
         if not date_parts:
             return pd.DataFrame()
 
-        def _one(sym):
+        def _read_partition_frames(part_dir: str, dt: str, sym: str):
+            parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
+            if not parq:
+                return []
+            # Prefer data.parquet first, then data_*.parquet
+            data_parquet = os.path.join(part_dir, "data.parquet")
+            if data_parquet in parq:
+                parq.sort(key=lambda p: (os.path.basename(p) != "data.parquet", p))
+            required_cols = [sym_col, "date", "open", "high", "low", "close", "volume", "amount", "adjust"]
             norm = _norm_symbol(sym)
-            frames = []
-            for dt in date_parts:
-                part_dir = os.path.join(base, f"date={dt}")
-                parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
-                if not parq:
-                    continue
-                seg = pd.read_parquet(parq[0], columns=[sym_col, "date", "open", "high", "low", "close", "volume", "amount"])
+            segs = []
+            for pf in parq:
+                try:
+                    seg = pd.read_parquet(pf, columns=required_cols)
+                except (ValueError, KeyError, Exception):
+                    try:
+                        seg = pd.read_parquet(pf)
+                    except Exception:
+                        continue
+                    if "date" not in seg.columns:
+                        seg["date"] = pd.to_datetime(dt)
                 m = seg[sym_col] == norm
                 if not m.any():
                     continue
-                frames.append(seg[m])
+                if "adjust" in seg.columns:
+                    m = m & (seg["adjust"] == adjust)
+                    if not m.any():
+                        continue
+                segs.append(seg[m])
+            return segs
+
+        def _one(sym):
+            frames = []
+            for dt in date_parts:
+                part_dir = os.path.join(base, f"date={dt}")
+                frames.extend(_read_partition_frames(part_dir, dt, sym))
             if not frames:
                 return pd.DataFrame()
             df = pd.concat(frames, ignore_index=True)
@@ -248,6 +271,9 @@ class StorageDataSource(AbstractDataSource):
         if period != "ttm":
             where["report_type"] = period
         df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
+        if df.empty and period != "ttm":
+            del where["report_type"]
+            df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
         return _set_date_index(df, "report_date")
 
     def get_finance_indicators(

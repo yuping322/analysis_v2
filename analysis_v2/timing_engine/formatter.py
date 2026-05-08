@@ -1,4 +1,6 @@
 """OutputFormatter - 输出格式化 for real-time market timing engine."""
+from __future__ import annotations
+
 
 from typing import Dict, List, Optional, Any, Tuple
 import json

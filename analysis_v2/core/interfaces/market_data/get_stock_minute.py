@@ -1,4 +1,6 @@
 """get_stock_minute interface."""
+from __future__ import annotations
+
 
 import re
 from typing import Any, Dict

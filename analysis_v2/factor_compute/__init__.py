@@ -1,4 +1,6 @@
 """离线因子计算模块"""
+from __future__ import annotations
+
 from .runner import compute_factors, main
 from .computer import FactorComputer, FactorResult
 from .data import init_data_source

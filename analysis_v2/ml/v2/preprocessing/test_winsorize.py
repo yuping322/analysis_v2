@@ -10,6 +10,8 @@ Unit tests for winsorize_cross_section()
   - MAD=0（所有值相同）时不做截断
   - 不使用全局 clip（通过验证不同日期边界不同来确认）
 """
+from __future__ import annotations
+
 
 import numpy as np
 import pandas as pd

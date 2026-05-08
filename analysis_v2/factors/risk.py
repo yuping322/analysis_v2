@@ -11,6 +11,8 @@ Main functions:
 - factor_risk_analysis: Factor risk decomposition
 - compute_style_factor_returns_real: Fama-MacBeth cross-sectional regression
 """
+from __future__ import annotations
+
 
 import logging
 from typing import Dict, List, Literal, Optional, Union
@@ -65,6 +67,13 @@ def get_factor_cov(
     factor_returns = factor_returns.dropna()
 
     if len(factor_returns) < 2:
+        if factor_returns.shape[1] > 0:
+            n = factor_returns.shape[1]
+            return pd.DataFrame(
+                np.full((n, n), np.nan),
+                index=factor_returns.columns,
+                columns=factor_returns.columns,
+            )
         return pd.DataFrame()
 
     if method == "sample":

@@ -9,6 +9,8 @@
 - 破净占比
 - 创新高/新低比例
 """
+from __future__ import annotations
+
 
 from typing import Optional, Dict
 from datetime import datetime

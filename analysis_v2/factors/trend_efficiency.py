@@ -3,6 +3,8 @@
 
 效率比率、KAMA偏离、均线排列等
 """
+from __future__ import annotations
+
 from typing import Optional
 import logging
 import pandas as pd

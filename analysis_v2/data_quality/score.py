@@ -8,6 +8,8 @@
   4. 一致性 (10%):  连续交易日无跳跃, 涨跌幅正常范围
   5. 可用性 (10%):  源 API 响应成功率
 """
+from __future__ import annotations
+
 
 import time
 from collections import defaultdict
@@ -108,20 +110,37 @@ def score_completeness() -> Dict[str, Any]:
             except Exception:
                 pass
 
-    # Quarterly tables
+    # Quarterly tables (partitioned: quarterly/{table}/report_date=YYYY-MM-DD/data.parquet)
     q_dir = base / "quarterly"
     if q_dir.exists():
-        for f in sorted(q_dir.glob("*.parquet")):
-            table_name = f.stem
-            try:
-                df = pd.read_parquet(f)
-                table_stats[table_name] = {
-                    "type": "quarterly",
-                    "rows": len(df),
-                    "symbols": df["symbol"].nunique() if "symbol" in df.columns else 0,
-                }
-            except Exception:
-                pass
+        for table_dir in sorted(q_dir.iterdir()):
+            if not table_dir.is_dir():
+                continue
+            table_name = table_dir.name
+            date_dirs = sorted(table_dir.glob("report_date=*"))
+            total_dates = len(date_dirs)
+            total_symbols = set()
+            total_rows = 0
+
+            sample_dates = date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
+            for dd in sample_dates:
+                try:
+                    parts = list(dd.glob("*.parquet"))
+                    if not parts:
+                        continue
+                    p = parts[0]
+                    df = pd.read_parquet(p)
+                    total_rows += len(df)
+                    if "symbol" in df.columns:
+                        total_symbols.update(df["symbol"].dropna().unique())
+                except Exception:
+                    pass
+            table_stats[table_name] = {
+                "type": "quarterly",
+                "dates": total_dates,
+                "symbols": len(total_symbols),
+                "rows": total_rows,
+            }
 
     # Score calculation
     # Completeness = how many tables have data
@@ -215,6 +234,23 @@ def score_freshness() -> Dict[str, Any]:
                     pass
             if dates:
                 latest_dates[table_dir.name] = max(dates)
+
+    # Quarterly tables (partitioned by report_date=YYYY-MM-DD)
+    q_dir = base / "quarterly"
+    if q_dir.exists():
+        for table_dir in sorted(q_dir.iterdir()):
+            if not table_dir.is_dir():
+                continue
+            table_name = table_dir.name
+            dates = []
+            for dd in table_dir.glob("report_date=*"):
+                try:
+                    d_str = dd.name.replace("report_date=", "")
+                    dates.append(datetime.strptime(d_str, "%Y-%m-%d").date())
+                except ValueError:
+                    pass
+            if dates:
+                latest_dates[table_name] = max(dates)
 
     if not latest_dates:
         return {"score": 0.0, "weight": 0.20, "error": "无日期数据"}
@@ -474,7 +510,7 @@ def generate_quality_report(
                 elif t == "meta":
                     lines.append(f"| {tname} | meta | {tinfo.get('rows', 0):,} 行, {tinfo.get('cols', 0)} 列 |")
                 elif t == "quarterly":
-                    lines.append(f"| {tname} | quarterly | {tinfo.get('rows', 0):,} 行, {tinfo.get('symbols', 0)} 只股票 |")
+                    lines.append(f"| {tname} | quarterly | {tinfo.get('dates', 0)} 个报告期, {tinfo.get('symbols', 0)} 只股票, {tinfo.get('rows', 0):,} 行 |")
 
         elif key == "accuracy":
             lines.append(f"\n- 验证样本: {r.get('samples', 0)} 只股票")

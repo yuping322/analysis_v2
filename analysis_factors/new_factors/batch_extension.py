@@ -76,6 +76,7 @@ BATCH_ALIAS_MAP = {
     "sharpe_ratio_120": "sharpe_ratio_120",
     # Already-exact matches (same name in both systems)
     "bear_power": "bear_power", "bull_power": "bull_power",
+    "boll_up_ratio": "boll_up", "boll_down_ratio": "boll_down",
     "bbic": "BBIC", "macdc": "MACDC",
     "emac_10": "EMAC10", "emac_12": "EMAC12",
     "emac_20": "EMAC20", "emac_26": "EMAC26",

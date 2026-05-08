@@ -8,15 +8,13 @@ import pandas as pd
 
 DATE = "2024-06-04"
 
-# Load daily data directly  
+# Load daily data directly
 base = "data_cache/market_data/daily/stock_daily"
 all_parts = sorted(glob.glob(f"{base}/date=*"))
 start = (pd.Timestamp(DATE) - pd.Timedelta(days=375)).strftime("%Y-%m-%d")
 
-# Get symbols from the target date
-target_data = pd.read_parquet(f"{base}/date={DATE}/data.parquet")
-target_data = target_data[target_data["adjust"] == "qfq"]
-symbols = sorted(target_data["symbol"].unique())[:50]  # 50 symbols for speed
+from analysis_v2.factor_compute.runner import get_commercial_symbols
+symbols = get_commercial_symbols()
 print(f"Symbols: {len(symbols)}")
 
 # Load historical data

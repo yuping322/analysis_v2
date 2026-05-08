@@ -36,17 +36,8 @@ def worker_dates(dates, worker_id=0):
 
     # Get full symbol list
     base_ds = DataSourceContext.get_data_source()
-    import duckdb
-    con = duckdb.connect()
-    rows = con.execute("""
-        SELECT DISTINCT symbol
-        FROM '/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/daily/stock_daily/**/*.parquet'
-        GROUP BY symbol
-        HAVING COUNT(DISTINCT date) >= 250
-        ORDER BY symbol
-    """).fetchall()
-    con.close()
-    symbols = [r[0] for r in rows]
+    from analysis_v2.factor_compute.runner import get_commercial_symbols
+    symbols = get_commercial_symbols()
     print(f"[Worker {worker_id}] {len(symbols)} symbols, {len(dates)} dates")
 
     for date in dates:

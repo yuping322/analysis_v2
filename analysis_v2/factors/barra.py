@@ -19,7 +19,7 @@ Barra风格因子模块 (CNE5/CNE6)
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, List
 import pandas as pd
 import numpy as np
 
@@ -770,6 +770,47 @@ class LeverageFactor(FactorBase):
             leverage = leverage.tail(count)
 
         return leverage
+
+
+@FactorRegistry.register(
+    "relative_strength", aliases=["relative_strength", "RELATIVE_STRENGTH"],
+)
+class RelativeStrengthFactor(FactorBase):
+    """相对强度：动量因子的截面标准化值"""
+
+    name = "relative_strength"
+    category = "barra"
+    description = "相对强度（动量因子的截面Z-score标准化）"
+
+    def compute_batch(
+        self, symbols: List[str], end_date: Optional[str] = None, **kwargs
+    ) -> pd.DataFrame:
+        momentum_factor = FactorRegistry.get("momentum")
+        if momentum_factor is None:
+            return pd.DataFrame()
+        mom_result = momentum_factor.compute_batch(symbols, end_date=end_date, **kwargs)
+        if mom_result.empty:
+            return pd.DataFrame()
+        last_vals = mom_result.iloc[-1]
+        vals = last_vals.values.astype(float)
+        mask = np.isfinite(vals)
+        if mask.sum() < 5:
+            return pd.DataFrame()
+        mean = np.mean(vals[mask])
+        std = np.std(vals[mask])
+        if std < 1e-10:
+            z_scores = np.zeros_like(vals)
+        else:
+            z_scores = (vals - mean) / std
+        result = pd.DataFrame([dict(zip(last_vals.index[mask], z_scores[mask]))], 
+                              index=[mom_result.index[-1]])
+        return result
+
+    def compute(
+        self, symbol: str, end_date: Optional[str] = None, **kwargs
+    ) -> pd.Series:
+        """回退到单个stock时返回NaN（需要截面数据）"""
+        return pd.Series(dtype=float)
 
 
 __all__ = [

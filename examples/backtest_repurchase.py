@@ -9,9 +9,9 @@ import sys
 from pathlib import Path
 from datetime import timedelta
 
-import akshare as ak
 import numpy as np
 import pandas as pd
+from analysis_v2.data.router import AutoDataSource
 
 ROOT = Path(__file__).parent.parent
 if str(ROOT) not in sys.path:
@@ -37,14 +37,14 @@ def read_repurchase_signals(window_dir: Path) -> dict:
 
 
 def fetch_one_stock(sym: str, start_date: str, end_date: str) -> pd.DataFrame | None:
+    ds = AutoDataSource()
     for attempt in range(5):
         try:
-            df = ak.stock_zh_a_hist(
-                symbol=sym, period="daily",
-                start_date=start_date.replace("-", ""),
-                end_date=end_date.replace("-", ""),
+            df = ds.get_stock_daily(
+                symbol=sym,
+                start_date=start_date,
+                end_date=end_date,
                 adjust="qfq",
-                timeout=15,
             )
             if df is not None and not df.empty:
                 return df

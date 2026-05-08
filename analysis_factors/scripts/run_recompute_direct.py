@@ -11,6 +11,10 @@ import pandas as pd
 DATE = "2024-06-04"
 YEAR = "2024"
 
+from analysis_v2.factor_compute.runner import get_commercial_symbols
+symbols = get_commercial_symbols()
+print(f"Symbols: {len(symbols)}")
+
 # 1. Load daily market data directly
 base = "data_cache/market_data/daily/stock_daily"
 parq = glob.glob(f"{base}/date={DATE}/data.parquet")
@@ -19,12 +23,7 @@ if not parq:
     sys.exit(1)
 
 daily = pd.read_parquet(parq[0])
-print(f"Loaded: {len(daily)} rows")
-
-# 2. Get symbols (use adjust=qfq)
 daily = daily[daily["adjust"] == "qfq"].copy()
-symbols = sorted(daily["symbol"].unique())
-print(f"Symbols: {len(symbols)}")
 
 # 3. Load historical data for lookback
 start = (pd.Timestamp(DATE) - pd.Timedelta(days=400)).strftime("%Y-%m-%d")

@@ -214,7 +214,18 @@ class QualityGate:
         returns_by_period: dict[int, pd.DataFrame] | None = None,
     ) -> ICResult:
         """多维度IC分析（支持多周期）"""
-        common_dates = factor_panel.index.intersection(primary_returns.index)
+        fp_index = factor_panel.index
+        rp_index = primary_returns.index
+
+        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+            if fp_index.tz is not None and rp_index.tz is None:
+                rp_index = rp_index.tz_localize(fp_index.tz)
+            elif fp_index.tz is None and rp_index.tz is not None:
+                fp_index = fp_index.tz_localize(rp_index.tz)
+            elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+                fp_index = fp_index.tz_convert(rp_index.tz)
+
+        common_dates = fp_index.intersection(rp_index)
         common_symbols = factor_panel.columns.intersection(primary_returns.columns)
 
         if len(common_dates) < self.config["min_periods"]:
@@ -275,7 +286,18 @@ class QualityGate:
         returns_panel: pd.DataFrame
     ) -> GroupReturnResult:
         """分组收益分析（含 Q1-Q5、单调性、多空累积，向量化实现）"""
-        common_dates = factor_panel.index.intersection(returns_panel.index)
+        fp_index = factor_panel.index
+        rp_index = returns_panel.index
+
+        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+            if fp_index.tz is not None and rp_index.tz is None:
+                rp_index = rp_index.tz_localize(fp_index.tz)
+            elif fp_index.tz is None and rp_index.tz is not None:
+                fp_index = fp_index.tz_localize(rp_index.tz)
+            elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+                fp_index = fp_index.tz_convert(rp_index.tz)
+
+        common_dates = fp_index.intersection(rp_index)
         common_symbols = factor_panel.columns.intersection(returns_panel.columns)
 
         if len(common_dates) < self.config["min_periods"]:
@@ -292,7 +314,10 @@ class QualityGate:
         if merged.empty:
             return GroupReturnResult(0, 0, 0, 0, 0, 0)
 
-        merged["quantile"] = merged.groupby("date")["factor_value"].transform(
+        if merged.index.names == [None, None]:
+            merged.index = merged.index.set_names(["date", "symbol"])
+
+        merged["quantile"] = merged.groupby(level="date")["factor_value"].transform(
             lambda x: pd.qcut(x, groups_n, labels=False, duplicates="drop") + 1
         )
         merged = merged.dropna(subset=["quantile"])
@@ -561,6 +586,9 @@ class QualityGate:
                 ic_significance=fdr_p,
                 rolling_ic=ic.rolling_ic,
                 ic_decay=ic.ic_decay,
+                ic_by_period=ic.ic_by_period,
+                ic_half_life=ic.ic_half_life,
+                monthly_ic=ic.monthly_ic,
             )
             new_status = result.status
             if not rej and result.status == "PASSED":

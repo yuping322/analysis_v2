@@ -3,6 +3,8 @@
 
 价格在历史区间中的相对位置
 """
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 import numpy as np

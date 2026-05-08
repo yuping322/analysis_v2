@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 """
 因子随机抽样验证 - 定时任务执行脚本

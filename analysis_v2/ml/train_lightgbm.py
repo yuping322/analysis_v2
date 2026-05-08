@@ -5,6 +5,8 @@ Uses 22 clustered factors (from cluster_and_composite.py) as features
 to predict 1-day forward returns. Implements walk-forward time-series
 cross-validation and compares against linear baselines.
 """
+from __future__ import annotations
+
 import os, json, warnings
 from pathlib import Path
 

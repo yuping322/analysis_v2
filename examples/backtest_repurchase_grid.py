@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+from analysis_v2.data.router import AutoDataSource
 
 ROOT = Path(__file__).parent.parent
 if str(ROOT) not in sys.path:
@@ -62,8 +63,8 @@ def load_ohlcv_cached() -> pd.DataFrame:
 
 
 def _fetch_ohlcv_via_akshare() -> pd.DataFrame:
-    """Fallback: fetch OHLCV data via akshare for stocks in signal files"""
-    import akshare as ak
+    """Fallback: fetch OHLCV data via AutoDataSource for stocks in signal files"""
+    ds = AutoDataSource()
 
     windows = {"7d": REPO_DIR / "7d", "30d": REPO_DIR / "30d", "90d": REPO_DIR / "90d"}
     raw_signals = {name: read_repurchase_signals(wdir) for name, wdir in windows.items()}
@@ -77,12 +78,12 @@ def _fetch_ohlcv_via_akshare() -> pd.DataFrame:
         raise RuntimeError("No stock codes found in signal files")
 
     all_codes = [str(c).zfill(6) for c in all_codes]
-    logger.info(f"Fetching OHLCV for {len(all_codes)} stocks via akshare...")
+    logger.info(f"Fetching OHLCV for {len(all_codes)} stocks via AutoDataSource...")
 
     all_ohlcv = []
     for i, code in enumerate(all_codes):
         try:
-            df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date="20250101", end_date="20260507", adjust="qfq")
+            df = ds.get_stock_daily(symbol=code, start_date="2025-01-01", end_date="2026-05-07", adjust="qfq")
             if df is not None and not df.empty:
                 df = df.rename(columns={
                     "日期": "date", "开盘": "open", "最高": "high", "最低": "low",
@@ -97,7 +98,7 @@ def _fetch_ohlcv_via_akshare() -> pd.DataFrame:
             logger.info(f"  Fetched {i+1}/{len(all_codes)}")
 
     if not all_ohlcv:
-        raise RuntimeError("Failed to fetch any OHLCV data via akshare")
+        raise RuntimeError("Failed to fetch any OHLCV data via AutoDataSource")
 
     ohlcv = pd.concat(all_ohlcv, ignore_index=True).set_index(["date", "symbol"]).sort_index()
     logger.info(f"Fetched OHLCV: {ohlcv.shape[0]} rows, {ohlcv.index.get_level_values('symbol').nunique()} stocks")

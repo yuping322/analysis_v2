@@ -8,6 +8,8 @@ Submodules:
     report      — Markdown report writers
     symbols     — Symbol utilities
 """
+from __future__ import annotations
+
 
 from .sources import FetchResult, available_sources, create_source, fetch_from_sources
 from .comparator import (

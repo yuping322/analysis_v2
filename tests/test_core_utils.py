@@ -25,9 +25,10 @@ from analysis_v2.core.utils import (
     rolling_window,
     compute_returns,
     calc_ttm,
-    cross_sectional_rank,
     neutralize,
     trim_result,
+)
+from analysis_v2.factors.preprocess import cross_sectional_rank
 )
 
 

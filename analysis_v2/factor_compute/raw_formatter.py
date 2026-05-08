@@ -1,4 +1,6 @@
 """将原始数据展开为 raw_ 前缀列，附加到因子结果中"""
+from __future__ import annotations
+
 import logging
 import pandas as pd
 from typing import List

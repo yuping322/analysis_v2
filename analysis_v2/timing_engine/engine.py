@@ -4,6 +4,8 @@ TimingEngine - 实时择时引擎主控制器
 纯逻辑层，无 I/O、无调度、无输出耦合。
 统一 scan() 入口，不区分 daemon/live 模式。
 """
+from __future__ import annotations
+
 
 import datetime
 import json

@@ -1,6 +1,8 @@
 """
 事件驱动与股东行为因子
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import pandas as pd

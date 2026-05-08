@@ -3,6 +3,8 @@
 
 检测价格突破支撑/阻力位的信号
 """
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 

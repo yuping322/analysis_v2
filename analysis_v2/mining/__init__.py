@@ -1,4 +1,6 @@
 """Mining module — factor discovery (GA mining + champion pipeline + batch discovery)."""
+from __future__ import annotations
+
 from analysis_v2.mining.genetic import GeneticMiner
 from analysis_v2.mining.robust_miner import RobustGeneticMiner
 from analysis_v2.mining.generator import FactorGenerator

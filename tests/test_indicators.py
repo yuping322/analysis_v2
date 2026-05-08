@@ -105,19 +105,19 @@ class TestMA:
 class TestEMA:
     def test_ema_known_values(self):
         """Verify EMA with span=3 using manual calculation.
-        pandas ewm(span=3, adjust=True):
+        pandas ewm(span=3, adjust=False):
         alpha = 2/(span+1) = 0.5
         y[0] = x[0] = 10
-        y[1] = (x[1] + (1-alpha)*x[0]) / (1 + (1-alpha)) = (20+5)/1.5 = 16.667
-        y[2] = (x[2] + (1-alpha)*x[1] + (1-alpha)^2*x[0]) / (1 + (1-alpha)+(1-alpha)^2)
-             = (30+10+2.5) / 1.75 = 24.286
+        y[1] = alpha*x[1] + (1-alpha)*y[0] = 0.5*20 + 0.5*10 = 15
+        y[2] = alpha*x[2] + (1-alpha)*y[1] = 0.5*30 + 0.5*15 = 22.5
+        y[3] = alpha*x[3] + (1-alpha)*y[2] = 0.5*40 + 0.5*22.5 = 31.25
         """
         s = _series([10, 20, 30, 40])
         result = ema(s, 3)
         assert result.iloc[0] == pytest.approx(10.0)
-        assert result.iloc[1] == pytest.approx(16.667, abs=0.01)
-        assert result.iloc[2] == pytest.approx(24.286, abs=0.01)
-        assert result.iloc[3] == pytest.approx(32.667, abs=0.01)
+        assert result.iloc[1] == pytest.approx(15.0, abs=0.01)
+        assert result.iloc[2] == pytest.approx(22.5, abs=0.01)
+        assert result.iloc[3] == pytest.approx(31.25, abs=0.01)
 
     def test_ema_span_1_equals_original(self):
         s = _series([1, 2, 3, 4, 5])
@@ -134,8 +134,8 @@ class TestEMA:
         s = _series([100] + [0] * 19)
         result = ema(s, 10)
         alpha = 2 / (10 + 1)
-        # adjust=True: y[1] = (x[1] + (1-alpha)*x[0]) / (1 + (1-alpha))
-        expected = (0 + (1-alpha)*100) / (1 + (1-alpha))
+        # adjust=False: y[1] = alpha*x[1] + (1-alpha)*y[0]
+        expected = alpha * 0 + (1 - alpha) * 100
         assert result.iloc[0] == pytest.approx(100.0)
         assert result.iloc[1] == pytest.approx(expected)
         assert result.iloc[5] < result.iloc[0]

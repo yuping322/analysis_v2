@@ -13,6 +13,8 @@
   - amount: 成交额(万元)，需要 * 10000 转换为元
   - volume: 通过 amount / close 推算
 """
+from __future__ import annotations
+
 
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Set, Tuple

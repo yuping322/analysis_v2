@@ -4,6 +4,8 @@
 基于情感词典的规则方法，对中文金融新闻标题进行情感分析。
 纯算法实现，不依赖外部 API 和深度学习框架。
 """
+from __future__ import annotations
+
 
 import math
 import re

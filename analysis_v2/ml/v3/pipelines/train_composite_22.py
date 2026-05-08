@@ -11,6 +11,8 @@ v3 ML 复合因子训练入口
     python -m analysis_v2.ml.v3.pipelines.train_composite_22 --model-type linear
     python -m analysis_v2.ml.v3.pipelines.train_composite_22 --n-estimators 500 --learning-rate 0.01
 """
+from __future__ import annotations
+
 import os, sys, pickle, json, argparse, logging
 from pathlib import Path
 from datetime import datetime

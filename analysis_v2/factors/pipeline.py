@@ -25,6 +25,8 @@
     4. rank（截面排名，可选）
     5. filter_nan（过滤缺失值过多的证券，可选）
 """
+from __future__ import annotations
+
 
 import logging
 from typing import List, Optional, Dict, Any

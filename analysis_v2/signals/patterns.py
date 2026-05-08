@@ -3,6 +3,8 @@ K线形态信号
 
 检测常见K线形态事件：金叉/死叉、跳空、三连阳/阴等
 """
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 import numpy as np

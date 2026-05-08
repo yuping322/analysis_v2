@@ -15,8 +15,11 @@
     python -m analysis_v2.data_fetch.cli --migrate --dry-run
     python -m analysis_v2.data_fetch.cli --migrate
 """
+from __future__ import annotations
+
 import argparse
 import logging
+import signal
 import sys
 import time
 
@@ -45,47 +48,58 @@ def main():
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
+    from analysis_v2.data.router import AutoDataSource
+
+    def _shutdown(signum, frame):
+        logging.warning("Received signal %d, shutting down...", signum)
+        AutoDataSource._shutdown_call_pool()
+        sys.exit(128 + signum)
+
+    signal.signal(signal.SIGTERM, _shutdown)
+
     fetcher = DataFetcher()
 
-    if args.clean:
-        logging.info("=== Clean mode ===")
-        fetcher.clean(dry_run=args.dry_run)
-        return
+    try:
+        if args.clean:
+            logging.info("=== Clean mode ===")
+            fetcher.clean(dry_run=args.dry_run)
+            return
 
-    if args.migrate:
-        logging.info("=== Migrate mode ===")
-        fetcher.migrate(dry_run=args.dry_run)
-        return
+        if args.migrate:
+            logging.info("=== Migrate mode ===")
+            fetcher.migrate(dry_run=args.dry_run)
+            return
 
-    symbols = args.symbols or DEFAULT_SYMBOLS
-    start_time = time.time()
-    tables = args.table if args.table else None
+        symbols = args.symbols or DEFAULT_SYMBOLS
+        start_time = time.time()
+        tables = args.table if args.table else None
 
-    if args.backfill:
-        logging.info("=== Backfill mode: years=%d, tables=%s ===", args.years, tables or "all")
-        fetcher.backfill(symbols, years=args.years, tables=tables, force=args.force)
-    elif args.date:
-        logging.info("=== Daily fetch mode: date=%s ===", args.date)
-        success = fetcher.fetch_daily(args.date, symbols, force=args.force, tables=tables)
-        if not success:
-            logging.error("Daily fetch failed for %s", args.date)
-            sys.exit(1)
-    elif args.start or args.end:
-        logging.info("=== Range fetch mode: start=%s, end=%s ===", args.start, args.end)
-        success = fetcher.fetch(symbols, start_date=args.start, end_date=args.end, tables=tables, force=args.force)
-        if not success:
-            logging.error("Range fetch failed")
-            sys.exit(1)
-    else:
-        # 无参数 → 自动增量更新，传 None 让 auto_update 自行加载全市场
-        logging.info("=== Auto incremental update mode ===")
-        success = fetcher.auto_update(symbols=None, force=args.force)
-        if not success:
-            logging.error("Auto update had failures")
-            sys.exit(1)
+        if args.backfill:
+            logging.info("=== Backfill mode: years=%d, tables=%s ===", args.years, tables or "all")
+            fetcher.backfill(symbols, years=args.years, tables=tables, force=args.force)
+        elif args.date:
+            logging.info("=== Daily fetch mode: date=%s ===", args.date)
+            success = fetcher.fetch_daily(args.date, symbols, force=args.force, tables=tables)
+            if not success:
+                logging.error("Daily fetch failed for %s", args.date)
+                sys.exit(1)
+        elif args.start or args.end:
+            logging.info("=== Range fetch mode: start=%s, end=%s ===", args.start, args.end)
+            success = fetcher.fetch(symbols, start_date=args.start, end_date=args.end, tables=tables, force=args.force)
+            if not success:
+                logging.error("Range fetch failed")
+                sys.exit(1)
+        else:
+            logging.info("=== Auto incremental update mode ===")
+            success = fetcher.auto_update(symbols=None, force=args.force)
+            if not success:
+                logging.error("Auto update had failures")
+                sys.exit(1)
 
-    elapsed = time.time() - start_time
-    logging.info("=== Done in %.1fs ===", elapsed)
+        elapsed = time.time() - start_time
+        logging.info("=== Done in %.1fs ===", elapsed)
+    finally:
+        AutoDataSource._shutdown_call_pool()
 
 
 if __name__ == "__main__":

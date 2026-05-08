@@ -29,8 +29,10 @@ DataSourceContext.set_data_source(ds)
 fetcher = DataFetcher()
 normalizer = DataNormalizer()
 
-with open(BASE / "all_symbols.txt") as f:
+with open(BASE / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt") as f:
     all_symbols = [l.strip() for l in f if l.strip()]
+
+NUMERIC_TYPES = {"float64", "float32", "int64", "int32", "Int64", "Int32"}
 
 def fetch_one(sym, table_name, table_type):
     try:
@@ -38,9 +40,19 @@ def fetch_one(sym, table_name, table_type):
         if raw is not None and not raw.empty:
             df = normalizer.normalize(table_name, raw, {"symbol": sym})
             if not df.empty:
+                schema_def = get_table_schema(table_name)
+                for col, dtype in schema_def.schema.items():
+                    if col not in df.columns:
+                        continue
+                    if dtype in ("float64", "float32"):
+                        df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
+                    elif dtype in ("date", "timestamp", "datetime"):
+                        df[col] = pd.to_datetime(df[col], errors="coerce")
+                if "report_type" in df.columns and df["report_type"].isna().all():
+                    df["report_type"] = "quarterly"
                 return df
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug(f"fetch_one {sym} {table_type}: {e}")
     return None
 
 for table_name, table_type in [("financial_balance", "balance"), ("financial_cashflow", "cashflow")]:
@@ -68,9 +80,40 @@ for table_name, table_type in [("financial_balance", "balance"), ("financial_cas
         combined = combined.drop_duplicates(subset=schema.primary_key, keep="last")
         keep_cols = list(schema.schema.keys())
         combined = combined[[c for c in keep_cols if c in combined.columns]]
-        fetcher._upsert_write_meta(table_name, combined)
-        elapsed = time.time() - t0
-        logger.info(f"{table_name}: DONE — {len(combined)} rows in {elapsed:.0f}s")
+        if "report_date" in combined.columns:
+            combined["report_date"] = pd.to_datetime(combined["report_date"], errors="coerce")
+        if "announce_date" in combined.columns:
+            combined["announce_date"] = pd.to_datetime(combined["announce_date"], errors="coerce")
+        if "report_type" in combined.columns and combined["report_type"].isna().all():
+            combined["report_type"] = "quarterly"
+        for col in combined.columns:
+            if col in ("report_date", "announce_date"):
+                continue
+            dt = combined[col].dtype
+            if hasattr(dt, 'numpy_dtype'):
+                try:
+                    combined[col] = combined[col].astype(dt.numpy_dtype)
+                except Exception:
+                    combined[col] = pd.to_numeric(combined[col], errors="coerce")
+            elif dt == pd.StringDtype():
+                combined[col] = combined[col].astype(object)
+            elif dt == object:
+                if combined[col].dtype == object and col in ("symbol", "report_type"):
+                    continue
+                try:
+                    combined[col] = pd.to_numeric(combined[col], errors="coerce").astype("float64")
+                except Exception:
+                    pass
+        try:
+            fetcher._upsert_write_meta(table_name, combined)
+            logger.info(f"{table_name}: DONE — {len(combined)} rows in {time.time()-t0:.0f}s")
+        except Exception as e:
+            logger.error(f"{table_name}: upsert failed: {e}")
+            logger.info(f"Falling back to direct parquet write ({len(combined)} rows)")
+            out = Path(BASE / f"data_cache/market_data/quarterly/{table_name}/data.parquet")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            combined.to_parquet(out)
+            logger.info(f"{table_name}: saved to {out}")
     else:
         logger.warning(f"{table_name}: NO DATA")
 logger.info("ALL DONE")

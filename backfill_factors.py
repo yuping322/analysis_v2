@@ -5,7 +5,7 @@ warnings.filterwarnings('ignore')
 logging.basicConfig(level=logging.WARNING, format='%(asctime)s [%(levelname)s] %(message)s')
 
 from analysis_v2.factor_compute.data import init_data_source
-from analysis_v2.factor_compute.runner import _get_symbols_with_data, _check_date_has_data, FACTOR_CACHE_DIR
+from analysis_v2.factor_compute.runner import get_commercial_symbols, _check_date_has_data, FACTOR_CACHE_DIR
 from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.factor_compute.computer import FactorComputer
@@ -17,8 +17,7 @@ from analysis_v2.core.cache import FactorStore
 import pyarrow.parquet as pq
 
 base_ds = init_data_source('data_cache/market_data')
-syms = _get_symbols_with_data('data_cache/market_data', min_days=300)
-symbols = [s['symbol'] for s in syms[:1500]]
+symbols = get_commercial_symbols()
 core_f = [f for f in FactorRegistry.list_factors() if FactorRegistry.get(f).category != 'intraday' and not f.startswith('alpha')]
 print(f'{len(symbols)} syms, {len(core_f)} factors', flush=True)
 

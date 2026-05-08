@@ -4,6 +4,8 @@
 通过实体链接 + 情感评分 pipeline 计算每日新闻情感得分，
 作为因子输入选股模型。
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import pandas as pd

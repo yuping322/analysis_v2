@@ -6,6 +6,8 @@
 3. 内部按 symbol 分组，使用 indicators/indicators.py 的纯函数
 4. 不负责数据获取和存储
 """
+from __future__ import annotations
+
 import concurrent.futures
 from typing import Optional
 

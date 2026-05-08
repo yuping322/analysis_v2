@@ -5,27 +5,52 @@ from analysis_v2.backtesting.position import (
     PositionAnalysisResult, compute_top_n_concentration, compute_concentration_series,
     compute_turnover_series, compute_exposure_series, compute_position_count,
 )
+from analysis_v2.backtesting.trade_analyzer import TradeAnalysisResult
+from analysis_v2.backtesting.types import HoldingEntry, HoldingSnapshot
 
 
 def test_position_analysis_result():
-    r = PositionAnalysisResult()
+    r = TradeAnalysisResult()
     assert r.total_trades == 0
-    assert r.max_concentration == 0.0
+    assert r.win_rate == 0.0
 
 
 def test_compute_top_n_concentration():
-    weights = pd.Series({"A": 0.5, "B": 0.3, "C": 0.2})
-    result = compute_top_n_concentration(weights, n=2)
-    assert abs(result - 0.8) < 0.01
+    snapshots = [
+        HoldingSnapshot(date="2024-01-01", holdings=[
+            HoldingEntry(code="A", weight=0.5, shares=500),
+            HoldingEntry(code="B", weight=0.3, shares=300),
+            HoldingEntry(code="C", weight=0.2, shares=200),
+        ]),
+    ]
+    result = compute_top_n_concentration(snapshots, n=2)
+    assert abs(result.iloc[0] - 0.8) < 0.01
 
 
 def test_compute_concentration_series():
-    holdings = pd.DataFrame({"A": [0.5, 0.6], "B": [0.5, 0.4]})
-    result = compute_concentration_series(holdings, top_n=1)
-    assert len(result) == 2
+    snapshots = [
+        HoldingSnapshot(date="2024-01-01", holdings=[
+            HoldingEntry(code="A", weight=0.5, shares=500),
+            HoldingEntry(code="B", weight=0.5, shares=500),
+        ]),
+        HoldingSnapshot(date="2024-01-02", holdings=[
+            HoldingEntry(code="A", weight=0.6, shares=600),
+            HoldingEntry(code="B", weight=0.4, shares=400),
+        ]),
+    ]
+    hhi, eff_n = compute_concentration_series(snapshots)
+    assert len(hhi) == 2
 
 
 def test_compute_position_count():
-    holdings = pd.DataFrame({"A": [0.5, 0.0], "B": [0.5, 1.0]})
-    result = compute_position_count(holdings)
+    snapshots = [
+        HoldingSnapshot(date="2024-01-01", holdings=[
+            HoldingEntry(code="A", weight=0.5, shares=500),
+            HoldingEntry(code="B", weight=0.5, shares=500),
+        ]),
+        HoldingSnapshot(date="2024-01-02", holdings=[
+            HoldingEntry(code="A", weight=1.0, shares=1000),
+        ]),
+    ]
+    result = compute_position_count(snapshots)
     assert len(result) == 2

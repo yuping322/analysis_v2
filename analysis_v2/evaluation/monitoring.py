@@ -4,6 +4,8 @@ Layer 9: Production Monitoring
 Monitors factor performance in production with IC decay detection,
 drift monitoring, and automated alerts.
 """
+from __future__ import annotations
+
 
 import logging
 from collections.abc import Callable

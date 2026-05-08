@@ -3,6 +3,8 @@
 Uses a signal rule registry instead of hardcoded if/elif chains,
 making it easy to add new signals without modifying core logic.
 """
+from __future__ import annotations
+
 
 import threading
 from dataclasses import dataclass

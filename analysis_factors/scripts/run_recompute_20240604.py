@@ -15,8 +15,8 @@ from analysis_v2.factor_compute.computer import FactorComputer, _BATCH_COMPUTABL
 DATE = "2024-06-04"
 
 # Load symbols with data
-from analysis_v2.factor_compute.runner import _get_symbols_with_data
-syms = [s["symbol"] for s in _get_symbols_with_data("data_cache/market_data", min_days=60)]
+from analysis_v2.factor_compute.runner import get_commercial_symbols
+syms = get_commercial_symbols()
 print(f"Symbols: {len(syms)}")
 
 init_data_source("data_cache/market_data")

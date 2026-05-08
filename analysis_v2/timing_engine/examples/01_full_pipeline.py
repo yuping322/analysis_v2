@@ -12,6 +12,8 @@
   7. SignalAccumulator 跨周期信号累积（可选）
   8. TimingEngine scan() 全流程
 """
+from __future__ import annotations
+
 
 import json
 import logging

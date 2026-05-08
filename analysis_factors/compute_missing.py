@@ -36,12 +36,31 @@ def main():
     comm = load_commercial(date_str)
     our = load_our_factors(date_str)
 
-    # 2. Load registered factors
+    # 2. Load registered factors + batch aliases
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from analysis_v2.factors import FactorRegistry
     from analysis_v2.factor_compute.computer import _BATCH_COMPUTABLE_FACTORS
 
+    # Check FactorRegistry for canonical names AND aliases
     registered = set(FactorRegistry.list_factors())
+    registered_lower = {f.lower() for f in registered}
+
+    # Check batch alias map (our_name → comm_name)
+    try:
+        from analysis_v2.factor_compute.computer import _compute_batch_factors
+        # Extract ALIAS_MAP from the method
+        import inspect
+        src = inspect.getsource(_compute_batch_factors)
+        # Find _ALIAS_MAP dict entries
+        alias_comm_names = set()
+        for line in src.split('\n'):
+            line = line.strip()
+            if ':"' in line and line.endswith('",'):
+                parts = line.split('"')
+                if len(parts) >= 3:
+                    alias_comm_names.add(parts[3])  # commercial name
+    except Exception:
+        alias_comm_names = set()
 
     comm_cols = set(comm.columns) - {'instrument', 'trade_date', 'symbol', 'is_suspended', 'is_st', 'risk_flag', 'future_return_1d', 'label'}
     our_cols = set(our.columns) - {'date', 'symbol'}
@@ -54,36 +73,47 @@ def main():
     not_registered = []
     registered_not_batch = []
     registered_batch = []
+    alias_only = []  # have batch alias but not in FactorRegistry
     for f in missing:
-        if f not in registered:
-            not_registered.append(f)
-        elif f in _BATCH_COMPUTABLE_FACTORS:
+        in_registry = f.lower() in registered_lower or f in registered
+        has_alias = f in alias_comm_names
+        in_batch = f in _BATCH_COMPUTABLE_FACTORS
+
+        if in_registry and in_batch:
             registered_batch.append(f)
-        else:
+        elif in_registry:
             registered_not_batch.append(f)
+        elif has_alias or in_batch:
+            alias_only.append(f)
+        else:
+            not_registered.append(f)
 
     print(f"\nCommercial total factors: {len(comm_cols)}")
     print(f"Our parquet factor columns: {len(our_cols)}")
     print(f"Matched (in both): {len(matched)}")
     print(f"Missing from our output: {len(missing)}")
-    print(f"  Not registered at all: {len(not_registered)}")
-    print(f"  Registered, in _BATCH_COMPUTABLE_FACTORS: {len(registered_batch)}")
+    print(f"  Not registered / no alias: {len(not_registered)}")
+    print(f"  Has batch alias (will appear after recompute): {len(alias_only)}")
+    print(f"  Registered + batch path: {len(registered_batch)}")
     print(f"  Registered, individual path: {len(registered_not_batch)}")
 
     if not_registered:
-        print(f"\n--- Not Registered ({len(not_registered)}) ---")
+        print(f"\n--- Truly Missing (not registered, no alias) ({len(not_registered)}) ---")
         for f in not_registered:
+            print(f"  {f}")
+
+    if alias_only:
+        print(f"\n--- Has Batch Alias (will populate on recompute) ({len(alias_only)}) ---")
+        for f in alias_only:
             print(f"  {f}")
 
     if registered_batch:
         print(f"\n--- Registered, in _BATCH_COMPUTABLE_FACTORS ({len(registered_batch)}) ---")
-        print(f"  (Should be computed via batch path, likely need to recompute parquet)")
         for f in registered_batch:
             print(f"  {f}")
 
     if registered_not_batch:
         print(f"\n--- Registered, individual path ({len(registered_not_batch)}) ---")
-        print(f"  (Goes through FactorRegistry per-stock, check for errors)")
         for f in registered_not_batch:
             print(f"  {f}")
 

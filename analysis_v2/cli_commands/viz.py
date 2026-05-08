@@ -1,4 +1,6 @@
 """Viz domain — charts only. Report/tear-sheet moved to research domain."""
+from __future__ import annotations
+
 
 import argparse
 import logging
@@ -24,6 +26,7 @@ def _cmd_chart(args: argparse.Namespace) -> int:
         return 1
 
     try:
+        import json as _json
         import pandas as pd
         import matplotlib
         matplotlib.use("Agg")
@@ -33,9 +36,36 @@ def _cmd_chart(args: argparse.Namespace) -> int:
             print(f"Error: --input required for chart type '{args.type}'")
             return 1
 
-        data = pd.read_csv(args.input) if args.input.endswith(".csv") else pd.read_parquet(args.input)
+        if args.input.endswith(".csv"):
+            data = pd.read_csv(args.input)
+        elif args.input.endswith(".json"):
+            if args.type == "equity-curve":
+                with open(args.input) as f:
+                    raw = _json.load(f)
+                equity_curve = raw.get("equity_curve", [])
+                equity_dates = raw.get("equity_dates", [])
+                benchmark_returns = raw.get("benchmark_returns", [])
+                if not equity_curve or not equity_dates:
+                    print("Error: equity_curve or equity_dates is empty in the input file")
+                    return 1
+                equity = pd.Series(equity_curve, index=pd.to_datetime(equity_dates))
+                benchmark = None
+                if benchmark_returns:
+                    benchmark = pd.Series(benchmark_returns, index=pd.to_datetime(equity_dates[:len(benchmark_returns)]))
+                data = (equity, benchmark)
+            else:
+                data = pd.read_json(args.input)
+        elif args.input.endswith(".parquet"):
+            data = pd.read_parquet(args.input)
+        else:
+            print(f"Error: unsupported file format for --input (expected .csv, .json, or .parquet): {args.input}")
+            return 1
         output = args.output or f"chart_{args.type}.html"
-        fig = plot_func(data, title=args.title or f"{args.type} Chart")
+        if args.type == "equity-curve":
+            equity, benchmark = data
+            fig = plot_func(equity, benchmark=benchmark, title=args.title or "Equity Curve")
+        else:
+            fig = plot_func(data, title=args.title or f"{args.type} Chart")
         fig.savefig(output, bbox_inches="tight")
         plt.close(fig)
         logger.info("Chart saved to %s", output)
@@ -55,7 +85,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pc.add_argument("type", choices=["equity-curve", "ic", "ic-distribution", "radar",
                                       "correlation", "group-returns", "rolling"])
     pc.add_argument("--factor", type=str)
-    pc.add_argument("--input", type=str)
+    pc.add_argument("--input", type=str, required=True)
     pc.add_argument("--output", type=str)
     pc.add_argument("--title", type=str)
     pc.set_defaults(handler=_cmd_chart)

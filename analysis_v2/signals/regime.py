@@ -3,6 +3,8 @@
 
 检测市场处于高波动/低波动、趋势市/震荡市等状态
 """
+from __future__ import annotations
+
 from typing import Optional
 
 import numpy as np

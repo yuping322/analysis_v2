@@ -13,7 +13,7 @@ Factors 模块 - 因子计算
         api.query()
         .securities("000001.XSHE", "000002.XSHE")
         .factors("pe_ratio", "rsi_14")
-        .date_range("2024-01-01", "2024-06-30")
+        .date_range("2024-01-01", "2024-02-28")
         .winsorize()
         .standardize()
         .run()
@@ -29,11 +29,13 @@ Factors 模块 - 因子计算
         securities=["000001.XSHE"],
         factors=["pe_ratio", "rsi_14"],
         start_date="2024-01-01",
-        end_date="2024-06-30",
+        end_date="2024-02-28",
         winsorize=True,
         standardize=True,
     )
 """
+from __future__ import annotations
+
 
 # 统一对外 API
 from .api import FactorAPI, FactorResult, CachedFactorAPI, CachedQueryBuilder
@@ -58,7 +60,11 @@ from . import volatility_extended
 from . import money_flow
 from . import price_position
 from . import volume_extended
-from . import trend_efficiency
+try:
+    from . import trend_efficiency
+except ModuleNotFoundError:
+    import logging
+    logging.getLogger(__name__).warning("numba not installed, trend_efficiency factors disabled")
 from . import return_derived
 from . import gs_quant_factors
 from . import qlib_factors

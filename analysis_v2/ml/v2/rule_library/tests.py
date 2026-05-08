@@ -5,6 +5,8 @@ rule_library 的快速 smoke tests。运行方式:
 或直接跑:
     python v2/rule_library/tests.py
 """
+from __future__ import annotations
+
 
 import sys
 from pathlib import Path

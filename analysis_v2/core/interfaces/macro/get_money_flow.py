@@ -1,4 +1,6 @@
 """get_money_flow interface."""
+from __future__ import annotations
+
 
 from analysis_v2.core.interfaces._shared import InterfaceBuilder
 from analysis_v2.core.interfaces.exceptions import MoneyFlowValidationError

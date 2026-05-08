@@ -5,6 +5,8 @@ Usage:
     python -m analysis_v2.factor_compute.runner --date 2026-04-28
     python -m analysis_v2.factor_compute.runner --start-date 2026-04-01 --end-date 2026-04-28
 """
+from __future__ import annotations
+
 
 import argparse
 import logging
@@ -28,6 +30,25 @@ from .raw_formatter import format_raw_data
 from ..data.session_cache import SessionDataSource
 
 logger = logging.getLogger(__name__)
+
+
+def get_commercial_symbols() -> List[str]:
+    """Get stock symbols from static commercial symbols list (913 stocks).
+
+    Reads from data_cache/ml_data/factors/commercial_symbols.txt,
+    one symbol per line in the format 000001.SZ / 600000.SH.
+    """
+    sym_file = CACHE_DIR / "ml_data" / "factors" / "commercial_symbols.txt"
+    if not sym_file.exists():
+        logger.warning("commercial_symbols.txt not found, falling back to market data")
+        return [s["symbol"] for s in _get_symbols_with_data(
+            str(CACHE_DIR / "market_data"), min_days=60
+        )]
+
+    with open(sym_file) as f:
+        syms = sorted(line.strip() for line in f if line.strip() and not line.startswith("#"))
+    logger.info("Commercial symbol count: %d", len(syms))
+    return syms
 
 
 def _get_symbols_with_data(data_dir: str, min_days: int = LOOKBACK_DAYS) -> List[dict]:
@@ -172,9 +193,8 @@ def main():
         if args.symbols:
             symbols = args.symbols
         else:
-            available = _get_symbols_with_data(args.data_dir, min_days=args.min_days)
-            symbols = [s["symbol"] for s in available] if available else DEFAULT_SYMBOLS
-            logger.info("Auto-detected %d symbols with >=%d days of data", len(symbols), args.min_days)
+            symbols = get_commercial_symbols()
+            logger.info("Using %d commercial symbols", len(symbols))
 
     if args.date:
         result = compute_factors(args.date, symbols, force=args.force, hot_update=hot_update)
@@ -189,12 +209,10 @@ def main():
         return 0
 
     else:
-        available = _get_symbols_with_data(args.data_dir, min_days=args.min_days)
-        if not available:
-            logger.error("No symbols with >= %d days of data", args.min_days)
+        symbols = get_commercial_symbols()
+        if not symbols:
+            logger.error("No commercial symbols available")
             return 1
-
-        symbols = [s["symbol"] for s in available]
         all_dates = _get_available_dates(args.data_dir, symbols)
 
         success = 0
@@ -215,8 +233,7 @@ def cli_run(args: argparse.Namespace) -> int:
     if args.symbols:
         symbols = [s.strip() for s in args.symbols.split(",")]
     else:
-        available = _get_symbols_with_data(data_dir, min_days=args.min_days or 60)
-        symbols = [s["symbol"] for s in available] if available else DEFAULT_SYMBOLS
+        symbols = get_commercial_symbols()
 
     hot_update = getattr(args, "hot_update", False)
 

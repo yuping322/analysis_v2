@@ -8,6 +8,8 @@
 - 北向资金信号
 - 机构调研信号
 """
+from __future__ import annotations
+
 
 from typing import Optional
 from datetime import datetime, timedelta

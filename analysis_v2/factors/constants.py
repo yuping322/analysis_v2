@@ -4,6 +4,8 @@ Factor Constants Module
 Contains constants used across factor calculations, such as default
 lookback periods, industry classifications, etc.
 """
+from __future__ import annotations
+
 
 # Default lookback periods for common calculations
 DEFAULT_TRADE_CAL_LOOKBACK = 252

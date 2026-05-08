@@ -2,6 +2,8 @@
 
 Provides validation for various data interface APIs.
 """
+from __future__ import annotations
+
 
 from ._shared import (
     StockCodeFormatError,

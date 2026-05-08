@@ -10,7 +10,6 @@
 
 运行环境：阿里云函数计算（FC）
 """
-import akshare as ak
 import pandas as pd
 import numpy as np
 import datetime
@@ -25,6 +24,10 @@ import logging
 
 # 阿里云 OSS
 import oss2
+
+from analysis_v2.data.router import AutoDataSource
+
+ds = AutoDataSource()
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
 logger = logging.getLogger(__name__)
@@ -133,7 +136,7 @@ def upload_to_oss(local_path: str, oss_key: str):
 def get_pct(code, start, end):
     """保留原版涨跌幅计算"""
     try:
-        df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
+        df = ds.get_stock_daily(symbol=code, start_date=start, end_date=end, adjust="qfq")
         if df.empty:
             return 0
         open_price = df["开盘"].iloc[0]
@@ -145,7 +148,7 @@ def get_pct(code, start, end):
 
 def get_repurchase(days):
     """保留原版回购数据处理逻辑"""
-    df = ak.stock_repurchase_em()
+    df = ds.get_repurchase_data(symbol=None)
     df["回购起始时间"] = pd.to_datetime(df["回购起始时间"], errors="coerce")
     cutoff = datetime.datetime.now() - datetime.timedelta(days=days)
     df2 = df[df["回购起始时间"] >= cutoff].copy()
@@ -162,7 +165,8 @@ def get_repurchase(days):
 
     # 市值计算（优化：先批量获取全市场市值）
     try:
-        spot_df = ak.stock_zh_a_spot_em()
+        date_str = datetime.datetime.now().strftime("%Y%m%d")
+        spot_df = ds.get_market_spot(date_str)
         spot_df = spot_df.rename(columns={"代码": "股票代码", "总市值": "总市值_元"})
         spot_df["总市值(亿)"] = pd.to_numeric(spot_df["总市值_元"], errors="coerce") / 1e8
         df2 = df2.merge(spot_df[["股票代码", "总市值(亿)"]], on="股票代码", how="left")
@@ -171,7 +175,7 @@ def get_repurchase(days):
         total_values = []
         for code in df2["股票代码"]:
             try:
-                daily_df = ak.stock_zh_a_daily(symbol=code, adjust="qfq")
+                daily_df = ds.get_stock_daily(symbol=code, adjust="qfq")
                 total_value = daily_df["成交额"].iloc[-1] / 1e8
             except:
                 total_value = 1

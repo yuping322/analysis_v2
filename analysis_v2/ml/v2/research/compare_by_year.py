@@ -8,6 +8,8 @@
         --data data_cache/ml_data/factors_weekly \
         --out output/research/compare_by_year.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

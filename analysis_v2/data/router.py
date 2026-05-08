@@ -10,6 +10,8 @@
 - 错误分类（可重试 vs API错误）
 - 内存缓存（TTL + warm 预热接口）
 """
+from __future__ import annotations
+
 
 import atexit
 import logging
@@ -39,6 +41,17 @@ _SOURCE_CALL_TIMEOUT = 10.0
 _INFLIGHT_RETRY_DELAY = 0.5
 _INFLIGHT_MAX_WAIT = 30.0
 
+
+def set_default_timeout(seconds: float) -> None:
+    """Set the default per-source-call timeout for all subsequent operations."""
+    global _SOURCE_CALL_TIMEOUT
+    _SOURCE_CALL_TIMEOUT = max(1.0, seconds)
+
+
+def get_default_timeout() -> float:
+    """Get the current default per-source-call timeout."""
+    return _SOURCE_CALL_TIMEOUT
+
 # Per-method timeout overrides (seconds).
 # Methods that make multiple sequential HTTP requests (e.g., financial reports)
 # need more time than the default _SOURCE_CALL_TIMEOUT.
@@ -46,6 +59,7 @@ _SOURCE_CALL_TIMEOUT_OVERRIDES: Dict[str, float] = {
     "get_financial": 180.0,
     "get_limit_list": 120.0,
     "get_institutional_research": 30.0,
+    "get_margin_trading": 120.0,
 }
 
 
@@ -128,6 +142,8 @@ _RETRY_CONFIG = {
     "get_fund_portfolio": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_news_data": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_news_sources": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_margin_trading": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
+    "get_name_history": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "_default": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
 }
 
@@ -151,7 +167,7 @@ _DEFAULT_PRIORITY = {
 
 
 _METHOD_PRIORITY = {
-    "get_stock_daily": ["akshare", "tickflow", "efinance","eastmoney","tushare"],
+    "get_stock_daily": ["akshare", "tickflow", "efinance","eastmoney","tushare","mootdx"],
     "get_stock_minute": ["eastmoney", "baostock"],
     "get_index_daily": ["eastmoney", "akshare", "baostock"],
 
@@ -161,9 +177,10 @@ _METHOD_PRIORITY = {
 
     "get_north_money": ["eastmoney"],
     "get_money_flow": ["eastmoney"],
+    "get_name_history":          ["eastmoney", "akshare"],
 
     "get_trading_calendar": ["eastmoney"],
-    "get_stock_info": ["eastmoney"],
+    "get_stock_info": ["eastmoney", "akshare"],
 
     "get_index_components": ["eastmoney", "akshare", "tushare", "baostock", "efinance"],
     "get_industry_daily": ["eastmoney"],
@@ -221,6 +238,11 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
     },
     "get_money_flow": {
         "primary": ["eastmoney"],
+        "backup": [],
+        "degrade_gracefully": True,
+    },
+    "get_name_history": {
+        "primary": ["eastmoney", "akshare"],
         "backup": [],
         "degrade_gracefully": True,
     },
@@ -328,7 +350,7 @@ class AutoDataSource(AbstractDataSource):
     @classmethod
     def _shutdown_call_pool(cls):
         if cls._shared_call_pool is not None:
-            cls._shared_call_pool.shutdown(wait=False)
+            cls._shared_call_pool.shutdown(wait=True)
             cls._shared_call_pool = None
 
     def __init__(self, priority: Optional[Dict[str, List[str]]] = None, cache_ttl: int = 7200):
@@ -765,7 +787,10 @@ class AutoDataSource(AbstractDataSource):
     def _result_to_df(result: Any) -> pd.DataFrame | None:
         if isinstance(result, pd.DataFrame):
             if isinstance(result.index, pd.DatetimeIndex):
-                return result.reset_index()
+                flat = result.reset_index()
+                if "date" not in flat.columns and "index" in flat.columns:
+                    flat = flat.rename(columns={"index": "date"})
+                return flat
             if result.index.name and result.index.name not in result.columns:
                 return result.reset_index()
             return result
@@ -776,7 +801,12 @@ class AutoDataSource(AbstractDataSource):
                 for sym, df in result.items():
                     if df is None or df.empty:
                         continue
-                    flat = df.reset_index() if isinstance(df.index, pd.DatetimeIndex) else df
+                    if isinstance(df.index, pd.DatetimeIndex):
+                        flat = df.reset_index()
+                        if "date" not in flat.columns and "index" in flat.columns:
+                            flat = flat.rename(columns={"index": "date"})
+                    else:
+                        flat = df
                     flat["symbol"] = sym
                     frames.append(flat)
                 return pd.concat(frames, ignore_index=True) if frames else None

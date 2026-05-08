@@ -1,4 +1,6 @@
 """get_index_valuation interface."""
+from __future__ import annotations
+
 
 from typing import Any
 

@@ -10,6 +10,8 @@
 使用方法:
     python3 v2/research/stable_strategy_search.py
 """
+from __future__ import annotations
+
 
 import logging
 import sys

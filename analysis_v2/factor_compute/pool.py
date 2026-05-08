@@ -1,6 +1,8 @@
 """
 Fast factor pool evaluation — vectorised computation & rank-IC assessment.
 """
+from __future__ import annotations
+
 import os, time, glob, logging
 from pathlib import Path
 
@@ -19,23 +21,30 @@ def load_raw_data(cache_dir, start, end):
     sdirs = [d for d in sdirs if start <= d.split("date=")[1] <= end]
     dfs = []
     for d in sdirs:
-        f = os.path.join(d, "data_0.parquet")
-        if os.path.exists(f):
-            date_str = d.split("date=")[1]
-            df = pd.read_parquet(f, columns=["symbol","open","high","low","close","volume","amount"])
-            df["date"] = date_str
-            dfs.append(df)
-    ohlcv = pd.concat(dfs, ignore_index=True)
-    logger.info(f"OHLCV: {len(ohlcv)} rows, {ohlcv['symbol'].nunique()} syms, {ohlcv['date'].nunique()} days ({time.time()-t0:.1f}s)")
+        for fname in ("data_0.parquet", "data.parquet"):
+            f = os.path.join(d, fname)
+            if os.path.exists(f):
+                date_str = d.split("date=")[1]
+                df = pd.read_parquet(f, columns=["symbol","open","high","low","close","volume","amount"])
+                df["date"] = date_str
+                dfs.append(df)
+                break
+    ohlcv = pd.concat(dfs, ignore_index=True) if dfs else None
+    if ohlcv is not None:
+        logger.info(f"OHLCV: {len(ohlcv)} rows, {ohlcv['symbol'].nunique()} syms, {ohlcv['date'].nunique()} days ({time.time()-t0:.1f}s)")
 
     vdirs = sorted(glob.glob(str(base / "stock_valuation" / "date=*")))
     vdirs = [d for d in vdirs if start <= d.split("date=")[1] <= end]
     vdfs = []
     for d in vdirs:
         date_str = d.split("date=")[1]
-        df = pd.read_parquet(os.path.join(d, "data.parquet"), columns=["symbol","pe_ratio","market_cap","circulating_market_cap"])
-        df["date"] = date_str
-        vdfs.append(df)
+        for fname in ("data.parquet", "part_0000.parquet", "part_0001.parquet", "part_0002.parquet", "part_0003.parquet", "part_0004.parquet"):
+            fpath = os.path.join(d, fname)
+            if os.path.exists(fpath):
+                df = pd.read_parquet(fpath, columns=["symbol","pe_ratio","market_cap","circulating_market_cap"])
+                df["date"] = date_str
+                vdfs.append(df)
+                break
     val = pd.concat(vdfs, ignore_index=True) if vdfs else None
     logger.info(f"Valuation: {len(val) if val is not None else 0} rows")
 
@@ -298,12 +307,28 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
     return df
 
 
-def _load_cached_factors(cache_dir, c, panels):
+def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
     base = Path(cache_dir) / "factors"
     if not base.exists():
         return panels
+
     all_fp = sorted(glob.glob(str(base / "**/factors.parquet"), recursive=True))
-    logger.info(f"Found {len(all_fp)} cached factor files")
+
+    if start_date and end_date:
+        s_dt = pd.to_datetime(start_date)
+        e_dt = pd.to_datetime(end_date)
+        filtered_fp = []
+        for f in all_fp:
+            fdate_str = Path(f).parent.name
+            try:
+                fdate = pd.to_datetime(fdate_str)
+                if s_dt <= fdate <= e_dt:
+                    filtered_fp.append(f)
+            except Exception:
+                filtered_fp.append(f)
+        all_fp = filtered_fp
+
+    logger.info(f"Found {len(all_fp)} cached factor files (date-filtered to {start_date}~{end_date})")
     fdfs = []
     for f in sorted(all_fp):
         try:
@@ -312,6 +337,9 @@ def _load_cached_factors(cache_dir, c, panels):
             pass
     if fdfs:
         fdf = pd.concat(fdfs, ignore_index=True).drop_duplicates(subset=["date","symbol"])
+        if start_date and end_date:
+            fdf["date"] = pd.to_datetime(fdf["date"])
+            fdf = fdf[(fdf["date"] >= pd.to_datetime(start_date)) & (fdf["date"] <= pd.to_datetime(end_date))]
         raw_cols = {"date","symbol"} | {c for c in fdf.columns if c.startswith("raw_") or c in ("agriculture_forestry_fishery","mining","chemical","steel","nonferrous_metals","electronics","automobile","household_appliances","food_beverage","textile_apparel","light_manufacturing","pharmaceutical_biotech","utilities","transportation","real_estate","retail_trade","social_services","banking","nonbank_finance","building_materials","building_decoration","power_equipment","national_defense","computer","media","communications","machinery","environmental_protection")}
         cached_cols = [c for c in fdf.columns if c not in raw_cols]
         for col in cached_cols:
@@ -341,7 +369,7 @@ def run_factor_pool(
     panels = make_factors(c, o, h, l, v, a, pe, mc)
 
     logger.info("Loading cached factor parquets...")
-    panels = _load_cached_factors(cache_dir, c, panels)
+    panels = _load_cached_factors(cache_dir, c, panels, start_date, end_date)
 
     logger.info(f"Total factor panels to evaluate: {len(panels)}")
 

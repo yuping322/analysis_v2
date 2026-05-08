@@ -17,6 +17,8 @@
         --data data_cache/ml_data/factors_weekly \
         --out output/research/live_strategies_historical_15years.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

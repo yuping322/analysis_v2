@@ -6,6 +6,8 @@
 使用方法:
     python3 v2/research/test_simple_strategy.py
 """
+from __future__ import annotations
+
 
 import logging
 import sys

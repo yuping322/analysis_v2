@@ -10,6 +10,8 @@ Mock 数据源适配器
 - 财务数据与估值数据之间保持基本逻辑一致性
 - 行情数据包含合理的涨跌停、量能变化
 """
+from __future__ import annotations
+
 from typing import List, Optional, Dict
 from datetime import datetime
 import hashlib

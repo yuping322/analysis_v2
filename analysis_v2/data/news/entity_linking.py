@@ -8,6 +8,8 @@
     codes = stock_name_to_code("贵州茅台业绩超预期")
     df = link_news_to_stocks(news_df)
 """
+from __future__ import annotations
+
 
 import logging
 from typing import Dict, List, Optional

@@ -1,4 +1,6 @@
 """Macro data interfaces."""
+from __future__ import annotations
+
 
 from .get_bond_yield import (
     validate_get_bond_yield_params,

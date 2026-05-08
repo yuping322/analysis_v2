@@ -9,6 +9,8 @@ Functions:
     check_datetime_index: 检查索引是否为 DatetimeIndex
     check_not_all_nan: 检查列是否不全是 NaN
 """
+from __future__ import annotations
+
 
 from typing import List
 

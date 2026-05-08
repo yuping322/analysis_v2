@@ -8,6 +8,8 @@
   4. 日频聚合
   5. 滚动标准化
 """
+from __future__ import annotations
+
 
 import logging
 from typing import Optional

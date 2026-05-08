@@ -3,6 +3,8 @@
 
 检测指标触及极值区域的信号
 """
+from __future__ import annotations
+
 from typing import Optional
 
 import numpy as np

@@ -23,6 +23,8 @@
     df_wide = result.to_wide()
     df_long = result.to_long()
 """
+from __future__ import annotations
+
 
 from .core import FactorAPI
 from .query import QueryBuilder

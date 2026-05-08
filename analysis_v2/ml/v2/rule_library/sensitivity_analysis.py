@@ -16,6 +16,8 @@
         --values 0.05,0.08,0.10,0.12,0.15,0.18 \
         --out output/rule_search/sensitivity_ROE.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

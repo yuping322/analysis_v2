@@ -12,6 +12,8 @@ Rule Library策略的历史回测
         --data data_cache/ml_data/factors_weekly \
         --out output/research/historical_backtest.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

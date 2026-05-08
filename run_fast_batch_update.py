@@ -24,8 +24,8 @@ dates = [r[0] for r in con.execute(
 con.close()
 print(f"Dates: {len(dates)}")
 
-from analysis_v2.factor_compute.runner import _get_symbols_with_data
-syms = [s["symbol"] for s in _get_symbols_with_data("data_cache/market_data", min_days=60)]
+from analysis_v2.factor_compute.runner import get_commercial_symbols
+syms = get_commercial_symbols()
 print(f"Symbols: {len(syms)}")
 print(f"Batch factors: {len(_BATCH_COMPUTABLE_FACTORS)}")
 

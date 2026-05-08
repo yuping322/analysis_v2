@@ -19,6 +19,8 @@ AI-Gen 插件因子桥接层
   ai_earn_surprise, ai_earn_undertraded,
   ai_earn_continuation, ai_earn_grade_id
 """
+from __future__ import annotations
+
 
 import logging
 import os

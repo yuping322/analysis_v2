@@ -7,6 +7,8 @@ Data 模块 - 数据适配层与便捷获取函数
     from analysis_v2.data import get_stock_daily, get_valuation
     df = get_stock_daily("000001.SZ", count=100)
 """
+from __future__ import annotations
+
 
 # py_mini_racer Python 3.12+ ARM macOS 兼容性修复
 # 上游 issue: dlsym mr_eval_context symbol not found
@@ -139,8 +141,6 @@ _ADAPTER_CLASSES = {
 }
 
 # 自动初始化数据源（延迟到首次调用 API 时执行）
-from ..core.config import DEFAULT_DATA_SOURCE
-
 _initialized = False
 
 def _ensure_initialized() -> None:
@@ -148,6 +148,8 @@ def _ensure_initialized() -> None:
     if _initialized:
         return
     _initialized = True
+
+    from ..core.config import DEFAULT_DATA_SOURCE
 
     def _init_and_register(name: str, ds_instance) -> None:
         try:

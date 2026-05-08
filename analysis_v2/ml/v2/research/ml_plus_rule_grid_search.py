@@ -13,6 +13,8 @@ ML Top10% + Rule网格搜索
         --date-end 2024-12-31 \
         --out output/research/ml_rule_grid_2024.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

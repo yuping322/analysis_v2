@@ -19,7 +19,10 @@ logger = logging.getLogger(__name__)
 
 def _safe_array(arr: np.ndarray) -> np.ndarray:
     """将 inf/-inf 替换为 nan"""
-    return np.where(np.isfinite(arr), arr, np.nan)
+    try:
+        return np.where(np.isfinite(arr), arr, np.nan)
+    except TypeError:
+        return np.full_like(arr, np.nan, dtype=float)
 
 
 def _mad_stats(s: pd.Series) -> tuple[float, float]:
@@ -104,6 +107,13 @@ def standardize_series(
     """
     if not isinstance(series, pd.Series):
         raise TypeError(f"Expected pd.Series, got {type(series).__name__}")
+
+    if not pd.api.types.is_numeric_dtype(series):
+        try:
+            series = pd.to_numeric(series, errors='raise')
+        except (ValueError, TypeError):
+            return series
+
     s = series.copy().replace([np.inf, -np.inf], np.nan)
 
     if winsorize:
@@ -147,7 +157,13 @@ def neutralize_series(
     X_parts: List[np.ndarray] = []
 
     if market_cap is not None:
-        mc = np.log(market_cap.reindex(securities).fillna(market_cap.mean()))
+        if not pd.api.types.is_numeric_dtype(market_cap):
+            return series
+        mc_values = market_cap.reindex(securities).fillna(market_cap.mean())
+        try:
+            mc = np.log(mc_values)
+        except (TypeError, ValueError):
+            return series
         X_parts.append(mc.values.reshape(-1, 1))
 
     if industry_dummies is not None:

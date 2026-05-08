@@ -2,6 +2,8 @@
 OSS 文件下载工具
 支持按年份组织的文件夹结构，每天一个因子文件
 """
+from __future__ import annotations
+
 import os
 import logging
 from pathlib import Path

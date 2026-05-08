@@ -30,6 +30,8 @@ analysis_v2 - 独立的技术分析、因子计算、信号检测和风控模块
     vol = compute_volatility_summary("000001.SZ")
 """
 
+from __future__ import annotations
+
 # 便捷数据获取
 from .data import (
     get_stock_daily,

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .score import generate_quality_report
 from .validation import run_validation
 from .compare import compare_sources_cli

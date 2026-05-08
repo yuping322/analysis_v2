@@ -1,4 +1,6 @@
 """因子计算数据读取封装"""
+from __future__ import annotations
+
 from pathlib import Path
 from ..data.abstract_data_source import DataSourceContext
 from ..data.storage import StorageDataSource

@@ -3,6 +3,8 @@
 
 统一使用 preprocess.py 中的函数，消除重复实现。
 """
+from __future__ import annotations
+
 import pandas as pd
 import numpy as np
 import logging

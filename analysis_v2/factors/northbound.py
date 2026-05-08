@@ -4,6 +4,8 @@
 注意: akshare 北向资金数据(stock_hsgt_individual_em)自2024-08-16起停更，
 如需最新数据需使用 jk2bt 或其他商业数据源。
 """
+from __future__ import annotations
+
 from typing import Optional
 import pandas as pd
 import numpy as np

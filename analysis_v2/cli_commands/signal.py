@@ -1,4 +1,6 @@
 """Signal detection subcommands — extracted from timing.py."""
+from __future__ import annotations
+
 
 import argparse
 import logging
@@ -52,6 +54,10 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         logger.error("Signal not found: %s", e)
         return 1
 
+    if hasattr(args, 'timeout') and args.timeout:
+        from analysis_v2.data.router import set_default_timeout
+        set_default_timeout(float(args.timeout))
+
     import time
     start = time.time()
     try:
@@ -84,6 +90,10 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         print("Error: --symbol or --symbols required")
         return 1
 
+    if hasattr(args, 'timeout') and args.timeout:
+        from analysis_v2.data.router import set_default_timeout
+        set_default_timeout(float(args.timeout))
+
     if args.category:
         try:
             names = SignalRegistry.list_by_type(args.category)
@@ -100,6 +110,8 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         print("No signals selected for scan")
         return 1
 
+    print(f"Scanning {len(symbols)} symbol(s) with {len(names)} signal(s)...")
+
     import time
     start = time.time()
     try:
@@ -114,25 +126,34 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     if args.json:
         import json
         all_results = {}
-        for sym in symbols:
+        total_symbols = len(symbols)
+        for i, sym in enumerate(symbols):
             try:
+                sym_start = time.time()
                 result = detector.detect_all(sym, args.end)
+                sym_elapsed = time.time() - sym_start
+                print(f"  [{i+1}/{total_symbols}] {sym} scanned in {sym_elapsed:.1f}s", file=sys.stderr)
                 all_results[sym] = result.to_dict(orient="records") if not result.empty else []
             except Exception as e:
                 logger.warning("Scan failed for %s: %s", sym, e)
                 all_results[sym] = {"error": str(e)}
         print(json.dumps(all_results, indent=2, ensure_ascii=False))
     else:
-        for sym in symbols:
-            print(f"\n=== Scanning signals for {sym} ===")
+        total_symbols = len(symbols)
+        for i, sym in enumerate(symbols):
+            print(f"\n[{i+1}/{total_symbols}] Scanning signals for {sym} ...")
             try:
+                sym_start = time.time()
                 result = detector.detect_all(sym, args.end)
+                sym_elapsed = time.time() - sym_start
                 if result.empty:
-                    print("No signals detected")
+                    print(f"  No signals detected ({sym_elapsed:.1f}s)")
                 else:
                     _print_table(result)
+                    print(f"  ({sym_elapsed:.1f}s)")
             except Exception as e:
-                print(f"Scan failed for {sym}: {e}")
+                print(f"  Scan failed for {sym}: {e}")
+    print(f"\nScan complete: {time.time() - start:.1f}s total")
     return 0
 
 
@@ -151,6 +172,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pd_.add_argument("--symbol", type=str, required=True, help="股票代码")
     pd_.add_argument("--end", type=str, help="截止日期")
     pd_.add_argument("--json", action="store_true")
+    pd_.add_argument("--timeout", type=float, help="数据源调用超时(秒)")
     pd_.set_defaults(handler=_cmd_detect)
 
     ps = sub.add_parser("scan", help="扫描标的上的所有信号")
@@ -160,4 +182,5 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.add_argument("--category", type=str, help="信号类别")
     ps.add_argument("--end", type=str, help="截止日期")
     ps.add_argument("--json", action="store_true")
+    ps.add_argument("--timeout", type=float, help="数据源调用超时(秒)")
     ps.set_defaults(handler=_cmd_scan)

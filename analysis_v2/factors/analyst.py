@@ -1,6 +1,8 @@
 """
 分析师一致预期因子
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import pandas as pd

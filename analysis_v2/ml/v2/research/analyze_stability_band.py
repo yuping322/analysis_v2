@@ -25,6 +25,8 @@
         --values 0.1,0.2,0.3,0.4,0.5,0.6,0.8,1.0 \
         --out output/research/stability_EPS.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

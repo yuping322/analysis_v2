@@ -7,17 +7,21 @@ Core 模块 - 工具函数、类型定义、配置与接口重导出
 - 数据结构 (types)
 - 工具函数 (safe_divide, validate_ohlcv, extract_ohlcv, normalize_date)
 - 缓存管理 (cache)
-- IC计算 (ic_core) — 统一的截面IC计算及统计函数
+- IC计算 (ic_core) — 统一的截面IC计算及统计函数（懒加载）
 
 注意: AbstractDataSource 和 DataSourceContext 定义在 data.abstract_data_source 中，
 此处为方便调用而重导出。
 """
+from __future__ import annotations
+
+
+import importlib as _importlib
 
 # 集中式配置
 from . import config
 
-# IC计算核心模块
-from . import ic_core
+# IC计算核心模块 — 懒加载（scipy.stats 导入慢，按需加载）
+_LAZY_MODULES = {"ic_core"}
 
 # 接口与类型 (从 data.abstract_data_source 模块导入)
 from ..data.abstract_data_source import (
@@ -99,6 +103,15 @@ from .field_mapping import (
     FIELD_UNITS,
     FIELD_TYPES,
 )
+
+
+def __getattr__(name):
+    if name in _LAZY_MODULES:
+        mod = _importlib.import_module(f".{name}", __package__)
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     # 配置模块

@@ -399,6 +399,9 @@ class AssetImpairmentLossTTMFactor(FactorBase):
             return pd.Series(dtype=float)
 
         loss = income["asset_impairment_loss"].astype(float)
+        # 商业源 asset_impairment_loss 为正，我提供的数据为负
+        # 取绝对值对齐
+        loss = loss.abs()
         result = _ttm(loss)
 
         if end_date:

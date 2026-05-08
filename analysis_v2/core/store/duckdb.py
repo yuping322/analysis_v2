@@ -109,7 +109,7 @@ class DuckDBEngine:
 
         cols = ", ".join(columns) if columns else "*"
         files_str = ", ".join(f"'" + str(f).replace("'", "''") + "'" for f in parquet_files)
-        sql = f"SELECT {cols} FROM read_parquet([{files_str}])"
+        sql = f"SELECT {cols} FROM read_parquet([{files_str}], union_by_name=true)"
 
         conditions = []
         if symbol:
@@ -140,7 +140,7 @@ class DuckDBEngine:
         where_clause = self._build_where_clause(where) if where else ""
         paths_str = ", ".join(f"'{p}'" for p in paths)
 
-        sql = f"SELECT {', '.join(columns) if columns else '*'} FROM read_parquet([{paths_str}])"
+        sql = f"SELECT {', '.join(columns) if columns else '*'} FROM read_parquet([{paths_str}], union_by_name=true)"
         if where_clause:
             sql += f" WHERE {where_clause}"
         if order_by:
@@ -148,22 +148,7 @@ class DuckDBEngine:
         if limit is not None:
             sql += f" LIMIT {limit}"
 
-        try:
-            return self._execute(sql)
-        except Exception as e:
-            logger.warning("Query failed with strict schema, retrying with union_by_name: %s", e)
-            sql_union = f"SELECT {', '.join(columns) if columns else '*'} FROM read_parquet([{paths_str}], union_by_name=true)"
-            if where_clause:
-                sql_union += f" WHERE {where_clause}"
-            if order_by:
-                sql_union += f" ORDER BY {', '.join(order_by)}"
-            if limit is not None:
-                sql_union += f" LIMIT {limit}"
-            try:
-                return self._execute(sql_union)
-            except Exception as e2:
-                logger.error("Query failed for paths: %s", e2)
-                return pd.DataFrame()
+        return self._execute(sql)
 
     def exists(self, table: str, storage_layer: str, partition_by: str | None = None,
                where: dict[str, Any] | None = None) -> bool:
@@ -223,6 +208,8 @@ class DuckDBEngine:
     def _build_where_clause(self, where: dict[str, Any]) -> str:
         conditions = []
         for key, value in where.items():
+            if value is None:
+                continue
             if isinstance(value, (list, tuple)) and len(value) == 2 and not isinstance(value, str):
                 if value[0] is None and value[1] is not None:
                     conditions.append(f"{key} <= {self._fmt(value[1])}")

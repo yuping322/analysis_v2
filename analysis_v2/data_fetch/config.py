@@ -1,4 +1,6 @@
 """数据采集配置 — 控制 Fetcher 行为"""
+from __future__ import annotations
+
 
 from ..core.config import (
     INDICES,
@@ -11,7 +13,7 @@ from ..core.config import (
 DEFAULT_BASE_DIR = str(CACHE_DIR / "market_data")
 
 # 默认标的（备选，正常通过外部参数传入）
-DEFAULT_SYMBOLS = ["000001.SZ", "000002.SZ", "600000.SH"]
+DEFAULT_SYMBOLS = ["002001.SZ", "002415.SZ", "002594.SZ"]
 
 # 复权类型
 DEFAULT_ADJUST = DEFAULT_ADJUST_TYPE  # "qfq"

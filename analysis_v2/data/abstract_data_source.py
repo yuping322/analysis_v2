@@ -7,6 +7,8 @@
   新数据源可以只实现部分 Mixin（如 MarketDataMixin + FinancialMixin），
   再由 CompositeProvider/AutoDataSource 组合使用。
 """
+from __future__ import annotations
+
 
 from abc import ABC, abstractmethod
 from contextlib import contextmanager

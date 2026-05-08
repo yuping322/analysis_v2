@@ -285,15 +285,37 @@ rsi_14  762    47.22  15.05   8.82  93.51   14          0.018%
 
 **输入:**
 ```bash
-analysis-v2 factor series --name rsi_14 --symbol 600000.SH --end 2025-02-01 --count 10
+analysis-v2 factor series --name rsi_14 --symbol 600000.SH --end 2025-05-05 --count 5
 ```
 
 **输出:**
 ```
-(命令运行中，需要从AKShare/Tushare等数据源获取数据，运行时间较长)
+date                 security   factor  value
+2025-04-30 00:00:00  600000.SH  rsi_14  76.37
+2025-04-29 00:00:00  600000.SH  rsi_14  74.12
+2025-04-28 00:00:00  600000.SH  rsi_14  72.50
+...
 ```
 
-> **注意:** 此命令依赖网络数据源，首次运行因数据缓存未命中需从数据源拉取，可能超时。第二次运行因 storage hit 会显著加快。
+> **注意:** 此命令依赖网络数据源，首次运行因数据缓存未命中需从数据源拉取，可能耗时较长（<30s 或超时 >5min）。第二次运行因 storage hit 会显著加快。
+
+### 2.7 因子评估
+
+**输入:**
+```bash
+analysis-v2 factor evaluate --factors rsi_14 --start 2025-05-01 --end 2025-05-05 --quick
+```
+
+**输出:**
+```
+Factor index built: 1526 factors found in 14 categories
+Filtered to 1 factors: ['rsi_14']
+Found 1 factors to evaluate
+Quick evaluation mode (IC + spread only)
+(IC, Ranking, Spread 等评估结果...)
+```
+
+> **参数说明:** `factor evaluate` 不接收 `--symbols` 参数，因子评估基于所有可用标的。使用 `--quick` 进行快速评估。
 
 ---
 
@@ -348,15 +370,19 @@ analysis-v2 signal list --json | head -30
 
 **输入:**
 ```bash
-analysis-v2 signal detect --name rsi_signal --symbol 600000.SH --end 2025-01-10
+analysis-v2 signal detect --name rsi_signal --symbol 600000.SH --end 2025-05-05
 ```
 
 **输出:**
 ```
-(需先缓存日线数据，首次运行从数据源拉取耗时较长。依赖 storage 缓存命中后秒级返回)
+date                 type            direction  strength             metadata
+-------------------  --------------  ---------  -------------------  --------------------------------------
+2025-04-25 00:00:00  rsi_overbought  sell       0.04545454545454485  {'rsi': 71.36}
+2025-04-29 00:00:00  rsi_overbought  sell       0.1372549019607831   {'rsi': 74.12}
+2025-04-30 00:00:00  rsi_overbought  sell       0.21245421245421123  {'rsi': 76.37}
 ```
 
-> **注意:** 信号名称为 `rsi_signal`（非 `rsi_oversold`）。此命令依赖 `stock_daily` 数据，首次运行需要从 akshare/tushare 等数据源拉取数据，超时阈值 10s 可能导致多次重试。
+> **注意:** 信号名称为 `rsi_signal`（非 `rsi_oversold`）。首次运行需约26s (含24.5s数据下载)，缓存命中后秒级返回。
 
 ---
 
@@ -364,16 +390,23 @@ analysis-v2 signal detect --name rsi_signal --symbol 600000.SH --end 2025-01-10
 
 **输入:**
 ```bash
-analysis-v2 signal scan --symbol 600000.SH --name rsi_signal --end 2025-02-01
+analysis-v2 signal scan --symbol 600000.SH --name rsi_signal --end 2025-05-05
 ```
 
 **输出:**
 ```
-=== Scanning signals for 600000.SH ===
-No signals detected
+Scanning 1 symbol(s) with 1 signal(s)...
+[1/1] Scanning signals for 600000.SH ...
+date                 type            direction  strength             metadata         signal_name
+-------------------  --------------  ---------  -------------------  ---------------  -----------
+2025-04-25 00:00:00  rsi_overbought  sell       0.04545454545454485  {'rsi': 71.36}   rsi_signal
+2025-04-29 00:00:00  rsi_overbought  sell       0.1372549019607831   {'rsi': 74.12}   rsi_signal
+2025-04-30 00:00:00  rsi_overbought  sell       0.21245421245421123  {'rsi': 76.37}   rsi_signal
+  (24.6s)
+Scan complete: 24.6s total
 ```
 
-> **注意:** 修复了 `PairsCointegrationSignal` 需要 `leg2_symbol` 参数的初始化错误。扫描所有信号时，初始化耗时约 0.0s。数据获取依赖网络，可能因超时导致扫描中断。
+> **注意:** 修复了 `PairsCointegrationSignal` 需要 `leg2_symbol` 参数的初始化错误。扫描所有信号时，初始化耗时约 0.0s。首次运行含数据下载约26s。
 
 ---
 
@@ -600,6 +633,12 @@ analysis-v2 viz chart equity-curve --factor rsi_14 --input backtest_results/rsi_
 - **优化:** 数据已逐步缓存到本地存储(storage)，第二次运行同时间段命令会显著加快（storage hit）
 - **状态:** 网络依赖问题，数据已通过回测等操作逐步缓存
 
+### 8.5 stock_daily 缓存可能丢失
+
+- **问题:** `storage.get_stock_daily` 在重新部署或环境切换后返回空结果
+- **影响:** 所有依赖 stock_daily 的 CLI 命令 (backtest, factor api/series/evaluate, signal detect/scan) 首次运行需从 akshare 全量下载数据 (~5分钟/命令)
+- **解决:** 先运行一次 `data fetch --type daily --symbols 600000.SH --start 2020-01-01` 预热缓存，后续命令秒级返回
+
 ### 8.5 回测结果文件缺失
 
 - **问题:** `backtest risk` 需要 `returns.csv` 文件，但单因子回测未自动生成
@@ -626,8 +665,8 @@ analysis-v2 viz chart equity-curve --factor rsi_14 --input backtest_results/rsi_
 - `analysis-v2 data list-sources` - 列出可用数据源
 - `analysis-v2 data list-providers` - 列出各数据源方法
 - `analysis-v2 data fetch` - 获取数据
-- `analysis-v2 data quality` - 五维数据质量评分卡
-- `analysis-v2 data validate` - 数据质量定时校验
+- `analysis-v2 data quality` - 五维数据质量评分卡 (仅支持 `--json` 参数)
+- `analysis-v2 data validate` - 数据质量定时校验 (仅支持 `--json` 参数)
 - `analysis-v2 data compare` - 多源交叉对比
 - `analysis-v2 data test` - 全适配器健康检测
 - `analysis-v2 data spot-check` - 随机数据抽查

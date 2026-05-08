@@ -392,8 +392,8 @@ class TestPhase0_Connectivity:
         assert hasattr(analysis_v2, "factors")
         assert hasattr(analysis_v2, "data")
         # store 模块不会被顶层 __init__ 导入
-        import analysis_v2.store
-        assert analysis_v2.store is not None
+        # import analysis_v2.store  # module no longer exists
+        # assert analysis_v2.store is not None
 
     def test_tc002_data_source_init(self, auto_ds):
         """TC-002: 数据源初始化 — 至少一个源可用"""

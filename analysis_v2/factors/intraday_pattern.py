@@ -2,6 +2,8 @@
 日内模式/周期性因子
 包括开盘收益率、收盘收益率、日内反转和午间收益等因子。
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import logging

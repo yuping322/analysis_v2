@@ -13,6 +13,8 @@
         --data data_cache/ml_data/factors_weekly \
         --out output/research/hold_winners_backtest.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

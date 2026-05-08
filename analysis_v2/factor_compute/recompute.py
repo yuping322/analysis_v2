@@ -1,6 +1,8 @@
 """
 并行重算历史因子 — 仅补齐缺失因子列
 """
+from __future__ import annotations
+
 import logging
 import os
 import time
@@ -18,7 +20,7 @@ import pyarrow.parquet as pq
 from analysis_v2.factor_compute.data import init_data_source
 from analysis_v2.factor_compute.runner import (
     FACTOR_CACHE_DIR,
-    _get_symbols_with_data,
+    get_commercial_symbols,
     _check_date_has_data,
 )
 from analysis_v2.factor_compute.computer import FactorComputer
@@ -165,8 +167,8 @@ def _print_summary(results: list, total: int, t_start: float):
 
 
 def run_recompute(
-    start_date: str = "2022-06-01",
-    end_date: str = "2026-05-04",
+    start_date: str = "2024-01-01",
+    end_date: str = "2024-06-03",
     workers: int = 4,
     force: bool = False,
     min_days: int = 300,
@@ -206,9 +208,7 @@ def run_recompute(
     if symbols:
         sym_list = symbols
     else:
-        syms = _get_symbols_with_data("data_cache/market_data",
-                                      min_days=min_days)
-        sym_list = [s["symbol"] for s in syms]
+        sym_list = get_commercial_symbols()
     if max_symbols > 0 and len(sym_list) > max_symbols:
         sym_list = sym_list[:max_symbols]
     logger.info("Symbol universe: %d stocks", len(sym_list))

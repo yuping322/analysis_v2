@@ -1,4 +1,6 @@
 """Data domain — data source listing, provider listing, data fetching."""
+from __future__ import annotations
+
 
 import argparse
 import json
@@ -84,6 +86,11 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
 
         _ensure_initialized()
 
+        if hasattr(args, 'timeout') and args.timeout:
+            from analysis_v2.data.router import set_default_timeout
+            set_default_timeout(float(args.timeout))
+            logger.info("Data source timeout set to %.1fs", args.timeout)
+
         symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
         if args.source and args.source != "auto":
             from analysis_v2.data.abstract_data_source import DataSourceContext
@@ -96,17 +103,16 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
                 logger.info("Set data source to %s", type(matched[0]).__name__)
 
         dtype = args.type
-        symbol = symbols[0] if symbols else None
 
         from analysis_v2.data import get_stock_daily, get_valuation, get_financial
         from analysis_v2.data import get_index_daily, get_money_flow
 
         fetch_map = {
-            "daily": lambda: get_stock_daily(symbol, start_date=args.start, end_date=args.end),
-            "valuation": lambda: get_valuation(symbol, start_date=args.start, end_date=args.end),
-            "financial": lambda: get_financial(symbol, start_date=args.start, end_date=args.end),
-            "index": lambda: get_index_daily(symbol, start_date=args.start, end_date=args.end),
-            "moneyflow": lambda: get_money_flow(symbol, start_date=args.start, end_date=args.end),
+            "daily": get_stock_daily,
+            "valuation": get_valuation,
+            "financial": get_financial,
+            "index": get_index_daily,
+            "moneyflow": get_money_flow,
         }
         fetcher = fetch_map.get(dtype)
         if fetcher is None:
@@ -114,18 +120,25 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
             return 1
 
         import pandas as pd
-        result = fetcher()
 
-        if result is None or (isinstance(result, pd.DataFrame) and result.empty):
-            print(f"No data returned for {symbol} type={dtype}")
+        all_results = []
+        for symbol in symbols:
+            result = fetcher(symbol, start_date=args.start, end_date=args.end)
+            if result is not None and not (isinstance(result, pd.DataFrame) and result.empty):
+                all_results.append(result)
+
+        if not all_results:
+            print(f"No data returned for type={dtype}")
             return 0
 
+        combined = pd.concat(all_results, ignore_index=True) if len(all_results) > 1 else all_results[0]
+
         if args.json:
-            df = result if isinstance(result, pd.DataFrame) else pd.DataFrame(result)
+            df = combined if isinstance(combined, pd.DataFrame) else pd.DataFrame(combined)
             print(df.to_json(orient="records", indent=2, date_format="iso"))
         else:
             from ._utils import _to_human
-            _to_human(result, f"Data: {dtype} @ {symbol}")
+            _to_human(combined, f"Data: {dtype} @ {','.join(symbols)}")
         return 0
 
     except ImportError as e:
@@ -145,9 +158,9 @@ def _cmd_quality(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.data_quality.score import generate_quality_report
         report = generate_quality_report(
-            samples=getattr(args, 'samples', 10),
-            output_dir=getattr(args, 'output_dir', "output"),
-            no_cache=getattr(args, 'no_cache', False),
+            samples=args.samples,
+            output_dir=args.output_dir,
+            no_cache=args.no_cache,
         )
         print(report)
         return 0
@@ -164,9 +177,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.data_quality.validation import run_validation
         result = run_validation(
-            mode=getattr(args, 'mode', "daily"),
-            output_dir=getattr(args, 'output_dir', "output/validation"),
-            no_cache=getattr(args, 'no_cache', False),
+            mode=args.mode,
+            output_dir=args.output_dir,
+            no_cache=args.no_cache,
         )
         print(f"Validation done: {result}")
         return 0
@@ -183,14 +196,14 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.data_quality.compare import compare_sources
         summaries = compare_sources(
-            method=getattr(args, 'method', "stock_daily"),
-            symbol=getattr(args, 'symbol', "000001.SZ"),
-            sources=getattr(args, 'sources', ""),
-            start_date=getattr(args, 'start_date', ""),
-            end_date=getattr(args, 'end_date', ""),
-            count=getattr(args, 'count', None),
-            adjust=getattr(args, 'adjust', "qfq"),
-            output_dir=getattr(args, 'output_dir', "output"),
+            method=args.method,
+            symbol=args.symbol,
+            sources=args.sources,
+            start_date=args.start_date,
+            end_date=args.end_date,
+            count=args.count,
+            adjust=args.adjust,
+            output_dir=args.output_dir,
         )
         print(f"Compare done: {len(summaries)} symbols checked")
         return 0
@@ -205,6 +218,10 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 def _cmd_test(args: argparse.Namespace) -> int:
     """Test all data source adaptors across all interfaces."""
     try:
+        if hasattr(args, 'timeout') and args.timeout:
+            from analysis_v2.data.router import set_default_timeout
+            set_default_timeout(float(args.timeout))
+            logger.info("Data source timeout set to %.1fs", args.timeout)
         from analysis_v2.data_quality.test_sources import test_all_sources
         result = test_all_sources()
         print(f"Test done: {result}")
@@ -222,11 +239,11 @@ def _cmd_spot_check(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.data_quality.spot_check import run_spot_check
         report = run_spot_check(
-            mode=getattr(args, 'mode', "quick"),
-            date=getattr(args, 'date', None),
-            samples=getattr(args, 'samples', 10),
-            sources=getattr(args, 'sources', None),
-            output_dir=getattr(args, 'output_dir', "output"),
+            mode=args.mode,
+            date=args.date,
+            samples=args.samples,
+            sources=args.sources,
+            output_dir=args.output_dir,
         )
         print(report)
         return 0
@@ -258,29 +275,51 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pf.add_argument("--source", type=str, default="auto", help="数据源名称")
     pf.add_argument("--start", type=str, help="起始日期")
     pf.add_argument("--end", type=str, help="截止日期")
+    pf.add_argument("--timeout", type=float, help="数据源调用超时(秒)，默认10")
     pf.set_defaults(handler=_cmd_fetch)
 
     # P1: quality
     pq = sub.add_parser("quality", help="五维数据质量评分卡")
+    pq.add_argument("--samples", type=int, default=10, help="抽样数量")
+    pq.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
+    pq.add_argument("--no-cache", action="store_true", help="禁用缓存")
     pq.add_argument("--json", action="store_true", help="输出 JSON 格式")
     pq.set_defaults(handler=_cmd_quality)
 
     # P1: validate
     pv = sub.add_parser("validate", help="数据质量定时校验")
+    pv.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly", "monthly"],
+                    help="校验模式")
+    pv.add_argument("--output-dir", type=str, default="output/validation", dest="output_dir", help="输出目录")
+    pv.add_argument("--no-cache", action="store_true", help="禁用缓存")
     pv.add_argument("--json", action="store_true", help="输出 JSON 格式")
     pv.set_defaults(handler=_cmd_validate)
 
     # P1: compare
     pc = sub.add_parser("compare", help="多源交叉对比")
+    pc.add_argument("--method", type=str, default="stock_daily", help="对比方法")
+    pc.add_argument("--symbol", type=str, default="000001.SZ", help="股票代码")
+    pc.add_argument("--sources", type=str, default="", help="数据源列表")
+    pc.add_argument("--start-date", type=str, default="", dest="start_date", help="起始日期")
+    pc.add_argument("--end-date", type=str, default="", dest="end_date", help="截止日期")
+    pc.add_argument("--count", type=int, help="数量限制")
+    pc.add_argument("--adjust", type=str, default="qfq", help="复权方式")
+    pc.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
     pc.add_argument("--json", action="store_true", help="输出 JSON 格式")
     pc.set_defaults(handler=_cmd_compare)
 
     # P1: test
     pt = sub.add_parser("test", help="全适配器健康检测")
     pt.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    pt.add_argument("--timeout", type=float, help="数据源调用超时(秒)，默认10，检测时可调大")
     pt.set_defaults(handler=_cmd_test)
 
     # extra: spot-check
     ps = sub.add_parser("spot-check", help="随机数据抽查")
+    ps.add_argument("--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式")
+    ps.add_argument("--date", type=str, help="抽查日期")
+    ps.add_argument("--samples", type=int, default=10, help="抽样数量")
+    ps.add_argument("--sources", type=str, help="指定数据源")
+    ps.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
     ps.add_argument("--json", action="store_true", help="输出 JSON 格式")
     ps.set_defaults(handler=_cmd_spot_check)

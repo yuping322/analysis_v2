@@ -3,6 +3,8 @@
 Calls factor pool evaluation and composite research, then generates a
 Markdown summary report comparing with the previous week's results.
 """
+from __future__ import annotations
+
 import os
 import shutil
 import logging

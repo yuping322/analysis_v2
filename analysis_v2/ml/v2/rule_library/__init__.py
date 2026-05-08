@@ -10,6 +10,8 @@ YAML 驱动的量化选股规则库。外部项目只需要生成符合 schema �
     run_backtest(data, s)     — 在面板数据上跑回测，返回指标字典
     expand_search_space(sp)   — 把 SearchSpace 展开成 Strategy 列表
 """
+from __future__ import annotations
+
 
 from .schema import Rule, Strategy, SearchSpace
 from .loader import load_aliases, load_strategy, load_search_space, load_base_filters

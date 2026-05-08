@@ -7,6 +7,8 @@ Provides tools for parameter optimization with overfitting prevention:
 - Portfolio construction tuning
 - Overfitting detection
 """
+from __future__ import annotations
+
 
 try:
     from .sensitivity import SensitivityAnalyzer

@@ -1,6 +1,8 @@
 """
 宏观敏感度因子
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import pandas as pd

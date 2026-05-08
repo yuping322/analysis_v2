@@ -9,6 +9,8 @@
   - 等权持仓、无交易成本（要加成本在 cost_bps 参数里）。
   - 年化频率默认 52（周频）；按需改 periods_per_year。
 """
+from __future__ import annotations
+
 
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional

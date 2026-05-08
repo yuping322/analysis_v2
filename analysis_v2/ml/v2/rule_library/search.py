@@ -2,6 +2,8 @@
 把 SearchSpace 展开成 Strategy 列表。
 超过 max_combinations 时做随机采样。
 """
+from __future__ import annotations
+
 
 import itertools
 import random

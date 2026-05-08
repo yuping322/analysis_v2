@@ -6,18 +6,18 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("dl_fin")
 
 import pandas as pd
-from analysis_v2.data.akshare_adapter import AKShareDataSource
+from analysis_v2.data.router import AutoDataSource
 from analysis_v2.data_fetch.schemas import get_table_schema
 from analysis_v2.data_fetch.normalizers import DataNormalizer
 from analysis_v2.core.store.manager import StoreManager
 from analysis_v2.data_fetch.schemas import TABLES
 
-ds = AKShareDataSource()
+ds = AutoDataSource()
 normalizer = DataNormalizer()
 manager = StoreManager("data_cache/market_data", table_registry=TABLES)
 
 BASE = Path(__file__).resolve().parents[2]
-with open(BASE / "all_symbols.txt") as f:
+with open(BASE / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt") as f:
     all_symbols = [l.strip() for l in f if l.strip()]
 
 for table_name, table_type in [("financial_income", "income"), ("financial_balance", "balance"), ("financial_cashflow", "cashflow")]:
@@ -27,7 +27,7 @@ for table_name, table_type in [("financial_income", "income"), ("financial_balan
     all_rows = []
     for i, sym in enumerate(all_symbols):
         try:
-            raw = ds.get_financial(sym, table_type)
+            raw = ds.get_financial(sym, table=table_type, period="quarterly")
             if raw is not None and not raw.empty:
                 df = normalizer.normalize(table_name, raw, {"symbol": sym})
                 if not df.empty:

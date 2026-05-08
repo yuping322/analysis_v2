@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-import akshare as ak
 import pandas as pd
 import datetime
 import requests
@@ -9,6 +8,10 @@ import hmac
 import hashlib
 import base64
 import urllib.parse
+
+from analysis_v2.data.router import AutoDataSource
+
+ds = AutoDataSource()
 
 DINGTALK_SECRET = os.environ.get("DINGTALK_SECRET", "")
 DINGTALK_TOKEN = os.environ.get("DINGTALK_TOKEN", "")
@@ -43,7 +46,7 @@ def send_dingtalk_md(content):
 # ====== 涨跌幅计算 ======
 def get_pct(code, start, end):
     try:
-        df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
+        df = ds.get_stock_daily(symbol=code, start_date=start, end_date=end, adjust="qfq")
         if df.empty:
             return 0
         open_price = df["开盘"].iloc[0]
@@ -55,7 +58,7 @@ def get_pct(code, start, end):
 
 # ====== 获取回购数据并计算占比 ======
 def get_repurchase(days):
-    df = ak.stock_repurchase_em()
+    df = ds.get_repurchase_data(symbol=None)
     df["回购起始时间"] = pd.to_datetime(df["回购起始时间"], errors="coerce")
     cutoff = datetime.datetime.now() - datetime.timedelta(days=days)
     df2 = df[df["回购起始时间"] >= cutoff].copy()
@@ -75,7 +78,7 @@ def get_repurchase(days):
     total_values = []
     for code in df2["股票代码"]:
         try:
-            daily_df = ak.stock_zh_a_daily(symbol=code, adjust="qfq")
+            daily_df = ds.get_stock_daily(symbol=code, adjust="qfq")
             total_value = daily_df["成交额"].iloc[-1] / 1e8  # 简化使用成交额近似市值
         except:
             total_value = 1  # 防止除0

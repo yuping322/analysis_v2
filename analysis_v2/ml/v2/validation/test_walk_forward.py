@@ -10,6 +10,8 @@ Corresponds to:
 - Design: Section 6 (OOF Walk-Forward Design)
 - Tasks: 4.6
 """
+from __future__ import annotations
+
 
 import warnings
 from datetime import datetime, timedelta

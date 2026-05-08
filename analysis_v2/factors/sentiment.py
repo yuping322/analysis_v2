@@ -1,6 +1,8 @@
 """
 情绪因子模块 (Sentiment)
 """
+from __future__ import annotations
+
 from typing import Optional, List, Dict, Any
 import pandas as pd
 import numpy as np

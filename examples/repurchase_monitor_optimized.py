@@ -14,8 +14,8 @@
   - 持仓：3-5 个交易日
   - 入场：T+0
 """
-import akshare as ak
 import pandas as pd
+from analysis_v2.data.router import AutoDataSource
 import numpy as np
 import datetime
 import requests
@@ -107,7 +107,9 @@ def upload_to_oss(local_path: str, oss_key: str):
 def get_all_stock_spot() -> pd.DataFrame:
     """一次性获取所有股票的实时行情（含真实市值）"""
     try:
-        df = ak.stock_zh_a_spot_em()
+        ds = AutoDataSource()
+        date = datetime.datetime.now().strftime("%Y-%m-%d")
+        df = ds.get_market_spot(date)
         # 保留需要的列
         cols = {
             "代码": "stock_id",
@@ -131,7 +133,8 @@ def get_all_stock_spot() -> pd.DataFrame:
 def get_repurchase_data() -> pd.DataFrame:
     """获取回购数据"""
     try:
-        df = ak.stock_repurchase_em()
+        ds = AutoDataSource()
+        df = ds.get_repurchase_data(symbol=None)
         logger.info(f"获取回购数据: {len(df)} 条")
         return df
     except Exception as e:

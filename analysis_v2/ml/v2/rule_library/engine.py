@@ -7,6 +7,8 @@
   - 若过滤后候选为空，返回空 DataFrame。
   - 若排序列缺失，按第一个 soft_filter 的列降序兜底；再无则按自然顺序。
 """
+from __future__ import annotations
+
 
 from dataclasses import dataclass, field
 from typing import List

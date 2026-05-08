@@ -3,6 +3,8 @@
 
 基于日K线OHLCV数据计算的动量类因子，category="momentum"
 """
+from __future__ import annotations
+
 from typing import Optional, List
 
 import numpy as np

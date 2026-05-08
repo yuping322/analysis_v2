@@ -22,6 +22,8 @@ Qlib Alpha158/360 因子提取器
         ohlcv=df, factor_set='Alpha158'
     )
 """
+from __future__ import annotations
+
 
 import os
 import shutil

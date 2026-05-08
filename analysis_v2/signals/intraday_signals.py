@@ -3,6 +3,8 @@
 New signal classes designed specifically for 5-minute bar data.
 Uses get_stock_minute() instead of get_stock_daily().
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import numpy as np

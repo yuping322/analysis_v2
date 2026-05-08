@@ -1,6 +1,8 @@
 """
 规则库数据结构。所有字段都能从 YAML 映射过来。
 """
+from __future__ import annotations
+
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional

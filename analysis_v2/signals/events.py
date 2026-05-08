@@ -9,6 +9,8 @@
 - EquityPledgeSignal: 股权质押风险
 - CorpActionSignal: 公司行为（ST/改名）
 """
+from __future__ import annotations
+
 
 import logging
 

@@ -14,7 +14,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger()
 
 BASE_DIR = Path("data_cache/market_data/daily")
-SYMBOLS_FILE = Path("all_symbols.txt")
+SYMBOLS_FILE = Path("data_cache/ml_data/factors/commercial_symbols.txt")
 
 
 def fetch_valuation(sym):

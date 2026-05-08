@@ -1,4 +1,6 @@
 """Market data interfaces."""
+from __future__ import annotations
+
 
 from .get_stock_daily import (
     validate_get_stock_daily_params,

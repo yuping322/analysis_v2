@@ -3,6 +3,8 @@
 
 定义调度时间、信号子集、自选股、共振对等运行时配置。
 """
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
@@ -48,14 +50,14 @@ class LiveConfig:
 # =========================================================================
 
 DEFAULT_WATCHLIST: tuple[str, ...] = (
-    "000001.SZ",
-    "000002.SZ",
-    "000858.SZ",
+    "002001.SZ",
+    "002230.SZ",
+    "002304.SZ",
+    "002352.SZ",
     "002415.SZ",
-    "600000.SH",
-    "600036.SH",
-    "600519.SH",
-    "600900.SH",
+    "002475.SZ",
+    "002594.SZ",
+    "002714.SZ",
 )
 
 

@@ -2,6 +2,8 @@
 
 组合了原 formula/ 包的全部功能：词法分析、语法解析、编译和求值。
 """
+from __future__ import annotations
+
 
 from .functions import EXPRESSION_FUNCS
 

@@ -15,7 +15,18 @@ def cross_sectional_ic(
     min_stocks: int = 10,
 ) -> pd.Series:
     """计算截面IC序列，返回每个日期的IC值（缺失日期为NaN）"""
-    common_dates = factor_panel.index.intersection(returns_panel.index)
+    fp_index = factor_panel.index
+    rp_index = returns_panel.index
+
+    if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+        if fp_index.tz is not None and rp_index.tz is None:
+            rp_index = rp_index.tz_localize(fp_index.tz)
+        elif fp_index.tz is None and rp_index.tz is not None:
+            fp_index = fp_index.tz_localize(rp_index.tz)
+        elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+            fp_index = fp_index.tz_convert(rp_index.tz)
+
+    common_dates = fp_index.intersection(rp_index)
     common_symbols = factor_panel.columns.intersection(returns_panel.columns)
 
     if len(common_dates) == 0 or len(common_symbols) == 0:
@@ -84,7 +95,7 @@ def ic_decay(ic_series: pd.Series, max_lag: int = 5) -> float:
     if len(valid) <= 10:
         return 0.0
     lags = []
-    for lag in range(1, min(max_lag + 1, len(valid) // 2)):
+    for lag in range(1, min(max_lag, len(valid) // 2)):
         c = valid.corr(valid.shift(lag))
         lags.append(0.0 if np.isnan(c) else c)
     return float(np.mean(lags)) if lags else 0.0

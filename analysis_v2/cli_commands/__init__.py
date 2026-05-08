@@ -9,6 +9,8 @@
 - research: Layer 3 · 研究挖掘 (mining → ML → reports)
 - viz:      Layer 3 · 可视化 (charts)
 """
+from __future__ import annotations
+
 import importlib
 import logging
 

@@ -1,4 +1,6 @@
 """Auxiliary data interfaces."""
+from __future__ import annotations
+
 
 from .get_trading_calendar import (
     validate_get_trading_calendar_params,

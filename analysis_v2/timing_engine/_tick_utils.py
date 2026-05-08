@@ -2,6 +2,8 @@
 
 Extracted from replay_verifier.py and runner.py to eliminate code duplication.
 """
+from __future__ import annotations
+
 
 import logging
 from datetime import datetime

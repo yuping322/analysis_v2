@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 #!/usr/bin/env python3
 """Worker subprocess — runs one GA config and saves result JSON.
 

@@ -21,6 +21,8 @@ analysis_v2.evaluation — 因子评估与分析模块
     evaluation.cli           - CLI 工具
     evaluation.quality       - 数据质量评分
 """
+from __future__ import annotations
+
 
 from .core import Evaluator
 from .data import align_panels, build_factor_panel, build_returns_panel, multiindex_to_panel, panel_to_multiindex

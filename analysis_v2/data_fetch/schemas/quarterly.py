@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .base import CacheTable, TABLES
 
 FINANCE_INDICATORS = CacheTable(

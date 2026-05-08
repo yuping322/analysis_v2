@@ -3,6 +3,8 @@
 
 包含 ADX、DMI、SAR、TRIX、Aroon、SuperTrend、Ichimoku、Donchian 等趋势跟踪信号
 """
+from __future__ import annotations
+
 from typing import Optional
 
 import numpy as np

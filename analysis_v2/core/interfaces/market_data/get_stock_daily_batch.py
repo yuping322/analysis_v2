@@ -1,4 +1,6 @@
 """get_stock_daily_batch interface."""
+from __future__ import annotations
+
 
 from typing import Any, Dict, List
 

@@ -3,6 +3,8 @@
 
 基于 core.indicators 实现的技术因子
 """
+from __future__ import annotations
+
 import logging
 from typing import Optional
 import pandas as pd
@@ -109,7 +111,7 @@ class MA120Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("a_ema_5", aliases=["ema5"])
+@FactorRegistry.register("a_ema_5", aliases=["ema5", "ema_5"])
 class EMA5Factor(FactorBase):
     name = "a_ema_5"
     category = "technical"
@@ -138,6 +140,38 @@ class EMA12Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         result = ema(df['close'], 12)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("ema_10", aliases=["EMA10", "ema10"])
+class EMA10Factor(FactorBase):
+    name = "ema_10"
+    category = "technical"
+    description = "10日指数移动平均线"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ema(df['close'], 10)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register("ema_20", aliases=["EMA20", "ema20"])
+class EMA20Factor(FactorBase):
+    name = "ema_20"
+    category = "technical"
+    description = "20日指数移动平均线"
+
+    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 50, 250) if count else 250
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = ema(df['close'], 20)
         return _trim_result(result, count)
 
 

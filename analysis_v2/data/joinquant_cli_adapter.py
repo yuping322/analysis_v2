@@ -13,6 +13,8 @@
     ANALYSIS_JOINQUANT_SESSION_FILE    # Session 文件路径
     ANALYSIS_JOINQUANT_NOTEBOOK_URL    # Notebook URL (可选)
 """
+from __future__ import annotations
+
 
 import json
 import logging

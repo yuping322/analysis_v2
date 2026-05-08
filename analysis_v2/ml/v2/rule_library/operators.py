@@ -8,6 +8,8 @@
 YAML 里通过 op 字段的字符串引用，loader 负责把字符串映射到这些函数。
 新增操作符只需在本文件加函数并放进 FILTER_OPS / SORT_OPS。
 """
+from __future__ import annotations
+
 
 from typing import Callable, Dict
 import numpy as np

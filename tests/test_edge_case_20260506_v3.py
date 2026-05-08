@@ -65,7 +65,7 @@ class TestIndexAnomalies:
         # Create duplicate dates - every 10th date is duplicated
         duplicate_dates = list(dates)
         for i in range(0, num_days, 10):
-            if i + 1 &lt; num_days:
+            if i + 1 < num_days:
                 duplicate_dates[i + 1] = duplicate_dates[i]
 
         mock_ds.get_stock_daily.return_value = pd.DataFrame({

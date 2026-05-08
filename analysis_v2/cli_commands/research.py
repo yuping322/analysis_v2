@@ -1,4 +1,6 @@
 """Research domain — mining, ML, weekly pipeline, reporting."""
+from __future__ import annotations
+
 
 import argparse
 import json
@@ -238,10 +240,10 @@ def _cmd_mine(args: argparse.Namespace) -> int:
             except ImportError:
                 print("Warning: mining pipeline not available, falling back to simple miner")
                 from analysis_v2.mining import GeneticMiner
-                result = GeneticMiner(population_size=args.population, generations=args.generations).run()
+                result = GeneticMiner(population_size=args.population, n_generations=args.generations).run()
         else:
             from analysis_v2.mining import GeneticMiner
-            result = GeneticMiner(population_size=args.population, generations=args.generations).run()
+            result = GeneticMiner(population_size=args.population, n_generations=args.generations).run()
 
         if args.json:
             print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))

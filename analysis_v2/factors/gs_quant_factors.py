@@ -3,6 +3,8 @@ GS-Quant 风格因子注册
 
 将 indicators/gs_quant.py 中的函数注册为因子，使用 gs_ 前缀。
 """
+from __future__ import annotations
+
 
 import logging
 import pandas as pd

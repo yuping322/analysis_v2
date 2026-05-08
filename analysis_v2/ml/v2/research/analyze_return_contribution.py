@@ -12,6 +12,8 @@
         --data data_cache/ml_data/factors_weekly \
         --out output/research/return_contribution_analysis.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import logging

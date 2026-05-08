@@ -11,6 +11,8 @@ API 端点参考:
 开发环境: http://localhost:3000
 生产环境: https://newsnow.busiyi.world
 """
+from __future__ import annotations
+
 
 import json
 import logging

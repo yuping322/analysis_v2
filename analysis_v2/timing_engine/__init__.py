@@ -2,6 +2,8 @@
 
 Unified timing engine + real-time data pipeline (merged from realtime/).
 """
+from __future__ import annotations
+
 
 from ..core.types import TickEvent, BarEvent, QuoteEvent
 

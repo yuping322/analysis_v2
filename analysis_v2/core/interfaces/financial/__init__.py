@@ -1,4 +1,6 @@
 """Financial data interfaces."""
+from __future__ import annotations
+
 
 from .get_dividend import (
     validate_get_dividend_params,

@@ -21,6 +21,8 @@
     manager.put("2026-04-25", "technical", data)
     df = manager.get("2026-04-25", "technical", symbols=["000001.SZ"])
 """
+from __future__ import annotations
+
 
 from .memory import (
     DataCache,

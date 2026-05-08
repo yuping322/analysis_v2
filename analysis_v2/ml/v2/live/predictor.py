@@ -17,6 +17,8 @@ Live Predictor — 每周运行，输出三个选股 CSV：
   python -m v2.live.predictor --date 20260413        # 指定日期
   python -m v2.live.predictor --file path/to/file.csv
 """
+from __future__ import annotations
+
 
 import argparse
 import json

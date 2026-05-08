@@ -9,6 +9,8 @@
 - 将 jk2bt.data 的各种 API 映射到统一接口
 - 处理数据格式标准化（列名、日期、单位）
 """
+from __future__ import annotations
+
 from datetime import datetime
 from typing import Dict, List, Literal, Optional
 

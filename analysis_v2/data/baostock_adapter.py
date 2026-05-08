@@ -3,6 +3,8 @@
 通过 BaoStock 库提供数据，侧重：财务数据、宏观指标、交易日历、长历史行情。
 BaoStock 需要登录后才能使用，使用前会自动调用 bs.login()。
 """
+from __future__ import annotations
+
 
 import logging
 from typing import Optional, List, Dict

@@ -1,6 +1,8 @@
 """
 日内高频特征因子
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import pandas as pd

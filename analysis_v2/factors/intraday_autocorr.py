@@ -4,6 +4,8 @@
 基于5分钟级别的分时数据，计算收益率自相关、波动率持续性、
 均值回复半衰期以及日内价格位置等特征因子。
 """
+from __future__ import annotations
+
 
 from typing import Optional
 import pandas as pd

@@ -1,4 +1,6 @@
 """Valuation data interfaces."""
+from __future__ import annotations
+
 
 from .get_index_valuation import (
     validate_get_index_valuation_params,
