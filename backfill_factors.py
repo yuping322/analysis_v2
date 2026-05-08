@@ -18,7 +18,7 @@ import pyarrow.parquet as pq
 
 base_ds = init_data_source('data_cache/market_data')
 symbols = get_commercial_symbols()
-core_f = [f for f in FactorRegistry.list_factors() if FactorRegistry.get(f).category != 'intraday' and not f.startswith('alpha')]
+core_f = [f for f in FactorRegistry.list_factors() if FactorRegistry.get(f).category != 'intraday']
 print(f'{len(symbols)} syms, {len(core_f)} factors', flush=True)
 
 con = __import__('duckdb').connect()
@@ -69,7 +69,7 @@ for idx, date in enumerate(todo):
         result = computer.compute(date, symbols)
         raw_df = format_raw_data(date, symbols)
         combined = result.df.merge(raw_df, on=['date','symbol'], how='left') if not raw_df.empty else result.df
-        store.write(date, combined, {'factor_count': len(combined.columns)-2})
+        store.merge_and_write(date, combined, {'factor_count': len(combined.columns)-2})
         elapsed = time.time() - t0
         print(f'[{idx+1}/{len(todo)}] {date}: {elapsed:.0f}s {len(combined)}rows {len(combined.columns)-2}cols', flush=True)
     except Exception as e:

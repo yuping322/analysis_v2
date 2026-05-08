@@ -112,6 +112,57 @@ class BetaFactor(FactorBase):
         return beta
 
 
+@FactorRegistry.register("raw_beta", aliases=["RAW_BETA", "raw_beta"])
+class RawBetaFactor(FactorBase):
+    """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252, 对标商业源 raw_beta"""
+
+    name = "raw_beta"
+    category = "risk"
+    description = "原始贝塔: 252日简单OLS回归β (不EWM衰减, 对标商业源raw_beta)"
+
+    def compute(
+        self,
+        symbol: str,
+        end_date: Optional[str] = None,
+        index_code: str = "000300.SH",
+        **kwargs,
+    ) -> pd.Series:
+        count = kwargs.get("count", 1)
+        need_count = max(504, count + 252 + 20)
+
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df is None or df.empty or len(df) < 252:
+            return pd.Series(dtype=float)
+
+        stock_ret = df["close"].astype(float).pct_change(fill_method=None)
+
+        index_df = self.data_source.get_index_daily(
+            index_code, end_date=end_date, count=need_count
+        )
+        if index_df.empty or "close" not in index_df.columns:
+            return pd.Series(dtype=float)
+
+        market_ret = index_df["close"].astype(float).pct_change(fill_method=None)
+
+        common_idx = stock_ret.index.intersection(market_ret.index)
+        if len(common_idx) < 252:
+            return pd.Series(dtype=float)
+
+        stock_ret = stock_ret.loc[common_idx]
+        market_ret = market_ret.loc[common_idx]
+
+        rolling_cov = stock_ret.rolling(252, min_periods=20).cov(market_ret)
+        rolling_var = market_ret.rolling(252, min_periods=20).var().replace(0, np.nan)
+        raw_beta = safe_divide(rolling_cov, rolling_var)
+
+        if count and count > 0:
+            raw_beta = raw_beta.tail(count)
+
+        return raw_beta
+
+
 # =====================================================================
 # 动量因子（Barra风格）
 # =====================================================================

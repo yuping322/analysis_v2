@@ -16,7 +16,7 @@ from typing import Optional
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide
+from ..core.utils import safe_divide, calc_ttm
 
 
 def _find_column(df: pd.DataFrame, candidates: list[str]) -> Optional[str]:
@@ -27,18 +27,22 @@ def _find_column(df: pd.DataFrame, candidates: list[str]) -> Optional[str]:
     return None
 
 
-def _calc_yoy_growth(series: pd.Series) -> pd.Series:
+def _calc_ttm_growth(series: pd.Series) -> pd.Series:
     """
-    计算同比增长率，基于季度分组对齐而非简单 shift(4)。
-    使用 groupby + shift 向量化实现，避免逐行循环。
+    计算 TTM 同比增长率。
+    1. 对累计值去累计得到单季值
+    2. 滚动4期求和得到 TTM
+    3. TTM / 4期前TTM - 1
     """
     if series.empty or len(series) < 2:
         return pd.Series(dtype=float)
 
-    df = series.to_frame(name="value")
-    df["quarter"] = df.index.quarter
-    prev_value = df.groupby("quarter")["value"].shift(1)
-    return safe_divide(series - prev_value, prev_value.abs())
+    is_q1 = series.index.month == 3
+    discrete = series.diff()
+    discrete[is_q1] = series[is_q1]
+    ttm = discrete.rolling(window=4, min_periods=4).sum()
+    prev_ttm = ttm.shift(4)
+    return safe_divide(ttm - prev_ttm, prev_ttm.abs())
 
 
 @FactorRegistry.register(
@@ -65,7 +69,7 @@ class NpParentGrowthFactor(FactorBase):
             return pd.Series(dtype=float)
 
         net_profit = df[np_col].astype(float)
-        growth = _calc_yoy_growth(net_profit)
+        growth = _calc_ttm_growth(net_profit)
 
         if end_date:
             growth = growth[growth.index <= pd.Timestamp(end_date)]
@@ -84,7 +88,7 @@ class NpParentGrowthFactor(FactorBase):
 class RevenueGrowthFactor(FactorBase):
     name = "revenue_growth"
     category = "growth"
-    description = "营业收入同比增长率 (YoY)"
+    description = "营业收入TTM同比增长率"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -101,7 +105,7 @@ class RevenueGrowthFactor(FactorBase):
             return pd.Series(dtype=float)
 
         revenue = df[rev_col].astype(float)
-        growth = _calc_yoy_growth(revenue)
+        growth = _calc_ttm_growth(revenue)
 
         if end_date:
             growth = growth[growth.index <= pd.Timestamp(end_date)]

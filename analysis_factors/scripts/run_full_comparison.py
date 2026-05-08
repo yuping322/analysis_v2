@@ -33,12 +33,14 @@ def load_data(date_str):
 
     return df_our, df_comm
 
+    return df_our, df_comm
+
 
 def normalize_symbols(df):
     if 'symbol' not in df.columns:
         return df
     df = df.copy()
-    df['symbol'] = df['symbol'].str.strip().str.upper()
+    df['symbol'] = df['symbol'].str.strip().str.upper().str.replace('.SZ', '').str.replace('.SH', '').str.replace('.XSHE', '').str.replace('.XSHG', '')
     return df
 
 
@@ -526,7 +528,7 @@ def generate_report(date_str, results, match_stats, common_cols, our_cols, comm_
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--date", default="2024-06-04")
+    parser.add_argument("--date", default="2026-04-29")
     parser.add_argument("--tolerance", type=float, default=0.01)
     args = parser.parse_args()
 

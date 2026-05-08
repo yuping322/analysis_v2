@@ -897,7 +897,7 @@ class AKShareDataSource(AbstractDataSource):
                 standard_cols += [
                     "total_assets", "total_current_assets", "total_non_current_assets",
                     "total_liabilities", "total_current_liabilities", "total_non_current_liabilities",
-                    "total_equity", "equity_parent", "current_assets", "cash_equivalents",
+                    "total_equity", "equity_parent", "current_assets", "current_liabilities", "cash_equivalents",
                     "notes_receivable", "accounts_receivable", "inventory", "prepayments",
                     "fixed_assets", "construction_in_progress", "intangible_assets",
                     "long_term_debt", "bonds_payable", "total_shares", "capital_reserve",

@@ -38,8 +38,8 @@ normalizer = DataNormalizer()
 with open(BASE / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt") as f:
     all_symbols = [l.strip() for l in f if l.strip()]
 
-# 只取前900只
-all_symbols = all_symbols[:900]
+# 全部股票
+logger.info(f"Total commercial symbols: {len(all_symbols)}")
 logger.info(f"Total symbols to process: {len(all_symbols)}")
 
 # 日期范围
@@ -83,13 +83,14 @@ def fetch_one(sym):
             "SALES_SERVICES": "goods_service_cash",
             "NETCASH_INVEST": "investing_cf",
             "NETCASH_FINANCE": "financing_cf",
+            "CCE_ADD": "net_increase_cash",
         }
         new_cols = {new: raw[old] for old, new in field_map.items() if old in raw.columns}
         if new_cols:
             raw = pd.concat([raw, pd.DataFrame(new_cols, index=raw.index)], axis=1)
 
         # 保留标准列
-        standard_cols = ["operating_cf", "investing_cf", "financing_cf", "goods_service_cash"]
+        standard_cols = ["operating_cf", "investing_cf", "financing_cf", "goods_service_cash", "net_increase_cash"]
         raw = raw[[c for c in standard_cols if c in raw.columns]]
 
         if raw.empty:

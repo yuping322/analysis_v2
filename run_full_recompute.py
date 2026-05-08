@@ -63,9 +63,9 @@ if df.empty:
     print("ABORT: no results")
     sys.exit(1)
 
-# 写入 (force=True 完全覆盖，不 merge raw data — raw 值已在上次运行中写入)
+# 写入 (force=False 保留已有列，不覆盖旧数据)
 store = FactorStore('data_cache/factors')
-combined, path = store.merge_and_write(date, df, force=True,
+combined, path = store.merge_and_write(date, df, force=False,
     on=["date", "symbol"], preserve_old=["date", "symbol"],
     meta={"computed_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
           "factor_count": len([c for c in df.columns if c not in ('date','symbol')])})

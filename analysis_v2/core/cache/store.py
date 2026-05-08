@@ -320,6 +320,8 @@ class FactorStore:
     def write(self, date: str, data: pd.DataFrame, meta: dict | None = None) -> Path:
         """直接写入因子结果（单进程模式）
 
+        如果已有文件列数多于新数据，自动退化为安全 merge 以保护旧数据。
+
         Args:
             date: 日期 YYYY-MM-DD
             data: DataFrame，包含 date 和 symbol 列
@@ -331,6 +333,31 @@ class FactorStore:
         date_dir = self._date_dir(date)
         date_dir.mkdir(parents=True, exist_ok=True)
 
+        existing_path = date_dir / "factors.parquet"
+        if existing_path.exists():
+            old_cols = set(pd.read_parquet(existing_path, columns=[]).columns)
+            new_cols = set(data.columns)
+            missing_in_new = old_cols - new_cols
+            if missing_in_new:
+                # Check if any of those missing columns had actual data (not just schema)
+                old_df = pd.read_parquet(existing_path, columns=sorted(missing_in_new))
+                non_null_cols = {c for c in missing_in_new if old_df[c].notna().any()}
+                if non_null_cols:
+                    logger.warning(
+                        "write(%s): new data has %d columns but existing file has %d. "
+                        "%d columns with data would be lost (%s). "
+                        "Falling back to safe merge_and_write.",
+                        date, len(new_cols), len(old_cols),
+                        len(non_null_cols),
+                        ", ".join(sorted(non_null_cols)[:10]) if len(non_null_cols) <= 10 else
+                        ", ".join(sorted(non_null_cols)[:10]) + f" ...and {len(non_null_cols)-10} more",
+                    )
+                    return self.merge_and_write(date, data, meta=meta)
+
+        return self._write_impl(date_dir, date, data, meta)
+
+    def _write_impl(self, date_dir: Path, date: str, data: pd.DataFrame,
+                    meta: dict | None = None) -> Path:
         lock_path = date_dir / "_write_factors.lock"
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
             target = date_dir / "factors.parquet"
