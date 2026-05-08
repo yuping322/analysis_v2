@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from datetime import datetime
 from typing import Optional, List, Dict
 
@@ -105,6 +106,16 @@ def _log_api_error(action: str, e: Exception, level: str = "error") -> None:
             log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
     except Exception:
         log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
+
+
+def _call_ak_with_timeout(fn, timeout: float = 30.0, *args, **kwargs):
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(fn, *args, **kwargs)
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeoutError:
+            logger.warning("%s timed out after %.0fs", getattr(fn, "__name__", "akshare"), timeout)
+            return None
 
 
 class AKShareDataSource(AbstractDataSource):
@@ -1660,67 +1671,75 @@ class AKShareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         """获取单只股票的融资融券数据
 
-        使用 stock_margin_sse / stock_margin_szse。
+        使用 stock_margin_detail_sse / stock_margin_detail_szse（按标的明细）。
         """
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
             is_sh = ak_symbol.startswith("6")
 
-            # 获取日期范围内的数据
             if start_date and end_date:
-                dates = pd.bdate_range(start=start_date, end=end_date)
+                sd = start_date.replace("-", "") if isinstance(start_date, str) else start_date.strftime("%Y%m%d")
+                ed = end_date.replace("-", "") if isinstance(end_date, str) else end_date.strftime("%Y%m%d")
             elif start_date:
-                dates = pd.bdate_range(start=start_date, periods=60)
-            elif end_date:
-                dates = pd.bdate_range(end=end_date, periods=60)
+                sd = start_date.replace("-", "") if isinstance(start_date, str) else start_date.strftime("%Y%m%d")
+                ed = pd.Timestamp.today().strftime("%Y%m%d")
             else:
-                dates = pd.bdate_range(end=pd.Timestamp.today(), periods=30)
+                sd = (pd.Timestamp.today() - pd.Timedelta(days=30)).strftime("%Y%m%d")
+                ed = pd.Timestamp.today().strftime("%Y%m%d")
 
-            all_data = []
-            for d in dates[-20:]:  # 最近20个交易日
-                date_str = d.strftime("%Y%m%d")
-                try:
-                    if is_sh:
-                        df = ak.stock_margin_sse(start_date=date_str, end_date=date_str)
-                    else:
-                        df = ak.stock_margin_szse(date=date_str)
+            if is_sh:
+                df = _call_ak_with_timeout(ak.stock_margin_detail_sse, timeout=30.0, date=sd)
+            else:
+                df = _call_ak_with_timeout(ak.stock_margin_detail_szse, timeout=30.0, date=sd)
 
-                    if df is not None and not df.empty:
-                        all_data.append(df)
-                except Exception as e:
-                    logger.debug("get_margin_trading: daily data fetch failed for %s on %s: %s", symbol, date_str, e)
-                    continue
-
-                time.sleep(0.1)
-
-            if not all_data:
+            if df is None or df.empty:
                 return pd.DataFrame()
 
-            df = pd.concat(all_data, ignore_index=True)
-
-            # 兼容列名
             col_map = {
                 "信用交易日期": "date",
                 "日期": "date",
+                "标的证券代码": "symbol",
+                "证券代码": "symbol",
                 "融资余额": "margin_balance",
                 "融资买入额": "margin_buy",
                 "融资偿还额": "margin_repay",
                 "融券余量": "short_balance",
                 "融券卖出量": "short_sell",
+                "融券卖出额": "short_sell_amount",
             }
 
-            df = self._normalize_df_columns(df, col_map)
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+            if "symbol" in df.columns:
+                code = symbol.split(".")[-1] if "." in symbol else symbol
+                code = code.zfill(6)
+                df = df[df["symbol"].astype(str).str.zfill(6) == code]
+
+            if df.empty:
+                return pd.DataFrame()
+
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["margin_balance", "margin_buy", "margin_repay", "short_balance", "short_sell"])
+
+            numeric_cols = ["margin_balance", "margin_buy", "margin_repay",
+                           "short_balance", "short_sell", "short_sell_amount"]
+            df = self._to_numeric_cols(df, numeric_cols)
 
             if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+                try:
+                    sd_ts = pd.Timestamp(start_date)
+                    df = df[df.index >= sd_ts]
+                except Exception:
+                    pass
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+                try:
+                    ed_ts = pd.Timestamp(end_date)
+                    df = df[df.index <= ed_ts]
+                except Exception:
+                    pass
 
-            return df
+            return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_margin_trading for {symbol}", e)
             return pd.DataFrame()
@@ -1940,7 +1959,7 @@ class AKShareDataSource(AbstractDataSource):
             if not all_data:
                 return pd.DataFrame()
             result = pd.concat(all_data, ignore_index=True)
-            col_map = {"营业部名称": "broker", "买入金额": "buy_amount", "卖出金额": "sell_amount", "净买入金额": "net_amount"}
+            col_map = {"交易营业部名称": "broker", "买入金额": "buy_amount", "卖出金额": "sell_amount", "净额": "net_amount"}
             result = self._normalize_df_columns(result, col_map)
             result = self._to_numeric_cols(result, ["buy_amount", "sell_amount", "net_amount"])
             return result
@@ -2271,7 +2290,7 @@ class AKShareDataSource(AbstractDataSource):
             code = symbol.split(".")[-1] if "." in symbol else symbol
             code = code.zfill(6)
 
-            df = ak.stock_info_sz_change_name()
+            df = _call_ak_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
             if df is not None and not df.empty:
                 df_sym = df[df["证券代码"].astype(str).str.zfill(6) == code]
                 if not df_sym.empty:
@@ -2288,7 +2307,7 @@ class AKShareDataSource(AbstractDataSource):
                         df = df.set_index("date")
                         return df.sort_index()
 
-            df = ak.stock_info_change_name(symbol=ak_symbol)
+            df = _call_ak_with_timeout(ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol)
             if df is None or df.empty or len(df) < 2:
                 return pd.DataFrame()
             rows = []
@@ -3220,7 +3239,7 @@ def get_name_history_sina(symbol: str) -> pd.DataFrame:
         ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
         code = ak_symbol.zfill(6)
 
-        df_all = ak.stock_info_sz_change_name()
+        df_all = _call_ak_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
         if df_all is not None and not df_all.empty:
             df_sym = df_all[df_all["证券代码"].astype(str).str.zfill(6) == code]
             if not df_sym.empty:
@@ -3238,7 +3257,7 @@ def get_name_history_sina(symbol: str) -> pd.DataFrame:
                     df.index = pd.DatetimeIndex(df.index)
                     return df.sort_index()
 
-        df = ak.stock_info_change_name(symbol=ak_symbol)
+        df = _call_ak_with_timeout(ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol)
         if df is None or df.empty or len(df) < 2:
             return pd.DataFrame()
 

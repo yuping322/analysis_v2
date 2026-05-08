@@ -32,6 +32,9 @@ FINANCE_INDICATORS = CacheTable(
     storage_layer="quarterly",
     frequency="quarterly",
     provider_method="get_finance_indicators",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 FINANCIAL_INCOME = CacheTable(
@@ -71,6 +74,9 @@ FINANCIAL_INCOME = CacheTable(
     storage_layer="quarterly",
     frequency="quarterly",
     provider_method="get_financial",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 FINANCIAL_BALANCE = CacheTable(
@@ -108,6 +114,9 @@ FINANCIAL_BALANCE = CacheTable(
     storage_layer="quarterly",
     frequency="quarterly",
     provider_method="get_financial",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 FINANCIAL_CASHFLOW = CacheTable(
@@ -131,6 +140,9 @@ FINANCIAL_CASHFLOW = CacheTable(
     storage_layer="quarterly",
     frequency="quarterly",
     provider_method="get_financial",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 SHAREHOLDER = CacheTable(
@@ -149,6 +161,9 @@ SHAREHOLDER = CacheTable(
     storage_layer="quarterly",
     frequency="quarterly",
     provider_method="get_shareholder_data",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 ANALYST_FORECAST = CacheTable(
@@ -166,6 +181,9 @@ ANALYST_FORECAST = CacheTable(
     storage_layer="quarterly",
     frequency="quarterly",
     provider_method="get_analyst_forecast",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 GOODWILL = CacheTable(

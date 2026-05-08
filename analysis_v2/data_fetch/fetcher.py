@@ -157,8 +157,9 @@ class DataFetcher:
             if df is None or df.empty:
                 continue
             flat = df.reset_index()
-            if "date" not in flat.columns and "index" in flat.columns:
-                flat = flat.rename(columns={"index": "date"})
+            idx_col = df.index.name or "index"
+            if "date" not in flat.columns and idx_col in flat.columns:
+                flat = flat.rename(columns={idx_col: "date"})
             flat["symbol"] = sym
             frames.append(flat)
         if not frames:
@@ -310,14 +311,23 @@ class DataFetcher:
         df = self._ds.get_north_money()
         if df is not None and not df.empty:
             df = df.reset_index()
+            df = df.rename(columns={"net_inflow": "north_net_inflow"})
+            south_df = self._ds.get_south_money()
+            if south_df is not None and not south_df.empty:
+                south_df = south_df.reset_index()
+                south_df = south_df.rename(columns={"net_inflow": "south_net_inflow"})
+                south_df = south_df[[c for c in ["date", "south_net_inflow"] if c in south_df.columns]]
+                df = df[[c for c in df.columns if c not in ("buy_amount", "sell_amount")]]
+                df = pd.merge(df, south_df, on="date", how="outer")
+            else:
+                if "south_net_inflow" not in df.columns:
+                    df["south_net_inflow"] = 0.0
+            if "net_inflow" not in df.columns and "north_net_inflow" in df.columns:
+                df["net_inflow"] = df["north_net_inflow"]
             if ctx.is_single_day:
                 target_date = ctx.end_date
                 df = df[df["date"].dt.date == target_date.date()] if "date" in df.columns else df
             if not df.empty:
-                if "north_net_inflow" not in df.columns and "net_inflow" in df.columns:
-                    df["north_net_inflow"] = df["net_inflow"]
-                if "south_net_inflow" not in df.columns:
-                    df["south_net_inflow"] = 0.0
                 self._upsert_write("north_money", df)
                 return len(df)
         return 0
@@ -390,8 +400,9 @@ class DataFetcher:
         for sym in ctx.symbols:
             info = self._ds.get_stock_info(sym)
             if info:
-                info["symbol"] = sym
-                rows.append(info)
+                row = dict(info)
+                row["symbol"] = sym
+                rows.append(row)
         if rows:
             df = pd.DataFrame(rows)
             df["fetch_date"] = datetime.now().date()
@@ -490,9 +501,30 @@ class DataFetcher:
         start_date: str | None = None,
         end_date: str | None = None,
         context_data: dict | None = None,
+        max_workers: int = 0,
+        batch_size: int = 0,
     ) -> int:
-        """通用的 per-symbol fetch 辅助函数（复用原有逻辑）。"""
-        total = 0
+        """通用的 per-symbol fetch 辅助函数。
+
+        Args:
+            table_name: 目标表名
+            fetch_fn: 签名 (symbol, start_date, end_date) -> DataFrame
+            symbols: 股票代码列表，None 表示无需 per-symbol
+            context_key: 上下文键名，默认 "symbol"
+            start_date: 开始日期
+            end_date: 结束日期
+            context_data: 额外上下文字段
+            max_workers: symbol 级并发线程数，0=从 schema 读取，1=串行
+            batch_size: 并发模式下每批 symbol 数量，0=从 schema 读取
+
+        当 max_workers > 1 时，采用并发下载 + 统一收集后批量写入策略。
+        """
+        schema_def = get_table_schema(table_name)
+        if max_workers == 0:
+            max_workers = schema_def.fetch_workers if schema_def and schema_def.concurrent_fetch else 1
+        if batch_size == 0:
+            batch_size = schema_def.fetch_batch_size if schema_def else 500
+
         if symbols is None:
             try:
                 raw = fetch_fn(None, start_date, end_date)
@@ -500,12 +532,21 @@ class DataFetcher:
                     ctx = context_data or {}
                     df = self._normalizer.normalize(table_name, raw, ctx)
                     self._upsert_write(table_name, df)
-                    total += len(df)
-                    logger.info("  %s: stored %d rows", table_name, len(df))
+                    total = len(df)
+                    logger.info("  %s: stored %d rows", table_name, total)
+                    return total
             except Exception as e:
                 logger.warning("  %s: failed: %s", table_name, e)
-            return total
+            return 0
 
+        if max_workers > 1 and len(symbols) > 1:
+            return self._fetch_and_store_concurrent(
+                table_name, fetch_fn, symbols, context_key,
+                start_date, end_date, context_data,
+                max_workers, batch_size,
+            )
+
+        total = 0
         for sym in symbols:
             try:
                 raw = fetch_fn(sym, start_date, end_date)
@@ -523,6 +564,73 @@ class DataFetcher:
                 len(symbols),
             )
         return total
+
+    def _fetch_and_store_concurrent(
+        self,
+        table_name: str,
+        fetch_fn,
+        symbols: list[str],
+        context_key: str,
+        start_date: str | None,
+        end_date: str | None,
+        context_data: dict | None,
+        max_workers: int,
+        batch_size: int,
+    ) -> int:
+        """并发 symbol 下载 + 统一收集后批量写入。"""
+        schema_def = get_table_schema(table_name)
+        t0 = time.time()
+        all_rows: list[pd.DataFrame] = []
+        done = 0
+
+        logger.info(
+            "  %s: concurrent fetch %d symbols (workers=%d, batch=%d)",
+            table_name, len(symbols), max_workers, batch_size,
+        )
+
+        for batch_start in range(0, len(symbols), batch_size):
+            batch = symbols[batch_start:batch_start + batch_size]
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                future_map = {}
+                for sym in batch:
+                    future = pool.submit(fetch_fn, sym, start_date, end_date)
+                    future_map[future] = sym
+
+                for future in as_completed(future_map):
+                    sym = future_map[future]
+                    try:
+                        raw = future.result()
+                        if raw is not None and not raw.empty:
+                            df = self._normalizer.normalize(table_name, raw, {context_key: sym})
+                            if not df.empty:
+                                all_rows.append(df)
+                    except Exception as e:
+                        logger.debug("  %s: %s failed: %s", table_name, sym, e)
+                    done += 1
+
+            elapsed = time.time() - t0
+            total_rows = sum(len(r) for r in all_rows)
+            logger.info(
+                "  %s: [%d/%d] %d rows, %.0fs (%.1f sym/s)",
+                table_name, done, len(symbols), total_rows, elapsed,
+                done / elapsed if elapsed > 0 else 0,
+            )
+
+        if not all_rows:
+            return 0
+
+        combined = pd.concat(all_rows, ignore_index=True)
+        pk_cols = [c for c in schema_def.primary_key if c in combined.columns]
+        if pk_cols:
+            combined = combined.drop_duplicates(subset=pk_cols, keep="last")
+        self._upsert_write(table_name, combined)
+
+        elapsed = time.time() - t0
+        logger.info(
+            "  %s: DONE — %d rows (%d symbols) in %.0fs",
+            table_name, len(combined), combined[context_key].nunique() if context_key in combined.columns else len(symbols), elapsed,
+        )
+        return len(combined)
 
     @register_handler("finance_indicators")
     def _fetch_finance_indicators(self, ctx: FetchContext) -> int:
@@ -581,10 +689,55 @@ class DataFetcher:
 
     @register_handler("margin_trading")
     def _fetch_margin_trading(self, ctx: FetchContext) -> int:
-        return self._fetch_and_store(
-            "margin_trading", lambda s, sd, ed: self._ds.get_margin_trading(s, start_date=sd, end_date=ed), ctx.symbols,
-            start_date=ctx.start_date, end_date=ctx.end_date,
-        )
+        if self._should_skip("margin_trading", ctx):
+            return 0
+        import akshare as ak
+        from datetime import datetime as dt
+
+        sh_symbols = {s.split(".")[0].zfill(6) for s in ctx.symbols if s.endswith(".SH") or s.startswith("6")}
+        if not sh_symbols:
+            return 0
+
+        sd_str = ctx.start_date_str or "20200101"
+        ed_str = ctx.end_date_str or dt.now().strftime("%Y%m%d")
+        sd_fmt = sd_str.replace("-", "") if "-" in sd_str else sd_str
+        ed_fmt = ed_str.replace("-", "") if "-" in ed_str else ed_str
+        dates = [d.strftime("%Y%m%d") for d in pd.date_range(start=sd_str, end=ed_str, freq="B")]
+        dates = sorted(set(dates), reverse=True)
+
+        total = 0
+        for date_str in dates:
+            if not ctx.force:
+                schema = get_table_schema("margin_trading")
+                if schema.partition_by and self._manager.has_partition("margin_trading", date_str):
+                    continue
+            try:
+                raw = ak.stock_margin_detail_sse(date=date_str)
+                if raw is None or raw.empty:
+                    continue
+                col_map = {
+                    "信用交易日期": "date",
+                    "标的证券代码": "symbol",
+                    "融资余额": "margin_balance",
+                    "融资买入额": "margin_buy",
+                    "融资偿还额": "margin_repay",
+                    "融券余量": "short_balance",
+                    "融券卖出量": "short_sell",
+                }
+                raw = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
+                if "symbol" in raw.columns:
+                    raw["symbol"] = raw["symbol"].astype(str).str.zfill(6)
+                    raw = raw[raw["symbol"].isin(sh_symbols)]
+                if raw.empty:
+                    continue
+                df = self._normalizer.normalize("margin_trading", raw)
+                self._upsert_write("margin_trading", df)
+                total += len(df)
+            except Exception as e:
+                logger.debug("  margin_trading %s: %s", date_str, e)
+        if total:
+            logger.info("  margin_trading: stored %d rows (%d dates, %d symbols)", total, len(dates), len(sh_symbols))
+        return total
 
     @register_handler("limit_data")
     def _fetch_limit_data(self, ctx: FetchContext) -> int:
@@ -730,7 +883,7 @@ class DataFetcher:
             if not date_strs:
                 return 0
 
-            all_symbols = set()
+            total = 0
             for date_str in date_strs:
                 try:
                     dt_list = self._ds.get_dragon_tiger_list(date_str)
@@ -739,31 +892,25 @@ class DataFetcher:
                     sym_col = next((c for c in ["code", "symbol", "代码", "CODE"] if c in dt_list.columns), None)
                     if not sym_col:
                         continue
-                    syms = set(str(s) for s in dt_list[sym_col].dropna().tolist())
+                    syms = [str(s) for s in dt_list[sym_col].dropna().tolist()]
                     if ctx.symbols:
-                        syms &= set(ctx.symbols)
-                    all_symbols |= syms
+                        syms = [s for s in syms if s in set(ctx.symbols)]
+                    if not syms:
+                        continue
+                    with ThreadPoolExecutor(max_workers=min(4, len(syms))) as pool:
+                        future_map = {}
+                        for sym in syms:
+                            future = pool.submit(self._fetch_dragon_tiger_detail_single, sym, date_str, date_str)
+                            future_map[future] = sym
+                        for future in as_completed(future_map):
+                            try:
+                                total += future.result()
+                            except Exception as e:
+                                logger.debug("  dragon_tiger_detail %s %s failed: %s", future_map[future], date_str, e)
                 except Exception as e:
                     logger.debug("  dragon_tiger_detail %s symbol scan failed: %s", date_str, e)
-
-            if not all_symbols:
-                return 0
-
-            total = 0
-            sd_str = ctx.start_date_str
-            ed_str = ctx.end_date_str
-            with ThreadPoolExecutor(max_workers=min(8, len(all_symbols))) as pool:
-                future_map = {}
-                for sym in all_symbols:
-                    future = pool.submit(self._fetch_dragon_tiger_detail_single, sym, sd_str, ed_str)
-                    future_map[future] = sym
-                for future in as_completed(future_map):
-                    try:
-                        total += future.result()
-                    except Exception as e:
-                        logger.debug("  dragon_tiger_detail %s failed: %s", future_map[future], e)
             if total:
-                logger.info("  dragon_tiger_detail: stored %d rows (%d symbols)", total, len(all_symbols))
+                logger.info("  dragon_tiger_detail: stored %d rows", total)
             return total
         except Exception as e:
             logger.warning("  dragon_tiger_detail fetch failed: %s", e)
@@ -969,9 +1116,12 @@ class DataFetcher:
 
     @register_handler("ah_premium")
     def _fetch_ah_premium(self, ctx: FetchContext) -> int:
-        return self._fetch_and_store(
-            "ah_premium", lambda s, sd, ed: self._ds.get_ah_premium(s, start_date=sd, end_date=ed), ctx.symbols
-        )
+        raw = self._ds.get_ah_premium(None)
+        if raw is not None and not raw.empty:
+            df = self._normalizer.normalize("ah_premium", raw)
+            self._upsert_write("ah_premium", df)
+            return len(df)
+        return 0
 
     @register_handler("industry_daily")
     def _fetch_industry_daily(self, ctx: FetchContext) -> int:

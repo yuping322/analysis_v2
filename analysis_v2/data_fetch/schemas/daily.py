@@ -82,6 +82,9 @@ MONEY_FLOW = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_money_flow",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 NORTH_MONEY = CacheTable(
@@ -118,6 +121,9 @@ NORTH_HOLDINGS = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_north_money_holdings",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 BOND_YIELD = CacheTable(
@@ -170,6 +176,9 @@ MARGIN_TRADING = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_margin_trading",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 LIMIT_DATA = CacheTable(
@@ -267,6 +276,9 @@ AH_PREMIUM = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_ah_premium",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 INDUSTRY_DAILY = CacheTable(

@@ -70,6 +70,9 @@ DIVIDEND = CacheTable(
     storage_layer="meta",
     frequency="none",
     provider_method="get_dividend",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 CONCEPT_LIST = CacheTable(

@@ -60,6 +60,7 @@ _SOURCE_CALL_TIMEOUT_OVERRIDES: Dict[str, float] = {
     "get_limit_list": 120.0,
     "get_institutional_research": 30.0,
     "get_margin_trading": 120.0,
+    "get_dragon_tiger_summary": 600.0,
 }
 
 
@@ -177,7 +178,8 @@ _METHOD_PRIORITY = {
 
     "get_north_money": ["eastmoney"],
     "get_money_flow": ["eastmoney"],
-    "get_name_history":          ["eastmoney", "akshare"],
+    "get_name_history":          ["akshare", "eastmoney"],
+    "get_margin_trading":       ["akshare", "eastmoney"],
 
     "get_trading_calendar": ["eastmoney"],
     "get_stock_info": ["eastmoney", "akshare"],
@@ -188,6 +190,7 @@ _METHOD_PRIORITY = {
     "get_industry_classification": ["eastmoney"],
 
     "get_dragon_tiger_list": ["eastmoney"],
+    "get_dragon_tiger_summary":  ["akshare", "eastmoney"],
     "get_limit_list": ["eastmoney", "akshare"],
     "get_institutional_research": ["eastmoney", "akshare"],
     "get_limit_up_pool": ["eastmoney"],
@@ -242,7 +245,7 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
         "degrade_gracefully": True,
     },
     "get_name_history": {
-        "primary": ["eastmoney", "akshare"],
+        "primary": ["akshare", "eastmoney"],
         "backup": [],
         "degrade_gracefully": True,
     },
@@ -254,7 +257,7 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
         "degrade_gracefully": True,
     },
     "get_dragon_tiger_summary": {
-        "primary": ["eastmoney"],
+        "primary": ["akshare", "eastmoney"],
         "backup": ["lixinger"],
         "degrade_gracefully": True,
     },

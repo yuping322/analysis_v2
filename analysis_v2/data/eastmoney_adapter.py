@@ -11,7 +11,7 @@ import logging
 import os
 import socket
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError, as_completed
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Optional, List, Dict
@@ -70,6 +70,16 @@ def _log_api_error(action: str, e: Exception, level: str = "error") -> None:
             log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
     except Exception:
         log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
+
+
+def _call_ak_em_timeout(fn, timeout: float = 30.0, *args, **kwargs):
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(fn, *args, **kwargs)
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeoutError:
+            logger.warning("%s timed out after %.0fs", getattr(fn, "__name__", "akshare"), timeout)
+            return None
 
 
 def _parse_stock_count(raw: str) -> float:
@@ -415,7 +425,6 @@ class EastMoneyDataSource(AbstractDataSource):
         """
         self._require_available()
         if isinstance(symbol, list):
-            from concurrent.futures import ThreadPoolExecutor, as_completed
             result = {}
             max_workers = min(16, len(symbol))
             def fetch_one(sym: str) -> tuple:
@@ -798,7 +807,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.bond_zh_us_rate()
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"日期": "date", "1年": "yield_1y", "5年": "yield_5y", "10年": "yield_10y", "30年": "yield_30y", "中国国债收益率1年": "yield_1y", "中国国债收益率5年": "yield_5y", "中国国债收益率10年": "yield_10y", "中国国债收益率30年": "yield_30y"}
+            col_map = {"日期": "date", "1年": "yield_1y", "5年": "yield_5y", "10年": "yield_10y", "30年": "yield_30y", "中国国债收益率2年": "yield_1y", "中国国债收益率5年": "yield_5y", "中国国债收益率10年": "yield_10y", "中国国债收益率30年": "yield_30y", "中国国债收益率10年-2年": "yield_spread_10_2", "中国GDP年增率": "cn_gdp_yoy"}
             df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
             yield_cols = [c for c in ["yield_1y", "yield_2y", "yield_5y", "yield_10y", "yield_30y"] if c in df.columns]
@@ -884,6 +893,30 @@ class EastMoneyDataSource(AbstractDataSource):
             return df
         except Exception as e:
             _log_api_error("get_north_money", e)
+            return pd.DataFrame()
+
+    def get_south_money(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+        """南向资金
+
+        东方财富页面: https://data.eastmoney.com/hsgt/index.html
+        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        """
+        self._require_available()
+        try:
+            df = ak.stock_hsgt_hist_em(symbol="南向资金")
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"日期": "date", "当日净流入": "net_inflow", "当日成交净买额": "net_inflow", "当日买入额": "buy_amount", "买入成交额": "buy_amount", "当日卖出额": "sell_amount", "卖出成交额": "sell_amount"}
+            df = self._normalize_df_columns(df, col_map)
+            df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["net_inflow", "buy_amount", "sell_amount"])
+            if start_date is not None:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date is not None:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df
+        except Exception as e:
+            _log_api_error("get_south_money", e)
             return pd.DataFrame()
 
     def get_north_money_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
@@ -1068,7 +1101,34 @@ class EastMoneyDataSource(AbstractDataSource):
             return {}
 
     def get_ah_premium(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
-        return pd.DataFrame()
+        """AH股溢价
+
+        东方财富页面: https://data.eastmoney.com/hk/hk_ah_comparison.html
+        API: https://push2.eastmoney.com/api/qt/clist/get
+        """
+        self._require_available()
+        try:
+            df = ak.stock_zh_ah_spot_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"A股代码": "a_symbol", "A股简称": "a_name", "最新价-RMB": "a_price",
+                        "H股代码": "h_symbol", "H股简称": "h_name", "最新价-HKD": "h_price",
+                        "溢价": "premium_rate"}
+            df = self._normalize_df_columns(df, col_map)
+            keep_cols = [c for c in ["a_symbol", "a_price", "h_price", "premium_rate"] if c in df.columns]
+            if not keep_cols:
+                return pd.DataFrame()
+            df = df[keep_cols]
+            df = df.rename(columns={"a_symbol": "symbol"})
+            df["date"] = pd.Timestamp.today().strftime("%Y-%m-%d")
+            if symbol:
+                sym = self._normalize_symbol(symbol)
+                if "symbol" in df.columns:
+                    df = df[df["symbol"] == sym]
+            return df
+        except Exception as e:
+            _log_api_error(f"get_ah_premium for {symbol}", e)
+            return pd.DataFrame()
 
     def get_margin_trading(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         """融资融券
@@ -1203,7 +1263,7 @@ class EastMoneyDataSource(AbstractDataSource):
             if not all_data:
                 return pd.DataFrame()
             result = pd.concat(all_data, ignore_index=True)
-            col_map = {"营业部名称": "broker", "买入金额": "buy_amount", "卖出金额": "sell_amount", "净买入金额": "net_amount"}
+            col_map = {"交易营业部名称": "broker", "买入金额": "buy_amount", "卖出金额": "sell_amount", "净额": "net_amount"}
             result = self._normalize_df_columns(result, col_map)
             result = self._to_numeric_cols(result, ["buy_amount", "sell_amount", "net_amount"])
             return result
@@ -1629,7 +1689,7 @@ class EastMoneyDataSource(AbstractDataSource):
             code = symbol.split(".")[-1] if "." in symbol else symbol
             code = code.zfill(6)
 
-            df = ak.stock_info_sz_change_name()
+            df = _call_ak_em_timeout(ak.stock_info_sz_change_name, timeout=30.0)
             if df is not None and not df.empty:
                 df_sym = df[df["证券代码"].astype(str).str.zfill(6) == code]
                 if not df_sym.empty:
@@ -1646,7 +1706,7 @@ class EastMoneyDataSource(AbstractDataSource):
                         df = df.set_index("date")
                         return df.sort_index()
 
-            df = ak.stock_info_change_name(symbol=ak_symbol)
+            df = _call_ak_em_timeout(ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol)
             if df is None or df.empty or len(df) < 2:
                 return pd.DataFrame()
             rows = []

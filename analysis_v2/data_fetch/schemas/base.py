@@ -15,6 +15,9 @@ class CacheTable:
     storage_layer: str = "daily"
     frequency: str = "daily"
     provider_method: str | None = None
+    concurrent_fetch: bool = False
+    fetch_workers: int = 8
+    fetch_batch_size: int = 500
 
 
 class TableRegistry:

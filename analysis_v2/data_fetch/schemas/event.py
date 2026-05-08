@@ -19,6 +19,9 @@ EQUITY_PLEDGE = CacheTable(
     storage_layer="event",
     frequency="daily",
     provider_method="get_equity_pledge",
+    concurrent_fetch=True,
+    fetch_workers=8,
+    fetch_batch_size=500,
 )
 
 RESTRICTED_RELEASE = CacheTable(
