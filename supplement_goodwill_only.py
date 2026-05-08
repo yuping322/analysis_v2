@@ -91,8 +91,8 @@ def fetch_goodwill_concurrent(symbols, max_workers=10):
                 rate = done / elapsed if elapsed > 0 else 0
                 print(f"  goodwill: {done}/{len(symbols)} processed, {success} success ({rate:.1f} sym/s)")
             
-            # 速率控制
-            time.sleep(0.5)
+            # 速率控制 - 降低sleep时间提高速度
+            time.sleep(0.05)
 
     print(f"  goodwill: {done}/{len(symbols)} processed, {success} success")
 

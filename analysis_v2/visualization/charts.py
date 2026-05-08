@@ -296,3 +296,206 @@ def plot_ic_distribution(
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
     return fig
+
+
+def plot_equity_curves_multi(
+    equity_dict: dict[str, np.ndarray | list[float] | pd.Series],
+    dates_dict: dict[str, pd.DatetimeIndex | list[str]],
+    title: str = "Strategy Comparison",
+    figsize: tuple = (12, 6),
+) -> plt.Figure:
+    """Multiple equity curves on a single chart (normalised to 1)."""
+    fig, ax = plt.subplots(figsize=figsize)
+    colors = plt.cm.tab10(np.linspace(0, 1, len(equity_dict)))
+
+    for (label, equity), color in zip(equity_dict.items(), colors):
+        equity_arr = np.asarray(equity, dtype=float)
+        normalised = equity_arr / equity_arr[0]
+        dates = dates_dict.get(label, [])
+        ax.plot(dates, normalised, label=label, color=color, linewidth=1.5)
+
+    ax.axhline(1.0, color="gray", linestyle="--", alpha=0.5)
+    ax.set_title(title, fontsize=14)
+    ax.set_xlabel("Date")
+    ax.set_ylabel("Portfolio Value (Normalised)")
+    ax.legend(loc="upper left", fontsize=9)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
+
+
+def plot_cumulative_returns_comparison(
+    equity_dict: dict[str, np.ndarray | list[float] | pd.Series],
+    dates_dict: dict[str, pd.DatetimeIndex | list[str]],
+    title: str = "Cumulative Return Comparison",
+    figsize: tuple = (12, 6),
+) -> plt.Figure:
+    """Cumulative return in percent for multiple strategies."""
+    fig, ax = plt.subplots(figsize=figsize)
+    colors = plt.cm.tab10(np.linspace(0, 1, len(equity_dict)))
+
+    for (label, equity), color in zip(equity_dict.items(), colors):
+        equity_arr = np.asarray(equity, dtype=float)
+        cumret = (equity_arr / equity_arr[0] - 1) * 100
+        dates = dates_dict.get(label, [])
+        ax.plot(dates, cumret, label=label, color=color, linewidth=1.5)
+
+    ax.axhline(0, color="gray", linestyle="--", alpha=0.5)
+    ax.set_title(title, fontsize=14)
+    ax.set_xlabel("Date")
+    ax.set_ylabel("Cumulative Return (%)")
+    ax.legend(loc="upper left", fontsize=9)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
+
+
+def plot_holdings_count(
+    holdings_dict: dict[str, list[int] | np.ndarray],
+    dates_dict: dict[str, pd.DatetimeIndex | list[str]],
+    title: str = "Daily Holdings Count",
+    figsize: tuple = (12, 5),
+) -> plt.Figure:
+    """Number of holdings over time for each strategy."""
+    fig, ax = plt.subplots(figsize=figsize)
+    colors = plt.cm.tab10(np.linspace(0, 1, len(holdings_dict)))
+
+    for (label, holdings), color in zip(holdings_dict.items(), colors):
+        dates = dates_dict.get(label, [])
+        if len(holdings) > 0:
+            ax.plot(dates, holdings, label=label, color=color, linewidth=1.2, alpha=0.7)
+
+    ax.set_title(title, fontsize=14)
+    ax.set_xlabel("Date")
+    ax.set_ylabel("# Stocks Held")
+    ax.legend(loc="upper left", fontsize=9)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
+
+
+def plot_monthly_distribution(
+    daily_rets_dict: dict[str, pd.Series],
+    title: str = "Monthly Return Distribution",
+    figsize: tuple = (10, 6),
+) -> plt.Figure:
+    """Histogram of monthly returns for multiple strategies."""
+    fig, ax = plt.subplots(figsize=figsize)
+    colors = plt.cm.tab10(np.linspace(0, 1, len(daily_rets_dict)))
+
+    for (label, daily_rets), color in zip(daily_rets_dict.items(), colors):
+        monthly = daily_rets.resample("ME").apply(lambda x: (1 + x).prod() - 1) * 100
+        ax.hist(
+            monthly.values, bins=8, alpha=0.4,
+            label=label, color=color, edgecolor="black",
+        )
+
+    ax.set_title(title, fontsize=14)
+    ax.set_xlabel("Monthly Return (%)")
+    ax.set_ylabel("Frequency")
+    ax.legend(loc="upper right", fontsize=9)
+    ax.grid(True, alpha=0.3, axis="y")
+    fig.tight_layout()
+    return fig
+
+
+def plot_metrics_comparison_bar(
+    metrics: dict[str, dict],
+    title: str = "Metrics Comparison",
+    figsize: tuple = (16, 10),
+) -> plt.Figure:
+    """Bar chart grid comparing key metrics across strategies."""
+    metric_names = [
+        ("annual_return", "Annual Return", lambda x: f"{x:.1%}"),
+        ("sharpe", "Sharpe Ratio", lambda x: f"{x:.2f}"),
+        ("max_drawdown", "Max Drawdown", lambda x: f"{x:.1%}"),
+        ("win_rate", "Win Rate", lambda x: f"{x:.1%}"),
+        ("volatility", "Volatility", lambda x: f"{x:.1%}"),
+        ("calmar", "Calmar Ratio", lambda x: f"{x:.2f}"),
+    ]
+
+    n_metrics = len(metric_names)
+    n_cols = 3
+    n_rows = (n_metrics + n_cols - 1) // n_cols
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=figsize)
+    axes = axes.flatten()
+
+    labels = list(metrics.keys())
+    colors = plt.cm.tab10(np.linspace(0, 1, len(labels)))
+
+    for idx, (key, name, fmt) in enumerate(metric_names):
+        ax = axes[idx]
+        values = [metrics[label].get(key, 0) for label in labels]
+        bars = ax.bar(
+            range(len(labels)), values,
+            color=colors[:len(labels)], alpha=0.7, edgecolor="black",
+        )
+        ax.set_title(name, fontsize=12)
+        ax.set_xticks(range(len(labels)))
+        ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
+        ax.grid(True, alpha=0.3, axis="y")
+
+        for bar, val in zip(bars, values):
+            ax.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                bar.get_height(),
+                fmt(val),
+                ha="center", va="bottom", fontsize=8,
+            )
+
+    for idx in range(n_metrics, len(axes)):
+        axes[idx].set_visible(False)
+
+    fig.suptitle(title, fontsize=14, y=1.01)
+    fig.tight_layout()
+    return fig
+
+
+def plot_drawdown_curve(
+    equity: np.ndarray | list[float] | pd.Series,
+    dates: pd.DatetimeIndex | list[str],
+    label: str = "Strategy",
+    title: str | None = None,
+    figsize: tuple = (12, 5),
+) -> plt.Figure:
+    """Drawdown curve for a single strategy."""
+    equity_arr = np.asarray(equity, dtype=float)
+    cummax = np.maximum.accumulate(equity_arr)
+    dd = (equity_arr / cummax - 1) * 100
+
+    fig, ax = plt.subplots(figsize=figsize)
+    ax.fill_between(dates, dd, 0, color="red", alpha=0.3)
+    ax.plot(dates, dd, color="red", linewidth=1)
+    ax.set_title(title or f"Drawdown - {label}", fontsize=14)
+    ax.set_xlabel("Date")
+    ax.set_ylabel("Drawdown (%)")
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
+
+
+def plot_monthly_returns_bar(
+    daily_rets: pd.Series,
+    label: str = "Strategy",
+    title: str | None = None,
+    figsize: tuple = (14, 5),
+) -> plt.Figure:
+    """Bar chart of monthly returns for a single strategy."""
+    monthly = daily_rets.resample("ME").apply(lambda x: (1 + x).prod() - 1) * 100
+
+    fig, ax = plt.subplots(figsize=figsize)
+    colors = ["green" if v >= 0 else "red" for v in monthly.values]
+    ax.bar(range(len(monthly)), monthly.values, color=colors, alpha=0.7)
+
+    ax.set_title(title or f"Monthly Return - {label} (%)", fontsize=14)
+    ax.set_xlabel("Month")
+    ax.set_ylabel("Return (%)")
+    ax.set_xticks(range(len(monthly)))
+    ax.set_xticklabels(
+        [d.strftime("%Y-%m") for d in monthly.index],
+        rotation=45, ha="right",
+    )
+    ax.axhline(0, color="black", linestyle="-", linewidth=0.5)
+    ax.grid(True, alpha=0.3, axis="y")
+    fig.tight_layout()
+    return fig

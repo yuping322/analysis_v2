@@ -95,7 +95,7 @@ def score_completeness() -> Dict[str, Any]:
                 "rows": total_rows,
             }
 
-    # Meta tables
+    # Meta tables (supports both flat files and partitioned directories)
     meta_dir = base / "meta"
     if meta_dir.exists():
         for f in sorted(meta_dir.glob("*.parquet")):
@@ -109,6 +109,27 @@ def score_completeness() -> Dict[str, Any]:
                 }
             except Exception:
                 pass
+        for table_dir in sorted(meta_dir.iterdir()):
+            if not table_dir.is_dir():
+                continue
+            table_name = table_dir.name
+            if table_name in table_stats:
+                continue
+            partition_dirs = sorted(table_dir.glob("*=*"))
+            total_rows = 0
+            for d in partition_dirs[:3]:
+                try:
+                    parts = list(d.glob("*.parquet"))
+                    if parts:
+                        df = pd.read_parquet(parts[0])
+                        total_rows += len(df)
+                except Exception:
+                    pass
+            table_stats[table_name] = {
+                "type": "meta",
+                "rows": total_rows,
+                "partitions": len(partition_dirs),
+            }
 
     # Quarterly tables (partitioned: quarterly/{table}/report_date=YYYY-MM-DD/data.parquet)
     q_dir = base / "quarterly"
@@ -508,7 +529,12 @@ def generate_quality_report(
                 if t == "daily":
                     lines.append(f"| {tname} | daily | {tinfo.get('dates', 0)} 天, {tinfo.get('symbols', 0)} 只股票, {tinfo.get('rows', 0):,} 行 |")
                 elif t == "meta":
-                    lines.append(f"| {tname} | meta | {tinfo.get('rows', 0):,} 行, {tinfo.get('cols', 0)} 列 |")
+                    detail = f"{tinfo.get('rows', 0):,} 行"
+                    if "cols" in tinfo:
+                        detail += f", {tinfo['cols']} 列"
+                    if "partitions" in tinfo:
+                        detail += f", {tinfo['partitions']} 个分区"
+                    lines.append(f"| {tname} | meta | {detail} |")
                 elif t == "quarterly":
                     lines.append(f"| {tname} | quarterly | {tinfo.get('dates', 0)} 个报告期, {tinfo.get('symbols', 0)} 只股票, {tinfo.get('rows', 0):,} 行 |")
 

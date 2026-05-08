@@ -28,13 +28,70 @@ COMMERCIAL_ALIASES = {
     "sales_growth": "revenue_growth",
     "np_parent_company_owners_growth_rate": "np_parent_growth",
 
+    # ── 财务因子 ──
+    "asset_turnover_ttm": "total_asset_turnover_rate",
+    "operating_profit_to_operating_revenue": "operating_profit_to_operating_revenue",
+    "operating_profit_to_total_profit": "operating_profit_to_total_profit",
+    "sale_expense_to_operating_revenue": "sale_expense_to_operating_revenue",
+    "total_asset_growth_rate": "total_asset_growth_rate",
+    "operating_profit_growth_rate": "operating_profit_growth_rate",
+    "quick_ratio": "quick_ratio",
+    "operating_cost_to_operating_revenue_ratio": "operating_cost_to_operating_revenue_ratio",
+    "operating_tax_to_operating_revenue_ratio_ttm": "operating_tax_to_operating_revenue_ratio_ttm",
+    "net_operate_cash_flow_to_asset": "net_operate_cash_flow_to_asset",
+    "net_operate_cash_flow_to_net_debt": "net_operate_cash_flow_to_net_debt",
+    "net_operate_cash_flow_to_total_liability": "net_operate_cash_flow_to_total_liability",
+    "net_operate_cash_flow_to_total_current_liability": "net_operate_cash_flow_to_total_current_liability",
+    "net_operating_cash_flow_coverage": "net_operating_cash_flow_coverage",
+    "inventory_turnover_rate": "inventory_turnover_rate",
+    "non_current_asset_ratio": "non_current_asset_ratio",
+    "long_debt_to_asset_ratio": "long_debt_to_asset_ratio",
+    "long_debt_to_working_capital_ratio": "long_debt_to_working_capital_ratio",
+    "total_profit_to_cost_ratio": "total_profit_to_cost_ratio",
+    "sale_expense_ttm": "sale_expense_ttm",
+    "surplus_reserve_fund_per_share": "surplus_reserve_fund_per_share",
+    "retained_profit_per_share": "retained_profit_per_share",
+    "non_recurring_gain_loss": "non_recurring_gain_loss",
+    "inventory_turnover_days": "inventory_turnover_days",
+    "net_operate_cashflow_growth_rate": "net_operate_cashflow_growth_rate",
+    "equity_turnover_rate": "equity_turnover_rate",
+    "fixed_assets_turnover_rate": "fixed_assets_turnover_rate",
+    "current_asset_turnover_rate": "current_asset_turnover_rate",
+    "goods_service_cash_to_operating_revenue_ttm": "goods_service_cash_to_operating_revenue_ttm",
+    "goods_sale_and_service_render_cash_ttm": "goods_sale_and_service_render_cash_ttm",
+    "net_profit_to_total_operate_revenue_ttm": "profit_margin_ttm",
+
     # ── TA-Lib 因子 ──
     "MFI14": "talib_MFI_14",
 
-    # ── 未对齐的 batch 别名（仅用于 compute_missing.py 统计）──
-    # 这些在 batch _ALIAS_MAP 中已有，但不在 FactorRegistry 中
-    # 不需要额外注册，batch 路径已经处理
-    # "AR": "ar", "BR": "br", "ARBR": "arbr", ...
+    # ── 非对称映射 (commercial名 ≠ our名) ──
+    "net_operate_cash_flow_to_operate_income": "ocf_to_op_profit",
+
+    # ── 对称映射 (同一名称, 确保查找可用) ──
+    "ACCA": "ACCA",
+    "EBIT": "ebit",
+    "EBITDA": "ebitda",
+    "accounts_payable_turnover_days": "accounts_payable_turnover_days",
+    "accounts_payable_turnover_rate": "accounts_payable_turnover_rate",
+    "cash_rate_of_sales": "goods_service_cash_to_operating_revenue_ttm",
+    "cashflow_per_share_ttm": "cashflow_per_share_ttm",
+    "cfo_to_ev": "cfo_to_ev",
+    "financing_cash_growth_rate": "financing_cash_growth_rate",
+    "interest_carry_current_liability": "interest_carry_current_liability",
+    "interest_free_current_liability": "interest_free_current_liability",
+    "long_term_predicted_earnings_growth": "long_term_predicted_earnings_growth",
+    "net_finance_cash_flow_ttm": "net_finance_cash_flow_ttm",
+    "net_invest_cash_flow_ttm": "net_invest_cash_flow_ttm",
+    "net_operate_cash_flow_per_share": "net_operate_cash_flow_per_share",
+    "net_operate_cash_flow_ttm": "net_operate_cash_flow_ttm",
+    "operating_liability": "operating_liability",
+    "predicted_earnings_to_price_ratio": "predicted_earnings_to_price_ratio",
+    "roa_ttm_8y": "roa_ttm_8y",
+    "roe_ttm_8y": "roe_ttm_8y",
+    "short_term_predicted_earnings_growth": "short_term_predicted_earnings_growth",
+    "total_operating_cost_ttm": "total_operating_cost_ttm",
+    "super_quick_ratio": "super_quick_ratio",
+    "relative_strength": "relative_strength",
 }
 
 

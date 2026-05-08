@@ -55,7 +55,7 @@ def fetch_one(sym, table_name, table_type):
         logger.debug(f"fetch_one {sym} {table_type}: {e}")
     return None
 
-for table_name, table_type in [("financial_balance", "balance"), ("financial_cashflow", "cashflow")]:
+for table_name, table_type in [("financial_income", "income")]:
     schema = get_table_schema(table_name)
     logger.info(f"Downloading {table_name} ({len(all_symbols)} symbols, workers=8)...")
     t0 = time.time()

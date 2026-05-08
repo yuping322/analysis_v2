@@ -39,6 +39,30 @@ def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
         if col in df.columns: return df[col].astype(float)
     return None
 
+_KNOWN_INCOME_EN_COLS = {
+    "total_revenue", "operating_revenue", "operating_profit", "net_profit",
+    "total_profit", "operating_cost", "sale_expense", "admin_expense",
+    "financial_expense", "interest_expense", "asset_impairment_loss",
+    "income_tax_expense", "eps", "adjusted_net_profit",
+    "net_profit_parent", "invest_income_associates",
+    "net_operate_income", "operating_tax", "interest_income",
+    "non_operating_income", "non_operating_expense", "diluted_eps",
+    "fair_value_change_income", "invest_income", "operate_net_income",
+    "total_shares",
+}
+
+_KNOWN_BALANCE_EN_COLS = {
+    "total_assets", "total_liabilities", "total_equity",
+    "current_assets", "current_liabilities", "inventory",
+    "accounts_receivable", "accounts_payable",
+    "long_term_debt", "fixed_assets", "cash_equivalents",
+    "notes_payable", "notes_receivable", "advance_receipts",
+    "contract_liability", "non_current_liabilities",
+    "non_current_assets", "prepayments", "bonds_payable",
+    "equity_parent", "capital_reserve", "surplus_reserve",
+    "undistributed_profit", "total_shares",
+}
+
 def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty: return pd.DataFrame()
     df = df.copy()
@@ -58,6 +82,9 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
+    for col in _KNOWN_INCOME_EN_COLS:
+        if col in df.columns and col not in df.columns.intersection(set(field_map.values())):
+            df[col] = pd.to_numeric(df[col], errors="coerce")
     return df.sort_index()
 
 def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
@@ -78,7 +105,17 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
+    for col in _KNOWN_BALANCE_EN_COLS:
+        if col in df.columns and col not in df.columns.intersection(set(field_map.values())):
+            df[col] = pd.to_numeric(df[col], errors="coerce")
     return df.sort_index()
+
+_SQ_CASHFLOW_MAP = {
+    "operating_cf": "net_operate_cash_flow",
+    "investing_cf": "net_invest_cash_flow",
+    "financing_cf": "net_financing_cash_flow",
+    "goods_service_cash": "goods_service_cash",
+}
 
 def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty: return pd.DataFrame()
@@ -89,6 +126,9 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
+    for en_col, norm_col in _SQ_CASHFLOW_MAP.items():
+        if en_col in df.columns and norm_col not in df.columns:
+            df[norm_col] = pd.to_numeric(df[en_col], errors="coerce")
     return df.sort_index()
 
 def _get_revenue(income: pd.DataFrame) -> Optional[pd.Series]:

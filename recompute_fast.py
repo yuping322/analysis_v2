@@ -1,16 +1,21 @@
 import time, duckdb, pandas as pd, numpy as np, gc
 from analysis_v2.core.cache import FactorStore
 from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.factor_compute.runner import get_commercial_symbols
 
 t0 = time.time()
 con = duckdb.connect()
 con.execute("CREATE TABLE daily AS SELECT date::VARCHAR as date, symbol, open, high, low, close, volume, amount, turnover_rate FROM 'data_cache/market_data/daily/stock_daily/**/*.parquet' WHERE date >= '2024-01-01' AND date <= '2026-04-29' AND adjust='qfq'")
+com_syms = set(get_commercial_symbols())
+print(f'Commercial symbols: {len(com_syms)}')
 dates = sorted(set(r[0] for r in con.execute("SELECT date FROM daily WHERE date >= '2026-01-05'").fetchall()))
 print(f'Dates: {len(dates)}, {time.time()-t0:.0f}s')
 
-# Load all data into pandas
+# Load all data into pandas, filter to commercial symbols only
 all = con.execute("SELECT * FROM daily ORDER BY symbol, date").fetchdf()
 all = all.drop_duplicates(['symbol','date']).reset_index(drop=True)
+all = all[all['symbol'].isin(com_syms)].reset_index(drop=True)
+print(f'Data (filtered to {len(com_syms)} syms): {len(all):,} rows, {time.time()-t0:.0f}s')
 con.close()
 
 for c in ['close','open','high','low','volume','amount','turnover_rate']:
@@ -101,6 +106,10 @@ for i, date in enumerate(dates):
     
     merged,_ = store.merge_and_write(date, out, meta={'fast3':True,'f':len(out.columns)-2},
         force=False, on=['date','symbol'], preserve_old=['date','symbol'])
-    print(f'[{i+1}/{len(dates)}] {date}: {len(out)} stocks, {time.time()-dt0:.0f}s')
+    # Trim to commercial symbols only (old file may have extra stocks from previous full runs)
+    if len(merged) > len(out):
+        merged = merged[merged['symbol'].isin(com_syms)].reset_index(drop=True)
+        merged.to_parquet(CACHE_DIR/'factors'/date[:4]/date/'factors.parquet', index=False)
+    print(f'[{i+1}/{len(dates)}] {date}: {len(merged)} stocks ({len(merged)-len(out):+d}), {time.time()-dt0:.0f}s')
 
 print(f'Done: {time.time()-t0:.0f}s')

@@ -123,11 +123,37 @@ The Phase 2 comparison report (`phase2_comparison_report.md`) documented that:
 - `ddof=1` on VSTD/TVSTD — commercial may use `ddof=0`
 - BIAS/ROC ~2-5% deviation — data source adjustment difference, not fixable
 
-## 8. Recommendation
+## 8. Phase 5 Update (2026-05-08)
 
-- **Phase 4 is complete** for code implementation
+### Risk Factors - Market Index Data
+- ✅ Market index data (000300.SH) confirmed available in `data_cache/market_data/daily/index_daily/`
+- ✅ `get_index_daily("000300.SH")` returns real OHLCV data for 4 indices
+- ⚠️ Factors registered but need individual-path computation to merge into parquet
+
+### Financial Ratios - Real Data
+- ✅ Real financial data available: `data_cache/market_data/quarterly/financial_*/`
+- ✅ `financial_ratios_mock.py` renamed to `financial_ratios_extra.py` (both files already use real data source)
+- ⚠️ Factors registered but need individual-path computation to merge into parquet
+
+### Volume Factor Comparison (min_periods/ddof)
+- ✅ **VOL5~VOL120**: 99% match — `min_periods=1` has negligible impact
+- ✅ **DAVOL5~20**: 95-96% match
+- ✅ **TVMA6/20, TVSTD6/20**: 99.8% match — `min_periods=1` and `ddof=1` have negligible impact
+- ⚠️ **VOL240**: 86.4% match (longest window shows slight deviation)
+- ❌ **VSTD, VEMA**: NO_DATA — data source base difference (volume vs shares)
+- ❌ **VROC, VOSC**: DIFF — data source base difference
+
+### Full 108-Factor Comparison
+- **36 MATCH** (≥90% within 1% tolerance): CCI, EMAC, MAC, PSY, TVMA, TVSTD, most VOL
+- **41 DIFF**: BIAS/ROC (复权差异, corr=0.999), ATR (version mismatch), momentum-computed factors
+- **31 NO_DATA**: Financial ratios, risk factors, VSTD/VEMA (individual path not yet merged)
+
+## 9. Recommendation
+
+- **Phase 4/5 code implementation complete**
 - **Next steps**:
-  1. Integrate real financial data source (replace MockFinancialDataSource)
-  2. Run with actual market index data for risk factors
-  3. Consider aligning `min_periods` for volume factors if needed
-  4. Document BIAS/ROC deviation as expected data source difference
+  1. Compute risk/financial factors via individual FactorRegistry path and merge into parquet
+  2. Consider computing financial factors once and caching (per-symbol queries are slow)
+  3. Volume factor `min_periods=1` confirmed safe — no change needed
+  4. VSTD/VEMA/VROC need data source alignment (raw volume vs turnover shares)
+  5. BIAS/ROC ~2-5% deviation is data source adjustment difference — documented

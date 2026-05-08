@@ -1,7 +1,11 @@
 """
-财报比率因子（Mock数据版）— 需要资产负债表/现金流详细数据
+财报比率因子 — 使用标准数据源接口
 
-这些因子当前使用 Mock 数据源，后续接入真实数据后替换 DataSource 即可。
+这些因子通过 AbstractDataSource 获取真实财务数据：
+- get_financial(table="income")    → 利润表
+- get_financial(table="balance")   → 资产负债表
+- get_financial(table="cashflow")  → 现金流量表
+- get_valuation()                  → 市值等估值数据
 """
 from __future__ import annotations
 from typing import Optional
@@ -10,22 +14,6 @@ import numpy as np
 
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.core.utils import safe_divide, calc_ttm
-
-
-_DEFAULT_END = "2026-04-01"
-
-
-def _get_mock_data(symbol: str, end_date: str) -> tuple:
-    """从 Mock 数据源获取财务报表"""
-    from analysis_factors.mock_data.mock_financial import MockFinancialDataSource
-
-    ds = MockFinancialDataSource()
-    income = ds.get_income_statement(symbol, "2020-01-01", end_date)
-    balance = ds.get_balance_sheet(symbol, "2020-01-01", end_date)
-    cashflow = ds.get_cash_flow(symbol, "2020-01-01", end_date)
-    valuation = ds.get_valuation(symbol, "2020-01-01", end_date)
-
-    return income, balance, cashflow, valuation
 
 
 def _col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
@@ -53,7 +41,9 @@ class LongDebtToAssetRatioFactor(FactorBase):
     description = "长期负债/总资产 = long_term_debt / total_assets"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if balance.empty:
+            return pd.Series(dtype=float)
 
         ltd = _col(balance, ["long_term_debt", "长期借款"])
         ta = _col(balance, ["total_assets", "资产总计"])
@@ -84,7 +74,9 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
     description = "长期负债/营运资本 = long_term_debt / (current_assets - current_liabilities)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if balance.empty:
+            return pd.Series(dtype=float)
 
         ltd = _col(balance, ["long_term_debt", "长期借款"])
         ca = _col(balance, ["current_assets", "流动资产合计", "流动资产"])
@@ -117,7 +109,9 @@ class SuperQuickRatioFactor(FactorBase):
     description = "超速动比率 = cash_equivalents / current_liabilities"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if balance.empty:
+            return pd.Series(dtype=float)
 
         cash = _col(balance, ["cash_equivalents", "货币资金"])
         cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
@@ -148,13 +142,19 @@ class CashEarningsToPriceRatioFactor(FactorBase):
     description = "经营CF/总市值 = operating_cash_flow / market_cap"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, _, cashflow, valuation = _get_mock_data(symbol, end_date or _DEFAULT_END)
-
-        ocf = _col(cashflow, ["operating_cash_flow", "经营活动产生的现金流量净额"])
-        mcap = _col(valuation, ["market_cap"])
-        if ocf is None or mcap is None:
+        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        if cashflow.empty:
             return pd.Series(dtype=float)
 
+        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
+        if ocf is None:
+            return pd.Series(dtype=float)
+
+        valuation = self.data_source.get_valuation(symbol, end_date=end_date)
+        if valuation.empty or "market_cap" not in valuation.columns:
+            return pd.Series(dtype=float)
+
+        mcap = valuation["market_cap"].astype(float)
         mcap_ye = mcap.reindex(ocf.index, method="ffill")
         common = ocf.index.intersection(mcap_ye.index)
         if len(common) == 0:
@@ -183,9 +183,12 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
     description = "经营CF TTM/总负债 = operating_cash_flow / total_liabilities"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, balance, cashflow, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        if balance.empty or cashflow.empty:
+            return pd.Series(dtype=float)
 
-        ocf = _col(cashflow, ["operating_cash_flow", "经营活动产生的现金流量净额"])
+        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
         tl = _col(balance, ["total_liabilities", "负债合计"])
         if ocf is None or tl is None:
             return pd.Series(dtype=float)
@@ -217,9 +220,12 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
     description = "经营CF TTM/流动负债 = operating_cash_flow / current_liabilities"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, balance, cashflow, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        if balance.empty or cashflow.empty:
+            return pd.Series(dtype=float)
 
-        ocf = _col(cashflow, ["operating_cash_flow", "经营活动产生的现金流量净额"])
+        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
         cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
         if ocf is None or cl is None:
             return pd.Series(dtype=float)
@@ -251,9 +257,12 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
     description = "经营CF TTM/净债务 = operating_cash_flow / (total_liabilities - cash_equivalents)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, balance, cashflow, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        if balance.empty or cashflow.empty:
+            return pd.Series(dtype=float)
 
-        ocf = _col(cashflow, ["operating_cash_flow", "经营活动产生的现金流量净额"])
+        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
         tl = _col(balance, ["total_liabilities", "负债合计"])
         cash = _col(balance, ["cash_equivalents", "货币资金"])
         if any(x is None for x in [ocf, tl, cash]):
@@ -287,9 +296,12 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
     description = "经营CF/总负债 = operating_cash_flow / total_liabilities"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, balance, cashflow, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        if balance.empty or cashflow.empty:
+            return pd.Series(dtype=float)
 
-        ocf = _col(cashflow, ["operating_cash_flow", "经营活动产生的现金流量净额"])
+        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
         tl = _col(balance, ["total_liabilities", "负债合计"])
         if ocf is None or tl is None:
             return pd.Series(dtype=float)
@@ -318,7 +330,10 @@ class InventoryTurnoverRateFactor(FactorBase):
     description = "存货周转率 = 营业成本 / 平均存货"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        income, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
 
         cost = _col(income, ["operating_cost", "营业成本"])
         inv = _col(balance, ["inventory", "存货"])
@@ -352,7 +367,10 @@ class AssetTurnoverTTMFactor(FactorBase):
     description = "总资产周转率TTM = 营业收入 / 平均总资产"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        income, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
 
         revenue = _col(income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
         ta = _col(balance, ["total_assets", "资产总计"])
@@ -386,7 +404,9 @@ class CurrentRatioFactor(FactorBase):
     description = "流动比率 = 流动资产 / 流动负债"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if balance.empty:
+            return pd.Series(dtype=float)
 
         ca = _col(balance, ["current_assets", "流动资产合计", "流动资产"])
         cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
@@ -417,7 +437,9 @@ class QuickRatioFactor(FactorBase):
     description = "速动比率 = (流动资产 - 存货) / 流动负债"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        _, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if balance.empty:
+            return pd.Series(dtype=float)
 
         ca = _col(balance, ["current_assets", "流动资产合计", "流动资产"])
         inv = _col(balance, ["inventory", "存货"])
@@ -450,7 +472,10 @@ class RoeTTMFactor(FactorBase):
     description = "ROE TTM = 净利润TTM / 平均净资产"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        income, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
 
         np_parent = _col(income, ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"])
         te = _col(balance, ["total_equity", "股东权益合计", "所有者权益合计"])
@@ -486,7 +511,10 @@ class RoaTTMFactor(FactorBase):
     description = "ROA TTM = 净利润TTM / 平均总资产"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        income, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
 
         np_parent = _col(income, ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"])
         ta = _col(balance, ["total_assets", "资产总计"])
@@ -522,7 +550,10 @@ class RoicTTMFactor(FactorBase):
     description = "ROIC TTM = 营业利润*(1-0.25) / (净债务+净资产)"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-        income, balance, _, _ = _get_mock_data(symbol, end_date or _DEFAULT_END)
+        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
 
         op = _col(income, ["operating_profit", "营业利润"])
         tl = _col(balance, ["total_liabilities", "负债合计"])

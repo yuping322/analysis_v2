@@ -357,7 +357,10 @@ class StorageDataSource(AbstractDataSource):
             df = df.sort_values("date").drop_duplicates(subset="date", keep="last")
             if count and len(df) > count:
                 df = df.tail(count)
-            return df.set_index(pd.to_datetime(df["date"]))
+            df = df.set_index(pd.to_datetime(df["date"]))
+            if "date" in df.columns:
+                df = df.drop(columns=["date"])
+            return df
 
         return pd.DataFrame()
 

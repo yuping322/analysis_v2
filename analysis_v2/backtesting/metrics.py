@@ -23,6 +23,9 @@ class BacktestMetrics:
     avg_active_share: float = 0.0
     avg_concentration: float = 0.0
     avg_holding_period: float = 0.0
+    profit_factor: float = 0.0
+    avg_trade_return: float = 0.0
+    avg_monthly_trades: float = 0.0
     extra: dict[str, float] = field(default_factory=dict)
 
 

@@ -1,4 +1,4 @@
-"""补充 financial_income 数据 — 直接调用 akshare API + 并发下载 + upsert"""
+"""补充 financial_income 数据 — 直接调用 akshare API + 并发下载 + upsert（支持断点续传）"""
 import os, sys, logging, time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -29,7 +29,31 @@ normalizer = DataNormalizer()
 with open(BASE / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt") as f:
     all_symbols = [l.strip() for l in f if l.strip()][:900]
 
-logger.info(f"Total symbols to process: {len(all_symbols)}")
+# 检查已处理的股票（从现有数据中读取）
+existing_symbols = set()
+try:
+    import glob
+    files = glob.glob(str(BASE / "data_cache/market_data/quarterly/financial_income/**/*.parquet"), recursive=True)
+    for f in files:
+        try:
+            df = pd.read_parquet(f)
+            if 'symbol' in df.columns:
+                existing_symbols.update(df['symbol'].unique())
+        except:
+            pass
+    logger.info(f"Found {len(existing_symbols)} existing symbols in financial_income")
+except Exception as e:
+    logger.warning(f"Could not read existing symbols: {e}")
+
+# 过滤掉已处理的股票（只保留最近日期的数据）
+# 但为了安全起见，我们重新处理所有股票（数据会upsert，不会重复）
+# 或者只处理缺失的：
+symbols_to_process = [s for s in all_symbols if s not in existing_symbols]
+if not symbols_to_process:
+    logger.info("All symbols already processed!")
+    symbols_to_process = all_symbols  # 如果没有缺失的，重新全量处理
+
+logger.info(f"Total symbols to process: {len(symbols_to_process)} (existing: {len(existing_symbols)})")
 
 # 东方财富 API 字段映射（income 表）
 EM_FIELD_MAP = {
@@ -181,7 +205,7 @@ def process_and_save_batch(batch_rows, schema, batch_num):
 
     # 写入数据
     try:
-        fetcher._upsert_write_meta("financial_income", combined)
+        fetcher._upsert_write("financial_income", combined)
         logger.info(f"Batch {batch_num}: SAVED — {len(combined)} rows, {combined['symbol'].nunique()} symbols")
         return combined
     except Exception as e:
@@ -196,17 +220,24 @@ def process_and_save_batch(batch_rows, schema, batch_num):
 
 def main():
     schema = get_table_schema("financial_income")
-    logger.info(f"Downloading financial_income ({len(all_symbols)} symbols, workers=8, batch=200)...")
+    
+    # 如果已经有200只的数据，只处理剩余的
+    if len(existing_symbols) >= 200 and len(symbols_to_process) < len(all_symbols):
+        logger.info(f"Resuming from {len(existing_symbols)} existing symbols, processing {len(symbols_to_process)} remaining...")
+    else:
+        logger.info(f"Full download: {len(symbols_to_process)} symbols")
+    
+    logger.info(f"Downloading financial_income ({len(symbols_to_process)} symbols, workers=8, batch=100)...")
     t0 = time.time()
 
     all_results = []
-    BATCH_SIZE = 200
-    total_batches = (len(all_symbols) + BATCH_SIZE - 1) // BATCH_SIZE
+    BATCH_SIZE = 100  # 减小批次大小，避免超时
+    total_batches = (len(symbols_to_process) + BATCH_SIZE - 1) // BATCH_SIZE
 
     for batch_idx in range(total_batches):
         batch_start = batch_idx * BATCH_SIZE
-        batch_end = min(batch_start + BATCH_SIZE, len(all_symbols))
-        batch = all_symbols[batch_start:batch_end]
+        batch_end = min(batch_start + BATCH_SIZE, len(symbols_to_process))
+        batch = symbols_to_process[batch_start:batch_end]
 
         logger.info(f"Starting batch {batch_idx + 1}/{total_batches} ({len(batch)} symbols)...")
         batch_rows = []
@@ -219,7 +250,7 @@ def main():
                 if result is not None:
                     batch_rows.append(result)
                 done += 1
-                if done % 50 == 0:
+                if done % 25 == 0:
                     logger.info(f"  Batch {batch_idx + 1}: {done}/{len(batch)} done, {len(batch_rows)} have data")
 
         # 处理并保存本批数据
@@ -230,7 +261,7 @@ def main():
 
         elapsed = time.time() - t0
         rate = batch_end / elapsed if elapsed > 0 else 0
-        logger.info(f"  Progress: {batch_end}/{len(all_symbols)} symbols, {elapsed:.0f}s ({rate:.1f} sym/s)")
+        logger.info(f"  Progress: {batch_end}/{len(symbols_to_process)} symbols, {elapsed:.0f}s ({rate:.1f} sym/s)")
 
         # 批次间休息，避免 API 速率限制
         if batch_idx < total_batches - 1:
@@ -238,25 +269,31 @@ def main():
             time.sleep(1)
 
     # 最终统计
-    if all_results:
-        final_df = pd.concat(all_results, ignore_index=True)
-        final_df = final_df.drop_duplicates(subset=schema.primary_key, keep="last")
-        logger.info("=" * 60)
-        logger.info("FINAL SUMMARY:")
-        logger.info(f"  Total rows: {len(final_df)}")
-        logger.info(f"  Total symbols: {final_df['symbol'].nunique()}")
-        logger.info(f"  Date range: {final_df['report_date'].min()} to {final_df['report_date'].max()}")
-        logger.info(f"  Time elapsed: {time.time() - t0:.0f}s")
-
-        # 最终统一写入（确保所有数据都写入）
-        try:
-            fetcher._upsert_write_meta("financial_income", final_df)
-            logger.info(f"Final write: {len(final_df)} rows")
-        except Exception as e:
-            logger.error(f"Final upsert failed: {e}")
-    else:
-        logger.warning("NO DATA downloaded")
-
+    logger.info("=" * 60)
+    logger.info("FINAL SUMMARY:")
+    
+    # 读取所有数据（包括之前已有的）
+    try:
+        import glob
+        files = glob.glob(str(BASE / "data_cache/market_data/quarterly/financial_income/**/*.parquet"), recursive=True)
+        if files:
+            all_dfs = []
+            for f in files:
+                try:
+                    all_dfs.append(pd.read_parquet(f))
+                except:
+                    pass
+            if all_dfs:
+                final_df = pd.concat(all_dfs, ignore_index=True)
+                final_df = final_df.drop_duplicates(subset=schema.primary_key, keep="last")
+                logger.info(f"  Total rows: {len(final_df)}")
+                logger.info(f"  Total symbols: {final_df['symbol'].nunique()}")
+                if 'report_date' in final_df.columns:
+                    logger.info(f"  Date range: {final_df['report_date'].min()} to {final_df['report_date'].max()}")
+    except Exception as e:
+        logger.error(f"Could not read final data: {e}")
+    
+    logger.info(f"  Time elapsed: {time.time() - t0:.0f}s")
     logger.info("ALL DONE")
 
 

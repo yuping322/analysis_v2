@@ -1,15 +1,19 @@
 from __future__ import annotations
 
-import re
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.data_prep import align_data, prepare_close, prepare_factor_wide
 from analysis_v2.backtesting.engine import single_factor_backtest
+from analysis_v2.backtesting.signal_loader import SignalLoader, SignalLoaderWithFilter, convert_stock_code
 from analysis_v2.backtesting.types import SignalGenerator
 from analysis_v2.core.types import BacktestResult
+
+from analysis_v2.backtesting.risk_benchmark import calculate_benchmark_comparison
 
 try:
     import vectorbt as vbt
@@ -18,34 +22,27 @@ except ImportError:
     VECTORBT_AVAILABLE = False
 
 
-def convert_stock_code(code: str) -> str:
-    if code.endswith(".XSHE"):
-        return code.replace(".XSHE", ".SZ")
-    if code.endswith(".XSHG"):
-        return code.replace(".XSHG", ".SH")
-    return code
-
-
 def read_strategy_csvs(
     csv_dir: str | Path,
     pattern: str = "strategy_A_smallcap5_*.csv",
     code_converter=convert_stock_code,
 ) -> tuple[dict, pd.DataFrame]:
-    csv_dir = Path(csv_dir)
-    files = sorted(csv_dir.glob(pattern))
-    if not files:
-        raise FileNotFoundError(f"No CSV files matching '{pattern}' in {csv_dir}")
+    loader = SignalLoader(
+        signal_dir=str(csv_dir),
+        symbol_col="stock_id",
+        date_format="%Y%m%d",
+        file_pattern=pattern,
+        code_converter=code_converter,
+    )
+    signals = loader.load()
 
-    signals = {}
     all_factors = []
-    for f in files:
-        date_str = re.search(r"_(\d{8})\.csv$", f.name)
-        if not date_str:
+    for f in sorted(Path(csv_dir).glob(pattern)):
+        date_match = __import__("re").search(r"_(\d{8})\.csv$", f.name)
+        if not date_match:
             continue
-        date_label = date_str.group(1)
+        date_label = date_match.group(1)
         df = pd.read_csv(f)
-        stocks = [code_converter(s) for s in df["stock_id"].tolist()]
-        signals[date_label] = stocks
         if "prediction" in df.columns:
             preds = df[["stock_id", "prediction"]].copy()
             preds["stock_id"] = preds["stock_id"].apply(code_converter)
@@ -342,3 +339,302 @@ def csv_signal_backtest(
         trades=total_trades,
         equity_dates=weekly_dates,
     )
+
+
+# ======================================================================
+# Daily holding-period backtest (vectorbt‑free simple engine)
+# ======================================================================
+
+
+@dataclass
+class HoldingRecord:
+    """A single stock holding within a daily backtest."""
+    entry_date: pd.Timestamp
+    exit_date: pd.Timestamp
+    stock: str
+    shares: float
+    entry_price: float
+
+
+@dataclass
+class PortfolioState:
+    """Portfolio state within a daily backtest."""
+    cash: float
+    holdings: List[HoldingRecord] = field(default_factory=list)
+
+
+class EqualWeightAllocator:
+    """Equal-weight cash allocation with transaction cost support.
+
+    Parameters
+    ----------
+    initial_capital : float
+        Starting cash.
+    commission_rate : float
+        Buy-side commission rate (e.g. 0.0003).
+    stamp_tax_rate : float
+        Sell-side stamp duty (e.g. 0.001).
+    min_cash_per_trade : float
+        Minimum cash required to participate in a trade.
+    """
+
+    def __init__(
+        self,
+        initial_capital: float = 1_000_000,
+        commission_rate: float = 0.0003,
+        stamp_tax_rate: float = 0.001,
+        min_cash_per_trade: float = 1000,
+    ):
+        self.initial_capital = initial_capital
+        self.commission_rate = commission_rate
+        self.stamp_tax_rate = stamp_tax_rate
+        self.min_cash_per_trade = min_cash_per_trade
+
+    def calculate_shares(self, cash_per_stock: float, price: float) -> float:
+        effective_cash = cash_per_stock / (1 + self.commission_rate)
+        return effective_cash / price
+
+    def calculate_sell_proceeds(self, shares: float, price: float) -> float:
+        gross = shares * price
+        return gross * (1 - self.commission_rate - self.stamp_tax_rate)
+
+    def allocate(
+        self,
+        portfolio: PortfolioState,
+        stocks: List[str],
+        prices: pd.Series,
+        entry_date: pd.Timestamp,
+        exit_date: pd.Timestamp,
+    ) -> List[HoldingRecord]:
+        if not stocks or portfolio.cash < self.min_cash_per_trade:
+            return []
+
+        valid_stocks = []
+        valid_prices = {}
+        for s in stocks:
+            if s in prices.index:
+                p = prices[s]
+                if pd.notna(p) and p > 0:
+                    valid_stocks.append(s)
+                    valid_prices[s] = float(p)
+
+        if not valid_stocks:
+            return []
+
+        n = len(valid_stocks)
+        cash_per_stock = portfolio.cash / n
+
+        new_holdings = []
+        for s in valid_stocks:
+            price = valid_prices[s]
+            shares = self.calculate_shares(cash_per_stock, price)
+            h = HoldingRecord(
+                entry_date=entry_date,
+                exit_date=exit_date,
+                stock=s,
+                shares=shares,
+                entry_price=price,
+            )
+            new_holdings.append(h)
+            portfolio.cash -= cash_per_stock
+
+        return new_holdings
+
+
+def daily_hold_backtest(
+    close: pd.DataFrame,
+    signals: Dict[str, List[str]],
+    holding_days: int = 5,
+    entry_offset: int = 0,
+    initial_capital: float = 1_000_000,
+    commission_rate: float = 0.0003,
+    stamp_tax_rate: float = 0.001,
+    min_cash_per_trade: float = 1000,
+    benchmark: Optional[pd.Series] = None,
+    risk_free_rate: float = 0.03,
+) -> BacktestResult:
+    """Daily holding-period backtest with equal-weight allocation.
+
+    This is a pure-Python daily loop that does **not** require vectorbt.
+    It tracks the portfolio day-by-day, sells matured holdings, and buys
+    new signals with equal-weight allocation.
+
+    Parameters
+    ----------
+    close : pd.DataFrame
+        Close-price matrix. ``index=dates``, ``columns=stock_codes``.
+    signals : Dict[str, List[str]]
+        ``{date_str: [stock_code, ...]}``.  The backtest will attempt to
+        enter on the signal date (or after ``entry_offset`` days).
+    holding_days : int
+        Number of trading days to hold each position.
+    entry_offset : int
+        Shift the entry date by this many days after the signal date.
+    initial_capital : float
+        Starting cash.
+    commission_rate : float
+        Buy commission rate.
+    stamp_tax_rate : float
+        Sell stamp duty rate.
+    min_cash_per_trade : float
+        Minimum cash required to participate.
+    benchmark : pd.Series, optional
+        Benchmark return series (same index as ``close``).
+    risk_free_rate : float
+        Annualised risk-free rate.
+
+    Returns
+    -------
+    BacktestResult
+    """
+    dates = close.index
+    stocks_set = close.columns
+    allocator = EqualWeightAllocator(
+        initial_capital=initial_capital,
+        commission_rate=commission_rate,
+        stamp_tax_rate=stamp_tax_rate,
+        min_cash_per_trade=min_cash_per_trade,
+    )
+    portfolio = PortfolioState(cash=initial_capital)
+    signal_items = sorted(signals.items())
+
+    equity: List[float] = []
+    daily_holdings: List[int] = []
+    all_batch_returns: List[float] = []
+
+    for dt in dates:
+        # --- sell matured holdings ---
+        matured = [h for h in portfolio.holdings if h.exit_date <= dt]
+        for h in matured:
+            try:
+                exit_price = close.loc[dt, h.stock]
+                if isinstance(exit_price, pd.Series):
+                    exit_price = float(exit_price.iloc[0])
+                if pd.notna(exit_price) and exit_price > 0:
+                    portfolio.cash += allocator.calculate_sell_proceeds(
+                        h.shares, float(exit_price)
+                    )
+            except (KeyError, IndexError):
+                pass
+        portfolio.holdings = [h for h in portfolio.holdings if h.exit_date > dt]
+
+        # --- check for new entries ---
+        entries_today: List[List[str]] = []
+        for date_str, stock_codes in signal_items:
+            entry_dt = pd.Timestamp(date_str)
+            if entry_dt not in dates:
+                future = dates[dates >= entry_dt]
+                if len(future) == 0:
+                    continue
+                entry_dt = future[0]
+            if entry_offset > 0:
+                entry_idx = dates.get_loc(entry_dt) + entry_offset
+                entry_idx = min(entry_idx, len(dates) - 1)
+                entry_dt = dates[entry_idx]
+            if entry_dt == dt:
+                avail = [s for s in stock_codes if s in stocks_set]
+                if avail:
+                    entries_today.append(avail)
+
+        if entries_today:
+            all_avail: List[str] = []
+            for avail in entries_today:
+                all_avail.extend(avail)
+            all_avail = list(dict.fromkeys(all_avail))
+
+            try:
+                prices = close.loc[dt, all_avail]
+            except KeyError:
+                prices = pd.Series(dtype=float)
+
+            valid = prices.notna() & (prices > 0)
+            valid_stocks = [s for s, v in zip(all_avail, valid) if v]
+
+            if valid_stocks and portfolio.cash >= allocator.min_cash_per_trade:
+                idx = dates.get_loc(dt)
+                exit_idx = min(idx + holding_days, len(dates) - 1)
+                exit_dt = dates[exit_idx]
+
+                new_positions = allocator.allocate(
+                    portfolio=portfolio,
+                    stocks=valid_stocks,
+                    prices=prices,
+                    entry_date=dt,
+                    exit_date=exit_dt,
+                )
+                portfolio.holdings.extend(new_positions)
+
+                if valid_stocks:
+                    entry_prices = prices[valid_stocks]
+                    exit_prices = close.loc[exit_dt, valid_stocks]
+                    rets = (exit_prices / entry_prices - 1).dropna()
+                    if len(rets) > 0:
+                        all_batch_returns.append(float(rets.mean()))
+
+        # --- compute daily portfolio value ---
+        position_val = 0.0
+        for h in portfolio.holdings:
+            try:
+                price = close.loc[dt, h.stock]
+                if isinstance(price, pd.Series):
+                    price = float(price.iloc[0]) if len(price) > 0 else np.nan
+                if pd.notna(price) and price > 0:
+                    position_val += float(h.shares * price)
+            except (KeyError, IndexError):
+                pass
+
+        total_value = portfolio.cash + position_val
+        equity.append(total_value)
+        daily_holdings.append(len(portfolio.holdings))
+
+    # --- build result ---
+    equity_arr = np.array(equity, dtype=float)
+    equity_arr = np.maximum(equity_arr, 1e-6)
+
+    daily_rets = pd.Series(
+        np.diff(equity_arr) / equity_arr[:-1],
+        index=dates[1:],
+    )
+
+    n_days = max(len(daily_rets), 1)
+    total_return = float((equity_arr[-1] / equity_arr[0]) - 1)
+    annual_return = (1 + total_return) ** (252 / n_days) - 1 if total_return > -1 else -1.0
+    sharpe = float(np.sqrt(252) * daily_rets.mean() / daily_rets.std()) if daily_rets.std() > 0 else 0.0
+
+    cummax = np.maximum.accumulate(equity_arr)
+    dd = equity_arr / cummax - 1
+    max_dd = float(dd.min())
+    calmar = annual_return / abs(max_dd) if abs(max_dd) > 1e-6 else (999.99 if annual_return > 0 else 0.0)
+    volatility = float(daily_rets.std() * np.sqrt(252))
+
+    batch_arr = np.array(all_batch_returns) if all_batch_returns else np.zeros(1)
+    win_rate = float((batch_arr > 0).mean()) if len(batch_arr) > 0 else 0.0
+
+    result = BacktestResult(
+        total_return=total_return,
+        annual_return=float(annual_return),
+        sharpe_ratio=sharpe,
+        max_drawdown=max_dd,
+        win_rate=win_rate,
+        equity_curve=list(equity_arr),
+        trades=len(all_batch_returns),
+        calmar_ratio=calmar,
+        volatility=volatility,
+        equity_dates=[str(d.date()) for d in dates],
+    )
+
+    if benchmark is not None:
+        common = daily_rets.index.intersection(benchmark.index)
+        bm = calculate_benchmark_comparison(
+            daily_rets[common], benchmark[common],
+            risk_free_rate=risk_free_rate,
+        )
+        result.alpha = bm.alpha
+        result.beta = bm.beta
+        result.information_ratio = bm.information_ratio
+        result.tracking_error = bm.tracking_error
+        result.up_capture = bm.up_capture
+        result.down_capture = bm.down_capture
+        result.treynor_ratio = bm.treynor_ratio
+
+    return result

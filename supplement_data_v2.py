@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
 
 from analysis_v2.data.router import AutoDataSource
+from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
 from analysis_v2.data_fetch.schemas import TABLES
 from analysis_v2.core.store import StoreManager
 from analysis_v2.core.config import INDICES
@@ -28,6 +29,9 @@ MANAGER = StoreManager(BASE_DIR, table_registry=TABLES)
 
 def get_ds():
     return AutoDataSource()
+
+def get_em_ds():
+    return EastMoneyDataSource()
 
 def fix_bond_yield():
     """修复bond_yield - 删除旧分区并重新获取"""
@@ -50,7 +54,8 @@ def fix_bond_yield():
     ds = get_ds()
     df = ds.get_bond_yield()
     if df is not None and not df.empty:
-        df = df.reset_index()
+        if 'date' not in df.columns:
+            df = df.reset_index()
         if 'date' in df.columns:
             df['date'] = pd.to_datetime(df['date']).dt.date
 
@@ -85,17 +90,25 @@ def fix_index_daily():
     print("\n=== Fixing index_daily ===")
     table_dir = os.path.join(BASE_DIR, 'daily', 'index_daily')
 
-    yesterday = (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
-    count = 500  # 约2年数据
+    start_date = '2023-01-01'
+    end_date = '2026-05-08'
 
-    ds = get_ds()
+    ds = get_em_ds()  # 使用EastMoneyDataSource直接获取，绕过storage缓存
 
     for idx in INDICES:
         print(f"  Fetching {idx}...")
         try:
-            df = ds.get_index_daily(idx, end_date=yesterday, count=count)
+            df = ds.get_index_daily(idx, start_date=start_date, end_date=end_date)
             if df is not None and not df.empty:
                 print(f"    Got {len(df)} rows")
+                # 将date从index转为列（如果date不在columns中）
+                if 'date' not in df.columns:
+                    df = df.reset_index()
+                # 添加index_code列
+                df['index_code'] = idx
+                # 确保有amount列（计算：close * volume）
+                if 'amount' not in df.columns:
+                    df['amount'] = (df['close'] * df['volume']).round(2)
                 # 写入存储
                 for date_val in df['date'].unique():
                     date_str = pd.Timestamp(date_val).strftime('%Y-%m-%d')
@@ -122,6 +135,8 @@ def fix_index_daily():
                 print(f"    No data returned")
         except Exception as e:
             print(f"    Error: {e}")
+            import traceback
+            traceback.print_exc()
 
 def fix_macro_indicator():
     """修复macro_indicator - 获取所有可用指标"""

@@ -459,9 +459,9 @@ for old_name, new_name in _ALIAS_MAP.items():
 
 ### Phase 3: 财报因子实现 (Day 3-4)
 - [x] 实现第一组财报比率 (~15个)
-- [x] 实现第二组 Mock 数据因子 (~13个)
+- [x] 实现第二组财报比率 (~15个, 已用真实数据)
 - [x] 注册为 FactorRegistry 因子
-- [x] Mock 测试通过
+- [x] financial_ratios_mock.py → financial_ratios_extra.py 重命名
 
 ### Phase 4: 验证闭环 (Day 4-5)
 - [x] 同日期全量因子计算
@@ -469,15 +469,33 @@ for old_name, new_name in _ALIAS_MAP.items():
 - [x] BIAS/ROC 偏差根因定位
 - [x] 输出最终验证报告
 
+### Phase 5: 全面对比 (Day 5)
+- [x] 市场指数数据确认可用 (000300.SH)
+- [x] 财务比率用真实数据 (financial_ratios_extra.py)
+- [x] Volume 因子 min_periods/ddof 逐项对比
+- [x] 108个重叠因子全量对比 (36 MATCH / 41 DIFF / 31 NO_DATA)
+- [x] 输出 Phase 5 综合对比报告
+
 ---
 
 ## 十、风险与注意事项
 
 1. **重名处理**: 注册时 `FactorRegistry.register()` 会 warn 并覆盖同名。需先检查是否已有。
 2. **性能**: Batch 中添加大量别名列会增加内存，但可接受。
-3. **金融数据缺失**: 资产负债表/现金流数据来自 `jk2bt` 等外部源，Mock 仅供测试。
+3. **金融数据**: 财务数据已本地可用 (`data_cache/market_data/quarterly/financial_*/`), ✅ 非Mock
 4. **不复权数据**: `price_no_fq` 需要不复权价格，这在当前数据管道中可能不支持。
-5. **8年数据**: `roe_ttm_8y`、`roa_ttm_8y` 需要至少 8 年财报历史。
+5. **8年数据**: `roe_ttm_8y`、`roa_ttm_8y` 需要至少 8 年财报历史 → ⏭️ 跳过
+
+### Phase 5 Volume 因子对比结论
+| Factor | min_periods | ddof | 结论 |
+|---|---|---|---|
+| VOL5~VOL240 | 1 | - | ✅ 99% match (min_periods=1 影响可忽略) |
+| DAVOL5~20 | 1 | - | ✅ 95-96% match |
+| VSTD10/20 | 2 | 1 | ❌ NO_DATA (数据基数不同) |
+| VROC6/12 | - | - | ⚠️ DIFF (数据基数不同) |
+| VEMA5~26 | - | - | ❌ NO_DATA (数据基数不同) |
+| TVMA6/20 | 1 | - | ✅ 99.8% match |
+| TVSTD6/20 | 2 | 1 | ✅ 99.8% match |
 
 ---
 
@@ -490,20 +508,22 @@ for old_name, new_name in _ALIAS_MAP.items():
 | `analysis_factors/factor_mapping.py` | 映射数据结构 | ✅ |
 | `analysis_factors/new_factors/mac_ratio.py` | MAC比值因子 | ✅ |
 | `analysis_factors/new_factors/atr_raw.py` | ATR原始值因子 | ✅ |
-| `analysis_factors/new_factors/financial_ratios.py` | 财报比率因子 | ✅ |
-| `analysis_factors/new_factors/financial_ratios_mock.py` | 财报比率因子(Mock) | ✅ |
+| `analysis_factors/new_factors/financial_ratios.py` | 财报比率因子(第一组, 真实数据) | ✅ |
+| `analysis_factors/new_factors/financial_ratios_extra.py` | 财报比率因子(第二组, 真实数据) | ✅ |
 | `analysis_factors/new_factors/risk_extra.py` | 风险补充因子 | ✅ |
 | `analysis_factors/new_factors/batch_extension.py` | Batch扩展 (MAC/ATR/alias) | ✅ |
 | `analysis_factors/new_factors/__init__.py` | 注册入口 | ✅ |
-| `analysis_factors/mock_data/mock_financial.py` | Mock财务数据 | ✅ |
+| `analysis_factors/mock_data/mock_financial.py` | Mock财务数据(仅测试用) | ✅ |
 | `analysis_factors/commercial_aliases.py` | 商业名别名注册 | ✅ |
 | `analysis_factors/verify_mapping.py` | 映射验证脚本 | ✅ |
 | `analysis_factors/phase2_comparison_report.md` | Phase2对比报告 | ✅ |
 | `analysis_factors/phase3_formula_verification.md` | Phase3公式验证报告 | ✅ |
 | `analysis_factors/phase4_final_report.md` | Phase4最终验证报告 | ✅ |
+| `analysis_factors/phase5_comprehensive_report.md` | Phase5全面对比报告 | ✅ |
 | `analysis_factors/scripts/run_final_verification.py` | Phase4验证脚本 | ✅ |
+| `analysis_factors/scripts/run_full_comparison.py` | Phase5全量对比脚本 | ✅ |
 | `analysis_factors/tests/test_mac_ratio.py` | MAC比值测试 | ✅ |
 | `analysis_factors/tests/test_atr_raw.py` | ATR原始值测试 | ✅ |
-| `analysis_factors/tests/test_financial_ratios.py` | 财务比率测试 | ✅ |
-| `analysis_factors/tests/test_risk_extra.py` | 风险因子测试 | ✅ |
-| `analysis_factors/tests/test_integration.py` | 集成测试 | ✅ |
+| `analysis_factors/tests/test_financial_ratios.py` | 财务比率测试 | ⚠️ 需真实财务数据 |
+| `analysis_factors/tests/test_risk_extra.py` | 风险因子测试 | ⚠️ 需市场指数数据 |
+| `analysis_factors/tests/test_integration.py` | 集成测试 | ⚠️ 依赖全量Pipeline |

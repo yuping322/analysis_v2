@@ -82,26 +82,24 @@ def register_all():
         AverageShareTurnoverQuarterlyFactor,
     )
     
-    # ─── 4. 财报比率因子 (Mock 版) ─────────────────
-    try:
-        from .financial_ratios_mock import (
-            LongDebtToAssetRatioFactor,
-            LongDebtToWorkingCapitalRatioFactor,
-            SuperQuickRatioFactor,
-            CashEarningsToPriceRatioFactor,
-            NetOperateCashFlowToTotalLiabilityFactor,
-            NetOperateCashFlowToTotalCurrentLiabilityFactor,
-            NetOperateCashFlowToNetDebtFactor,
-            NetOperatingCashFlowCoverageFactor,
-            InventoryTurnoverRateFactor,
-            AssetTurnoverTTMFactor,
-            QuickRatioFactor,
-            RoeTTMFactor,
-            RoaTTMFactor,
-            RoicTTMFactor,
-        )
-    except ImportError as e:
-        logger.warning("Mock financial factors not available: %s", e)
+    # ─── 4. 财报比率因子 ──────────────────────────
+    from .financial_ratios_extra import (
+        LongDebtToAssetRatioFactor,
+        LongDebtToWorkingCapitalRatioFactor,
+        SuperQuickRatioFactor,
+        CashEarningsToPriceRatioFactor,
+        NetOperateCashFlowToTotalLiabilityFactor,
+        NetOperateCashFlowToTotalCurrentLiabilityFactor,
+        NetOperateCashFlowToNetDebtFactor,
+        NetOperatingCashFlowCoverageFactor,
+        InventoryTurnoverRateFactor,
+        AssetTurnoverTTMFactor,
+        CurrentRatioFactor,
+        QuickRatioFactor,
+        RoeTTMFactor,
+        RoaTTMFactor,
+        RoicTTMFactor,
+    )
     
     # ─── 5. 风险/动量补充因子 ─────────────────────
     from .risk_extra import (

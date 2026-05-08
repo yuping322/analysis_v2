@@ -31,6 +31,31 @@ def _get_revenue(income: pd.DataFrame) -> Optional[pd.Series]:
     """获取营业收入，优先 operating_revenue，回退 total_revenue。"""
     return _get_col(income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
 
+_FIN_INCOME_EN_COLS = {
+    "total_revenue", "operating_revenue", "operating_profit", "net_profit",
+    "total_profit", "operating_cost", "sale_expense", "admin_expense",
+    "financial_expense", "interest_expense", "asset_impairment_loss",
+    "income_tax_expense", "eps", "adjusted_net_profit",
+    "net_profit_parent", "interest_income",
+    "non_operating_income", "non_operating_expense", "diluted_eps",
+    "fair_value_change_income", "invest_income", "operate_net_income",
+    "total_shares", "net_interest_expense",
+}
+
+_FIN_BALANCE_EN_COLS = {
+    "total_assets", "total_liabilities", "total_equity",
+    "current_assets", "current_liabilities", "inventory",
+    "accounts_receivable", "accounts_payable",
+    "long_term_debt", "fixed_assets", "cash_equivalents",
+    "notes_payable", "notes_receivable", "advance_receipts",
+    "contract_liability", "non_current_liabilities",
+    "non_current_assets", "prepayments", "bonds_payable",
+    "equity_parent", "capital_reserve", "surplus_reserve",
+    "undistributed_profit", "total_shares",
+    "short_term_loan", "construction_in_progress", "intangible_assets",
+    "other_equity_instruments",
+}
+
 def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     """标准化利润表字段。"""
     if df is None or df.empty: return pd.DataFrame()
@@ -49,6 +74,9 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
+    for col in _FIN_INCOME_EN_COLS:
+        if col in df.columns and col not in df.columns.intersection(set(field_map.values())):
+            df[col] = pd.to_numeric(df[col], errors="coerce")
     return df.sort_index()
 
 def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
@@ -75,7 +103,21 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
+    for col in _FIN_BALANCE_EN_COLS:
+        if col in df.columns and col not in df.columns.intersection(set(field_map.values())):
+            df[col] = pd.to_numeric(df[col], errors="coerce")
     return df.sort_index()
+
+_FIN_CASHFLOW_MAP = {
+    "operating_cf": "operating_cash_flow",
+    "investing_cf": "invest_cash_flow",
+    "financing_cf": "financing_cash_flow",
+    "net_increase_cash": "net_increase_cash",
+    "goods_service_cash": "goods_sale_cash",
+    "employee_cash": "employee_cash",
+    "tax_cash": "tax_cash",
+}
+_FIN_CASHFLOW_EN_COLS = set(_FIN_CASHFLOW_MAP.keys())
 
 def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     """标准化现金流量表字段。"""
@@ -92,6 +134,9 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     }
     for old, new in field_map.items():
         if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
+    for en_col, norm_col in _FIN_CASHFLOW_MAP.items():
+        if en_col in df.columns and norm_col not in df.columns:
+            df[norm_col] = pd.to_numeric(df[en_col], errors="coerce")
     return df.sort_index()
 
 def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> Optional[pd.Series]:
@@ -973,9 +1018,9 @@ class GrossProfitTTMFactor(FactorBase):
         if income.empty:
             return pd.Series(dtype=float)
 
-        revenue = _get_col(income, ["operating_revenue", "营业收入"])
+        revenue = _get_col(income, ["total_revenue", "营业总收入"])
         if revenue is None:
-            revenue = _get_col(income, ["total_revenue", "营业总收入"])
+            revenue = _get_col(income, ["operating_revenue", "营业收入"])
         cost = _get_col(income, ["operating_cost", "营业成本"])
 
         if revenue is None or cost is None:
@@ -1821,10 +1866,14 @@ class NetProfitTTMFactor(FactorBase):
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
-        if income.empty or "net_profit" not in income.columns:
+        if income.empty:
             return pd.Series(dtype=float)
 
-        net_profit = income["net_profit"].astype(float)
+        col = "adjusted_net_profit" if "adjusted_net_profit" in income.columns else "net_profit"
+        if col not in income.columns:
+            return pd.Series(dtype=float)
+
+        net_profit = income[col].astype(float)
         result = _ttm(net_profit)
 
         if end_date:

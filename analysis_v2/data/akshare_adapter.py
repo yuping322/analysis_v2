@@ -449,7 +449,7 @@ class AKShareDataSource(AbstractDataSource):
         df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
         return df
 
-    _DAILY_FALLBACKS = [_daily_by_tencent, _daily_by_em, _daily_by_sina]
+    _DAILY_FALLBACKS = [_daily_by_tencent, _daily_by_sina]
 
     def get_stock_daily(
         self,
@@ -877,6 +877,7 @@ class AKShareDataSource(AbstractDataSource):
                     "SALES_SERVICES": "goods_service_cash",
                     "NETCASH_INVEST": "investing_cf",
                     "NETCASH_FINANCE": "financing_cf",
+                    "CCE_ADD": "net_increase_cash",
                 }
                 new_cols = {new: df[old] for old, new in field_map.items() if old in df.columns}
                 if new_cols:
@@ -905,7 +906,7 @@ class AKShareDataSource(AbstractDataSource):
             elif table == "cashflow":
                 standard_cols += [
                     "operating_cf", "investing_cf", "financing_cf",
-                    "goods_service_cash",
+                    "goods_service_cash", "net_increase_cash",
                 ]
             df = df[[c for c in standard_cols if c in df.columns]]
 

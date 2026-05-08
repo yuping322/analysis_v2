@@ -760,11 +760,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     prm = sub.add_parser("report", parents=[_base], help="生成回测 Markdown 报告")
     prm.add_argument("--input", type=str, required=True)
     prm.add_argument("--output", type=str, default="report.md")
-    prm.add_argument("--all", action="store_true")
-    prm.add_argument("--overview", action="store_true")
-    prm.add_argument("--benchmark", action="store_true")
-    prm.add_argument("--period", action="store_true")
-    prm.add_argument("--risk", action="store_true")
+    section = prm.add_mutually_exclusive_group()
+    section.add_argument("--all", action="store_true", help="生成所有章节")
+    section.add_argument("--overview", action="store_true", help="生成概览章节")
+    section.add_argument("--benchmark", action="store_true", help="生成基准对比章节")
+    section.add_argument("--period", action="store_true", help="生成分阶段收益章节")
+    section.add_argument("--risk", action="store_true", help="生成风险指标章节")
     prm.set_defaults(handler=_cmd_report_markdown)
 
     # P2: explore

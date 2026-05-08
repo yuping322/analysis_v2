@@ -40,7 +40,7 @@ from .schemas import TABLES, get_table_schema, get_provider_method
 from .schemas import list_tables, list_tables_by_frequency, list_tables_by_ttl
 from .config import (
     DEFAULT_BASE_DIR,
-    DEFAULT_ADJUST,
+    ADJUST_TYPES,
     FETCH_MAX_WORKERS,
     BACKFILL_MAX_WORKERS,
     BACKFILL_YEARS,
@@ -168,35 +168,102 @@ class DataFetcher:
 
     @register_handler("stock_daily")
     def _fetch_stock_daily(self, ctx: FetchContext) -> int:
-        if self._should_skip("stock_daily", ctx):
-            logger.info("stock_daily %s already cached, skip", ctx.end_date_str)
+        needed = self._needed_stock_daily_adjusts(ctx)
+        if not needed:
+            logger.info("stock_daily %s: all 3 adjust types (qfq/hfq/none) already cached, skip", ctx.end_date_str)
             return 0
-        count = self._date_range_to_count(ctx.start_date, ctx.end_date)
-        raw = self._ds.get_stock_daily(
-            ctx.symbols, end_date=ctx.end_date_str, count=count, adjust=DEFAULT_ADJUST
-        )
-        if raw is None:
-            return 0
-        if isinstance(raw, dict):
-            if not raw:
-                return 0
-            normalized = self._flatten_symbol_dict(raw, "stock_daily")
-        else:
-            normalized = self._normalizer.normalize("stock_daily", raw)
-        if ctx.is_single_day:
-            target_date = pd.Timestamp(ctx.end_date.date())
-            filtered = (
-                normalized[normalized["date"] == target_date]
-                if "date" in normalized.columns
-                else normalized
-            )
-            if not filtered.empty:
-                self._upsert_write("stock_daily", filtered)
-                return len(filtered)
-            return 0
-        else:
-            self._upsert_write("stock_daily", normalized)
-            return len(normalized)
+        total = 0
+        for adj in needed:
+            all_frames = self._fetch_stock_daily_adj(ctx, adj)
+            if not all_frames:
+                continue
+            combined = pd.concat(all_frames, ignore_index=True)
+            if ctx.is_single_day:
+                target_date = pd.Timestamp(ctx.end_date.date())
+                filtered = (
+                    combined[combined["date"] == target_date]
+                    if "date" in combined.columns
+                    else combined
+                )
+                if not filtered.empty:
+                    self._upsert_write("stock_daily", filtered)
+                    total += len(filtered)
+            else:
+                self._upsert_write("stock_daily", combined)
+                total += len(combined)
+            logger.info("  stock_daily adjust=%s: %d rows", adj, len(combined))
+        if total:
+            logger.info("  stock_daily: total %d rows (adjust=%s)", total, ",".join(needed))
+        return total
+
+    def _fetch_stock_daily_adj(self, ctx: FetchContext, adj: str) -> list[pd.DataFrame]:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        symbols = ctx.symbols
+        all_frames: list[pd.DataFrame] = []
+        batch_size = 100
+        max_workers = 4
+        for i in range(0, len(symbols), batch_size):
+            batch = symbols[i:i + batch_size]
+            with ThreadPoolExecutor(max_workers=min(max_workers, len(batch))) as pool:
+                future_map = {}
+                for sym in batch:
+                    future = pool.submit(
+                        self._fetch_stock_daily_one, sym, ctx.start_date_str, ctx.end_date_str, adj,
+                    )
+                    future_map[future] = sym
+                for future in as_completed(future_map):
+                    try:
+                        df = future.result()
+                        if df is not None and not df.empty:
+                            all_frames.append(df)
+                    except Exception as e:
+                        logger.debug("stock_daily %s %s: %s", adj, future_map[future], e)
+            logger.info("  stock_daily adjust=%s: %d/%d symbols", adj, min(i + batch_size, len(symbols)), len(symbols))
+        return all_frames
+
+    def _fetch_stock_daily_one(self, symbol: str, start_date: str | None, end_date: str | None, adj: str) -> pd.DataFrame | None:
+        try:
+            raw = self._ds.get_stock_daily(symbol, start_date=start_date, end_date=end_date, adjust=adj)
+            if raw is None or (isinstance(raw, pd.DataFrame) and raw.empty):
+                return None
+            df = self._normalizer.normalize("stock_daily", raw, {"symbol": symbol})
+            if df.empty:
+                return None
+            df["adjust"] = adj
+            return df
+        except Exception as e:
+            logger.debug("stock_daily_one %s %s: %s", adj, symbol, e)
+            return None
+
+    def _needed_stock_daily_adjusts(self, ctx: FetchContext) -> list[str]:
+        """Return which adjust types still need to be fetched for stock_daily."""
+        if ctx.force:
+            return list(ADJUST_TYPES)
+        existing = self._existing_stock_daily_adjusts(ctx)
+        if existing is None:
+            return list(ADJUST_TYPES)
+        return [a for a in ADJUST_TYPES if a not in existing]
+
+    def _existing_stock_daily_adjusts(self, ctx: FetchContext) -> set[str] | None:
+        """Read existing non-null adjust values from storage for target date(s).
+        Returns None if no data exists (all adjusts needed)."""
+        try:
+            if ctx.is_single_day:
+                if not self._manager.has_partition("stock_daily", ctx.end_date_str):
+                    return None
+                where = {"date": ctx.end_date.date()}
+            else:
+                latest = self._manager.latest_partition_value("stock_daily")
+                if latest is None or latest < ctx.end_date_str:
+                    return None
+                where = {"date": pd.Timestamp(latest).date()}
+            df = self._manager.read("stock_daily", where=where, columns=["adjust"])
+            if df is None or df.empty:
+                return None
+            exists = set(df["adjust"].dropna().unique())
+            return exists if exists else None
+        except Exception:
+            return None
 
     @register_handler("stock_valuation")
     def _fetch_stock_valuation(self, ctx: FetchContext) -> int:

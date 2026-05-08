@@ -37,6 +37,8 @@ def format_raw_data(date: str, symbols: List[str]) -> pd.DataFrame:
             _format_financial_income(row, ds, symbol, date, FLATTEN_CONFIG["financial_income"])
         if FLATTEN_CONFIG.get("financial_balance", {}).get("enabled"):
             _format_financial_balance(row, ds, symbol, date, FLATTEN_CONFIG["financial_balance"])
+        if FLATTEN_CONFIG.get("financial_cashflow", {}).get("enabled"):
+            _format_financial_cashflow(row, ds, symbol, date, FLATTEN_CONFIG["financial_cashflow"])
 
         rows.append(row)
 
@@ -182,3 +184,17 @@ def _format_financial_balance(row, ds, symbol, date, cfg):
             logger.warning("raw_financial_balance: no data for %s", symbol)
     except Exception as e:
         logger.warning("raw_financial_balance failed for %s: %s", symbol, e)
+
+
+def _format_financial_cashflow(row, ds, symbol, date, cfg):
+    try:
+        fc = ds.get_financial(symbol, "cashflow")
+        if not fc.empty:
+            series = fc.iloc[-1]
+            for field in cfg["fields"]:
+                if field in series.index:
+                    row[f"raw_financial_cashflow_{field}"] = series[field]
+        else:
+            logger.warning("raw_financial_cashflow: no data for %s", symbol)
+    except Exception as e:
+        logger.warning("raw_financial_cashflow failed for %s: %s", symbol, e)

@@ -386,3 +386,240 @@ def generate_full_report(
     output_path = str(Path(output_dir) / f"{factor_name}_report.html")
     sheet.save(output_path, format="html")
     return output_path
+
+
+# ======================================================================
+# Backtest report generators (HTML + Excel)
+# ======================================================================
+
+
+class HTMLReporter:
+    """Generate a standalone HTML backtest report with embedded charts.
+
+    Parameters
+    ----------
+    output_dir : str
+        Directory to write the HTML file into.
+    """
+
+    def __init__(self, output_dir: str = "./outputs"):
+        self.output_dir = Path(output_dir)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+    def generate(
+        self,
+        metrics: dict[str, dict],
+        image_paths: list[Path],
+        title: str = "Backtest Report",
+        filename: str = "report.html",
+    ) -> Path:
+        metrics_table = self._build_metrics_table(metrics)
+        images_html = self._build_images_section(image_paths)
+
+        html = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>{title}</title>
+<style>
+* {{ margin:0; padding:0; box-sizing:border-box; }}
+body {{ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#f5f5f5; color:#333; line-height:1.6; padding:20px; }}
+.container {{ max-width:1400px; margin:0 auto; background:white; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,0.1); padding:30px; }}
+h1 {{ text-align:center; color:#2c3e50; margin-bottom:10px; font-size:28px; }}
+.subtitle {{ text-align:center; color:#7f8c8d; margin-bottom:30px; font-size:14px; }}
+.metrics-section {{ margin-bottom:40px; }}
+.metrics-section h2 {{ color:#34495e; margin-bottom:15px; padding-bottom:10px; border-bottom:2px solid #3498db; }}
+table {{ width:100%; border-collapse:collapse; margin-bottom:20px; font-size:13px; }}
+th {{ background:#3498db; color:white; padding:12px; text-align:left; font-weight:600; }}
+td {{ padding:10px 12px; border-bottom:1px solid #ecf0f1; }}
+tr:hover {{ background:#f8f9fa; }}
+.positive {{ color:#27ae60; font-weight:600; }}
+.negative {{ color:#e74c3c; font-weight:600; }}
+.neutral {{ color:#7f8c8d; }}
+.chart-grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(600px,1fr)); gap:20px; margin-top:20px; }}
+.chart-item {{ background:#fafafa; border-radius:6px; padding:15px; text-align:center; }}
+.chart-item img {{ max-width:100%; height:auto; border-radius:4px; }}
+.chart-item h3 {{ margin-bottom:10px; color:#2c3e50; font-size:14px; }}
+.summary {{ background:#ecf0f1; padding:20px; border-radius:6px; margin-bottom:30px; }}
+.summary-item {{ display:inline-block; margin-right:30px; margin-bottom:10px; }}
+.summary-label {{ font-size:12px; color:#7f8c8d; }}
+.summary-value {{ font-size:18px; font-weight:700; }}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>{title}</h1>
+<p class="subtitle">生成时间: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
+<div class="metrics-section"><h2>绩效指标对比</h2>{metrics_table}</div>
+<div class="metrics-section"><h2>图表分析</h2>{images_html}</div>
+</div>
+</body>
+</html>"""
+        output_path = self.output_dir / filename
+        output_path.write_text(html, encoding="utf-8")
+        return output_path
+
+    def _build_metrics_table(self, metrics: dict[str, dict]) -> str:
+        if not metrics:
+            return "<p>无数据</p>"
+        labels = list(metrics.keys())
+        metric_defs = [
+            ("total_return", "总收益", lambda x: f"{x:+.2%}", lambda x: "positive" if x > 0 else "negative"),
+            ("annual_return", "年化收益", lambda x: f"{x:+.2%}", lambda x: "positive" if x > 0 else "negative"),
+            ("sharpe", "Sharpe", lambda x: f"{x:.2f}", lambda x: "positive" if x > 1 else "neutral"),
+            ("sortino", "Sortino", lambda x: f"{x:.2f}", lambda x: "positive" if x > 1 else "neutral"),
+            ("max_drawdown", "最大回撤", lambda x: f"{x:.2%}", lambda x: "negative"),
+            ("volatility", "波动率", lambda x: f"{x:.2%}", lambda x: "neutral"),
+            ("calmar", "Calmar", lambda x: f"{x:.2f}", lambda x: "positive" if x > 1 else "neutral"),
+            ("win_rate", "胜率", lambda x: f"{x:.1%}", lambda x: "positive" if x > 0.5 else "neutral"),
+            ("profit_factor", "盈亏比", lambda x: f"{x:.2f}", lambda x: "positive" if x > 1 else "neutral"),
+            ("trades", "交易次数", lambda x: f"{x}", lambda x: "neutral"),
+            ("beta", "Beta", lambda x: f"{x:.2f}", lambda x: "neutral"),
+            ("alpha", "Alpha", lambda x: f"{x:+.2%}", lambda x: "positive" if x > 0 else "negative"),
+            ("info_ratio", "信息比率", lambda x: f"{x:.2f}", lambda x: "positive" if x > 0.5 else "neutral"),
+        ]
+        html = "<table><tr><th>指标</th>" + "".join(f"<th>{label}</th>" for label in labels) + "</tr>"
+        for key, name, fmt, style_fn in metric_defs:
+            html += f"<tr><td><strong>{name}</strong></td>"
+            for label in labels:
+                value = metrics[label].get(key, 0)
+                html += f'<td class="{style_fn(value)}">{fmt(value)}</td>'
+            html += "</tr>"
+        html += "</table>"
+        return html
+
+    def _build_images_section(self, image_paths: list[Path]) -> str:
+        if not image_paths:
+            return "<p>无图表</p>"
+        html = '<div class="chart-grid">'
+        for path in image_paths:
+            if not path.exists():
+                continue
+            try:
+                img_data = base64.b64encode(path.read_bytes()).decode()
+                ext = path.suffix.lower().replace(".", "").replace("jpg", "jpeg")
+                html += f'''
+                <div class="chart-item">
+                <h3>{path.stem}</h3>
+                <img src="data:image/{ext};base64,{img_data}" alt="{path.stem}">
+                </div>'''
+            except Exception:
+                continue
+        html += "</div>"
+        return html
+
+
+class ExcelReporter:
+    """Generate a multi-sheet Excel backtest report.
+
+    Parameters
+    ----------
+    output_dir : str
+        Directory to write the Excel file into.
+    """
+
+    def __init__(self, output_dir: str = "./outputs"):
+        self.output_dir = Path(output_dir)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+    def generate(
+        self,
+        results: dict[str, dict],
+        metrics: dict[str, dict],
+        filename: str = "report.xlsx",
+    ) -> Path:
+        output_path = self.output_dir / filename
+        with pd.ExcelWriter(output_path, engine="openpyxl") as writer:
+            self._write_metrics_sheet(writer, metrics)
+            self._write_equity_sheet(writer, results)
+            self._write_monthly_returns_sheet(writer, results)
+            self._write_daily_returns_sheet(writer, results)
+            self._write_holdings_sheet(writer, results)
+        return output_path
+
+    def _write_metrics_sheet(self, writer, metrics: dict[str, dict]):
+        if not metrics:
+            return
+        data = []
+        for label, m in metrics.items():
+            row = {"策略": label}
+            row.update(m)
+            data.append(row)
+        df = pd.DataFrame(data)
+        priority_cols = [
+            "策略", "total_return", "annual_return", "sharpe", "sortino",
+            "calmar", "max_drawdown", "volatility", "win_rate", "profit_factor",
+            "trades", "beta", "alpha", "info_ratio", "correlation",
+            "benchmark_return", "excess_return",
+        ]
+        cols = [c for c in priority_cols if c in df.columns]
+        cols += [c for c in df.columns if c not in priority_cols]
+        df = df[cols]
+        rename_map = {
+            "total_return": "总收益", "annual_return": "年化收益",
+            "sharpe": "Sharpe", "sortino": "Sortino", "calmar": "Calmar",
+            "max_drawdown": "最大回撤", "volatility": "波动率",
+            "win_rate": "胜率", "profit_factor": "盈亏比",
+            "trades": "交易次数", "avg_trade_return": "平均收益",
+            "std_trade_return": "收益标准差", "avg_monthly_trades": "月均交易",
+            "beta": "Beta", "alpha": "Alpha", "info_ratio": "信息比率",
+            "correlation": "相关系数", "benchmark_return": "基准收益",
+            "excess_return": "超额收益",
+        }
+        df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
+        df.to_excel(writer, sheet_name="绩效指标", index=False)
+
+    def _write_equity_sheet(self, writer, results: dict[str, dict]):
+        if not results:
+            return
+        all_dates = None
+        for r in results.values():
+            if all_dates is None or len(r["dates"]) > len(all_dates):
+                all_dates = r["dates"]
+        df = pd.DataFrame(index=all_dates)
+        for label, r in results.items():
+            df[label] = pd.Series(r["equity"], index=r["dates"])
+        df.index.name = "日期"
+        df.to_excel(writer, sheet_name="净值序列")
+
+    def _write_monthly_returns_sheet(self, writer, results: dict[str, dict]):
+        if not results:
+            return
+        monthly_data = {}
+        for label, r in results.items():
+            dr = r["daily_rets"]
+            monthly_data[label] = dr.resample("ME").apply(lambda x: (1 + x).prod() - 1)
+        df = pd.DataFrame(monthly_data)
+        df.index = [d.strftime("%Y-%m") for d in df.index]
+        df.index.name = "月份"
+        df.loc["平均"] = df.mean()
+        df.to_excel(writer, sheet_name="月度收益")
+
+    def _write_daily_returns_sheet(self, writer, results: dict[str, dict]):
+        if not results:
+            return
+        daily_data = {}
+        for label, r in results.items():
+            daily_data[label] = r["daily_rets"]
+        df = pd.DataFrame(daily_data)
+        df.index = [d.strftime("%Y-%m-%d") for d in df.index]
+        df.index.name = "日期"
+        df.to_excel(writer, sheet_name="每日收益")
+
+    def _write_holdings_sheet(self, writer, results: dict[str, dict]):
+        if not results:
+            return
+        holdings_data = []
+        for label, r in results.items():
+            holdings = r.get("daily_holdings", [])
+            if holdings:
+                holdings_data.append({
+                    "策略": label,
+                    "平均持仓": float(np.mean(holdings)),
+                    "最大持仓": int(np.max(holdings)),
+                    "最小持仓": int(np.min(holdings)),
+                    "中位数持仓": float(np.median(holdings)),
+                })
+        if holdings_data:
+            pd.DataFrame(holdings_data).to_excel(writer, sheet_name="持仓统计", index=False)

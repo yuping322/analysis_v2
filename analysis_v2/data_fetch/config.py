@@ -17,6 +17,7 @@ DEFAULT_SYMBOLS = ["002001.SZ", "002415.SZ", "002594.SZ"]
 
 # 复权类型
 DEFAULT_ADJUST = DEFAULT_ADJUST_TYPE  # "qfq"
+ADJUST_TYPES = ("qfq", "hfq", "none")
 
 # 普通 fetch 最大并行线程数
 FETCH_MAX_WORKERS = 8

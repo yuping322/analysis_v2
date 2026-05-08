@@ -191,6 +191,55 @@ _BATCH_COMPUTABLE_FACTORS = {
 }
 
 
+class _BatchCollector:
+    """收集列赋值，最后一次性 concat，避免 pandas 碎片化"""
+
+    def __init__(self, base_df: pd.DataFrame):
+        self._base = base_df
+        self._data: Dict[str, np.ndarray] = {}
+        self._idx = base_df.index
+
+    @property
+    def index(self):
+        return self._idx
+
+    @property
+    def columns(self):
+        return self._base.columns.tolist() + list(self._data.keys())
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._data or key in self._base.columns
+
+    def __getitem__(self, key: str):
+        if key in self._data:
+            return pd.Series(self._data[key], index=self._idx, name=key)
+        return self._base[key]
+
+    def __setitem__(self, key: str, value):
+        if isinstance(value, pd.Series):
+            self._data[key] = value.to_numpy(copy=False)
+        elif isinstance(value, np.ndarray):
+            self._data[key] = value
+        else:
+            self._data[key] = np.asarray(value)
+
+    def get(self, key: str, default=None):
+        if key in self._data:
+            return pd.Series(self._data[key], index=self._idx, name=key)
+        if key in self._base.columns:
+            return self._base[key]
+        return default
+
+    def build(self) -> pd.DataFrame:
+        base = self._base.reset_index(drop=True)
+        if not self._data:
+            return base
+        data_df = pd.DataFrame(
+            {k: pd.Series(v, index=self._idx) for k, v in self._data.items()},
+        ).reset_index(drop=True)
+        return pd.concat([base, data_df], axis=1)
+
+
 @dataclass
 class FactorResult:
     """因子计算结果"""
@@ -328,6 +377,16 @@ class FactorComputer:
             merged = all_results[0]
             for other in all_results[1:]:
                 merged = merged.merge(other, on=["date", "symbol"], how="outer")
+            # deduplicate: merge suffixes _x (batch) and _y (individual)
+            y_cols = [c for c in merged.columns if c.endswith("_y")]
+            x_cols = [c for c in merged.columns if c.endswith("_x")]
+            x_base = {c[:-2] for c in x_cols}
+            to_drop = [c for c in y_cols if c[:-2] in x_base]
+            if to_drop:
+                merged = merged.drop(columns=to_drop)
+                rename = {c: c[:-2] for c in merged.columns if c.endswith("_x") and c[:-2] in x_base}
+                if rename:
+                    merged = merged.rename(columns=rename)
         elif len(all_results) == 1:
             merged = all_results[0]
         else:
@@ -504,7 +563,7 @@ class FactorComputer:
         )
         from ..indicators.indicators import atr as atr_func
 
-        result = daily[["date", "symbol"]].copy()
+        result = _BatchCollector(daily[["date", "symbol"]].copy())
 
         # MA
         ma_windows = [5, 10, 20, 60, 120]
@@ -650,23 +709,22 @@ class FactorComputer:
                 lambda x, ww=w: x.rolling(ww, min_periods=2).std()
             )
 
-        # ── VROC ── (volume-based, commercial standard)
+        # ── VROC ── (volume/turnover-based, matching commercial)
         for w in [6, 12]:
-            shifted = daily.groupby("symbol")["volume"].transform(lambda x, ww=w: x.shift(ww))
+            shifted = _vol_base.groupby(daily["symbol"]).transform(lambda x, ww=w: x.shift(ww))
             shifted = shifted.replace(0, np.nan)
-            result[f"vroc_{w}"] = (daily["volume"] - shifted) / shifted * 100
+            result[f"vroc_{w}"] = (_vol_base - shifted) / shifted * 100
 
-        # ── VEMA ──
-        def _vol_ema(group, span):
-            return group.ewm(span=span, adjust=False).mean()
+        # ── VEMA ── (volume-based, commercial standard uses raw volume)
+        _vol_raw = daily["volume"]
         for w in [5, 10, 12, 26]:
-            result[f"vema_{w}"] = _vol_base.groupby(daily["symbol"]).transform(
-                lambda x, ww=w: _vol_ema(x, ww)
+            result[f"vema_{w}"] = _vol_raw.groupby(daily["symbol"]).transform(
+                lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()
             )
 
-        # ── VOSC ── (volume-based, commercial standard)
-        v12 = _vol_base.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=12, adjust=False).mean())
-        v26 = _vol_base.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
+        # ── VOSC ── (volume-based, commercial standard uses raw volume)
+        v12 = _vol_raw.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=12, adjust=False).mean())
+        v26 = _vol_raw.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
         result["vosc"] = (v12 - v26) / v26 * 100
 
         # ── TVMA / TVSTD ──
@@ -760,8 +818,13 @@ class FactorComputer:
         result["bear_power"] = (daily["low"] - ema13) / daily["close"]
 
         # ── CR20 / BBIC ──
-        prev_close = daily.groupby("symbol")["close"].transform(lambda x: x.shift(1)).replace(0, np.nan)
-        result["cr_20"] = (daily["high"] - daily["low"]) / prev_close * 100
+        prev_mid = (daily.groupby("symbol")["high"].transform(lambda x: x.shift(1))
+                    + daily.groupby("symbol")["low"].transform(lambda x: x.shift(1))) / 2
+        rise = (daily["high"] - prev_mid).clip(lower=0)
+        fall = (prev_mid - daily["low"]).clip(lower=0)
+        rise_sum = rise.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum())
+        fall_sum = fall.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum()).replace(0, np.nan)
+        result["cr_20"] = rise_sum / fall_sum * 100
         boll_mid = result.get("boll", daily.groupby("symbol")["close"].transform(lambda x: x.rolling(20, min_periods=1).mean()))
         boll_std = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(20, min_periods=2).std()).replace(0, np.nan)
         result["bbic"] = (daily["close"] - boll_mid) / (boll_std * 2)
@@ -850,7 +913,7 @@ class FactorComputer:
             result[f"sharpe_ratio_{w}"] = grp_w.transform(
                 lambda x, ww=w: ((x.rolling(ww, min_periods=ww).mean() - _rf_daily) / x.rolling(ww, min_periods=ww).std().replace(0, np.nan)) * np.sqrt(252)
             )
-            result[f"variance_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).var())
+            result[f"variance_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).var() * 252)
             result[f"skewness_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).skew())
             result[f"kurtosis_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).kurt())
 
@@ -1174,16 +1237,28 @@ class FactorComputer:
             "average_turnover_60d": "average_turnover_60d",
             "average_turnover_120d": "average_turnover_120d",
             "turnover_volatility": "turnover_volatility",
-            "ema_5": "EMA5",
+            "emac_5": "EMA5",
             "price_no_fq": "price_no_fq",
         }
 
+        # 1) 把 _BatchCollector 里收集的所有列一次性 concat 成 DataFrame
+        result = result.build()
+
+        # 2) 别名映射也批量 concat，避免逐列插入碎片化
+        _alias_updates = {}
         for our_name, comm_name in _ALIAS_MAP.items():
+            if our_name == comm_name:
+                continue
             if our_name in result.columns:
                 if comm_name not in result.columns:
-                    result[comm_name] = result[our_name]
+                    _alias_updates[comm_name] = result[our_name]
                 else:
-                    result[comm_name] = result[comm_name].fillna(result[our_name])
+                    _alias_updates[comm_name] = result[comm_name].fillna(result[our_name])
+        if _alias_updates:
+            result = pd.concat(
+                [result, pd.DataFrame(_alias_updates, index=result.index)],
+                axis=1,
+            )
 
         # 只保留目标日期的数据
         result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")

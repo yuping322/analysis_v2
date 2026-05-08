@@ -318,7 +318,7 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     cols['vdea'] = vdiff.groupby(daily['symbol']).transform(
         lambda x: x.ewm(span=9, adjust=False).mean()
     )
-    cols['vmacd'] = (vdiff - cols['vdea']) * 2
+    cols['vmacd'] = vdiff - cols['vdea']
 
     # Amount Ratio / Volume Ratio
     cols['amount_ratio'] = daily['amount'] / daily.groupby('symbol')['amount'].transform(
@@ -333,9 +333,14 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     cols['bull_power'] = (daily['high'] - ema13) / daily['close'].replace(0, np.nan)
     cols['bear_power'] = (daily['low'] - ema13) / daily['close'].replace(0, np.nan)
 
-    # CR20
-    prev_close = daily.groupby('symbol')['close'].transform(lambda x: x.shift(1)).replace(0, np.nan)
-    cols['cr_20'] = (daily['high'] - daily['low']) / prev_close * 100
+    # CR20 (standard CR formula with midpoint)
+    prev_mid = (daily.groupby('symbol')['high'].transform(lambda x: x.shift(1))
+                + daily.groupby('symbol')['low'].transform(lambda x: x.shift(1))) / 2
+    rise = (daily['high'] - prev_mid).clip(lower=0)
+    fall = (prev_mid - daily['low']).clip(lower=0)
+    rise_sum = rise.groupby(daily['symbol']).transform(lambda x: x.rolling(20).sum())
+    fall_sum = fall.groupby(daily['symbol']).transform(lambda x: x.rolling(20).sum())
+    cols['cr_20'] = rise_sum / fall_sum.replace(0, np.nan) * 100
 
     # PLRC (skipped: too slow)
     # for w in [6, 12, 24]: ...
@@ -349,10 +354,21 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
             return (e3 - e3.shift(1)) / e3.shift(1) * 100
         cols[f'trix_{w}'] = daily.groupby('symbol')['close'].transform(_trix_transform)
 
-    # Price 1M / 3M / 1Y (commercial: 20/60/252 trading days, ratio format)
-    for d, name in [(20, 'price_1m'), (60, 'price_3m'), (252, 'price_1y')]:
-        shifted = daily.groupby('symbol')['close'].transform(lambda x, dd=d: x.shift(dd))
-        cols[name] = (daily['close'] - shifted) / shifted
+    # Price 1M / 3M / 1Y (commercial: calendar month offsets)
+    def _calendar_return(g, months):
+        dates = pd.to_datetime(g['date']).values
+        target_dates = dates - np.timedelta64(30 * months, 'D')
+        positions = np.searchsorted(dates, target_dates, side='right') - 1
+        valid = positions >= 0
+        closes = g['close'].values
+        result = np.full(len(g), np.nan)
+        result[valid] = (closes[valid] - closes[positions[valid]]) / np.where(closes[positions[valid]] == 0, np.nan, closes[positions[valid]])
+        return pd.Series(result, index=g.index)
+
+    for months, name in [(1, 'price_1m'), (3, 'price_3m'), (12, 'price_1y')]:
+        cols[name] = daily.groupby('symbol').apply(
+            lambda g: _calendar_return(g, months)
+        ).reset_index(level=0, drop=True).reindex(daily.index)
 
     # Single Day VPT
     grp_vpt = daily.groupby('symbol')

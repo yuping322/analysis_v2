@@ -88,6 +88,8 @@ from . import ai_gen_factors
 from . import compound
 # 冠军因子桥接（GA 挖掘因子自动注册到 FactorRegistry）
 from . import champion_factors
+# 商业源因子桥接（商业源命名 -> 现有因子映射）
+from . import commercial_bridge
 # 工厂模块（对外暴露）
 from .factory import (
     IndicatorFactor,
