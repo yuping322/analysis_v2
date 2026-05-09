@@ -124,6 +124,14 @@ class MarketCapFactor(FactorBase):
     name = "market_cap"
     category = "valuation"
     description = "总市值（亿元）"
+    detail = (
+        "数据来源：从 self.data_source.get_valuation() 获取 market_cap 列\n"
+        "构造/计算方法：直接取 market_cap 列，转为 float，经异常清理后返回\n"
+        "经济含义：公司总市值 = 收盘价 × 总股本，反映公司整体规模\n"
+        "符号处理/解读：正值，值越大公司规模越大，属于规模类因子\n"
+        "缺失处理：缺失时通过 _clean_valuation_data 置为 NaN，空数据返回空 Series\n"
+        "使用场景/局限：常用于市值分层、风格划分；受股价波动影响，且含非流通部分\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -152,6 +160,14 @@ class CirculatingMarketCapFactor(FactorBase):
     name = "circulating_market_cap"
     category = "valuation"
     description = "流通市值（亿元）"
+    detail = (
+        "数据来源：从 self.data_source.get_valuation() 获取 circulating_market_cap 列\n"
+        "构造/计算方法：直接取 circulating_market_cap 列，转为 float，经异常清理后返回\n"
+        "经济含义：流通市值 = 收盘价 × 流通股本，反映二级市场可交易部分的规模\n"
+        "符号处理/解读：正值，值越大流通规模越大\n"
+        "缺失处理：缺失时通过 _clean_valuation_data 置为 NaN，空数据返回空 Series\n"
+        "使用场景/局限：比总市值更贴近实际可交易规模；流通市值数据更新频率依赖于估值数据披露\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -180,6 +196,14 @@ class PERatioFactor(FactorBase):
     name = "pe_ratio"
     category = "valuation"
     description = "市盈率"
+    detail = (
+        "数据来源：从 self.data_source.get_valuation() 获取 pe_ratio 列\n"
+        "构造/计算方法：直接取 pe_ratio 列，转为 float，经异常清理（<-100 或 >1000 置 NaN）后返回\n"
+        "经济含义：股价 / 每股收益，衡量投资者为每单位盈利支付的价格\n"
+        "符号处理/解读：正值越高估，负值表示亏损；因子值本身可正可负\n"
+        "缺失处理：缺失或异常值通过 _clean_valuation_data 置为 NaN，空数据返回空 Series\n"
+        "使用场景/局限：经典估值指标，但盈利波动大或为负时失去参考意义；需结合行业和增长预期使用\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -208,6 +232,14 @@ class PBRatioFactor(FactorBase):
     name = "pb_ratio"
     category = "valuation"
     description = "市净率"
+    detail = (
+        "数据来源：从 self.data_source.get_valuation() 获取 pb_ratio 列\n"
+        "构造/计算方法：直接取 pb_ratio 列，转为 float，经异常清理（<-10 或 >100 置 NaN）后返回\n"
+        "经济含义：股价 / 每股净资产，衡量市场对公司净资产的定价倍数\n"
+        "符号处理/解读：正值，PB < 1 表示折价（破净），PB > 1 表示溢价\n"
+        "缺失处理：缺失或异常值通过 _clean_valuation_data 置为 NaN，空数据返回空 Series\n"
+        "使用场景/局限：适用于重资产行业（银行、地产），轻资产或高科技行业参考价值有限\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -236,6 +268,14 @@ class PSRatioFactor(FactorBase):
     name = "ps_ratio"
     category = "valuation"
     description = "市销率"
+    detail = (
+        "数据来源：从 self.data_source.get_valuation() 获取 ps_ratio 列\n"
+        "构造/计算方法：直接取 ps_ratio 列，转为 float，经异常清理（<-50 或 >500 置 NaN）后返回\n"
+        "经济含义：股价 / 每股营业收入，衡量市场为每单位收入支付的价格\n"
+        "符号处理/解读：正值，值越低估值越低；极少出现负值\n"
+        "缺失处理：缺失或异常值通过 _clean_valuation_data 置为 NaN，空数据返回空 Series\n"
+        "使用场景/局限：适用于盈利为负或波动大的公司（如成长股、周期股）；无法反映成本控制能力\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -264,6 +304,14 @@ class PCFRatioFactor(FactorBase):
     name = "pcf_ratio"
     category = "valuation"
     description = "市现率"
+    detail = (
+        "数据来源：从 self.data_source.get_valuation() 获取 pcf_ratio 列\n"
+        "构造/计算方法：直接取 pcf_ratio 列，转为 float，经异常清理（<-100 或 >1000 置 NaN）后返回\n"
+        "经济含义：股价 / 每股经营性现金流，衡量市场为每单位现金流支付的价格\n"
+        "符号处理/解读：正值，值越低估值越低；负值表示经营性现金流为负\n"
+        "缺失处理：缺失或异常值通过 _clean_valuation_data 置为 NaN，空数据返回空 Series\n"
+        "使用场景/局限：比 PE 更难被会计操纵，适用于现金流稳定的行业；但现金流波动大的公司参考价值有限\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -292,6 +340,14 @@ class TurnoverRatioFactor(FactorBase):
     name = "turnover_ratio"
     category = "valuation"
     description = "换手率（%）"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily() 获取 turnover_rate 列（前复权）\n"
+        "构造/计算方法：直接取 turnover_rate 列，转为 float 后返回\n"
+        "经济含义：一定时间内股票转手买卖的频率，反映市场流动性和交投活跃度\n"
+        "符号处理/解读：正值百分比，值越高流动性越好、交易越活跃\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：用于衡量流动性风险和市场情绪；极端高换手可能伴随操纵或过热\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -320,6 +376,14 @@ class CapitalizationFactor(FactorBase):
     name = "capitalization"
     category = "valuation"
     description = "总股本（亿股）"
+    detail = (
+        "数据来源：从 get_valuation() 获取 market_cap，从 get_stock_daily() 获取 close\n"
+        "构造/计算方法：总股本 = market_cap / close，使用 safe_divide 防除零，经异常清理后返回\n"
+        "经济含义：公司发行的全部股份数量，含流通股和限售股\n"
+        "符号处理/解读：正值，值越大股本规模越大\n"
+        "缺失处理：缺失或异常值通过 _clean_valuation_data 置为 NaN，空数据返回空 Series\n"
+        "使用场景/局限：用于计算市值和每股指标；总股本变动（增发、回购）会导致序列跳变\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -363,6 +427,14 @@ class CirculatingCapFactor(FactorBase):
     name = "circulating_cap"
     category = "valuation"
     description = "流通股本（亿股）"
+    detail = (
+        "数据来源：从 get_valuation() 获取 circulating_market_cap，从 get_stock_daily() 获取 close\n"
+        "构造/计算方法：流通股本 = circulating_market_cap / close，使用 safe_divide 防除零\n"
+        "经济含义：可以在二级市场自由交易的股份数量\n"
+        "符号处理/解读：正值，值越大流通股本越多\n"
+        "缺失处理：缺失或异常值通过 _clean_valuation_data 置为 NaN，空数据返回空 Series\n"
+        "使用场景/局限：用于计算流通市值和流动性指标；解禁、增发等事件会导致序列跳变\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -406,6 +478,14 @@ class NaturalLogOfMarketCapFactor(FactorBase):
     name = "natural_log_of_market_cap"
     category = "valuation"
     description = "市值对数 (size 因子的别名引用)"
+    detail = (
+        "数据来源：委托给 size 因子，由 FactorRegistry.get('size') 获取后调用其 compute\n"
+        "构造/计算方法：直接代理 size 因子的 compute 方法，自身无计算逻辑\n"
+        "经济含义：与 size 因子一致，即 ln(总市值)，常用于横截面回归中正交化处理\n"
+        "符号处理/解读：正值，取对数后分布更接近正态，极端值影响减弱\n"
+        "缺失处理：完全依赖 size 因子的缺失处理逻辑\n"
+        "使用场景/局限：主要用于其他因子的正交化和标准化处理，不适合单独作为选股信号\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         size_factor = FactorRegistry.get("size")
@@ -419,6 +499,14 @@ class CubeOfSizeFactor(FactorBase):
     name = "cube_of_size"
     category = "valuation"
     description = "规模立方 (正交化：residuals(z^3~z)，z=zscore(ln(market_cap)))"
+    detail = (
+        "数据来源：从 self.data_source.get_valuation() 获取 market_cap 列\n"
+        "构造/计算方法：取 market_cap 正值部分做 ln 变换后求立方，非正值置 NaN；横截面正交化在 FactorComputer._compute_size_derived_factors() 中完成\n"
+        "经济含义：ln(市值)³ 的非线性项，正交化后反映剔除 size 线性影响后的规模非线性特征\n"
+        "符号处理/解读：原始立方值符号与 ln(market_cap) 一致；正交化后残差围绕零波动\n"
+        "缺失处理：market_cap <= 0 或缺失时返回 NaN，空数据返回空 Series\n"
+        "使用场景/局限：用于捕捉市值因子的非线性暴露，常用于 Barra 风格因子体系中的非线性规模因子\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)

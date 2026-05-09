@@ -78,11 +78,14 @@ class SessionDataSource:
         lookback_start = (
             pd.Timestamp(end_date) - pd.DateOffset(years=2)
         ).strftime("%Y-%m-%d")
+        fin_lookback_start = (
+            pd.Timestamp(end_date) - pd.DateOffset(years=5)
+        ).strftime("%Y-%m-%d")
 
         self._preload_daily(symbols, lookback_start, end_date, max_daily_count)
         self._preload_valuation(symbols, lookback_start, end_date)
         self._preload_index_daily(lookback_start, end_date)
-        self._preload_raw_data(symbols, end_date, lookback_start)
+        self._preload_raw_data(symbols, end_date, fin_lookback_start)
 
     def _preload_index_daily(self, lookback_start, end_date):
         try:
@@ -102,7 +105,7 @@ class SessionDataSource:
             return
         df = df.rename(columns={"index_code": "symbol"})
         for sym, group in df.groupby("symbol", sort=False):
-            group = group.reset_index(drop=True).set_index(pd.to_datetime(group["date"]))
+            group = group.reset_index(drop=True).set_index(pd.to_datetime(group["date"], format='mixed'))
             group.index.name = None
             self._index_daily[str(sym)] = group
 
@@ -212,11 +215,11 @@ class SessionDataSource:
             ("shareholder", "quarterly/shareholder", "report_date", "QE", False, ""),
             ("analyst_forecast", "quarterly/analyst_forecast", "report_date", "QE", True, ""),
             ("financial_income", "quarterly/financial_income", "report_date", "QE", False,
-             "AND (report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))"),
+             "(report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))"),
             ("financial_balance", "quarterly/financial_balance", "report_date", "QE", False,
-             "AND (report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))"),
+             "(report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))"),
             ("financial_cashflow", "quarterly/financial_cashflow", "report_date", "QE", False,
-             "AND (report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))"),
+             "(report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))"),
         ]
 
         for name, table, date_col, freq, flat_file, extra_where in tables:
@@ -243,27 +246,27 @@ class SessionDataSource:
 
             if name == "finance_indicators":
                 for sym, g in df.groupby("symbol"):
-                    g = g.set_index(pd.to_datetime(g[date_col]))
+                    g = g.set_index(pd.to_datetime(g[date_col], format='mixed'))
                     self._finance_indicators[str(sym)] = g
                 logger.info("  finance_indicators cached: %d symbols", len(self._finance_indicators))
             elif name == "money_flow":
                 for sym, g in df.groupby("symbol"):
-                    g = g.sort_values(date_col).set_index(pd.to_datetime(g[date_col]))
+                    g = g.sort_values(date_col).set_index(pd.to_datetime(g[date_col], format='mixed'))
                     self._money_flow[str(sym)] = g
                 logger.info("  money_flow cached: %d symbols", len(self._money_flow))
             elif name == "north_holdings":
                 for sym, g in df.groupby("symbol"):
-                    g = g.sort_values(date_col).set_index(pd.to_datetime(g[date_col]))
+                    g = g.sort_values(date_col).set_index(pd.to_datetime(g[date_col], format='mixed'))
                     self._north_holdings[str(sym)] = g
                 logger.info("  north_holdings cached: %d symbols", len(self._north_holdings))
             elif name == "shareholder":
                 for sym, g in df.groupby("symbol"):
-                    g = g.set_index(pd.to_datetime(g[date_col]))
+                    g = g.set_index(pd.to_datetime(g[date_col], format='mixed'))
                     self._shareholder[str(sym)] = g
                 logger.info("  shareholder cached: %d symbols", len(self._shareholder))
             elif name == "analyst_forecast":
                 for sym, g in df.groupby("symbol"):
-                    g = g.set_index(pd.to_datetime(g[date_col]))
+                    g = g.set_index(pd.to_datetime(g[date_col], format='mixed'))
                     self._analyst_forecast[str(sym)] = g
                 logger.info("  analyst_forecast cached: %d symbols", len(self._analyst_forecast))
             elif name.startswith("financial_"):
@@ -273,7 +276,7 @@ class SessionDataSource:
                     "financial_cashflow": "_financial_cashflow",
                 }[name]
                 for sym, g in df.groupby("symbol"):
-                    g = g.set_index(pd.to_datetime(g[date_col]))
+                    g = g.set_index(pd.to_datetime(g[date_col], format='mixed'))
                     g = g.sort_index()
                     numeric_cols = g.select_dtypes(include='number').columns
                     if len(numeric_cols) > 0:

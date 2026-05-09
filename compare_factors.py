@@ -436,32 +436,13 @@ def discover_dates():
 # Main
 # ---------------------------------------------------------------------------
 
-def main():
-    args = parse_args()
-    common_dates = discover_dates()
-
-    if not common_dates:
-        print(f'{ANSI["RED"]}No common dates found between A and B.{ANSI["RESET"]}')
-        sys.exit(1)
-
-    if args.dates:
-        pick_dates = [d.strip() for d in args.dates.split(',')]
-        invalid = [d for d in pick_dates if d not in common_dates]
-        if invalid:
-            print(f'{ANSI["RED"]}Dates not found in common dates: {invalid}{ANSI["RESET"]}')
-            print(f'  Available: {common_dates[0]} ... {common_dates[-1]} ({len(common_dates)} dates)')
-            sys.exit(1)
-    elif args.all:
-        pick_dates = common_dates
-    else:
-        pick_dates = [common_dates[0], common_dates[len(common_dates) // 2], common_dates[-1]]
-
-    output_path = args.output
+def run_compare_dates(pick_dates, output_path=None, verbose=True):
+    """Core logic: compare factor data for given dates, return results."""
     if output_path is None:
         today_str = datetime.now().strftime('%Y-%m-%d')
         output_path = f'compare_report_{today_str}.csv'
 
-    print(f'{ANSI["BOLD"]}Common dates: {len(common_dates)}, analyzing: {pick_dates}{ANSI["RESET"]}')
+    print(f'{ANSI["BOLD"]}Common dates: {len(discover_dates())}, analyzing: {pick_dates}{ANSI["RESET"]}')
     print(f'Loaded {len(mapping_pairs)} mapping pairs from factor_mapping.py')
     print(f'Sig blacklist: {len(SIG_BLACKLIST)} known-mismatched patterns')
     print(f'Output CSV: {output_path}')
@@ -471,7 +452,7 @@ def main():
     grade_summary = []
 
     for date_str in pick_dates:
-        results, summary = analyze_date(date_str, verbose=True)
+        results, summary = analyze_date(date_str, verbose=verbose)
         all_results.extend(results)
         grade_summary.append({'date': date_str, **summary})
         print()
@@ -497,8 +478,31 @@ def main():
                   f'Bad: {gs["n_bad"]}  NaN: {gs["n_nan"]}  '
                   f'A-factors: {gs["n_a_factors"]}  B-factors: {gs["n_b_factors"]}  '
                   f'Stocks: {gs["n_common_stocks"]}')
-
     print()
+
+
+def main():
+    args = parse_args()
+    common_dates = discover_dates()
+
+    if not common_dates:
+        print(f'{ANSI["RED"]}No common dates found between A and B.{ANSI["RESET"]}')
+        sys.exit(1)
+
+    if args.dates:
+        pick_dates = [d.strip() for d in args.dates.split(',')]
+        invalid = [d for d in pick_dates if d not in common_dates]
+        if invalid:
+            print(f'{ANSI["RED"]}Dates not found in common dates: {invalid}{ANSI["RESET"]}')
+            print(f'  Available: {common_dates[0]} ... {common_dates[-1]} ({len(common_dates)} dates)')
+            sys.exit(1)
+    elif args.all:
+        pick_dates = common_dates
+    else:
+        pick_dates = [common_dates[0], common_dates[len(common_dates) // 2], common_dates[-1]]
+
+    run_compare_dates(pick_dates, args.output)
+
 
 if __name__ == '__main__':
     main()

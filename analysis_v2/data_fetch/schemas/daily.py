@@ -363,3 +363,108 @@ TABLES.register(DRAGON_TIGER_DETAIL)
 TABLES.register(AH_PREMIUM)
 TABLES.register(INDUSTRY_DAILY)
 TABLES.register(INDEX_VALUATION)
+
+# ==================== 新增补充表 ====================
+
+STOCK_HOT_RANK = CacheTable(
+    name="stock_hot_rank",
+    partition_by="date",
+    ttl_hours=4,
+    schema={
+        "date": "date",
+        "symbol": "string",
+        "name": "string",
+        "hot_rank": "int64",
+        "hot_score": "float64",
+        "change_pct": "float64",
+    },
+    primary_key=["date", "symbol"],
+    priority="P2",
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_stock_hot_rank",
+)
+TABLES.register(STOCK_HOT_RANK)
+
+STOCK_COMMENT = CacheTable(
+    name="stock_comment",
+    partition_by="date",
+    ttl_hours=6,
+    schema={
+        "date": "date",
+        "symbol": "string",
+        "name": "string",
+        "rating": "string",
+        "score": "float64",
+        "market_type": "string",
+        "overall_rating": "string",
+    },
+    primary_key=["date", "symbol"],
+    priority="P2",
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_stock_comment",
+)
+TABLES.register(STOCK_COMMENT)
+
+ESG_RATING = CacheTable(
+    name="esg_rating",
+    partition_by="fetch_date",
+    ttl_hours=24,
+    schema={
+        "fetch_date": "date",
+        "symbol": "string",
+        "name": "string",
+        "esg_score": "float64",
+        "esg_rating": "string",
+        "env_score": "float64",
+        "social_score": "float64",
+        "gov_score": "float64",
+        "source": "string",
+    },
+    primary_key=["symbol", "source", "fetch_date"],
+    priority="P2",
+    storage_layer="meta",
+    frequency="none",
+    provider_method="get_esg_rating",
+)
+TABLES.register(ESG_RATING)
+
+NEW_HIGH_LOW_STAT = CacheTable(
+    name="new_high_low_stat",
+    partition_by="date",
+    ttl_hours=6,
+    schema={
+        "date": "date",
+        "new_high_count": "int64",
+        "new_low_count": "int64",
+        "break_high_count": "int64",
+        "break_low_count": "int64",
+    },
+    primary_key=["date"],
+    priority="P2",
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_new_high_low_stat",
+)
+TABLES.register(NEW_HIGH_LOW_STAT)
+
+BELOW_NET_ASSET_STAT = CacheTable(
+    name="below_net_asset_stat",
+    partition_by="date",
+    ttl_hours=6,
+    schema={
+        "date": "date",
+        "symbol": "string",
+        "name": "string",
+        "close": "float64",
+        "pb_ratio": "float64",
+        "change_pct": "float64",
+    },
+    primary_key=["date", "symbol"],
+    priority="P2",
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_below_net_asset_stat",
+)
+TABLES.register(BELOW_NET_ASSET_STAT)

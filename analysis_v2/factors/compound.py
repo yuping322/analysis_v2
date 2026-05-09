@@ -230,6 +230,14 @@ class CompoundExpressionFactor(ExpressionFactor):
     """
 
     category = "compound"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV） + 通过FactorRegistry引用其他已注册因子\n"
+        "构造/计算方法：解析数学表达式字符串，提取变量引用，通过6种策略解析（注册因子/DataFrame列/衍生列模式/因子子列/GA滚动算子/指标+窗口模式），构建上下文字典后安全eval求值\n"
+        "经济含义：将多个因子通过数学表达式组合为复合因子，实现因子挖掘和自动化组合\n"
+        "符号处理/解读：取决于具体表达式，由用户自定义的数学运算决定\n"
+        "缺失处理：依赖因子计算失败时对应变量为NaN，eval异常时返回空Series\n"
+        "使用场景/局限：用于因子挖掘（GA搜索发现新因子）、因子表达式回测和自动化因子组合生成"
+    )
     error_policy = "tolerant"
 
     def __init__(

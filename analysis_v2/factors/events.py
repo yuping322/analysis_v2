@@ -1,12 +1,20 @@
 """
-事件驱动与股东行为因子
+事件驱动与公司行为因子（category=events）
+
+本文件汇总与「可公告或可推断的公司行为」相关的截面/时序特征，目前包括：
+- 股东户数变动：刻画筹码在散户与相对集中持有者之间的迁移，常与情绪与博弈相关。
+- 滚动股息率：用过去约一年的现金分红与当前市值对比，衡量静态收益回报预期。
+
+共性数据与使用注意：
+- 事件类字段通常披露频率低、非每日连续，回测/训练时常需前向填充或按公告日对齐；
+- 与市值、行业混在一起时，部分因子可能隐含规模或板块暴露，横截面建模时按需中性化；
+- 具体口径（字段单位、复权、报告期）以各因子 detail 与 data_source 实现为准。
 """
 from __future__ import annotations
 
 
 from typing import Optional
 import pandas as pd
-import numpy as np
 
 from .base import FactorBase, FactorRegistry
 
@@ -18,6 +26,15 @@ class ShareholderCountChangeFactor(FactorBase):
     name = "shareholder_count_change"
     category = "events"
     description = "股东人数较上期变化比例（取负值，正值代表人数减少）"
+    detail = (
+        "数据来源：股东名册类接口 `get_shareholder_data`，列 `num_shareholders_change` 表示相对上一报告期的"
+        "股东人数变化比例（具体为百分比数值还是小数需与数据源约定；本实现按百分比口径除以 100 转为小数变化率）。"
+        "经济含义：户数减少常解读为筹码向较少股东集中，市场往往给予正向价格预期；人数增加则相反。"
+        "符号处理：实现中对原变化率取负号，使「人数减少」对应因子值为正、「人数增加」为负，便于统一按"
+        "「高因子值偏利好」的方向与其他因子组合。"
+        "缺失：`num_shareholders_change` 不存在或行为空序列时返回空 float Series；可通过 kwargs 中的 `count` 截断尾部窗口。"
+        "局限：披露低频、且可能滞后；不宜单独作为高频择时信号，宜配合流动性、市值与行业等因素使用。"
+    )
 
     def compute(
         self,
@@ -45,6 +62,15 @@ class DividendYieldTrailingFactor(FactorBase):
     name = "dividend_yield_trailing"
     category = "events"
     description = "过去12个月累计现金分红 / 当前市值"
+    detail = (
+        "构造：对 `get_dividend` 返回的 `cash_dividend` 按自然日展铺为日频（非分红日填 0），"
+        "对 `365D` 滚动窗口求和得到近似「过去十二个月累计每股（或每单位）现金分红」序列，再与 `get_valuation` "
+        "中的 `market_cap` 按日期对齐（优先交集索引，否则将分红序列按市值交易日向前填充）后相除得到股息率。"
+        "经济含义：数值越高表示静态现金回报相对市值越厚，偏价值/红利风格；极低或为零可能为成长或未稳定分红阶段。"
+        "注意：分红与市值的时间对齐、除权除息处理依赖数据源；本实现未显式做税后或分红再投资假设。"
+        "缺失：分红或市值任一缺失则链条薄弱，可能得到空或稀疏序列；`end_date` 会截断市值侧索引。"
+        "局限：Trailing 窗口对一次性大额特别分红敏感；高股息可能伴随盈利下滑或陷阱，需结合盈利质量。"
+    )
 
     def compute(
         self,

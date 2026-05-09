@@ -8,7 +8,6 @@ from . import quarterly
 from . import event
 from . import meta
 from . import snapshot
-from . import supplementary
 
 # Convention: the partition_by column is the table's primary time dimension.
 # Different tables use different field names because the semantics differ:

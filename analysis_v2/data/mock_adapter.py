@@ -2538,6 +2538,40 @@ class MockDataSource(AbstractDataSource):
         return df.sort_index()
 
 
+    def get_below_net_asset_stat(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_dividend_plan(self, symbol=None, year=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_esg_rating(self, source: str = "sina") -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_management_holdings(self, symbol: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_market_anomalies(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_new_high_low_stat(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_share_structure(self, symbol: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_stock_comment(self, symbol: Optional[str] = None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_stock_hot_rank(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_technical_ranking(self, ranking_type: str = "cxg") -> pd.DataFrame:
+        return pd.DataFrame()
+
+
 def init_mock_data_source(seed: int = 42) -> None:
     """
     初始化 Mock 数据源

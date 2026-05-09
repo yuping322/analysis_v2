@@ -1,7 +1,27 @@
 """
-TA-Lib 因子注册
+TA-Lib 因子注册（零手写类）
 
-将 talib 常用指标注册为因子，一行一个，零手写类。
+将 talib 常用指标通过 FactorRegistry.register() 注册为 IndicatorFactor 实例。
+
+已注册因子分类：
+    - 移动平均：SMA_5/10/20/60, EMA_12/26, T3_*, MAMA, KAMA, DEMA, TEMA, TRIMA, WMA
+    - MACD系列：MACD, MACDEXT, MACDFIX
+    - 动量：RSI_6/14/21, MOM_10, ROC_12, ROCP_*, ROCR_*, ROCR100_*, TRIX_*, CMO_*
+    - 摆动：STOCH, STOCHF, STOCHRSI, WILLR_14, CCI_20
+    - 趋向：ADX_14/21, ADXR_14/21, DX_14/21, PLUS_DI_14, MINUS_DI_14, PLUS_DM_*, MINUS_DM_*, AROON_14
+    - 成交量：OBV, AD, ADOSC, MFI_14
+    - 波动率：ATR_14/21, NATR_14/21, TRANGE
+    - 布林带：BBANDS_20
+    - 统计：STDDEV_20, VAR_20, BETA_*, CORREL_*
+    - 价格变换：AVGPRICE, MEDPRICE, TYPPRICE, WCLPRICE, MIDPOINT_*, MIDPRICE_*
+    - 线性回归：LINEARREG_14, LINEARREG_ANGLE_14, LINEARREG_INTERCEPT_14, LINEARREG_SLOPE_14, TSF_14
+    - Hilbert变换：HT_DCPERIOD, HT_DCPHASE, HT_PHASOR, HT_SINE, HT_TRENDMODE
+    - 其他：PPO, APO
+
+注意事项：
+    - TA-Lib 为可选依赖，不可用时跳过注册，不影响其他因子
+    - 均通过 IndicatorFactor 包装，共享 compute 逻辑
+    - 部分因子(T3, TRIX)需更长的 warmup 期以保证有效值
 
 用法:
     from analysis_v2.factors import compute_factor

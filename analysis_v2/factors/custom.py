@@ -72,6 +72,14 @@ class ZScoreFactor(FactorBase):
     name = "zscore"
     category = "custom"
     description = "RSRS择时Z-Score因子，线性回归High on Low后标准化斜率"
+    detail = (
+        "数据来源：get_stock_daily（个股日线high/low，前复权）\n"
+        "构造/计算方法：对每个18日窗口做High对Low的OLS回归取斜率beta，再对beta序列做滚动z-score（(beta-均值)/标准差，窗口18）\n"
+        "经济含义：RSRS（阻力支撑相对强度）指标，度量支撑位的斜率相对历史水平的偏离程度\n"
+        "符号处理/解读：正值越大表示支撑斜率显著偏高（阻力增强信号），负值越大表示支撑斜率显著偏低（支撑减弱信号）\n"
+        "缺失处理：数据不足18日时返回空Series\n"
+        "使用场景/局限：用于大盘择时和个股支撑阻力分析；牛市中偏高，熊市中偏低"
+    )
 
     def compute(
         self,
@@ -122,6 +130,14 @@ class ZScoreSlopeFactor(FactorBase):
     name = "zscore_slope"
     category = "custom"
     description = "RSRS斜率因子，线性回归High on Low的斜率beta"
+    detail = (
+        "数据来源：get_stock_daily（个股日线high/low，前复权）\n"
+        "构造/计算方法：对每个18日窗口做High对Low的OLS回归取斜率beta，然后用5日滚动均值平滑\n"
+        "经济含义：RSRS原始斜率，度量支撑位的绝对强度；斜率上升表示阻力位相对支撑位在增强\n"
+        "符号处理/解读：正值表示High随Low上升而上升（正相关），值越大支撑阻力趋势越强\n"
+        "缺失处理：数据不足18日时返回空Series\n"
+        "使用场景/局限：用于与zscore对比分析，原始斜率更适合趋势确认，zscore更适合拐点判断"
+    )
 
     def compute(
         self,
@@ -170,6 +186,14 @@ class ScoreFactor(FactorBase):
     name = "score"
     category = "custom"
     description = "多因子综合评分，Z-Score标准化，扩展窗口，估值因子取反"
+    detail = (
+        "数据来源：通过FactorRegistry调用多个注册因子（默认pe_ratio/pb_ratio/roe/inc_revenue_year_on_year）\n"
+        "构造/计算方法：对每个子因子做扩展窗口Z-score标准化（均值、标准差均为expanding窗口），估值因子取反后加权求和\n"
+        "经济含义：综合多个维度的因子评分，值越高表示综合质量越好（低估值+高盈利+高成长）\n"
+        "符号处理/解读：正值表示综合评分高于历史均值，负值表示低于历史均值；绝对值越大偏离越大\n"
+        "缺失处理：所有子因子计算失败时返回空Series；低频因子向前填充对齐\n"
+        "使用场景/局限：用于一键式综合选股评分，权重可自定义；标准化使用expanding窗口需注意全历史均值漂移"
+    )
 
     _valuation_factors = {"pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio"}
 
@@ -306,6 +330,14 @@ class CombinedFactor(FactorBase):
     name = "combined_factor"
     category = "multi_factor"
     description = "多因子组合因子"
+    detail = (
+        "数据来源：通过FactorRegistry调用多个注册因子（默认rsi_14/volatility_20/momentum_10）\n"
+        "构造/计算方法：支持多种组合方法——equal（等权平均）、rank（百分位秩平均）、zscore（扩展窗口标准化平均）、weighted（自定义权重加权平均）\n"
+        "经济含义：将多个因子信号合成为一个综合性指标，降低单因子噪音\n"
+        "符号处理/解读：取决于组合方法，正值表示综合信号偏多\n"
+        "缺失处理：所有子因子计算失败时返回空Series\n"
+        "使用场景/局限：用于多因子信号融合和策略集成，可根据不同市场环境选择不同组合方法"
+    )
     
     def compute(
         self,
@@ -367,6 +399,14 @@ class FactorMomentumFactor(FactorBase):
     name = "factor_momentum"
     category = "momentum"
     description = "因子动量因子"
+    detail = (
+        "数据来源：通过FactorRegistry调用其他因子作为输入源\n"
+        "构造/计算方法：计算指定因子的动量变化率（当前值-lookback期前值）/|lookback期前值|，默认lookback=20\n"
+        "经济含义：度量某个因子自身在过去一段时间内的变化趋势，因子的因子\n"
+        "符号处理/解读：正值表示因子值在上升，负值表示因子值在下降\n"
+        "缺失处理：底层因子计算失败时返回空Series；分母为0时设为NaN\n"
+        "使用场景/局限：用于捕捉因子值的趋势变化，可作为因子择时和动态权重调整的依据"
+    )
     
     def compute(
         self,

@@ -52,14 +52,47 @@ def get_full_factor_set() -> list[str]:
     return factors
 
 
-def get_existing_columns(date: str) -> set:
+def _get_nan_columns(date: str, parquet_file, cols: set) -> set:
+    pf = pq.ParquetFile(str(parquet_file))
+    total_rows = pf.metadata.num_rows
+    if total_rows == 0:
+        return set()
+    col_to_idx = {c: i for i, c in enumerate(pf.schema_arrow.names)}
+    nan_cols = set()
+    for rg in range(pf.metadata.num_row_groups):
+        for c in cols:
+            if c in nan_cols:
+                continue
+            idx = col_to_idx.get(c)
+            if idx is None:
+                continue
+            col_meta = pf.metadata.row_group(rg).column(idx)
+            if col_meta.statistics is None:
+                continue
+            if col_meta.statistics.null_count < col_meta.num_values:
+                continue
+            nan_cols.add(c)
+            break
+    for c in nan_cols:
+        logger.info("[%s] Column '%s' is all-null, will recompute", date, c)
+    return nan_cols
+
+
+def get_existing_columns(date: str, exclude_nan: bool = True) -> set:
     date_dir = FACTOR_CACHE_DIR / date[:4] / date
     parquet_file = date_dir / "factors.parquet"
     if not parquet_file.exists():
         return set()
     try:
         schema = pq.read_schema(str(parquet_file))
-        return set(schema.names) - {"date", "symbol"}
+        cols = set(schema.names) - {"date", "symbol"}
+        if exclude_nan and cols:
+            try:
+                nan_cols = _get_nan_columns(date, parquet_file, cols)
+                cols -= nan_cols
+            except Exception as e:
+                logger.warning("[%s] NaN-column detection skipped: %s", date, e)
+        return cols
     except FileNotFoundError:
         return set()
     except Exception as e:
@@ -80,7 +113,7 @@ def compute_date_factors(args: tuple) -> dict:
 
     store = FactorStore(FACTOR_CACHE_DIR)
 
-    existing = get_existing_columns(date) if not force else set()
+    existing = get_existing_columns(date, exclude_nan=not force) if not force else set()
     needed = [f for f in all_factors if f not in existing]
 
     if not needed:

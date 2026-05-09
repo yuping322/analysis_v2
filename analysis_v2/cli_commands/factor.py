@@ -349,6 +349,41 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_factor_diff(args: argparse.Namespace) -> int:
+    """对比A/B两套因子数据质量"""
+    import sys
+    import os
+
+    root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    sys.path.insert(0, root_dir)
+
+    try:
+        from compare_factors import discover_dates, run_compare_dates
+    except ImportError:
+        print("Error: compare_factors.py not found in project root")
+        return 1
+
+    common_dates = discover_dates()
+    if not common_dates:
+        print("No common dates found between A and B.")
+        return 1
+
+    if args.dates:
+        pick_dates = [d.strip() for d in args.dates.split(',')]
+        invalid = [d for d in pick_dates if d not in common_dates]
+        if invalid:
+            print(f"Dates not found in common dates: {invalid}")
+            print(f"Available: {common_dates[0]} ... {common_dates[-1]} ({len(common_dates)} dates)")
+            return 1
+    elif args.all:
+        pick_dates = common_dates
+    else:
+        pick_dates = [common_dates[0], common_dates[len(common_dates) // 2], common_dates[-1]]
+
+    run_compare_dates(pick_dates, args.output)
+    return 0
+
+
 # ═══ Register ═══════════════════════════════════════════════
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -480,3 +515,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pco.add_argument("--no-save", action="store_true", help="不保存因子结果")
     pco.add_argument("--no-compare", action="store_true", help="不与商业数据对比")
     pco.set_defaults(handler=_cmd_compare)
+
+    # ── diff ──
+    pdf = sub.add_parser("diff", help="对比A/B两套因子数据质量")
+    pdf.add_argument("--dates", type=str, default=None,
+                     help='逗号分隔日期, 如 "2026-01-05,2026-03-05"')
+    pdf.add_argument("--all", action="store_true", help="对比所有公共日期")
+    pdf.add_argument("--output", type=str, default=None, help="自定义CSV输出路径")
+    pdf.set_defaults(handler=_cmd_factor_diff)

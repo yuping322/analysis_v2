@@ -144,3 +144,25 @@ TABLES.register(PERFORMANCE_FORECAST)
 TABLES.register(PERFORMANCE_EXPRESS)
 TABLES.register(INSTITUTIONAL_RESEARCH)
 TABLES.register(SHAREHOLDER_CHANGES)
+
+DIVIDEND_PLAN = CacheTable(
+    name="dividend_plan",
+    partition_by="announce_date",
+    ttl_hours=24,
+    schema={
+        "announce_date": "date",
+        "symbol": "string",
+        "name": "string",
+        "dividend_plan": "string",
+        "cash_dividend": "float64",
+        "stock_dividend": "float64",
+        "ex_date": "date",
+        "record_date": "date",
+    },
+    primary_key=["symbol", "announce_date"],
+    priority="P2",
+    storage_layer="event",
+    frequency="daily",
+    provider_method="get_dividend_plan",
+)
+TABLES.register(DIVIDEND_PLAN)

@@ -22,6 +22,14 @@ class EfficiencyRatio20Factor(FactorBase):
     name = "efficiency_ratio_20"
     category = "trend_efficiency"
     description = "20日趋势效率（1=完美单边趋势，0=纯震荡）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：|20日价格变化| / 20日总波动（各日绝对收益之和），添加小值防除零\n"
+        "经济含义：Kaufman效率比率，度量趋势的确定性；1=纯趋势，0=纯噪音\n"
+        "符号处理/解读：取值[0,1]，>0.6通常认为趋势较强，<0.3为震荡\n"
+        "缺失处理：数据不足20日时返回空Series\n"
+        "使用场景/局限：用于过滤震荡市场、识别趋势行情；是KAMA自适应均线的核心输入"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -41,6 +49,14 @@ class KAMARatio20Factor(FactorBase):
     name = "kama_ratio_20"
     category = "trend_efficiency"
     description = "价格相对KAMA的偏离度"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：收盘价 / Kaufman自适应移动平均线(KAMA,20) - 1\n"
+        "经济含义：价格相对于自适应趋势线的偏离百分比，衡量超买超卖状态\n"
+        "符号处理/解读：正值表示价格在KAMA上方（趋势向上偏离），负值表示在下方\n"
+        "缺失处理：数据不足20日时返回空Series\n"
+        "使用场景/局限：用于趋势跟踪中的回调买入和偏离回归交易；KAMA比普通MA更平滑、滞后更小"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -59,6 +75,14 @@ class MAMultiAlignFactor(FactorBase):
     name = "ma_multi_align"
     category = "trend_efficiency"
     description = "均线多头排列强度（5>10>20>60）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：检查MA5>MA10>MA20>MA60的排列个数，除以3得到[0,1]分数\n"
+        "经济含义：短期均线在长期均线上方且依次排列的强度，代表多头排列程度\n"
+        "符号处理/解读：1.0完美多头排列，0.0完全空头排列（MA5<MA10<MA20<MA60时得0分）\n"
+        "缺失处理：均线计算需要足够数据，不足60日部分返回NaN\n"
+        "使用场景/局限：用于判断中长期趋势的多空方向和强度，是趋势跟随策略的基础信号"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

@@ -41,12 +41,14 @@ class MarketDataMixin(ABC):
 
 
 class ValuationMixin(ABC):
-    """第二类：估值数据"""
+    """估值数据"""
 
     @abstractmethod
     def get_valuation(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_index_valuation(self, index_symbol, start_date=None, end_date=None): ...
+    @abstractmethod
+    def get_peer_comparison(self, symbol, comparison_type: str = "growth") -> pd.DataFrame: ...
 
 
 class FinancialMixin(ABC):
@@ -58,6 +60,8 @@ class FinancialMixin(ABC):
     def get_finance_indicators(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_dividend(self, symbol): ...
+    @abstractmethod
+    def get_dividend_plan(self, symbol=None, year=None) -> pd.DataFrame: ...
 
 
 class IndexIndustryMixin(ABC):
@@ -173,7 +177,7 @@ class TradingEventMixin(ABC):
     @abstractmethod
     def get_dragon_tiger_summary(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
-    def get_limit_up_pool(self, date): ...
+    def get_limit_up_pool(self, date, pool_type: str = "today") -> pd.DataFrame: ...
     @abstractmethod
     def get_limit_down_pool(self, date): ...
     @abstractmethod
@@ -184,6 +188,8 @@ class TradingEventMixin(ABC):
     def get_block_deal(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_block_deal_summary(self, date): ...
+    @abstractmethod
+    def get_market_anomalies(self) -> pd.DataFrame: ...
 
 
 class CorporateEventMixin(ABC):
@@ -203,19 +209,6 @@ class CorporateEventMixin(ABC):
     def get_performance_express(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_institutional_research(self, symbol, start_date=None, end_date=None): ...
-
-
-class CorporateEventExtMixin(ABC):
-    """公司事件扩展（分红配送、股本结构、高管持股变动）"""
-
-    @abstractmethod
-    def get_dividend_plan(self, symbol=None, year=None) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_dividend_plan_detail(self, symbol) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_share_structure(self, symbol) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_management_holdings(self, symbol) -> pd.DataFrame: ...
 
 
 class ConceptMixin(ABC):
@@ -263,6 +256,8 @@ class ShareholderMixin(ABC):
     def get_institution_holdings(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_shareholder_changes(self, symbol, start_date=None, end_date=None): ...
+    @abstractmethod
+    def get_management_holdings(self, symbol) -> pd.DataFrame: ...
 
 
 class AuxiliaryMixin(ABC):
@@ -276,6 +271,12 @@ class AuxiliaryMixin(ABC):
     def get_ah_premium(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_margin_trading(self, symbol, start_date=None, end_date=None): ...
+    @abstractmethod
+    def get_share_structure(self, symbol) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_new_high_low_stat(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_below_net_asset_stat(self) -> pd.DataFrame: ...
 
 
 class NewsMixin(ABC):
@@ -347,83 +348,15 @@ class RealTimeMixin:
         raise NotImplementedError("Real-time not supported by this data source")
 
 
-class CrossMarketMixin(ABC):
-    """第十五类：跨市场数据 (美股/港股/B股/CDR)"""
-
-    @abstractmethod
-    def get_us_stock_daily(self, symbol, start_date=None, end_date=None, adjust="") -> pd.DataFrame: ...
-    @abstractmethod
-    def get_hk_stock_daily(self, symbol, start_date=None, end_date=None, adjust="") -> pd.DataFrame: ...
-    @abstractmethod
-    def get_b_stock_daily(self, symbol, start_date=None, end_date=None, adjust="qfq") -> pd.DataFrame: ...
-    @abstractmethod
-    def get_hk_stock_spot(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_us_stock_spot(self) -> pd.DataFrame: ...
-
-
-class SentimentMixin(ABC):
-    """第十六类：市场情绪数据 (热度/人气/评论/评级)"""
-
-    @abstractmethod
-    def get_stock_hot_rank(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_stock_hot_rank_detail(self, symbol=None) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_stock_hot_keywords(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_stock_comment(self, symbol=None) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_stock_comment_detail(self, symbol) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_stock_inner_trade(self, symbol) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_global_finance_news(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_stock_news(self, symbol=None) -> pd.DataFrame: ...
-
-
-class TechAnalysisMixin(ABC):
-    """第十七类：技术分析 (排行榜/同行比较/盘口异动)"""
-
-    @abstractmethod
-    def get_technical_ranking(self, ranking_type: str) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_peer_comparison(self, symbol, comparison_type: str) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_market_anomalies(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_sector_anomalies(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_new_high_low_stat(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_below_net_asset_stat(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_limit_up_pool_ext(self, pool_type: str = "today") -> pd.DataFrame: ...
-    @abstractmethod
-    def get_stock_chip_distribution(self, symbol=None) -> pd.DataFrame: ...
-
-
 class ESGMixin(ABC):
-    """第十八类：ESG评级数据"""
+    """ESG评级数据
+
+    这是可选 Mixin，提供环境、社会和治理(ESG)评级数据。
+    支持新浪(sina)、MSCI(msci)、路孚特(rft)、秩鼎(zd)、华证指数(hz) 五种来源。
+    """
 
     @abstractmethod
     def get_esg_rating(self, source: str = "sina") -> pd.DataFrame: ...
-
-
-class IPOMixin(ABC):
-    """第十九类：IPO和再融资数据"""
-
-    @abstractmethod
-    def get_ipo_declare(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_register_progress(self, board: str = "all") -> pd.DataFrame: ...
-    @abstractmethod
-    def get_ipo_allotment(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_rights_issue(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_add_stock_plan(self) -> pd.DataFrame: ...
 
 
 class AbstractDataSource(
@@ -438,11 +371,8 @@ class AbstractDataSource(
     子类必须实现全部抽象方法。
 
     可选 Mixin（按需实现）：
-    - CrossMarketMixin: 美股/港股/B股行情
-    - SentimentMixin: 情绪/热度/评论
-    - TechAnalysisMixin: 技术分析/同行比较/盘口异动
     - ESGMixin: ESG评级
-    - IPOMixin: IPO/再融资
+    - RealTimeMixin: 实时行情推送
 
     数据源适配器可以选择性地继承这些可选 Mixin。
     """
@@ -1121,8 +1051,14 @@ class AbstractDataSource(
     def get_limit_up_pool(
         self,
         date: str,
+        pool_type: str = "today",
     ) -> pd.DataFrame:
-        """获取指定日期的涨停股池"""
+        """获取指定日期的涨停股池
+
+        Args:
+            date: 日期，格式 "YYYY-MM-DD"
+            pool_type: 股池类型，可选 "today"(当日涨停)、"yg"(连板)、"bc"(炸板)、"ct"(昨日涨停今表现)、"dtc"(跌停)、"qsg"(强势股)
+        """
         ...
 
     @abstractmethod
@@ -1514,6 +1450,164 @@ class AbstractDataSource(
         end_date: Optional[str] = None,
     ) -> pd.DataFrame:
         """获取股东增减持数据"""
+        ...
+
+    # =========================================================================
+    # 第十三类：情绪、排名与扩展数据 (7个)
+    # =========================================================================
+
+    @abstractmethod
+    def get_esg_rating(
+        self,
+        source: str = "sina",
+    ) -> pd.DataFrame:
+        """获取ESG评级数据
+
+        Args:
+            source: 评级来源，可选 "sina" / "msci" / "rft" / "zd" / "hz"
+
+        Returns:
+            DataFrame 列: symbol, name, esg_score, esg_rating, env_score,
+                          social_score, gov_score, source
+        """
+        ...
+
+    @abstractmethod
+    def get_stock_hot_rank(self) -> pd.DataFrame:
+        """获取个股热度排行
+
+        Returns:
+            DataFrame 列: date, symbol, name, hot_rank, hot_score, change_pct
+        """
+        ...
+
+    @abstractmethod
+    def get_stock_comment(
+        self,
+        symbol: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取千股千评/股票综合评论
+
+        Args:
+            symbol: 股票代码，为 None 时返回全市场
+
+        Returns:
+            DataFrame 列: symbol, name, rating, score, market_type, overall_rating
+        """
+        ...
+
+    @abstractmethod
+    def get_technical_ranking(
+        self,
+        ranking_type: str = "cxg",
+    ) -> pd.DataFrame:
+        """获取技术指标排行
+
+        Args:
+            ranking_type: 排行类型
+                cxg=创新高, cxd=创新低, lxsz=连续上涨, lxxd=连续下跌,
+                cxfl=持续放量, cxsl=持续缩量, xstp=向上突破, xxtp=向下突破,
+                ljqs=量价齐升, ljqd=量价齐跌, xzjp=险资举牌
+
+        Returns:
+            DataFrame 列: symbol, name, close, change_pct, 以及其他排行相关字段
+        """
+        ...
+
+    @abstractmethod
+    def get_dividend_plan(
+        self,
+        symbol: Optional[str] = None,
+        year: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取分红配送计划
+
+        Args:
+            symbol: 股票代码，为 None 时返回全市场
+            year: 分红年度
+
+        Returns:
+            DataFrame 列: symbol, name, dividend_plan, cash_dividend,
+                          stock_dividend, ex_date, record_date, announce_date
+        """
+        ...
+
+    @abstractmethod
+    def get_management_holdings(
+        self,
+        symbol: str,
+    ) -> pd.DataFrame:
+        """获取高管持股变动
+
+        Args:
+            symbol: 股票代码
+
+        Returns:
+            DataFrame 列: symbol, name, change_date, shareholder_name,
+                          position, change_shares, change_ratio, change_reason
+        """
+        ...
+
+    @abstractmethod
+    def get_share_structure(
+        self,
+        symbol: str,
+    ) -> pd.DataFrame:
+        """获取股本结构
+
+        Args:
+            symbol: 股票代码
+
+        Returns:
+            DataFrame 列: 股本类型、数量、占比等
+        """
+        ...
+
+    @abstractmethod
+    def get_new_high_low_stat(self) -> pd.DataFrame:
+        """获取创新高新低股票统计
+
+        Returns:
+            DataFrame 列: date, new_high_count, new_low_count,
+                          break_high_count, break_low_count
+        """
+        ...
+
+    @abstractmethod
+    def get_below_net_asset_stat(self) -> pd.DataFrame:
+        """获取破净股统计
+
+        Returns:
+            DataFrame 列: date, symbol, name, close, pb_ratio, change_pct
+        """
+        ...
+
+    @abstractmethod
+    def get_peer_comparison(
+        self,
+        symbol: str,
+        comparison_type: str = "growth",
+    ) -> pd.DataFrame:
+        """获取同行比较数据
+
+        Args:
+            symbol: 股票代码
+            comparison_type: 比较类型
+                growth=成长性对比, valuation=估值对比,
+                dupont=杜邦分析对比, scale=规模对比
+
+        Returns:
+            DataFrame 列: 根据 comparison_type 不同，返回对应的同行比较指标
+        """
+        ...
+
+    @abstractmethod
+    def get_market_anomalies(self) -> pd.DataFrame:
+        """获取盘口异动数据
+
+        Returns:
+            DataFrame 列: symbol, name, time, change_pct, reason, description
+        """
         ...
 
     @abstractmethod

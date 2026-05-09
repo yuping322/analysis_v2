@@ -236,6 +236,14 @@ class IndustryDummyFactor(FactorBase):
     """
 
     industry_name: str = ""
+    detail = (
+        "数据来源：get_industry_classification（行业分类接口）\n"
+        "构造/计算方法：查询股票的申万一级行业分类，若与目标行业匹配则值为1，否则为0\n"
+        "经济含义：行业归属虚拟变量，用于行业中性化和行业风格暴露度量\n"
+        "符号处理/解读：仅取0或1两个值，1表示属于该行业，0表示不属于\n"
+        "缺失处理：行业分类数据缺失时默认返回0\n"
+        "使用场景/局限：用于因子模型中的行业中性化处理，作为横截面回归的自变量使用"
+    )
 
     def compute(
         self,
@@ -318,6 +326,14 @@ def _make_industry_class(
             "industry_name": industry_name,
             "category": "industry",
             "description": f"申万一级行业因子: {industry_name} (1=属于该行业, 0=不属于)",
+            "detail": (
+                f"数据来源：get_industry_classification（行业分类接口）\n"
+                "构造/计算方法：查询股票的申万一级行业分类，若与目标行业匹配则值为1，否则为0\n"
+                f"经济含义：行业归属虚拟变量，用于行业中性化和行业风格暴露度量\n"
+                "符号处理/解读：仅取0或1两个值，1表示属于该行业，0表示不属于\n"
+                "缺失处理：行业分类数据缺失时默认返回0\n"
+                "使用场景/局限：用于因子模型中的行业中性化处理，作为横截面回归的自变量使用"
+            ),
         },
     )
 

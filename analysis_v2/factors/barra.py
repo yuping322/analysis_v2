@@ -62,6 +62,14 @@ class BetaFactor(FactorBase):
     name = "beta"
     category = "barra"
     description = "CAPM贝塔（指数加权，半衰期63，窗口252）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close，默认000300.SH）\n"
+        "构造/计算方法：个股收益率与市场收益率的指数加权协方差除以市场收益率的指数加权方差，半衰期63日，滚动窗口252日\n"
+        "经济含义：衡量个股相对市场的系统性风险敞口，贝塔>1表示弹性大于市场\n"
+        "符号处理/解读：正值越高表示系统性风险越大，通常0.5~1.5之间\n"
+        "缺失处理：数据不足252日时返回空Series\n"
+        "使用场景/局限：Barra风险模型核心因子，用于风险归因和预期收益估计；EWMA对极端值敏感"
+    )
 
     def compute(
         self,
@@ -119,6 +127,14 @@ class RawBetaFactor(FactorBase):
     name = "raw_beta"
     category = "risk"
     description = "原始贝塔: 252日简单OLS回归β (不EWM衰减, 对标商业源raw_beta)"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close）\n"
+        "构造/计算方法：252日滚动窗口内，个股收益率与市场收益率的简单OLS斜率（协方差/方差），无指数衰减\n"
+        "经济含义：与BetaFactor相同，但使用等权OLS回归，对远端数据敏感度更高\n"
+        "符号处理/解读：同BetaFactor，正值表示正向市场暴露\n"
+        "缺失处理：数据不足252日或min_periods=20不满足时返回空Series\n"
+        "使用场景/局限：对标商业数据源raw_beta，用于验证和比对；不适用于快速变化的市场环境"
+    )
 
     def compute(
         self,
@@ -175,6 +191,14 @@ class MomentumFactor(FactorBase):
     name = "momentum"
     category = "barra"
     description = "动量因子（Barra风格：滞后21日，504日窗口，半衰期126）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：日对数收益率滞后21日后，进行504日指数加权平均（半衰期126日）\n"
+        "经济含义：捕捉剔除短期反转效应后的中期价格趋势动量\n"
+        "符号处理/解读：正值表示个股在过去504日有正向趋势（扣除最近21日），越大动量越强\n"
+        "缺失处理：数据不足504+21日时返回空Series\n"
+        "使用场景/局限：Barra CNE5/CNE6标准动量因子，用于截面选股和风险模型；滞后21日为避免短期反转污染"
+    )
 
     def compute(
         self,
@@ -225,6 +249,14 @@ class ResidualVolatilityFactor(FactorBase):
     name = "residual_volatility"
     category = "barra"
     description = "残差波动率（0.74*日波动率 + 0.16*累积区间 + 0.10*历史波动率）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close/high/low），get_index_daily（市场指数close）\n"
+        "构造/计算方法：先计算个股相对市场的超额收益，再取三个分量加权：0.74×超额收益252日滚动标准差 + 0.16×(high-low)/close.shift(1)的252日均值 + 0.10×个股收益率252日滚动标准差\n"
+        "经济含义：度量个股无法被市场因子解释的特质波动风险\n"
+        "符号处理/解读：正值越大表示特质波动率越高，风险越大\n"
+        "缺失处理：不足252日数据或缺少high/low列时返回空Series\n"
+        "使用场景/局限：Barra风险模型核心因子，用于风险分解和波动率预测"
+    )
 
     def compute(
         self,
@@ -306,6 +338,14 @@ class CumulativeRangeFactor(FactorBase):
     name = "cumulative_range"
     category = "barra"
     description = "累积区间因子（(最高价-最低价)/前日收盘价 的滚动均值）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close/high/low）\n"
+        "构造/计算方法：(high - low) / close.shift(1) 的252日滚动均值\n"
+        "经济含义：度量个股日内振幅的相对大小，反映价格波动剧烈程度\n"
+        "符号处理/解读：正值越高表示日内震荡幅度越大\n"
+        "缺失处理：缺少high/low列时返回空Series\n"
+        "使用场景/局限：作为残差波动率的子分量使用，也可单独用于衡量日内波动特征"
+    )
 
     def compute(
         self,
@@ -357,6 +397,14 @@ class HistoricalSigmaFactor(FactorBase):
     name = "historical_sigma"
     category = "barra"
     description = "历史波动率因子（日收益率的滚动标准差）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close）\n"
+        "构造/计算方法：日收益率（pct_change）的252日滚动标准差\n"
+        "经济含义：衡量个股过去一年的总波动水平，包含系统性和特质性波动\n"
+        "符号处理/解读：正值越高表示波动越大\n"
+        "缺失处理：不足252日数据时返回空Series\n"
+        "使用场景/局限：作为残差波动率的子分量使用，也可独立用于波动率分析"
+    )
 
     def compute(
         self,
@@ -403,6 +451,14 @@ class LiquidityBarraFactor(FactorBase):
     name = "liquidity_barra"
     category = "barra"
     description = "流动性因子（换手率对数的加权平均：0.35*月+0.35*季+0.30*年）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线turnover_rate）\n"
+        "构造/计算方法：先分别计算21/63/252日换手率滚动均值，取对数后按0.35/0.35/0.30加权\n"
+        "经济含义：度量个股的交易活跃度和流动性水平，换手率越高流动性越好\n"
+        "符号处理/解读：值越大表示流动性越好（换手率越高）；负值表示换手率低于1%\n"
+        "缺失处理：缺少turnover_rate列时返回空Series\n"
+        "使用场景/局限：Barra风险模型流动性因子；换手率极低时对数可能为负，需注意极端值处理"
+    )
 
     def compute(
         self,
@@ -457,6 +513,14 @@ class EarningsYieldFactor(FactorBase):
     name = "earnings_yield"
     category = "barra"
     description = "盈利收益率（净利润 / 市值）"
+    detail = (
+        "数据来源：get_valuation（market_cap），get_financial（income表，net_profit，季度频率）\n"
+        "构造/计算方法：近4个季度净利润之和（TTM）/ 最新市值；不足4个季度则单季×4年化\n"
+        "经济含义：市盈率（PE）的倒数，衡量单位市值的盈利能力，值越高表示估值越低\n"
+        "符号处理/解读：正值越高表示盈利收益率越好；负值表示公司亏损\n"
+        "缺失处理：市值<=0或net_profit数据缺失时返回空Series\n"
+        "使用场景/局限：Barra CNE5/CNE6风格因子，用于价值型选股；亏损公司的earnings_yield为负值需特殊处理"
+    )
 
     def compute(
         self,
@@ -522,6 +586,14 @@ class BookToPriceFactor(FactorBase):
     name = "book_to_price"
     category = "barra"
     description = "账面市值比（净资产 / 市值）"
+    detail = (
+        "数据来源：get_valuation（market_cap），get_financial（balance表，total_equity，季度频率）\n"
+        "构造/计算方法：净资产（total_equity，前向填充对齐交易日）/ 市值（market_cap）\n"
+        "经济含义：市净率（PB）的倒数，衡量单位市价的账面价值含量；高B/P表示价值型股票\n"
+        "符号处理/解读：正值越高表示估值越低（价值型）；净资产为负时比值为负\n"
+        "缺失处理：市值<=0或净资产数据缺失时返回空Series\n"
+        "使用场景/局限：Barra CNE5/CNE6标准价值因子，常与earnings_yield联合使用"
+    )
 
     def compute(
         self,
@@ -580,6 +652,14 @@ class SizeFactor(FactorBase):
     name = "size"
     category = "barra"
     description = "规模因子（市值对数）"
+    detail = (
+        "数据来源：get_valuation（market_cap）\n"
+        "构造/计算方法：对总市值取自然对数 ln(market_cap)\n"
+        "经济含义：衡量公司规模大小，大市值公司与小市值公司在收益特征上有系统差异\n"
+        "符号处理/解读：值越大表示公司市值越大，无绝对零值\n"
+        "缺失处理：市值<=0时设为NaN\n"
+        "使用场景/局限：Barra风险模型核心因子，截面选股中常做市值中性化处理；对数变换降低偏度"
+    )
 
     def compute(
         self,
@@ -626,6 +706,14 @@ class NonLinearSizeFactor(FactorBase):
     name = "non_linear_size"
     category = "barra"
     description = "非线性市值（正交化市值立方）"
+    detail = (
+        "数据来源：get_valuation（market_cap）\n"
+        "构造/计算方法：对ln(市值)做z-score标准化得z，计算z³ - 0.5×z（近似正交化），匹配Barra商业数据\n"
+        "经济含义：捕捉市值因子中的非线性成分（中等市值公司的特殊表现）\n"
+        "符号处理/解读：正值表示中等市值公司特征，负值表示极大规模或极小规模的偏离\n"
+        "缺失处理：市值<=0时设为NaN\n"
+        "使用场景/局限：Barra风险模型因子，与size因子正交使用；商业数据版本使用z³的截面正交化而非简单公式"
+    )
 
     def compute(
         self,
@@ -671,6 +759,14 @@ class ProfitabilityFactor(FactorBase):
     name = "profitability"
     category = "barra"
     description = "盈利能力因子（营业利润/净资产）"
+    detail = (
+        "数据来源：get_financial（balance表，total_equity；income表，operating_profit，季度频率）\n"
+        "构造/计算方法：营业利润 / 净资产，净资产>0时计算，否则NaN\n"
+        "经济含义：衡量公司对股东权益的回报效率，ROE的变体（使用营业利润而非净利润）\n"
+        "符号处理/解读：正值越高表示盈利能力越强；负值表示经营亏损\n"
+        "缺失处理：净资产<=0或财务数据缺失时返回空Series\n"
+        "使用场景/局限：Barra CNE6风格因子，用于筛选高盈利质量公司；需注意金融行业杠杆较高导致净资产偏低"
+    )
 
     def compute(
         self,
@@ -748,6 +844,14 @@ class GrowthFactor(FactorBase):
     name = "growth"
     category = "barra"
     description = "成长因子（营收同比增长率）"
+    detail = (
+        "数据来源：get_financial（income表，operating_revenue/revenue，季度频率）\n"
+        "构造/计算方法：按季度分组计算营收的同比变化率 (当期-上年同期)/|上年同期|\n"
+        "经济含义：衡量公司营收的同比增长速度，反映业务扩张能力\n"
+        "符号处理/解读：正值表示营收同比增长，越大成长性越好；负值表示同比下滑\n"
+        "缺失处理：营收数据不足2个完整年度或数据缺失时返回空Series\n"
+        "使用场景/局限：Barra CNE6成长因子；同比计算避免了季节性影响，但需至少4个季度数据"
+    )
 
     def compute(
         self,
@@ -789,6 +893,14 @@ class LeverageFactor(FactorBase):
     name = "leverage"
     category = "barra"
     description = "杠杆因子（总负债/总资产）"
+    detail = (
+        "数据来源：get_financial（balance表，total_liabilities/total_assets，季度频率）\n"
+        "构造/计算方法：总负债 / 总资产（总资产>0时计算）\n"
+        "经济含义：资产负债率，衡量公司财务杠杆水平和偿债风险\n"
+        "符号处理/解读：取值范围[0,1]，越接近1表示负债越高、财务杠杆越大\n"
+        "缺失处理：总资产<=0或财务数据缺失时返回空Series\n"
+        "使用场景/局限：Barra CNE6风格因子；金融行业天生高杠杆，跨行业比较需注意"
+    )
 
     def compute(
         self,
@@ -832,6 +944,14 @@ class RelativeStrengthFactor(FactorBase):
     name = "relative_strength"
     category = "barra"
     description = "相对强度（动量因子的截面Z-score标准化）"
+    detail = (
+        "数据来源：调用momentum因子的compute_batch获取全市场动量数据\n"
+        "构造/计算方法：对momentum因子在全截面上的最新值做Z-score标准化 (值-均值)/标准差\n"
+        "经济含义：衡量个股动量在全市场中的相对排名位置\n"
+        "符号处理/解读：正值表示动量高于市场平均水平，负值表示低于平均水平\n"
+        "缺失处理：截面有效值不足5个时返回空DataFrame\n"
+        "使用场景/局限：用于截面选股排序，需要批量计算；单只股票compute退化为NaN"
+    )
 
     def compute_batch(
         self, symbols: List[str], end_date: Optional[str] = None, **kwargs

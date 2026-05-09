@@ -18,6 +18,14 @@ class LogReturn1Factor(FactorBase):
     name = "log_return_1"
     category = "return_derived"
     description = "日对数收益率"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：ln(当日收盘价/前一日收盘价)，结果裁剪至[1e-10,1e10]范围后取对数\n"
+        "经济含义：连续复合收益率，可加性好，适合时间序列分析\n"
+        "符号处理/解读：正值表示上涨，负值表示下跌，幅度表示变化率\n"
+        "缺失处理：前日收盘价缺失时返回NaN\n"
+        "使用场景/局限：用于需要收益率可加性的分析和统计建模"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -38,6 +46,14 @@ class LogReturn5Factor(FactorBase):
     name = "log_return_5"
     category = "return_derived"
     description = "5日对数收益率"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：ln(当日收盘价/5日前收盘价)\n"
+        "经济含义：5个交易日的连续复合收益率，反映短期价格趋势\n"
+        "符号处理/解读：正值表示5日上涨，负值表示5日下跌\n"
+        "缺失处理：5日前收盘价缺失时返回NaN\n"
+        "使用场景/局限：用于捕捉周度级别价格动量或反转"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -58,6 +74,14 @@ class PriceChange1Factor(FactorBase):
     name = "price_change_1"
     category = "return_derived"
     description = "1日涨跌幅"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：当日收盘价/前日收盘价 - 1（简单收益率）\n"
+        "经济含义：最简单的日收益率，直观反映每日价格变动百分比\n"
+        "符号处理/解读：正值表示上涨，负值表示下跌，对应涨跌幅百分比\n"
+        "缺失处理：前日收盘价缺失时返回NaN\n"
+        "使用场景/局限：通用日收益率指标，广泛用于各类因子计算的基础组件"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -75,6 +99,14 @@ class PriceChange5Factor(FactorBase):
     name = "price_change_5"
     category = "return_derived"
     description = "5日涨跌幅"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：当日收盘价/5日前收盘价 - 1\n"
+        "经济含义：5个交易日的简单收益率，反映周度价格变化\n"
+        "符号处理/解读：正值表示5日上涨，负值表示5日下跌\n"
+        "缺失处理：5日前收盘价缺失时返回NaN\n"
+        "使用场景/局限：用于短期动量/反转策略和周度绩效评估"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -92,6 +124,14 @@ class Reversal10Factor(FactorBase):
     name = "reversal_10"
     category = "return_derived"
     description = "10日反转信号（过去10日涨幅的反向）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：-(当日收盘价/10日前收盘价 - 1)，即10日涨幅取反\n"
+        "经济含义：捕捉短期反转效应，过去10日涨幅大的股票未来可能回调\n"
+        "符号处理/解读：正值表示过去10日下跌（预期反转上涨），负值表示过去10日上涨（预期反转下跌）\n"
+        "缺失处理：10日前收盘价缺失时返回NaN\n"
+        "使用场景/局限：用于短期反转策略（A股市场显著的短期反转效应）"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -110,6 +150,14 @@ class MomentumAccelerationFactor(FactorBase):
     name = "momentum_acceleration"
     category = "return_derived"
     description = "短期动量与长期动量之差（5日 vs 20日）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：5日涨跌幅 - 20日涨跌幅\n"
+        "经济含义：短期动量与中长期动量的偏离，度量动量的加速度/减速\n"
+        "符号处理/解读：正值表示短期涨幅超过中期涨幅（动量加速），负值表示短期动量减弱\n"
+        "缺失处理：20日前收盘价缺失时返回NaN\n"
+        "使用场景/局限：用于捕捉动量趋势的变化拐点，识别趋势加速或衰减"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -129,6 +177,14 @@ class PriceMomentumStrengthFactor(FactorBase):
     name = "price_momentum_strength"
     category = "return_derived"
     description = "价格动量强度（20日收益率的绝对值）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close，前复权）\n"
+        "构造/计算方法：|20日涨跌幅|，即20日收益率的绝对值\n"
+        "经济含义：过去20日的价格趋势强度（不考虑方向），衡量趋势的确定性\n"
+        "符号处理/解读：非负值，越大表示趋势越强烈（无论上涨或下跌）\n"
+        "缺失处理：20日前收盘价缺失时返回NaN\n"
+        "使用场景/局限：用于筛选强势趋势股，过滤震荡横盘股票"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

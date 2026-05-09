@@ -158,6 +158,14 @@ class ACCAFactor(FactorBase):
     name = "ACCA"
     category = "quality"
     description = "现金流资产比和资产回报率之差 = 现金流资产比 - 资产回报率"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表、资产负债表和现金流表数据，通过 FactorRegistry 调用 net_operate_cash_flow_to_asset 和 roa_ttm 因子\n"
+        "构造/计算方法：net_operate_cash_flow_to_asset - roa_ttm，即经营活动现金流量净额TTM/总资产 - 净利润TTM/总资产\n"
+        "经济含义：反映企业盈利的现金实现程度，差值越大说明利润的现金支撑越弱，盈利质量越低\n"
+        "符号处理/解读：正值表示现金流回报低于会计回报，可能预示利润质量不佳；负值相反\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于检测盈余操纵风险，是Beneish M-Score模型的组成部分\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cfo_to_asset = FactorRegistry.get("net_operate_cash_flow_to_asset")
@@ -189,6 +197,14 @@ class DEGMFactor(FactorBase):
     name = "DEGM"
     category = "quality"
     description = "毛利率增长率(DEGM) = (今年毛利率(TTM) / 去年毛利率(TTM)) - 1"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM毛利率 = (TTM营业收入 - TTM营业成本) / TTM营业收入；DEGM = 当年TTM毛利率 / 上年TTM毛利率 - 1，并截断至[-10, 10]\n"
+        "经济含义：衡量企业核心盈利能力的同比变化趋势，正值表示毛利率改善\n"
+        "符号处理/解读：正值说明毛利率同比提升，企业经营效率或定价能力增强；负值则相反\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于分析企业盈利趋势，短期波动可能受季节性因素影响\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -228,6 +244,14 @@ class DEGM8YFactor(FactorBase):
     name = "DEGM_8y"
     category = "quality"
     description = "长期毛利率增长 = 过去8年(1+DEGM)的累乘 ^ (1/8) - 1"
+    detail = (
+        "数据来源：依赖 DEGM 因子计算结果（DEGM 因子从利润表获取收入与成本数据）\n"
+        "构造/计算方法：对过去8年(32个季度)的(1+DEGM)滚动累乘后开8次方再减1，min_periods=4\n"
+        "经济含义：反映企业毛利率在长达8年周期内的年化复合增长率，衡量长期盈利能力的稳定性\n"
+        "符号处理/解读：正值表示长期毛利率呈上升趋势；负值表示长期趋势向下\n"
+        "缺失处理：数据不足8个季度时返回空 float Series\n"
+        "使用场景/局限：适用于长期价值投资分析，对短期波动不敏感\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         degm_factor = FactorRegistry.get("DEGM")
@@ -252,6 +276,14 @@ class DSRIFactor(FactorBase):
     name = "DSRI"
     category = "quality"
     description = "应收账款指数 = 本期应收账款占营业收入比例 / 上期应收账款占营业收入比例"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：应收账款/营业收入 的当期值与4季度前值的比值\n"
+        "经济含义：衡量应收账款相对于营业收入的变化，比值大于1表示应收账款增长快于收入增长\n"
+        "符号处理/解读：大于1可能预示信用销售增加或回款困难，是Beneish M-Score的组成指标之一\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于识别盈余操纵风险，需结合行业特点综合判断\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -287,6 +319,14 @@ class GMIFactor(FactorBase):
     name = "GMI"
     category = "quality"
     description = "毛利率指数 = 上期(年报)毛利率 / 本期(年报)毛利率"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：(上期营业收入 - 上期营业成本) / 上期营业收入 ÷ (本期营业收入 - 本期营业成本) / 本期营业收入\n"
+        "经济含义：衡量毛利率的恶化程度，数值越大表示毛利率下降越严重\n"
+        "符号处理/解读：大于1表示本期毛利率较上期下降，企业盈利能力恶化；小于1表示毛利率改善\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：Beneish M-Score的组成指标，用于盈余操纵检测\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -320,6 +360,14 @@ class LVGIFactor(FactorBase):
     name = "LVGI"
     category = "quality"
     description = "财务杠杆指数 = 本期(年报)资产负债率 / 上期(年报)资产负债率"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：(总负债/总资产) / 4季度前(总负债/总资产)\n"
+        "经济含义：衡量企业财务杠杆的同比变化趋势，大于1表示杠杆率上升\n"
+        "符号处理/解读：大于1意味着负债比例增加，财务风险上升；小于1表示杠杆下降\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：Beneish M-Score的组成指标，需结合行业负债水平分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -346,6 +394,14 @@ class MLEVFactor(FactorBase):
     name = "MLEV"
     category = "quality"
     description = "市场杠杆 = 非流动负债合计 / (非流动负债合计 + 总市值)"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表 (table='balance') 季度数据和估值数据 (get_valuation)\n"
+        "构造/计算方法：non_current_liabilities / (non_current_liabilities + market_cap)\n"
+        "经济含义：衡量企业基于市场价值的杠杆水平，结合账面负债与市场估值\n"
+        "符号处理/解读：值越高表示相对于市值的非流动负债越重，财务风险越大\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于上市公司杠杆分析，市值波动会直接影响指标值\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -371,6 +427,14 @@ class OperatingCycleFactor(FactorBase):
     name = "OperatingCycle"
     category = "quality"
     description = "营业周期 = 应收账款周转天数 + 存货周转天数"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 account_receivable_turnover_days 和 inventory_turnover_days 因子\n"
+        "构造/计算方法：应收账款周转天数 + 存货周转天数\n"
+        "经济含义：反映企业从采购到销售回款所需的平均天数，衡量运营效率\n"
+        "符号处理/解读：天数越短说明资金周转越快，运营效率越高；天数越长则资金占用越久\n"
+        "缺失处理：任一上游因子返回空时，使用另一个因子的结果；两者均为空时返回空\n"
+        "使用场景/局限：适用于同行业对比，不同行业间差异较大\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         ar_days_factor = FactorRegistry.get("account_receivable_turnover_days")
@@ -404,6 +468,14 @@ class ROAEBITTTMFactor(FactorBase):
     name = "ROAEBITTTM"
     category = "quality"
     description = "总资产报酬率 = (利润总额(TTM) + 利息支出(TTM)) / 总资产在过去12个月的平均"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(利润总额) + TTM(利息支出) / AvgQ(总资产, 4)\n"
+        "经济含义：衡量企业运用全部资产创造息税前利润的能力，反映资产的综合回报水平\n"
+        "符号处理/解读：值越高说明资产利用效率越好，盈利能力越强\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于跨企业盈利能力对比，排除了资本结构和税负差异\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -447,6 +519,14 @@ class SGAIFactor(FactorBase):
     name = "SGAI"
     category = "quality"
     description = "销售管理费用指数 = 本期销售管理费用占营业收入比例 / 上期销售管理费用占营业收入比例"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：(销售费用+管理费用)/营业收入 的当期值与4季度前值的比值\n"
+        "经济含义：衡量销售与管理费用相对营业收入的变化趋势\n"
+        "符号处理/解读：大于1表示费用增长快于收入增长，可能预示费用控制恶化；是Beneish M-Score的组成指标\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于盈余操纵检测，费用率变化需结合业务扩张阶段判断\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -483,6 +563,14 @@ class SGIFactor(FactorBase):
     name = "SGI"
     category = "quality"
     description = "营业收入指数 = 本期(年报)营业收入 / 上期(年报)营业收入"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：营业收入 / 4季度前的营业收入\n"
+        "经济含义：衡量营业收入的同比变化，反映企业的成长性\n"
+        "符号处理/解读：大于1表示收入同比增长，小于1表示收入同比下滑\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：Beneish M-Score的组成指标，需结合行业增速判断是否异常\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -507,6 +595,14 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
     name = "account_receivable_turnover_days"
     category = "quality"
     description = "应收账款周转天数 = 360 / 应收账款周转率"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 account_receivable_turnover_rate 因子\n"
+        "构造/计算方法：360 / account_receivable_turnover_rate\n"
+        "经济含义：反映企业从赊销到收到现金的平均天数，衡量应收账款回收效率\n"
+        "符号处理/解读：天数越短说明回款越快，信用管理越有效；天数越长说明资金被客户占用越久\n"
+        "缺失处理：上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：适用于同行业企业对比，不同行业信用政策差异较大\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         turnover_rate = FactorRegistry.get("account_receivable_turnover_rate")
@@ -524,6 +620,14 @@ class AccountReceivableTurnoverRateFactor(FactorBase):
     name = "account_receivable_turnover_rate"
     category = "quality"
     description = "应收账款周转率 = TTM(营业收入) / AvgQ(应收账款+应收票据+预收账款, 4, 0)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(营业收入) / 过去4季度平均(应收账款+应收票据+预收账款+合同负债)\n"
+        "经济含义：衡量企业应收款项的周转速度，反映销售回款能力\n"
+        "符号处理/解读：值越高表明应收款项回收速度越快，资金使用效率越高\n"
+        "缺失处理：应收/预收相关字段全部缺失时返回空 float Series\n"
+        "使用场景/局限：需结合行业信用政策和客户结构分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -578,6 +682,14 @@ class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
     name = "quality_accounts_payable_turnover_days"
     category = "quality"
     description = "应付账款周转天数 = 360 / 应付账款周转率"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 accounts_payable_turnover_rate 因子\n"
+        "构造/计算方法：360 / accounts_payable_turnover_rate\n"
+        "经济含义：反映企业支付供应商货款的平均天数，衡量对供应商资金的占用能力\n"
+        "符号处理/解读：天数越长说明企业占用供应商资金的时间越久，短期资金压力越小\n"
+        "缺失处理：上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：需结合行业惯例和供应链关系分析，过长可能影响供应商关系\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         turnover_rate = FactorRegistry.get("accounts_payable_turnover_rate")
@@ -595,6 +707,14 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
     name = "accounts_payable_turnover_rate"
     category = "quality"
     description = "应付账款周转率 = TTM(营业成本) / AvgQ(应付账款+应付票据+预付款项, 4, 0)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(营业成本) / 过去4季度平均(应付账款+应付票据+预付款项)\n"
+        "经济含义：衡量企业支付供应商款项的速度和议价能力\n"
+        "符号处理/解读：值越低说明企业付款越慢，占用供应商资金越久；值越高说明付款越快\n"
+        "缺失处理：应付/预付相关字段全部缺失时返回空 float Series\n"
+        "使用场景/局限：需结合行业信用期和供应链管理策略分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -647,6 +767,14 @@ class AdjustedProfitToTotalProfitFactor(FactorBase):
     name = "adjusted_profit_to_total_profit"
     category = "quality"
     description = "扣除非经常损益后的净利润 / 利润总额"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：adjusted_net_profit / total_profit\n"
+        "经济含义：衡量企业核心经营利润在总利润中的占比，反映利润的持续性和质量\n"
+        "符号处理/解读：值越接近1说明利润越依赖主营业务，盈利质量越高；值越低说明非经常性损益占比大\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估企业盈利的可持续性，避免一次性损益的干扰\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -671,6 +799,14 @@ class AdminExpenseRateFactor(FactorBase):
     name = "admin_expense_rate"
     category = "quality"
     description = "管理费用与营业总收入之比 = 管理费用(TTM) / 营业总收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM(管理费用) / TTM(营业总收入)\n"
+        "经济含义：衡量企业管理效率，反映每单位收入所需的管理费用支出\n"
+        "符号处理/解读：值越低说明管理效率越高，费用控制能力越强\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于同行业对比分析，不同行业管理费用率差异较大\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -706,6 +842,14 @@ class CashRateOfSalesFactor(FactorBase):
     name = "cash_rate_of_sales"
     category = "quality"
     description = "经营活动产生的现金流量净额与营业收入之比 = 经营活动现金流量净额(TTM) / 营业收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和利润表 (table='income') 季度数据\n"
+        "构造/计算方法：TTM(经营活动现金流量净额) / TTM(营业收入)\n"
+        "经济含义：衡量企业销售收入的现金实现程度，反映收入质量\n"
+        "符号处理/解读：值越高说明收入现金回收越好，盈利质量越高；负值说明经营现金流为负\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于分析盈利质量和现金流健康状况\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
@@ -744,6 +888,14 @@ class CashToCurrentLiabilityFactor(FactorBase):
     name = "cash_to_current_liability"
     category = "quality"
     description = "现金比率 = 期末现金及现金等价物余额 / 流动负债合计的12个月均值"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：现金及现金等价物 / AvgQ(流动负债合计, 4)\n"
+        "经济含义：衡量企业用现金及现金等价物偿还短期债务的能力，是最保守的短期偿债能力指标\n"
+        "符号处理/解读：值越高说明企业短期偿债能力越强，但过高可能说明资金利用效率不足\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于评估企业短期流动性风险\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -776,6 +928,14 @@ class CFOToEVFactor(FactorBase):
     name = "cfo_to_ev"
     category = "quality"
     description = "经营活动产生的现金流量净额与企业价值之比TTM = 经营活动现金流量净额TTM / 企业价值"
+    detail = (
+        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow')、资产负债表 (table='balance') 季度数据及估值数据 (get_valuation)\n"
+        "构造/计算方法：TTM(经营活动现金流量净额) / (市值 + 总负债 - 货币资金)\n"
+        "经济含义：衡量企业经营现金流相对于企业整体价值的回报率，类似现金流版的EV/EBITDA\n"
+        "符号处理/解读：值越高说明每单位企业价值产生的经营现金流越多，投资价值越高\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于上市公司估值分析，可与市盈率等指标结合使用\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
@@ -822,6 +982,14 @@ class CurrentAssetTurnoverRateFactor(FactorBase):
     name = "current_asset_turnover_rate"
     category = "quality"
     description = "流动资产周转率TTM = 过去12个月营业收入 / 过去12个月平均流动资产"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(营业收入) / AvgQ(流动资产, 4)\n"
+        "经济含义：衡量企业流动资产的使用效率，反映每单位流动资产创造的收入\n"
+        "符号处理/解读：值越高说明流动资产周转越快，运营效率越高\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于同行业对比分析，不同行业流动资产结构差异大\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -857,6 +1025,14 @@ class CurrentRatioFactor(FactorBase):
     name = "current_ratio"
     category = "quality"
     description = "流动比率 = 流动资产 / 流动负债"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：流动资产 / 流动负债\n"
+        "经济含义：衡量企业用流动资产偿还短期债务的能力，是最常用的短期偿债能力指标\n"
+        "符号处理/解读：通常认为大于2较安全，大于1可覆盖短期债务；低于1可能面临流动性风险\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于评估企业短期偿债能力，但存货变现能力可能影响实际偿付能力\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -889,6 +1065,14 @@ class DebtToAssetRatioQualityFactor(FactorBase):
     name = "debt_to_asset_ratio"
     category = "quality"
     description = "债务总资产比 = 负债合计 / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：总负债 / 总资产\n"
+        "经济含义：衡量企业总资产中由债务融资的比例，是核心财务杠杆指标\n"
+        "符号处理/解读：值越高说明财务杠杆越大，偿债风险越高；值越低说明财务结构越稳健\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：广泛应用于企业财务风险分析，不同行业合理负债水平不同\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -911,6 +1095,14 @@ class DebtToEquityRatioFactor(FactorBase):
     name = "debt_to_equity_ratio"
     category = "quality"
     description = "产权比率 = 总负债 / 总权益"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：总负债 / 总权益\n"
+        "经济含义：衡量企业财务杠杆水平，反映债权人和股东权益的比例关系\n"
+        "符号处理/解读：值越高说明财务杠杆越大，债权人风险越高；值越低说明财务结构越保守\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估企业长期偿债能力和资本结构合理性\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -939,6 +1131,14 @@ class DebtToTangibleEquityRatioFactor(FactorBase):
     name = "debt_to_tangible_equity_ratio"
     category = "quality"
     description = "有形净值债务率 = 负债合计 / 有形净值"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：总负债 / (总权益 - 无形资产 - 商誉)\n"
+        "经济含义：衡量排除无形资产和商誉后的核心有形资产对债务的保障程度\n"
+        "符号处理/解读：值越高说明有形资产对债务保障越弱，财务风险越大；值越低说明偿债能力越强\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于轻资产或商誉较大的企业，比产权比率更保守\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -969,6 +1169,14 @@ class EquityToAssetRatioFactor(FactorBase):
     name = "equity_ratio"
     category = "quality"
     description = "权益资产比 = 所有者权益 / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：所有者权益 / 总资产\n"
+        "经济含义：衡量企业资产中由股东投入的比例，反映财务稳健程度\n"
+        "符号处理/解读：值越高说明财务杠杆越低，偿债能力越强；值越低说明负债比例越高\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：与资产负债率互补，两者之和为1\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -997,6 +1205,14 @@ class EquityToFixedAssetRatioFactor(FactorBase):
     name = "equity_to_fixed_asset_ratio"
     category = "quality"
     description = "股东权益与固定资产比率 = 股东权益 / (固定资产+工程物资+在建工程)"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：股东权益 / (固定资产 + 工程物资 + 在建工程)\n"
+        "经济含义：衡量股东权益对固定资产等长期资产的覆盖程度\n"
+        "符号处理/解读：值大于1说明股东权益足以覆盖固定资产，无需依赖负债购置长期资产\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于重资产企业的财务稳健性分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1022,6 +1238,14 @@ class EquityTurnoverRateFactor(FactorBase):
     name = "equity_turnover_rate"
     category = "quality"
     description = "股东权益周转率 = 营业收入(ttm) / 股东权益"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(营业收入) / 股东权益\n"
+        "经济含义：衡量股东权益的使用效率，反映每单位股东权益创造的收入\n"
+        "符号处理/解读：值越高说明股东权益运用效率越高，但过高可能意味着过度经营\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于同行业对比，结合ROE使用效果更佳\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1061,6 +1285,14 @@ class FinancialExpenseRateFactor(FactorBase):
     name = "financial_expense_rate"
     category = "quality"
     description = "财务费用与营业总收入之比 = 财务费用(TTM) / 营业总收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM(财务费用) / TTM(营业总收入)\n"
+        "经济含义：衡量企业融资成本占收入的比例，反映债务融资负担\n"
+        "符号处理/解读：值越高说明财务负担越重，利息支出占收入比例越大；负值说明利息收入大于利息支出\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于评估企业融资成本和债务压力\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1096,6 +1328,14 @@ class FinancialLiabilityFactor(FactorBase):
     name = "financial_liability_ratio"
     category = "quality"
     description = "财务负债率 = (总负债 - 应付账款) / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：(总负债 - 应付账款) / 总资产\n"
+        "经济含义：排除经营性负债后的融资性负债占比，衡量真正的融资杠杆\n"
+        "符号处理/解读：值越高说明融资性负债越多，财务风险越大\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：比简单资产负债率更准确反映融资风险\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1129,6 +1369,14 @@ class FixedAssetRatioFactor(FactorBase):
     name = "fixed_asset_ratio"
     category = "quality"
     description = "固定资产比率 = (固定资产 + 工程物资 + 在建工程) / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：(固定资产 + 工程物资 + 在建工程) / 总资产\n"
+        "经济含义：衡量企业资产中固定资产及长期工程资产的比重，反映资产结构的重资产程度\n"
+        "符号处理/解读：值越高说明资产越重，折旧压力越大，流动性越差\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于分析企业资产结构的重资产/轻资产特征\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1154,6 +1402,14 @@ class FixedAssetsTurnoverRateFactor(FactorBase):
     name = "fixed_assets_turnover_rate"
     category = "quality"
     description = "固定资产周转率 = 过去12个月营业收入 / 过去12个月平均(固定资产+工程物资+在建工程)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(营业收入) / AvgQ(固定资产+工程物资+在建工程, 4)\n"
+        "经济含义：衡量企业固定资产的使用效率，反映每单位固定资产创造的收入\n"
+        "符号处理/解读：值越高说明固定资产利用效率越高，投资效益越好\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于重资产行业的企业效率对比\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1194,6 +1450,14 @@ class GoodsServiceCashToOperatingRevenueTTMFactor(FactorBase):
     name = "goods_service_cash_to_operating_revenue_ttm"
     category = "quality"
     description = "销售商品提供劳务收到的现金与营业收入之比"
+    detail = (
+        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和利润表 (table='income') 季度数据\n"
+        "构造/计算方法：TTM(销售商品提供劳务收到的现金) / TTM(营业收入)\n"
+        "经济含义：衡量企业销售收入的现金回收程度，反映收入质量\n"
+        "符号处理/解读：值越接近1说明收入现金实现程度越高；明显小于1说明存在大量赊销\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估盈利质量，结合应收账款周转率分析效果更佳\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
@@ -1232,6 +1496,14 @@ class GrossIncomeRatioTTMQualityFactor(FactorBase):
     name = "gross_income_ratio_ttm"
     category = "quality"
     description = "销售毛利率TTM = (营业收入(TTM) - 营业成本(TTM)) / 营业收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：(TTM营业收入 - TTM营业成本) / TTM营业收入\n"
+        "经济含义：衡量企业核心业务的盈利空间，反映产品定价能力和成本控制水平\n"
+        "符号处理/解读：值越高说明产品或服务的附加值越高，盈利能力越强\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：广泛用于同行业盈利能力对比和定价能力分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1265,6 +1537,14 @@ class IntangibleAssetRatioFactor(FactorBase):
     name = "intangible_asset_ratio"
     category = "quality"
     description = "无形资产比率 = (无形资产 + 研发支出 + 商誉) / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表 (table='balance') 和利润表 (table='income') 季度数据\n"
+        "构造/计算方法：(无形资产 + 研发支出 + 商誉) / 总资产\n"
+        "经济含义：衡量企业资产中无形资产的比重，反映企业的轻资产程度和知识资本密集度\n"
+        "符号处理/解读：值越高说明资产结构中无形资产占比越大，资产重置价值可能被高估\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于科技、医药等知识密集型企业分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1295,6 +1575,14 @@ class InventoryTurnoverDaysFactor(FactorBase):
     name = "inventory_turnover_days"
     category = "quality"
     description = "存货周转天数 = 360 / 存货周转率"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 inventory_turnover_rate 因子\n"
+        "构造/计算方法：360 / inventory_turnover_rate\n"
+        "经济含义：反映企业从购入存货到销售的平均天数，衡量存货管理效率\n"
+        "符号处理/解读：天数越短说明存货变现越快，管理效率越高；天数越长说明存货积压\n"
+        "缺失处理：上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：适用于同行业对比分析，不同行业存货周转特性差异大\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         turnover_rate = FactorRegistry.get("inventory_turnover_rate")
@@ -1312,6 +1600,14 @@ class InventoryTurnoverRateFactor(FactorBase):
     name = "inventory_turnover_rate"
     category = "quality"
     description = "存货周转率 = 营业成本(TTM) / 存货"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(营业成本) / 存货\n"
+        "经济含义：衡量企业存货的周转速度，反映存货管理效率\n"
+        "符号处理/解读：值越高说明存货周转越快，资金占用越少；值越低说明存货积压可能越大\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于同行业对比和存货管理效率分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1347,6 +1643,14 @@ class InvestIncomeAssociatesToTotalProfitFactor(FactorBase):
     name = "invest_income_associates_to_total_profit"
     category = "quality"
     description = "对联营和合营公司投资收益 / 利润总额"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：invest_income_associates / total_profit\n"
+        "经济含义：衡量对联营/合营企业的投资收益在利润总额中的占比\n"
+        "符号处理/解读：值越高说明利润对联营/合营投资收益的依赖越大，盈利可持续性可能较差\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估盈利质量，投资收益占比过高可能降低利润稳定性\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1371,6 +1675,14 @@ class LeverageQualityFactor(FactorBase):
     name = "leverage_quality"
     category = "quality"
     description = "杠杆率 = 总资产 / 净资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：总资产 / 净资产\n"
+        "经济含义：衡量企业的财务杠杆倍数，反映资产对净资产的放大倍数\n"
+        "符号处理/解读：值越高说明财务杠杆越大，财务风险越高；值越低说明财务结构越稳健\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：广泛用于评估企业财务风险和资本结构\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1396,6 +1708,14 @@ class LiquidityFactor(FactorBase):
     name = "liquidity"
     category = "quality"
     description = "流动性 (同流动比率)"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 current_ratio 因子\n"
+        "构造/计算方法：直接调用 current_ratio 因子的 compute 方法\n"
+        "经济含义：与流动比率相同，衡量企业短期偿债能力\n"
+        "符号处理/解读：同流动比率，通常大于2较安全，大于1可覆盖短期债务\n"
+        "缺失处理：上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：与 current_ratio 为同一指标的别名\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         factor = FactorRegistry.get("current_ratio")
@@ -1411,6 +1731,14 @@ class LongDebtToAssetRatioFactor(FactorBase):
     name = "long_debt_to_asset_ratio"
     category = "quality"
     description = "长期借款与资产总计之比 = 长期借款 / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：长期借款 / 总资产\n"
+        "经济含义：衡量企业资产中有多少来自长期借款融资\n"
+        "符号处理/解读：值越高说明长期借款依赖越大，长期偿债压力越大\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于分析企业长期融资结构和偿债风险\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1433,6 +1761,14 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
     name = "long_debt_to_working_capital_ratio"
     category = "quality"
     description = "长期负债与营运资金比率 = 非流动负债合计 / (流动资产合计 - 流动负债合计)"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：非流动负债 / (流动资产 - 流动负债)\n"
+        "经济含义：衡量长期负债与营运资金的比例关系，反映长期偿债能力\n"
+        "符号处理/解读：值越低说明营运资金对长期负债的覆盖越充分，偿债能力越强\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于评估企业长期偿债风险\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1464,6 +1800,14 @@ class LongTermDebtRatioFactor(FactorBase):
     name = "long_term_debt_ratio"
     category = "quality"
     description = "长期负债率 = 长期负债 / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：长期负债 / 总资产；若长期借款字段缺失，使用(总负债 - 流动负债)估算\n"
+        "经济含义：衡量企业资产中长期负债融资的比例\n"
+        "符号处理/解读：值越高说明长期融资依赖越大，长期偿债压力越大\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估企业长期资本结构和债务期限结构\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1502,6 +1846,14 @@ class LongTermDebtToAssetRatioQualityFactor(FactorBase):
     name = "long_term_debt_to_asset_ratio"
     category = "quality"
     description = "长期负债与资产总计之比 = 非流动负债合计 / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：非流动负债合计 / 总资产\n"
+        "经济含义：衡量总资产中由非流动负债(长期债务)融资的比例\n"
+        "符号处理/解读：值越高说明长期债务占比越大，长期财务风险越高\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于评估企业长期偿债能力和资本结构\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1524,6 +1876,14 @@ class MarginStabilityFactor(FactorBase):
     name = "margin_stability"
     category = "quality"
     description = "盈利能力稳定性 = mean(GM) / std(GM); GM为过去8年毛利率ttm"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：毛利率TTM的32期滚动均值 / 32期滚动标准差\n"
+        "经济含义：衡量企业毛利率的稳定程度，比值越高说明盈利能力越稳定\n"
+        "符号处理/解读：值越高说明毛利率波动越小，盈利质量越稳定；值越低说明盈利波动越大\n"
+        "缺失处理：数据不足8个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估企业盈利的长期稳定性，适合周期性行业分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1561,6 +1921,14 @@ class MaximumMarginFactor(FactorBase):
     name = "maximum_margin"
     category = "quality"
     description = "最大盈利水平 = max(margin_stability, DEGM_8y)"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 margin_stability 和 DEGM_8y 因子\n"
+        "构造/计算方法：取 margin_stability 与 DEGM_8y 两者中的较大值\n"
+        "经济含义：从盈利稳定性和毛利率增长两个维度取最优值，综合衡量盈利水平\n"
+        "符号处理/解读：值越高说明企业在盈利稳定性或毛利率增长方面表现越优\n"
+        "缺失处理：任一上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：用于综合评估企业长期盈利表现\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         ms_factor = FactorRegistry.get("margin_stability")
@@ -1589,6 +1957,14 @@ class MLEVFactor(FactorBase):
     name = "mlev"
     category = "quality"
     description = "市场杠杆 = (总负债 + 市值) / 市值"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表 (table='balance') 季度数据和估值数据 (get_valuation)\n"
+        "构造/计算方法：(总负债 + 市值) / 市值\n"
+        "经济含义：衡量企业市场价值视角的总杠杆水平，1 + 负债/市值\n"
+        "符号处理/解读：值越高说明相对于市值负债越重，财务风险越大\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于上市公司杠杆分析，市值波动会直接影响指标值\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1659,6 +2035,14 @@ class NetNonOperatingIncomeToTotalProfitFactor(FactorBase):
     name = "net_non_operating_income_to_total_profit"
     category = "quality"
     description = "营业外收支利润净额 / 利润总额"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：(非经常性收入 - 非经常性支出) / 利润总额\n"
+        "经济含义：衡量非经常性损益在利润总额中的占比\n"
+        "符号处理/解读：值越高说明利润中非经常性部分占比越大，盈利质量可能越低\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估盈利的可持续性和质量\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1685,6 +2069,14 @@ class NetOperateCashFlowToAssetFactor(FactorBase):
     name = "net_operate_cash_flow_to_asset"
     category = "quality"
     description = "总资产现金回收率 = 经营活动产生的现金流量净额(ttm) / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(经营活动现金流量净额) / 总资产\n"
+        "经济含义：衡量企业总资产创造经营现金的能力，是现金流维度的资产回报率\n"
+        "符号处理/解读：值越高说明资产产生现金的能力越强，盈利质量越好\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：与ROA结合使用可判断盈利的现金实现程度\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
@@ -1719,6 +2111,14 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
     name = "net_operate_cash_flow_to_net_debt"
     category = "quality"
     description = "经营活动产生现金流量净额 / 净债务"
+    detail = (
+        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：经营活动现金流量净额 / (总负债 - 货币资金)\n"
+        "经济含义：衡量企业经营现金流覆盖净债务的能力\n"
+        "符号处理/解读：值越高说明经营现金流对净债务的覆盖能力越强，偿债能力越好\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估企业用经营现金流偿还债务的能力\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
@@ -1755,6 +2155,14 @@ class NetOperateCashFlowToOperateIncomeFactor(FactorBase):
     name = "net_operate_cash_flow_to_operate_income"
     category = "quality"
     description = "经营活动产生的现金流量净额与经营活动净收益之比"
+    detail = (
+        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和利润表 (table='income') 季度数据\n"
+        "构造/计算方法：经营活动现金流量净额 / 经营活动净收益\n"
+        "经济含义：衡量经营活动净收益的现金实现程度，反映核心业务盈利质量\n"
+        "符号处理/解读：大于1说明收益现金实现充分，盈利质量高；小于1说明收益未完全变现\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估核心业务的盈利质量\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
@@ -1788,6 +2196,14 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
     name = "net_operate_cash_flow_to_total_current_liability"
     category = "quality"
     description = "现金流动负债比 = 经营活动产生的现金流量净额(TTM) / 流动负债合计"
+    detail = (
+        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(经营活动现金流量净额) / 流动负债合计\n"
+        "经济含义：衡量企业用经营现金流偿还短期债务的能力\n"
+        "符号处理/解读：值越高说明短期偿债能力越强，流动性风险越低\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估企业短期偿债能力和流动性风险\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
@@ -1822,6 +2238,14 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
     name = "net_operate_cash_flow_to_total_liability"
     category = "quality"
     description = "经营活动产生的现金流量净额 / 负债合计"
+    detail = (
+        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：经营活动现金流量净额 / 总负债\n"
+        "经济含义：衡量企业经营现金流偿还全部债务的能力\n"
+        "符号处理/解读：值越高说明偿债能力越强，经营现金流对债务覆盖越好\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于综合评估企业的偿债能力和现金流健康状况\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
@@ -1855,6 +2279,14 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
     name = "net_operating_cash_flow_coverage"
     category = "quality"
     description = "净利润现金含量 = 经营活动产生的现金流量净额 / 归属于母公司所有者的净利润"
+    detail = (
+        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和利润表 (table='income') 季度数据\n"
+        "构造/计算方法：经营活动现金流量净额 / 归母净利润\n"
+        "经济含义：衡量净利润的现金保障程度，反映盈利的现金实现水平\n"
+        "符号处理/解读：大于1说明净利润有充足的现金支撑，盈利质量高；小于1说明现金回收不足\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：是盈利质量分析的核心指标之一\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
@@ -1888,6 +2320,14 @@ class NetProfitRatioQualityFactor(FactorBase):
     name = "net_profit_ratio"
     category = "quality"
     description = "销售净利率 = 净利润(TTM) / 营业收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM(净利润) / TTM(营业收入)\n"
+        "经济含义：衡量企业每单位收入最终转化为净利润的能力，反映综合盈利水平\n"
+        "符号处理/解读：值越高说明盈利能力越强，但需考虑行业特征\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：是核心盈利指标，广泛用于同行业对比分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1923,6 +2363,14 @@ class NonCurrentAssetRatioFactor(FactorBase):
     name = "non_current_asset_ratio"
     category = "quality"
     description = "非流动资产比率 = 非流动资产合计 / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：非流动资产合计 / 总资产\n"
+        "经济含义：衡量企业资产中长期资产的比重，反映资产的流动性结构\n"
+        "符号处理/解读：值越高说明资产流动性越差，资产变现能力越弱\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于分析企业资产结构和流动性特征\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -1945,6 +2393,14 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
     name = "operating_cost_to_operating_revenue_ratio"
     category = "quality"
     description = "销售成本率 = 营业成本(TTM) / 营业收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM(营业成本) / TTM(营业收入)\n"
+        "经济含义：衡量企业每单位收入中成本所占比例，是毛利率的互补指标\n"
+        "符号处理/解读：值越低说明成本控制越好，盈利空间越大；毛利率 = 1 - 销售成本率\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：与毛利率配合使用分析成本控制水平\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -1980,6 +2436,14 @@ class OperatingProfitGrowthRateFactor(FactorBase):
     name = "operating_profit_growth_rate"
     category = "quality"
     description = "营业利润增长率 = (今年营业利润(TTM) / 去年营业利润(TTM)) - 1"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM(营业利润) / 4季度前TTM(营业利润) - 1\n"
+        "经济含义：衡量企业核心经营利润的同比变化趋势\n"
+        "符号处理/解读：正值说明营业利润同比增长，经营状况改善；负值说明同比下滑\n"
+        "缺失处理：数据不足8个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于分析企业核心业务的增长趋势\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2007,6 +2471,14 @@ class OperatingProfitRatioFactor(FactorBase):
     name = "operating_profit_ratio"
     category = "quality"
     description = "营业利润率 = 营业利润(TTM) / 营业收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM(营业利润) / TTM(营业收入)\n"
+        "经济含义：衡量企业核心经营活动的盈利能力，排除非经常性损益和财务费用的影响\n"
+        "符号处理/解读：值越高说明核心业务盈利能力越强，经营效率越高\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于同行业核心盈利能力的对比分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2042,6 +2514,14 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
     name = "operating_profit_to_operating_revenue"
     category = "quality"
     description = "营业利润与营业总收入之比 = 营业利润(TTM) / 营业总收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM(营业利润) / TTM(营业总收入)\n"
+        "经济含义：衡量核心经营活动利润占收入的比例，反映主业盈利能力\n"
+        "符号处理/解读：值越高说明主业盈利能力越强，经营效率越高\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于分析企业核心业务的盈利质量\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2077,6 +2557,14 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
     name = "operating_profit_to_total_profit"
     category = "quality"
     description = "经营活动净收益 / 利润总额"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：经营活动净收益 / 利润总额\n"
+        "经济含义：衡量利润总额中经营活动净收益的占比\n"
+        "符号处理/解读：值越高说明利润越依赖经营活动，盈利质量越高\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于评估盈利质量，判断利润的可持续性\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2101,6 +2589,14 @@ class OperatingTaxToOperatingRevenueRatioTTMFactor(FactorBase):
     name = "operating_tax_to_operating_revenue_ratio_ttm"
     category = "quality"
     description = "销售税金率 = 营业税金及附加(TTM) / 营业收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM(营业税金及附加) / TTM(营业收入)\n"
+        "经济含义：衡量企业每单位收入所承担的税费负担\n"
+        "符号处理/解读：值越高说明税负越重，不同行业和地区差异较大\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于分析企业税负水平及其变动趋势\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2136,6 +2632,14 @@ class ProfitMarginTTMFactor(FactorBase):
     name = "profit_margin_ttm"
     category = "quality"
     description = "销售利润率TTM = 营业利润 / 营业收入"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：营业利润 / 营业收入（无需TTM累加，直接使用当期值）\n"
+        "经济含义：衡量企业当期经营活动的利润率\n"
+        "符号处理/解读：值越高说明当期经营效率越高，盈利能力越强\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于短期盈利能力的对比分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2174,6 +2678,14 @@ class QuickRatioFactor(FactorBase):
     name = "quick_ratio"
     category = "quality"
     description = "速动比率 = (流动资产 - 存货) / 流动负债"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：(流动资产 - 存货) / 流动负债\n"
+        "经济含义：衡量企业用快速可变现资产偿还短期债务的能力，比流动比率更保守\n"
+        "符号处理/解读：通常认为大于1较安全，说明即使存货无法变现也有足够速动资产偿债\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于评估企业短期偿债能力，排除了存货变现不确定性\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -2257,6 +2769,14 @@ class ROATTMQualityFactor(FactorBase):
     name = "roa_ttm_eop"
     category = "quality"
     description = "资产回报率TTM(EOP) = 净利润(TTM) / 期末总资产 (区别于 financials.py roa_ttm 使用平均资产)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(净利润) / 期末总资产\n"
+        "经济含义：衡量企业利用全部资产创造净利润的效率，使用期末资产而非平均资产\n"
+        "符号处理/解读：值越高说明资产利用效率越好，盈利能力越强\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：与使用平均资产的roa_ttm互为补充，对资产变动较大的企业更为敏感\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2291,6 +2811,14 @@ class ROATTM8YFactor(FactorBase):
     name = "roa_ttm_8y"
     category = "quality"
     description = "长期资产回报率TTM = 8年(1+roa_ttm)的乘积 ^ (1/8) - 1，至少要有近4年数据"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 roa_ttm 因子\n"
+        "构造/计算方法：对过去8年(32个季度)的(1+roa_ttm)滚动累乘后开8次方再减1，min_periods=16\n"
+        "经济含义：衡量ROA在长达8年周期内的年化复合增长率，反映长期资产回报水平\n"
+        "符号处理/解读：正值表示长期资产回报呈上升趋势；负值表示长期趋势向下\n"
+        "缺失处理：数据不足16个季度时返回空 float Series\n"
+        "使用场景/局限：适用于长期投资分析，对短期波动不敏感\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         roa_factor = FactorRegistry.get("roa_ttm")
@@ -2321,6 +2849,14 @@ class ROETTMQualityFactor(FactorBase):
     name = "roe_ttm"
     category = "quality"
     description = "权益回报率TTM = 净利润(TTM) / 平均股东权益"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(净利润) / ((期初股东权益 + 期末股东权益) / 2)\n"
+        "经济含义：衡量企业为股东创造净利润的能力，是核心盈利指标\n"
+        "符号处理/解读：值越高说明股东资本回报率越高，企业盈利能力越强\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：是衡量企业盈利能力的核心指标，广泛应用于杜邦分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2356,6 +2892,14 @@ class ROETTM8YFactor(FactorBase):
     name = "roe_ttm_8y"
     category = "quality"
     description = "长期权益回报率TTM = 8年(1+roe_ttm)的累乘 ^ (1/8) - 1，至少要有近4年数据"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 roe_ttm 因子\n"
+        "构造/计算方法：对过去8年(32个季度)的(1+roe_ttm)滚动累乘后开8次方再减1，min_periods=16\n"
+        "经济含义：衡量ROE在长达8年周期内的年化复合增长率，反映长期股东回报水平\n"
+        "符号处理/解读：正值表示长期ROE呈上升趋势；负值表示长期趋势向下\n"
+        "缺失处理：数据不足16个季度时返回空 float Series\n"
+        "使用场景/局限：适用于长期投资分析，对短期波动不敏感\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         roe_factor = FactorRegistry.get("roe_ttm")
@@ -2386,6 +2930,14 @@ class ROICTTMQualityFactor(FactorBase):
     name = "quality_roic_ttm"
     category = "quality"
     description = "投资资本回报率TTM = 归母股东净利润(TTM) / 前4季度投资资本均值"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(归母净利润) / AvgQ(投资资本, 4)；投资资本 = 权益 + 总负债 - 无息流动负债 - 无息非流动负债\n"
+        "经济含义：衡量企业投入资本(包括股权和债权)的回报率，排除无息负债的影响\n"
+        "符号处理/解读：值越高说明资本运用效率越高，投资价值越大\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：是衡量企业真实盈利能力的重要指标，比ROE更全面\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2440,6 +2992,14 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
     name = "sale_expense_to_operating_revenue"
     category = "quality"
     description = "营业费用与营业总收入之比 = 销售费用(TTM) / 营业总收入(TTM)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：TTM(销售费用) / TTM(营业总收入)\n"
+        "经济含义：衡量企业为获取收入所需投入的销售费用比例\n"
+        "符号处理/解读：值越高说明销售成本越高，产品或服务的市场推广成本越大\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：适用于分析企业的营销效率和销售策略\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2514,6 +3074,14 @@ class TotalAssetTurnoverRateFactor(FactorBase):
     name = "total_asset_turnover_rate"
     category = "quality"
     description = "总资产周转率 = 营业收入(ttm) / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：TTM(营业收入) / 总资产\n"
+        "经济含义：衡量企业总资产的周转速度和运用效率，反映每单位资产创造的收入\n"
+        "符号处理/解读：值越高说明资产利用效率越高，运营能力越强\n"
+        "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：是杜邦分析的核心分解指标之一\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2548,6 +3116,14 @@ class TotalProfitToCostRatioFactor(FactorBase):
     name = "total_profit_to_cost_ratio"
     category = "quality"
     description = "成本费用利润率 = 利润总额 / (营业成本+财务费用+销售费用+管理费用)"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：利润总额 / (营业成本 + 财务费用 + 销售费用 + 管理费用)\n"
+        "经济含义：衡量企业每单位成本费用所创造的利润水平\n"
+        "符号处理/解读：值越高说明成本费用控制越好，盈利能力越强\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于综合评估企业的成本费用控制能力\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")

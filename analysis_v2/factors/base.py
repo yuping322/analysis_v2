@@ -69,6 +69,8 @@ class FactorBase(ABC):
     name: str = ""
     category: str = ""
     description: str = ""
+    # 详细说明：经济含义、数据口径、符号约定、缺失与局限等（用于展示/文档化；description 保持简短不变）
+    detail: str = ""
     aliases: Optional[List[str]] = None
 
     # 统一错误处理策略: "strict" 严格模式, "tolerant" 容错模式(默认)
@@ -288,12 +290,14 @@ class ExpressionFactor(FactorBase):
         description: str = "",
         category: str = "expression",
         dependencies: Optional[List[str]] = None,
+        detail: str = "",
     ):
         self.name = name
         self.expression = expression
         self.description = description
         self.category = category
         self.dependencies = dependencies or []
+        self.detail = detail
         self._compiled_code: Optional[str] = None
 
     def compute(
@@ -606,6 +610,7 @@ class FactorRegistry:
                 output_names=kwargs.pop("output_names", None),
                 category=kwargs.pop("category", "technical"),
                 description=kwargs.pop("description", ""),
+                detail=kwargs.pop("detail", ""),
                 default_count=kwargs.pop("default_count", DEFAULT_COUNT),
             )
         else:
@@ -634,6 +639,7 @@ class FactorRegistry:
         description: str = "",
         category: str = "expression",
         aliases: Optional[List[str]] = None,
+        detail: str = "",
     ) -> "ExpressionFactor":
         """
         注册表达式因子
@@ -642,6 +648,7 @@ class FactorRegistry:
             name: 因子名称
             expression: 表达式字符串，如 "close / close.shift(20) - 1"
             description: 因子描述
+            detail: 与 description 并列的详细说明（可选）
             category: 因子类别，默认 "expression"
             aliases: 别名列表
 
@@ -677,6 +684,7 @@ class FactorRegistry:
             expression=expression,
             description=description,
             category=category,
+            detail=detail,
         )
 
         with cls._lock:

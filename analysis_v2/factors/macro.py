@@ -18,6 +18,14 @@ class ShiborBetaFactor(FactorBase):
     name = "shibor_beta"
     category = "macro"
     description = "股票收益率对 Shibor 隔夜利率变化的 60 日回归系数"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close），get_macro_indicator（shibor隔夜利率）\n"
+        "构造/计算方法：个股日收益率与Shibor隔夜利率变化量的60日滚动协方差/方差（回归斜率）\n"
+        "经济含义：度量个股对货币市场利率变化的敏感程度，反映利率风险敞口\n"
+        "符号处理/解读：负值表示利率上升时股价下跌（大多数股票），正值表示利率上升时股价反而上涨\n"
+        "缺失处理：数据不足60日或Shibor数据缺失时返回空Series\n"
+        "使用场景/局限：用于宏观风险暴露分析，了解持仓组合的利率敏感性；Shibor隔夜利率变动较小可能导致beta不稳定"
+    )
 
     def compute(
         self,

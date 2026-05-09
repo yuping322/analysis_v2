@@ -1,8 +1,16 @@
 """
-新闻情感因子 - 基于新闻文本分析的选股因子
+新闻情感因子模块 - 基于新闻文本分析的选股因子
+
+包含以下因子：
+    - news_sentiment_score: 新闻情感得分（实体链接+情感分析，20日滚动z-score标准化）
+    - news_sentiment_raw: 新闻情感原始得分（未经标准化）
 
 通过实体链接 + 情感评分 pipeline 计算每日新闻情感得分，
 作为因子输入选股模型。
+
+用法：
+    from analysis_v2.factors import compute_factor
+    score = compute_factor("news_sentiment_score", "000001.XSHE")
 """
 from __future__ import annotations
 
@@ -21,6 +29,14 @@ class NewsSentimentFactor(FactorBase):
     name = "news_sentiment_score"
     category = "sentiment"
     description = "新闻情感得分（实体链接+情感分析）"
+    detail = (
+        "数据来源：wallstreetcn-quick 快讯新闻，实体链接匹配股票名称→代码\n"
+        "构造/计算方法：新闻标题→实体链接→情感评分→日频聚合均值→20日滚动z-score标准化(min_periods=5)\n"
+        "经济含义：新闻情感的标准分，反映市场舆论对个股的短期情绪偏离\n"
+        "符号处理/解读：正值=近期新闻偏正面，负值=偏负面；绝对值>2为显著情绪偏离\n"
+        "缺失处理：无新闻数据或实体链接失败时返回空 Series；z-score最小窗口5日，不满足填充0\n"
+        "使用场景/局限：依赖新闻源覆盖范围，可能遗漏重要新闻；情感模型准确度影响因子质量"
+    )
 
     def compute(
         self,
@@ -92,6 +108,14 @@ class NewsSentimentRawFactor(FactorBase):
     name = "news_sentiment_raw"
     category = "sentiment"
     description = "新闻情感原始得分（未经标准化）"
+    detail = (
+        "数据来源：wallstreetcn-quick 快讯新闻，实体链接匹配股票名称→代码\n"
+        "构造/计算方法：新闻标题→实体链接→情感评分→日频聚合均值(未经标准化)\n"
+        "经济含义：每日新闻情感原始得分，反映当日舆论基调\n"
+        "符号处理/解读：正值=当日新闻偏向正面，负值=偏向负面；取值范围依赖情感模型\n"
+        "缺失处理：无新闻数据或实体链接失败时返回空 Series\n"
+        "使用场景/局限：原始分跨股票不可直接比较(情感评分分布因股而异)；适合与标准化版本结合分析"
+    )
 
     def compute(
         self,

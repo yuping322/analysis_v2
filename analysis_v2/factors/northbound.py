@@ -1,8 +1,18 @@
 """
 北向资金因子模块
 
-注意: akshare 北向资金数据(stock_hsgt_individual_em)自2024-08-16起停更，
+包含以下因子：
+    - north_net_inflow: 北向资金净流入（持仓量日差分）
+    - north_flow_ratio: 北向资金流向比率（估计净买入/总敞口）
+    - north_momentum: 北向资金动量因子（20日持仓变化率）
+    - north_stock_flow: 个股北向资金流向（持股市值日差分）
+
+注意：akshare 北向资金数据(stock_hsgt_individual_em)自2024-08-16起停更，
 如需最新数据需使用 jk2bt 或其他商业数据源。
+
+用法：
+    from analysis_v2.factors import compute_factor
+    result = compute_factor("north_net_inflow", "000001.XSHE")
 """
 from __future__ import annotations
 
@@ -37,6 +47,14 @@ class NorthNetInflowFactor(FactorBase):
     name = "north_net_inflow"
     category = "northbound"
     description = "北向资金净流入"
+    detail = (
+        "数据来源：akshare 北向资金个股持仓(stock_hsgt_individual_em)，字段 hold_shares\n"
+        "构造/计算方法：持仓量(hold_shares)的一阶差分 diff()\n"
+        "经济含义：反映北向资金对个股的每日净买卖方向与规模\n"
+        "符号处理/解读：正值=净买入，负值=净卖出；单位为股\n"
+        "缺失处理：空数据或缺少 hold_shares 列时返回空 Series；数据过时(2024-08-16后)发出 UserWarning\n"
+        "使用场景/局限：无法区分资金流动与公司行为(送股/拆股)导致的持仓变化；akshare 数据源已停更"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -59,6 +77,14 @@ class NorthFlowRatioFactor(FactorBase):
     name = "north_flow_ratio"
     category = "northbound"
     description = "北向资金流向比率 = (buy - sell) / (buy + sell)"
+    detail = (
+        "数据来源：akshare 北向资金个股持仓 + OHLCV 日线行情(前复权)\n"
+        "构造/计算方法：持仓变化量 × 收盘价 = 估计净买入额；分母 = 持仓市值绝对值 + 净买入绝对值\n"
+        "经济含义：衡量北向资金交易方向的相对强度，消除规模影响\n"
+        "符号处理/解读：取值范围[-1, 1]，正值偏向买入、负值偏向卖出；绝对值越大方向越明确\n"
+        "缺失处理：分母为零时返回 NaN；行情数据缺失时返回空 Series；数据过时发出警告\n"
+        "使用场景/局限：净买入为估计值(非逐笔数据)，精度受限于日频与收盘价近似；需要行情数据对齐持仓日期"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -100,6 +126,14 @@ class NorthMomentumFactor(FactorBase):
     name = "north_momentum"
     category = "northbound"
     description = "北向资金动量因子（20日）"
+    detail = (
+        "数据来源：akshare 北向资金个股持仓(stock_hsgt_individual_em)，字段 hold_shares\n"
+        "构造/计算方法：持仓量的20日变化率 pct_change(periods=20)\n"
+        "经济含义：衡量北向资金持仓趋势的持续性，反映中期资金态度\n"
+        "符号处理/解读：正值=近20日持仓增长，负值=近20日持仓下降；值为百分比变化\n"
+        "缺失处理：空数据或缺少 hold_shares 列时返回空 Series；数据过时发出警告\n"
+        "使用场景/局限：窗口期固定20日，对短期拐点不敏感；同受公司行为影响"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -121,6 +155,14 @@ class NorthStockFlowFactor(FactorBase):
     name = "north_stock_flow"
     category = "northbound"
     description = "个股北向资金流向（持股市值变化）"
+    detail = (
+        "数据来源：akshare 北向资金个股持仓(stock_hsgt_individual_em)，字段 hold_amount\n"
+        "构造/计算方法：持仓市值(hold_amount)的一阶差分 diff()\n"
+        "经济含义：北向资金持股市值每日净变化，综合反映价格变动和持股变动\n"
+        "符号处理/解读：正值=持股市值增加，负值=持股市值减少；单位为元\n"
+        "缺失处理：空数据或缺少 hold_amount 列时返回空 Series；数据过时发出警告\n"
+        "使用场景/局限：持股市值变化同时包含股价涨跌因素，不能单纯反映资金净流向"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

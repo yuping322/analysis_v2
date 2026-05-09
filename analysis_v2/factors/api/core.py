@@ -134,7 +134,7 @@ class FactorAPI:
             factor: 因子名称或别名
 
         Returns:
-            因子元信息，包括 name, category, description, aliases
+            因子元信息，包括 name, category, description, detail, aliases
 
         Raises:
             KeyError: 因子不存在
@@ -147,6 +147,7 @@ class FactorAPI:
             "name": factor_instance.name,
             "category": factor_instance.category,
             "description": factor_instance.description,
+            "detail": getattr(factor_instance, "detail", "") or "",
             "aliases": factor_instance.aliases,
         }
 
@@ -155,7 +156,7 @@ class FactorAPI:
         返回所有因子信息列表
 
         Returns:
-            DataFrame，列：factor, factor_intro, category, category_intro
+            DataFrame，列：factor, factor_intro, factor_detail, category, category_intro
         """
         category_intro_map = {
             "technical": "技术因子",
@@ -169,6 +170,7 @@ class FactorAPI:
             "momentum": "动量因子",
             "volume": "量价因子",
             "advanced": "高级因子",
+            "events": "事件与公司行为因子",
         }
 
         records = []
@@ -179,6 +181,7 @@ class FactorAPI:
             records.append({
                 "factor": factor_name,
                 "factor_intro": factor_instance.description,
+                "factor_detail": getattr(factor_instance, "detail", "") or "",
                 "category": factor_instance.category,
                 "category_intro": category_intro_map.get(factor_instance.category, factor_instance.category),
             })

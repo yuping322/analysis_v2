@@ -206,14 +206,16 @@ _METHOD_PRIORITY = {
 
     "get_analyst_forecast": ["joinquant", "akshare", "eastmoney"],
 
-    # Supplementary AKShare methods
+    "get_dividend_plan": ["akshare"],
     "get_peer_comparison": ["akshare"],
+    "get_management_holdings": ["akshare"],
+    "get_share_structure": ["akshare"],
+    "get_new_high_low_stat": ["akshare"],
+    "get_below_net_asset_stat": ["akshare"],
+    "get_market_anomalies": ["akshare"],
     "get_esg_rating": ["akshare"],
     "get_stock_hot_rank": ["akshare"],
     "get_stock_comment": ["akshare"],
-    "get_new_high_low_stat": ["akshare"],
-    "get_below_net_asset_stat": ["akshare"],
-    "get_dividend_plan": ["akshare"],
     "get_technical_ranking": ["akshare"],
 
     "get_news_data": ["newsnow"],
@@ -940,8 +942,8 @@ class AutoDataSource(AbstractDataSource):
     def get_dragon_tiger_summary(self, symbol, start_date=None, end_date=None):
         return self._try_sources("trading_events", "get_dragon_tiger_summary", symbol, start_date, end_date)
 
-    def get_limit_up_pool(self, date):
-        return self._try_sources("trading_events", "get_limit_up_pool", date)
+    def get_limit_up_pool(self, date, pool_type="today"):
+        return self._try_sources("trading_events", "get_limit_up_pool", date, pool_type)
 
     def get_limit_down_pool(self, date):
         return self._try_sources("trading_events", "get_limit_down_pool", date)
@@ -1069,10 +1071,26 @@ class AutoDataSource(AbstractDataSource):
     def get_news_sources(self):
         return self._try_sources("news", "get_news_sources", _result_type=pd.DataFrame)
 
-    # ==================== 扩展方法 (AKShare supplementary) ====================
+    def get_dividend_plan(self, symbol=None, year=None):
+        return self._try_sources("financials", "get_dividend_plan", symbol, year)
 
     def get_peer_comparison(self, symbol, comparison_type="growth"):
         return self._try_sources("valuation", "get_peer_comparison", symbol, comparison_type)
+
+    def get_management_holdings(self, symbol):
+        return self._try_sources("auxiliary", "get_management_holdings", symbol)
+
+    def get_share_structure(self, symbol):
+        return self._try_sources("auxiliary", "get_share_structure", symbol)
+
+    def get_new_high_low_stat(self):
+        return self._try_sources("auxiliary", "get_new_high_low_stat")
+
+    def get_below_net_asset_stat(self):
+        return self._try_sources("auxiliary", "get_below_net_asset_stat")
+
+    def get_market_anomalies(self):
+        return self._try_sources("trading_events", "get_market_anomalies")
 
     def get_esg_rating(self, source="sina"):
         return self._try_sources("auxiliary", "get_esg_rating", source)
@@ -1082,15 +1100,6 @@ class AutoDataSource(AbstractDataSource):
 
     def get_stock_comment(self, symbol=None):
         return self._try_sources("auxiliary", "get_stock_comment", symbol)
-
-    def get_new_high_low_stat(self):
-        return self._try_sources("auxiliary", "get_new_high_low_stat")
-
-    def get_below_net_asset_stat(self):
-        return self._try_sources("auxiliary", "get_below_net_asset_stat")
-
-    def get_dividend_plan(self, symbol=None, year=None):
-        return self._try_sources("financials", "get_dividend_plan", symbol, year)
 
     def get_technical_ranking(self, ranking_type="cxg"):
         return self._try_sources("auxiliary", "get_technical_ranking", ranking_type)

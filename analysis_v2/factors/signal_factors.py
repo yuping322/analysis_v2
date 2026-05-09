@@ -92,6 +92,14 @@ class SignalStrengthFactor(FactorBase):
     name: str = ""
     category: str = "signal"
     description: str = "信号强度截面因子"
+    detail = (
+        "数据来源：通过调用signals模块中对应信号类的detect方法获取离散事件信号\n"
+        "构造/计算方法：将detect输出的事件按日期聚合，buy=+strength、sell=-strength、hold=0，再乘以极性系数polarity\n"
+        "经济含义：将技术信号（金叉/死叉/超买/超卖/背离等）量化为连续因子值，用于截面选股排序\n"
+        "符号处理/解读：正值表示buy信号强度，负值表示sell信号强度；极性参数可反转信号方向\n"
+        "缺失处理：无信号日返回NaN（不填充0），避免无交易日引入噪音\n"
+        "使用场景/局限：用于将各类技术分析信号纳入量化选股框架，支持多信号融合分析"
+    )
     error_policy: str = "tolerant"
 
     def __init__(self, signal_instance, name: str, polarity: int = 1):

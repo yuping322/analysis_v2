@@ -21,6 +21,14 @@ class VOL5Factor(FactorBase):
     name = "vol_5"
     category = "volume"
     description = "5日成交量均值"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算5日简单移动平均\n"
+        "经济含义：反映短期成交量平均水平，衡量近期市场交易活跃度\n"
+        "符号处理/解读：数值越大，表示近期成交量越大，市场参与度越高\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：短期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -38,6 +46,14 @@ class VOL10Factor(FactorBase):
     name = "vol_10"
     category = "volume"
     description = "10日成交量均值"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算10日简单移动平均\n"
+        "经济含义：反映中期成交量平均水平，衡量近期市场交易活跃度\n"
+        "符号处理/解读：数值越大，表示近期成交量越大，市场参与度越高\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：中期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -55,6 +71,14 @@ class VOL20Factor(FactorBase):
     name = "vol_20"
     category = "volume"
     description = "20日成交量均值"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算20日简单移动平均\n"
+        "经济含义：反映中长期成交量平均水平，衡量近期市场交易活跃度\n"
+        "符号处理/解读：数值越大，表示近期成交量越大，市场参与度越高\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：中长期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -72,6 +96,14 @@ class VOL60Factor(FactorBase):
     name = "vol_60"
     category = "volume"
     description = "60日成交量均值"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算60日简单移动平均\n"
+        "经济含义：反映长期成交量平均水平，衡量近期市场交易活跃度\n"
+        "符号处理/解读：数值越大，表示近期成交量越大，市场参与度越高\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：长期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -89,6 +121,14 @@ class VOL120Factor(FactorBase):
     name = "vol_120"
     category = "volume"
     description = "120日成交量均值"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算120日简单移动平均\n"
+        "经济含义：反映长期成交量平均水平，衡量市场交易活跃度\n"
+        "符号处理/解读：数值越大，表示近期成交量越大，市场参与度越高\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：长期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -106,6 +146,14 @@ class VOL240Factor(FactorBase):
     name = "vol_240"
     category = "volume"
     description = "240日成交量均值"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算240日简单移动平均\n"
+        "经济含义：反映超长期成交量平均水平，衡量市场基准活跃度\n"
+        "符号处理/解读：数值越大，表示近期成交量越大，市场参与度越高\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：超长期趋势判断，作为成交量基准线参考；与短期均线配合使用效果更佳\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -124,6 +172,14 @@ class DAVOL5Factor(FactorBase):
     name = "davol_5"
     category = "volume"
     description = "5日成交量偏离度"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：5日成交量均值 / 120日成交量均值\n"
+        "经济含义：衡量短期成交量相对于长期均值的偏离程度，反映成交量的相对变化\n"
+        "符号处理/解读：大于1表示短期成交量高于长期均值，放量；小于1表示缩量；值越大偏离越显著\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：识别成交量异常放量或缩量，辅助判断趋势转折；分母为零时以NaN处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -142,6 +198,14 @@ class DAVOL10Factor(FactorBase):
     name = "davol_10"
     category = "volume"
     description = "10日成交量偏离度"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：10日成交量均值 / 120日成交量均值\n"
+        "经济含义：衡量中期成交量相对于长期均值的偏离程度，反映成交量的相对变化\n"
+        "符号处理/解读：大于1表示中期成交量高于长期均值，放量；小于1表示缩量；值越大偏离越显著\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：识别成交量异常放量或缩量，辅助判断趋势转折；分母为零时以NaN处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -160,6 +224,14 @@ class DAVOL20Factor(FactorBase):
     name = "davol_20"
     category = "volume"
     description = "20日成交量偏离度"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：20日成交量均值 / 120日成交量均值\n"
+        "经济含义：衡量中长期成交量相对于长期均值的偏离程度，反映成交量的相对变化\n"
+        "符号处理/解读：大于1表示中长期成交量高于长期均值，放量；小于1表示缩量；值越大偏离越显著\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：识别成交量异常放量或缩量，辅助判断趋势转折；分母为零时以NaN处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -178,6 +250,14 @@ class VSTD10Factor(FactorBase):
     name = "a_vstd_10"
     category = "volume"
     description = "10日成交量标准差"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量的10日滚动计算标准差\n"
+        "经济含义：衡量10日内成交量的波动/离散程度\n"
+        "符号处理/解读：数值越大表示成交量波动越大，市场分歧越明显；数值小表示成交量稳定\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：判断成交量稳定性，辅助识别突破或变盘信号；仅使用原始成交量，不涉及换手率\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -194,6 +274,14 @@ class VSTD20Factor(FactorBase):
     name = "a_vstd_20"
     category = "volume"
     description = "20日成交量标准差"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量的20日滚动计算标准差\n"
+        "经济含义：衡量20日内成交量的波动/离散程度\n"
+        "符号处理/解读：数值越大表示成交量波动越大，市场分歧越明显；数值小表示成交量稳定\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：判断成交量稳定性，辅助识别突破或变盘信号；仅使用原始成交量，不涉及换手率\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -210,6 +298,14 @@ class VROC6Factor(FactorBase):
     name = "a_vroc_6"
     category = "volume"
     description = "6日成交量变动率"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：(当日成交量 - 5日前成交量) / 5日前成交量 × 100%\n"
+        "经济含义：衡量6个交易日内成交量的变化幅度\n"
+        "符号处理/解读：正值表示成交量较5日前增加，放量；负值表示减少，缩量；值为百分比\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：短期量能变化监测，捕捉突然放量/缩量信号；前值接近零时可能产生极端值\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -227,6 +323,14 @@ class VROC12Factor(FactorBase):
     name = "vroc_12"
     category = "volume"
     description = "12日成交量变动率"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：(当日成交量 - 11日前成交量) / 11日前成交量 × 100%\n"
+        "经济含义：衡量12个交易日内成交量的变化幅度\n"
+        "符号处理/解读：正值表示成交量较11日前增加，放量；负值表示减少，缩量；值为百分比\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：中期量能变化监测，捕捉放量/缩量趋势；前值接近零时可能产生极端值\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -244,6 +348,14 @@ class VEMA5Factor(FactorBase):
     name = "vema_5"
     category = "volume"
     description = "5日成交量指数移动平均"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算5日指数移动平均\n"
+        "经济含义：反映短期成交量指数加权平均水平，对近期变化更敏感\n"
+        "符号处理/解读：数值越大，表示近期成交量越大；EMA比MA更敏感于近期变化\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：短期量能趋势判断，适合捕捉快速变化的量能信号；指数加权特性使滞后性较MA更小\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -261,6 +373,14 @@ class VEMA10Factor(FactorBase):
     name = "vema_10"
     category = "volume"
     description = "10日成交量指数移动平均"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算10日指数移动平均\n"
+        "经济含义：反映中期成交量指数加权平均水平，对近期变化较敏感\n"
+        "符号处理/解读：数值越大，表示近期成交量越大；EMA比MA更敏感于近期变化\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：中期量能趋势判断，适合捕捉快速变化的量能信号；指数加权特性使滞后性较MA更小\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -278,6 +398,14 @@ class VEMA12Factor(FactorBase):
     name = "vema_12"
     category = "volume"
     description = "12日成交量指数移动平均"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算12日指数移动平均\n"
+        "经济含义：反映中期成交量指数加权平均水平\n"
+        "符号处理/解读：数值越大，表示近期成交量越大；EMA比MA更敏感于近期变化\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：中期量能趋势判断，常用于与26日EMA配合计算量能指标（如VOSC）\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -295,6 +423,14 @@ class VEMA26Factor(FactorBase):
     name = "vema_26"
     category = "volume"
     description = "26日成交量指数移动平均"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交量（优先使用换手率）计算26日指数移动平均\n"
+        "经济含义：反映中长期成交量指数加权平均水平\n"
+        "符号处理/解读：数值越大，表示近期成交量越大；EMA比MA更敏感于近期变化\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：中长期量能趋势判断，常用于与12日EMA配合计算量能指标（如VOSC）\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -312,6 +448,14 @@ class VOSCFactor(FactorBase):
     name = "vosc"
     category = "volume"
     description = "成交量震荡指标"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：(12日成交量EMA - 26日成交量EMA) / 26日成交量EMA × 100%\n"
+        "经济含义：衡量短期与长期成交量指数移动平均线的偏离程度，类似MACD思想应用于成交量\n"
+        "符号处理/解读：正值表示短期量能强于长期，放量趋势；负值表示短期量能弱于长期，缩量趋势；值越大趋势越强\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：判断成交量趋势方向和强度，辅助识别量能拐点；分母为零时以NaN处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -332,6 +476,14 @@ class TVMA6Factor(FactorBase):
     name = "tvma_6"
     category = "volume"
     description = "6日成交额均值"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交额（优先使用amount列）计算6日简单移动平均\n"
+        "经济含义：反映短期成交额平均水平，衡量资金参与规模\n"
+        "符号处理/解读：数值越大，表示近期成交额越大，资金参与度越高\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：与成交量因子互补，成交额 = 成交量 × 价格，同时反映量价信息；适合大市值股票分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -351,6 +503,14 @@ class TVMA20Factor(FactorBase):
     name = "tvma_20"
     category = "volume"
     description = "20日成交额均值"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交额（优先使用amount列）计算20日简单移动平均\n"
+        "经济含义：反映中长期成交额平均水平，衡量资金参与规模\n"
+        "符号处理/解读：数值越大，表示近期成交额越大，资金参与度越高\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：与成交量因子互补，成交额 = 成交量 × 价格，同时反映量价信息；适合大市值股票分析\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -370,6 +530,14 @@ class TVSTD6Factor(FactorBase):
     name = "tvstd_6"
     category = "volume"
     description = "6日成交额标准差"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交额（优先使用amount列）计算6日滚动标准差\n"
+        "经济含义：衡量6日内成交额的波动/离散程度\n"
+        "符号处理/解读：数值越大表示成交额波动越大，资金分歧越明显\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：判断资金参与稳定性，辅助识别资金异动；结合成交额均值使用效果更佳\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -389,6 +557,14 @@ class TVSTD20Factor(FactorBase):
     name = "tvstd_20"
     category = "volume"
     description = "20日成交额标准差"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对成交额（优先使用amount列）计算20日滚动标准差\n"
+        "经济含义：衡量20日内成交额的波动/离散程度\n"
+        "符号处理/解读：数值越大表示成交额波动越大，资金分歧越明显\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：判断资金参与稳定性，辅助识别资金异动；结合成交额均值使用效果更佳\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -408,6 +584,14 @@ class MoneyFlow20Factor(FactorBase):
     name = "money_flow_20"
     category = "volume"
     description = "20日资金流均值"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：对资金流（优先使用money列，否则使用amount列）计算20日简单移动平均\n"
+        "经济含义：反映20日资金流平均水平，衡量中长期资金参与规模\n"
+        "符号处理/解读：数值越大表示资金流入规模越大；正负取决于资金流方向定义\n"
+        "缺失处理：缺失时返回空 float Series\n"
+        "使用场景/局限：中长期资金趋势判断，适合大资金流向分析；需注意资金流数据可能存在口径差异\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

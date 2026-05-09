@@ -251,7 +251,7 @@ class CachedFactorAPI:
         获取因子元信息（缓存中信息有限）。
 
         Returns:
-            包含 name, category, description 的字典
+            包含 name, category, description, detail 的字典
         """
         available = self.list_factors()
         if factor not in available:
@@ -260,6 +260,7 @@ class CachedFactorAPI:
             "name": factor,
             "category": "",
             "description": "",
+            "detail": "",
             "aliases": [],
         }
 
@@ -269,6 +270,7 @@ class CachedFactorAPI:
         return pd.DataFrame({
             "factor": factors,
             "factor_intro": [""] * len(factors),
+            "factor_detail": [""] * len(factors),
             "category": [""] * len(factors),
             "category_intro": [""] * len(factors),
         })

@@ -18,6 +18,14 @@ class BodyRatioFactor(FactorBase):
     name = "body_ratio"
     category = "candlestick"
     description = "K线实体强度（实体占日内振幅的比例）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线open/close/high/low，前复权）\n"
+        "构造/计算方法：(收盘价-开盘价) / (最高价-最低价)，结果裁剪至[-1,1]\n"
+        "经济含义：衡量K线实体占整天波动的比例，反映多空力量的相对强度\n"
+        "符号处理/解读：正值阳线（收盘>开盘），负值阴线（收盘<开盘）；绝对值越大实体越强\n"
+        "缺失处理：振幅为0时返回NaN（由safe_divide处理）\n"
+        "使用场景/局限：用于K线形态识别和单日多空力量对比分析"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -37,6 +45,14 @@ class UpperShadowRatioFactor(FactorBase):
     name = "upper_shadow_ratio"
     category = "candlestick"
     description = "上影线比例（上影线占日内振幅的比例）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线open/close/high/low，前复权）\n"
+        "构造/计算方法：(最高价 - max(开盘价,收盘价)) / (最高价 - 最低价)\n"
+        "经济含义：上影线长度占全天振幅的比例，反映上方抛压的大小\n"
+        "符号处理/解读：取值[0,1]，越接近1表示上影线越长、上方阻力越强\n"
+        "缺失处理：振幅为0时返回NaN\n"
+        "使用场景/局限：用于判断日内冲高回落压力和顶部形态识别"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -56,6 +72,14 @@ class LowerShadowRatioFactor(FactorBase):
     name = "lower_shadow_ratio"
     category = "candlestick"
     description = "下影线比例（下影线占日内振幅的比例）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线open/close/high/low，前复权）\n"
+        "构造/计算方法：(min(开盘价,收盘价) - 最低价) / (最高价 - 最低价)\n"
+        "经济含义：下影线长度占全天振幅的比例，反映下方支撑的强度\n"
+        "符号处理/解读：取值[0,1]，越接近1表示下影线越长、下方支撑越强\n"
+        "缺失处理：振幅为0时返回NaN\n"
+        "使用场景/局限：用于判断日内探底回升力度和底部形态识别"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -75,6 +99,14 @@ class CloseLocationValueFactor(FactorBase):
     name = "close_location_value"
     category = "candlestick"
     description = "收盘位于日内区间的位置（0=最低，1=最高）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close/high/low，前复权）\n"
+        "构造/计算方法：(收盘价 - 最低价) / (最高价 - 最低价)\n"
+        "经济含义：收盘价在当天价格区间中的相对位置，反映日内多空博弈的最终结果\n"
+        "符号处理/解读：取值[0,1]，接近1表示收盘在日内高位（强势），接近0表示收盘在低位（弱势）\n"
+        "缺失处理：振幅为0时返回NaN\n"
+        "使用场景/局限：用于衡量日内多空优势和次交易日方向判断，也是计算OBV等指标的基础"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -94,6 +126,14 @@ class HighLowRatioFactor(FactorBase):
     name = "high_low_ratio"
     category = "candlestick"
     description = "日内波幅（最高价/最低价 - 1）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线high/low，前复权）\n"
+        "构造/计算方法：最高价/最低价 - 1\n"
+        "经济含义：衡量日内价格的剧烈波动程度，值越大表示日内震荡越剧烈\n"
+        "符号处理/解读：非负值，越大表示日内波幅越大\n"
+        "缺失处理：最低价为0时返回NaN\n"
+        "使用场景/局限：用于衡量日内波动率和市场情绪剧烈程度"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -111,6 +151,14 @@ class CloseOpenRatioFactor(FactorBase):
     name = "close_open_ratio"
     category = "candlestick"
     description = "收盘/开盘比（收盘价相对开盘价的变化）"
+    detail = (
+        "数据来源：get_stock_daily（个股日线close/open，前复权）\n"
+        "构造/计算方法：收盘价/开盘价 - 1\n"
+        "经济含义：简单收益率的一种，衡量开盘到收盘的价格变化\n"
+        "符号处理/解读：正值表示收盘高于开盘（阳线），负值表示收盘低于开盘（阴线）\n"
+        "缺失处理：开盘价为0时返回NaN\n"
+        "使用场景/局限：用于日内涨跌幅分析和K线形态识别"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

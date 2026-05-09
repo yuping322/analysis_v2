@@ -21,12 +21,7 @@ from urllib3.util.retry import Retry
 
 from .abstract_data_source import (
     AbstractDataSource,
-    CorporateEventExtMixin,
-    CrossMarketMixin,
-    SentimentMixin,
-    TechAnalysisMixin,
     ESGMixin,
-    IPOMixin,
     AdjustType,
     FinancialTable,
     ReportPeriod,
@@ -124,7 +119,7 @@ def _call_ak_with_timeout(fn, timeout: float = 30.0, *args, **kwargs):
             return None
 
 
-class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketMixin, SentimentMixin, TechAnalysisMixin, ESGMixin, IPOMixin):
+class AKShareDataSource(AbstractDataSource, ESGMixin):
     """AKShare 数据源实现
 
     多数据源策略：
@@ -688,6 +683,28 @@ class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketM
             _log_api_error(f"get_index_valuation for {index_symbol}", e)
             return pd.DataFrame()
 
+    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol)
+            if comparison_type == "growth":
+                df = ak.stock_zh_growth_comparison_em(symbol=sym)
+            elif comparison_type == "valuation":
+                df = ak.stock_zh_valuation_comparison_em(symbol=sym)
+            elif comparison_type == "dupont":
+                df = ak.stock_zh_dupont_comparison_em(symbol=sym)
+            elif comparison_type == "scale":
+                df = ak.stock_zh_scale_comparison_em(symbol=sym)
+            else:
+                return pd.DataFrame()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_peer_comparison for {symbol}", e)
+            return pd.DataFrame()
+
+
     # ==================== 3. 财务数据 ====================
 
     def get_financial(
@@ -1037,6 +1054,23 @@ class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketM
             return df.sort_index()
         except Exception as e:
             _log_api_error(f"get_dividend for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_dividend_plan(self, symbol: Optional[str] = None, year: Optional[str] = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            if symbol is not None:
+                sym = self._normalize_symbol(symbol)
+                df = ak.stock_fhps_em(symbol=sym)
+            else:
+                df = ak.stock_fhps_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            if year is not None and "year" in df.columns:
+                df = df[df["year"].astype(str) == str(year)]
+            return df
+        except Exception as e:
+            _log_api_error("get_dividend_plan", e)
             return pd.DataFrame()
 
     # ==================== 4. 指数与行业数据 ====================
@@ -1594,6 +1628,76 @@ class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketM
             _log_api_error(f"get_north_money_holdings for {symbol}", e)
             return pd.DataFrame()
 
+    def get_stock_hot_rank(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_hot_rank_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_stock_hot_rank", e)
+            return pd.DataFrame()
+
+    def get_stock_comment(self, symbol: Optional[str] = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            if symbol is not None:
+                sym = self._normalize_symbol(symbol)
+                df = ak.stock_comment_em(symbol=sym)
+            else:
+                df = ak.stock_comment_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_stock_comment", e)
+            return pd.DataFrame()
+
+    _TECH_RANKING_MAP = {
+        "cxg": "stock_rank_cxg_ths",
+        "cxd": "stock_rank_cxd_ths",
+        "lxsz": "stock_rank_lxsz_ths",
+        "lxxd": "stock_rank_lxxd_ths",
+        "cxfl": "stock_rank_cxfl_ths",
+        "cxsl": "stock_rank_cxsl_ths",
+        "xstp": "stock_rank_xstp_ths",
+        "xxtp": "stock_rank_xxtp_ths",
+        "ljqs": "stock_rank_ljqs_ths",
+        "ljqd": "stock_rank_ljqd_ths",
+        "xzjp": "stock_rank_xzjp_ths",
+    }
+
+    def get_technical_ranking(self, ranking_type: str = "cxg") -> pd.DataFrame:
+        try:
+            self._require_available()
+            if ranking_type not in self._TECH_RANKING_MAP:
+                logger.warning(f"Unknown ranking_type: {ranking_type}, available: {list(self._TECH_RANKING_MAP.keys())}")
+                return pd.DataFrame()
+            func_name = self._TECH_RANKING_MAP[ranking_type]
+            func = getattr(ak, func_name, None)
+            if func is None:
+                return pd.DataFrame()
+            today = pd.Timestamp.today().strftime("%Y%m%d")
+            df = func(symbol=today)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_technical_ranking {ranking_type}", e)
+            return pd.DataFrame()
+
+    def get_market_anomalies(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_changes_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_market_anomalies", e)
+            return pd.DataFrame()
+
     # ==================== 6. 辅助数据 ====================
 
     def get_trading_calendar(
@@ -1951,6 +2055,27 @@ class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketM
             _log_api_error(f"get_macro_indicator for {indicator_type}", e)
             return pd.DataFrame()
 
+    def get_new_high_low_stat(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_a_high_low_statistics()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_new_high_low_stat", e)
+            return pd.DataFrame()
+
+    def get_below_net_asset_stat(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_a_below_net_asset_statistics()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_below_net_asset_stat", e)
+            return pd.DataFrame()
 
 
     # ==================== 7. 交易事件 ====================
@@ -2051,12 +2176,28 @@ class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketM
             _log_api_error(f"get_block_deal_summary for {date}", e)
             return pd.DataFrame()
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
-        """涨停股池"""
+    _ZT_POOL_MAP = {
+        "today": "stock_zt_pool_em",
+        "previous": "stock_zt_pool_previous_em",
+        "strong": "stock_zt_pool_strong_em",
+        "sub_new": "stock_zt_pool_sub_new_em",
+        "zbgc": "stock_zt_pool_zbgc_em",
+        "dtgc": "stock_zt_pool_dtgc_em",
+    }
+
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
+        """涨停股池
+
+        Args:
+            date: 日期 YYYY-MM-DD
+            pool_type: 股池类型 today/previous/strong/sub_new/zbgc(炸板)/dtgc(跌停)
+        """
         self._require_available()
         try:
             nd = self._normalize_date(date)
-            df = ak.stock_zt_pool_em(date=nd)
+            func_name = self._ZT_POOL_MAP.get(pool_type, "stock_zt_pool_em")
+            func = getattr(ak, func_name, ak.stock_zt_pool_em)
+            df = func(date=nd)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2938,164 +3079,21 @@ class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketM
             _log_api_error(f"get_shareholder_changes for {symbol}", e)
             return pd.DataFrame()
 
-    # ==================== 13. 同行比较 ====================
+    # ==================== 28. 高管持股变动 ====================
 
-    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
+    def get_management_holdings(self, symbol: str) -> pd.DataFrame:
         try:
             self._require_available()
             sym = self._normalize_symbol(symbol)
-            if comparison_type == "growth":
-                df = ak.stock_zh_growth_comparison_em(symbol=sym)
-            elif comparison_type == "valuation":
-                df = ak.stock_zh_valuation_comparison_em(symbol=sym)
-            elif comparison_type == "dupont":
-                df = ak.stock_zh_dupont_comparison_em(symbol=sym)
-            elif comparison_type == "scale":
-                df = ak.stock_zh_scale_comparison_em(symbol=sym)
-            else:
-                return pd.DataFrame()
+            df = ak.stock_ggcg_em(symbol=sym)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_peer_comparison for {symbol}", e)
+            _log_api_error(f"get_management_holdings for {symbol}", e)
             return pd.DataFrame()
 
-    # ==================== 14. 技术指标排行 ====================
-
-    _TECH_RANKING_MAP = {
-        "cxg": "stock_rank_cxg_ths",
-        "cxd": "stock_rank_cxd_ths",
-        "lxsz": "stock_rank_lxsz_ths",
-        "lxxd": "stock_rank_lxxd_ths",
-        "cxfl": "stock_rank_cxfl_ths",
-        "cxsl": "stock_rank_cxsl_ths",
-        "xstp": "stock_rank_xstp_ths",
-        "xxtp": "stock_rank_xxtp_ths",
-        "ljqs": "stock_rank_ljqs_ths",
-        "ljqd": "stock_rank_ljqd_ths",
-        "xzjp": "stock_rank_xzjp_ths",
-    }
-
-    def get_technical_ranking(self, ranking_type: str = "cxg") -> pd.DataFrame:
-        try:
-            self._require_available()
-            if ranking_type not in self._TECH_RANKING_MAP:
-                logger.warning(f"Unknown ranking_type: {ranking_type}, available: {list(self._TECH_RANKING_MAP.keys())}")
-                return pd.DataFrame()
-            func_name = self._TECH_RANKING_MAP[ranking_type]
-            func = getattr(ak, func_name, None)
-            if func is None:
-                logger.warning(f"AKShare 不支持 {func_name}")
-                return pd.DataFrame()
-            today = pd.Timestamp.today().strftime("%Y%m%d")
-            df = func(symbol=today)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_technical_ranking {ranking_type}", e)
-            return pd.DataFrame()
-
-    # ==================== 15. 盘口异动 / 板块异动 ====================
-
-    def get_market_anomalies(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_changes_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_market_anomalies", e)
-            return pd.DataFrame()
-
-    def get_sector_anomalies(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_board_change_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_sector_anomalies", e)
-            return pd.DataFrame()
-
-    # ==================== 16. 创新高/低 & 破净股 ====================
-
-    def get_new_high_low_stat(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_a_high_low_statistics()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_new_high_low_stat", e)
-            return pd.DataFrame()
-
-    def get_below_net_asset_stat(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_a_below_net_asset_statistics()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_below_net_asset_stat", e)
-            return pd.DataFrame()
-
-    # ==================== 17. 涨停板池扩展 ====================
-
-    _ZT_POOL_MAP = {
-        "today": "stock_zt_pool_em",
-        "previous": "stock_zt_pool_previous_em",
-        "strong": "stock_zt_pool_strong_em",
-        "sub_new": "stock_zt_pool_sub_new_em",
-        "zbgc": "stock_zt_pool_zbgc_em",
-        "dtgc": "stock_zt_pool_dtgc_em",
-    }
-
-    def get_limit_up_pool_ext(self, pool_type: str = "today") -> pd.DataFrame:
-        try:
-            self._require_available()
-            if pool_type not in self._ZT_POOL_MAP:
-                logger.warning(f"Unknown pool_type: {pool_type}, available: {list(self._ZT_POOL_MAP.keys())}")
-                return pd.DataFrame()
-            func_name = self._ZT_POOL_MAP[pool_type]
-            func = getattr(ak, func_name, None)
-            if func is None:
-                return pd.DataFrame()
-            today = pd.Timestamp.today().strftime("%Y%m%d")
-            if pool_type == "today":
-                df = func(date=today)
-            else:
-                df = func(date=today)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_limit_up_pool_ext {pool_type}", e)
-            return pd.DataFrame()
-
-    # ==================== 18. 筹码分布 ====================
-
-    def get_stock_chip_distribution(self, symbol: Optional[str] = None) -> pd.DataFrame:
-        try:
-            self._require_available()
-            if symbol is not None:
-                sym = self._normalize_symbol(symbol)
-                df = ak.stock_cyq_em(symbol=sym)
-            else:
-                df = ak.stock_cyq_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_stock_chip_distribution", e)
-            return pd.DataFrame()
-
-    # ==================== 19. ESG评级 ====================
+    # ==================== 29. ESG评级 ====================
 
     _ESG_MAP = {
         "sina": "stock_esg_rate_sina",
@@ -3123,239 +3121,7 @@ class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketM
             _log_api_error(f"get_esg_rating {source}", e)
             return pd.DataFrame()
 
-    # ==================== 20. 股票热度 / 人气 ====================
-
-    def get_stock_hot_rank(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_hot_rank_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_stock_hot_rank", e)
-            return pd.DataFrame()
-
-    def get_stock_hot_rank_detail(self, symbol: Optional[str] = None) -> pd.DataFrame:
-        try:
-            self._require_available()
-            if symbol is not None:
-                sym = self._normalize_symbol(symbol)
-                df = ak.stock_hot_rank_detail_em(symbol=sym)
-            else:
-                df = ak.stock_hot_rank_detail_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_stock_hot_rank_detail", e)
-            return pd.DataFrame()
-
-    def get_stock_hot_keywords(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_hot_keyword_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_stock_hot_keywords", e)
-            return pd.DataFrame()
-
-    def get_stock_inner_trade(self, symbol: str) -> pd.DataFrame:
-        try:
-            self._require_available()
-            sym = self._normalize_symbol(symbol)
-            df = ak.stock_inner_trade_xq(symbol=sym)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_stock_inner_trade for {symbol}", e)
-            return pd.DataFrame()
-
-    # ==================== 21. 千股千评 / 股票评论 ====================
-
-    def get_stock_comment(self, symbol: Optional[str] = None) -> pd.DataFrame:
-        try:
-            self._require_available()
-            if symbol is not None:
-                sym = self._normalize_symbol(symbol)
-                df = ak.stock_comment_em(symbol=sym)
-            else:
-                df = ak.stock_comment_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_stock_comment", e)
-            return pd.DataFrame()
-
-    def get_stock_comment_detail(self, symbol: str) -> pd.DataFrame:
-        try:
-            self._require_available()
-            sym = self._normalize_symbol(symbol)
-            dfs = {}
-            try:
-                dfs["jgcyd"] = ak.stock_comment_detail_zlkp_jgcyd_em(symbol=sym)
-            except Exception:
-                pass
-            try:
-                dfs["lspf"] = ak.stock_comment_detail_zhpj_lspf_em(symbol=sym)
-            except Exception:
-                pass
-            try:
-                dfs["focus"] = ak.stock_comment_detail_scrd_focus_em(symbol=sym)
-            except Exception:
-                pass
-            try:
-                dfs["desire"] = ak.stock_comment_detail_scrd_desire_em(symbol=sym)
-            except Exception:
-                pass
-            if not dfs:
-                return pd.DataFrame()
-            result = pd.DataFrame()
-            for k, v in dfs.items():
-                if v is not None and not v.empty:
-                    if "类型" not in v.columns:
-                        v["类型"] = k
-                    result = pd.concat([result, v], ignore_index=True) if not result.empty else v
-            return result
-        except Exception as e:
-            _log_api_error(f"get_stock_comment_detail for {symbol}", e)
-            return pd.DataFrame()
-
-    # ==================== 22. 全球财经资讯 ====================
-
-    def get_global_finance_news(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_info_global_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_global_finance_news", e)
-            return pd.DataFrame()
-
-    def get_stock_news(self, symbol: Optional[str] = None) -> pd.DataFrame:
-        try:
-            self._require_available()
-            if symbol is not None:
-                sym = self._normalize_symbol(symbol)
-                df = ak.stock_news_em(symbol=sym)
-            else:
-                df = ak.stock_news_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_stock_news", e)
-            return pd.DataFrame()
-
-    # ==================== 23. 跨市场：美股 ====================
-
-    def get_us_stock_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, adjust: str = "") -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_us_hist(symbol=symbol, start_date=start_date or "19700101", end_date=end_date or "20500101", adjust=adjust)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_us_stock_daily for {symbol}", e)
-            return pd.DataFrame()
-
-    def get_us_stock_spot(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_us_spot_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_us_stock_spot", e)
-            return pd.DataFrame()
-
-    # ==================== 24. 跨市场：港股 ====================
-
-    def get_hk_stock_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, adjust: str = "") -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_hk_hist(symbol=symbol, start_date=start_date or "19700101", end_date=end_date or "20500101", adjust=adjust)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_hk_stock_daily for {symbol}", e)
-            return pd.DataFrame()
-
-    def get_hk_stock_spot(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_hk_spot_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_hk_stock_spot", e)
-            return pd.DataFrame()
-
-    # ==================== 25. 跨市场：B股 ====================
-
-    def get_b_stock_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, adjust: AdjustType = "qfq") -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_zh_b_daily(symbol=symbol, adjust=adjust)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            if start_date:
-                _s = pd.Timestamp(start_date)
-                if "date" in df.columns:
-                    df["date"] = pd.to_datetime(df["date"])
-                    df = df[df["date"] >= _s]
-            if end_date:
-                _e = pd.Timestamp(end_date)
-                if "date" in df.columns:
-                    df["date"] = pd.to_datetime(df["date"])
-                    df = df[df["date"] <= _e]
-            return df
-        except Exception as e:
-            _log_api_error(f"get_b_stock_daily for {symbol}", e)
-            return pd.DataFrame()
-
-    # ==================== 26. 公司事件扩展：分红配送计划 ====================
-
-    def get_dividend_plan(self, symbol: Optional[str] = None, year: Optional[str] = None) -> pd.DataFrame:
-        try:
-            self._require_available()
-            if symbol is not None:
-                sym = self._normalize_symbol(symbol)
-                df = ak.stock_fhps_em(symbol=sym)
-            else:
-                df = ak.stock_fhps_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            if year is not None and "year" in df.columns:
-                df = df[df["year"].astype(str) == str(year)]
-            return df
-        except Exception as e:
-            _log_api_error("get_dividend_plan", e)
-            return pd.DataFrame()
-
-    def get_dividend_plan_detail(self, symbol: str) -> pd.DataFrame:
-        try:
-            self._require_available()
-            sym = self._normalize_symbol(symbol)
-            df = ak.stock_fhps_detail_em(symbol=sym)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_dividend_plan_detail for {symbol}", e)
-            return pd.DataFrame()
-
-    # ==================== 27. 公司事件扩展：股本结构 ====================
+    # ==================== 30. 股本结构 ====================
 
     def get_share_structure(self, symbol: str) -> pd.DataFrame:
         try:
@@ -3367,94 +3133,6 @@ class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketM
             return df
         except Exception as e:
             _log_api_error(f"get_share_structure for {symbol}", e)
-            return pd.DataFrame()
-
-    # ==================== 28. 公司事件扩展：高管持股变动 ====================
-
-    def get_management_holdings(self, symbol: str) -> pd.DataFrame:
-        try:
-            self._require_available()
-            sym = self._normalize_symbol(symbol)
-            df = ak.stock_ggcg_em(symbol=sym)
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_management_holdings for {symbol}", e)
-            return pd.DataFrame()
-
-    # ==================== 29. IPO与再融资 ====================
-
-    def get_ipo_declare(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_ipo_declare_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_ipo_declare", e)
-            return pd.DataFrame()
-
-    _REGISTER_BOARD_MAP = {
-        "all": "stock_register_all_em",
-        "kcb": "stock_register_kcb",
-        "cyb": "stock_register_cyb",
-        "sh": "stock_register_sh",
-        "sz": "stock_register_sz",
-        "bj": "stock_register_bj",
-        "db": "stock_register_db",
-    }
-
-    def get_register_progress(self, board: str = "all") -> pd.DataFrame:
-        try:
-            self._require_available()
-            if board not in self._REGISTER_BOARD_MAP:
-                logger.warning(f"Unknown board: {board}, available: {list(self._REGISTER_BOARD_MAP.keys())}")
-                return pd.DataFrame()
-            func_name = self._REGISTER_BOARD_MAP[board]
-            func = getattr(ak, func_name, None)
-            if func is None:
-                return pd.DataFrame()
-            df = func()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error(f"get_register_progress {board}", e)
-            return pd.DataFrame()
-
-    def get_ipo_allotment(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_xgsglb_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_ipo_allotment", e)
-            return pd.DataFrame()
-
-    def get_rights_issue(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_pg_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_rights_issue", e)
-            return pd.DataFrame()
-
-    def get_add_stock_plan(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_qbzf_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_add_stock_plan", e)
             return pd.DataFrame()
 
 

@@ -60,11 +60,13 @@ class IndicatorFactor(FactorBase):
         output_names: Optional[List[str]] = None,
         category: str = "technical",
         description: str = "",
+        detail: str = "",
         default_count: int = DEFAULT_COUNT,
     ):
         self.name = name
         self.category = category
         self.description = description
+        self.detail = detail
         self._func = func
         self._inputs = inputs or ["close"]
         self._params = params or {}

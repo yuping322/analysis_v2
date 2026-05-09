@@ -1,7 +1,26 @@
 """
-动量因子扩展
+动量因子模块
 
-基于日K线OHLCV数据计算的动量类因子，category="momentum"
+本文件汇总了与价格动量和趋势相关的因子，category="momentum"。
+
+包含的子类别：
+- Aroon 指标：识别趋势变化和强度
+- 梅斯线（MASS）：衡量趋势反转的可能性
+- 截面排名：相对强弱比较
+- CCI 顺势指标：识别超买超卖
+- CR 指标：中间意愿指标
+- BBI 多空指标：判断多空力量
+- 力道指标：衡量买卖力量
+- 价格位置：当前价格在历史区间的位置
+- 线性回归斜率：识别趋势方向
+- 价量趋势：结合价格和成交量的动量
+- 量价因子：成交量驱动的动量
+- TRIX：三重指数平滑移动平均
+
+共性数据与使用注意：
+- 所有因子均基于前复权的日K线OHLCV数据
+- 动量类因子通常具有趋势跟踪特性，适合与均值回归因子组合使用
+- 参数敏感性较高，需要针对不同市场环境进行调整
 """
 from __future__ import annotations
 
@@ -30,6 +49,14 @@ class AroonUp25Factor(FactorBase):
     name = "aroon_up_25"
     category = "momentum"
     description = "Aroon指标上轨，N=25"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high）\n"
+        "构造/计算方法：对过去25日最高价序列计算最高价出现位置距当前天数，标准化为0~100\n"
+        "经济含义：衡量价格创25日新高的速度，数值越高上升趋势越强\n"
+        "符号处理/解读：数值越大表示趋势越强，通常大于70视为趋势确认\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：趋势跟踪指标，震荡市中易产生虚假信号\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -59,6 +86,14 @@ class AroonDown25Factor(FactorBase):
     name = "aroon_down_25"
     category = "momentum"
     description = "Aroon指标下轨，N=25"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（low）\n"
+        "构造/计算方法：对过去25日最低价序列计算最低价出现位置距当前天数，标准化为0~100\n"
+        "经济含义：衡量价格创25日新低的速度，数值越高下降趋势越强\n"
+        "符号处理/解读：数值越大表示下跌趋势越明确，需结合上轨综合判断\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：趋势跟踪指标，震荡市中易产生虚假信号\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -93,6 +128,14 @@ class MASSFactor(FactorBase):
     name = "mass"
     category = "momentum"
     description = "梅斯线 = MASS(N1=9, N2=25, M=6)"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low）\n"
+        "构造/计算方法：计算(high-low)的9日EMA与25日EMA的比值，再取6日滚动和\n"
+        "经济含义：衡量价格波动区间是否急剧放大，用于识别潜在的趋势反转\n"
+        "符号处理/解读：MASS值急剧升高（突破27）预示反转可能，高位回落为确认信号\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：反转预警指标，误报率较高，需结合其他指标确认\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -122,6 +165,14 @@ class Rank1mFactor(FactorBase):
     name = "rank_1m"
     category = "momentum"
     description = "截面排名：过去20日收益率在所有股票中的百分位"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取多只股票前复权日K线（close）\n"
+        "构造/计算方法：对单只股票计算过去20日收益率在滚动窗口内的历史百分位排名\n"
+        "经济含义：衡量当前收益率在自身历史分布中的相对位置，反映动量强度\n"
+        "符号处理/解读：百分位值越高表示当前动量处于历史偏强位置，越高越偏好\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：时序排名因子，适合多因子模型中作为动量子信号\n"
+    )
 
     def compute_batch(self, symbols: List[str], end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
         count = kwargs.get("count", 250)
@@ -182,6 +233,14 @@ class CCI10Factor(FactorBase):
     name = "cci_10"
     category = "momentum"
     description = "10日顺势指标"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low、close）\n"
+        "构造/计算方法：调用 indicators.cci 计算10日顺势指标\n"
+        "经济含义：衡量股价相对其统计常态范围的偏离程度，识别超买超卖\n"
+        "符号处理/解读：+100以上为超买区，-100以下为超卖区；值越高动量越强\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：震荡行情中反转信号有效，趋势行情中易钝化\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -202,6 +261,14 @@ class CCI15Factor(FactorBase):
     name = "cci_15"
     category = "momentum"
     description = "15日顺势指标"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low、close）\n"
+        "构造/计算方法：调用 indicators.cci 计算15日顺势指标\n"
+        "经济含义：衡量股价相对其统计常态范围的偏离程度，识别超买超卖\n"
+        "符号处理/解读：+100以上为超买区，-100以下为超卖区；值越高动量越强\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：震荡行情中反转信号有效，趋势行情中易钝化\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -222,6 +289,14 @@ class CCI20Factor(FactorBase):
     name = "cci_20"
     category = "momentum"
     description = "20日顺势指标"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low、close）\n"
+        "构造/计算方法：调用 indicators.cci 计算20日顺势指标\n"
+        "经济含义：衡量股价相对其统计常态范围的偏离程度，识别超买超卖\n"
+        "符号处理/解读：+100以上为超买区，-100以下为超卖区；值越高动量越强\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：震荡行情中反转信号有效，趋势行情中易钝化\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -242,6 +317,14 @@ class CCI88Factor(FactorBase):
     name = "cci_88"
     category = "momentum"
     description = "88日顺势指标"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low、close）\n"
+        "构造/计算方法：调用 indicators.cci 计算88日顺势指标\n"
+        "经济含义：衡量股价相对其统计常态范围的偏离程度，识别超买超卖\n"
+        "符号处理/解读：+100以上为超买区，-100以下为超卖区；值越高动量越强\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：长周期CCI，适合判断大级别超买超卖，信号较少但可靠性高\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -267,6 +350,14 @@ class CR20Factor(FactorBase):
     name = "cr_20"
     category = "momentum"
     description = "CR指标，N=20"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low）\n"
+        "构造/计算方法：过去20日上涨力量（high-前日中间价）之和与下跌力量（前日中间价-low）之和的比值×100\n"
+        "经济含义：中间意愿指标，反映多空双方主动性能量对比\n"
+        "符号处理/解读：CR>100表示多头能量占优，CR<100表示空头能量占优\n"
+        "缺失处理：下跌和为0时返回100，数据不足时返回空 float Series\n"
+        "使用场景/局限：常与AR、BR指标配合使用，单一使用时可靠性较低\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -299,6 +390,14 @@ class BBICFactor(FactorBase):
     name = "bbic"
     category = "momentum"
     description = "BBI动量"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：计算3/6/12/24日移动平均的均值（BBI），除以收盘价后截断至[-20,20]\n"
+        "经济含义：多空指标，衡量价格相对于多周期均线综合水平的位置\n"
+        "符号处理/解读：正值表示价格在BBI之上偏多，负值表示偏空；绝对值越大偏离越远\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：综合多周期均线信息，趋势行情中效果较好，震荡中信号频繁\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -329,6 +428,14 @@ class BearPowerFactor(FactorBase):
     name = "bear_power"
     category = "momentum"
     description = "空头力道"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（low、close）\n"
+        "构造/计算方法：(最低价 - 13日EMA(收盘价)) / 收盘价\n"
+        "经济含义：衡量空头打压力量，最低价显著低于EMA13表示空头占优\n"
+        "符号处理/解读：负值且绝对值越大表示空头力量越强\n"
+        "缺失处理：数据不足或分母为零时返回空 float Series\n"
+        "使用场景/局限：作为多空力量对比的子信号，需与多头力道配合使用\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -351,6 +458,14 @@ class BullPowerFactor(FactorBase):
     name = "bull_power"
     category = "momentum"
     description = "多头力道"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、close）\n"
+        "构造/计算方法：(最高价 - 13日EMA(收盘价)) / 收盘价\n"
+        "经济含义：衡量多头拉升力量，最高价显著高于EMA13表示多头占优\n"
+        "符号处理/解读：正值越大表示多头力量越强\n"
+        "缺失处理：数据不足或分母为零时返回空 float Series\n"
+        "使用场景/局限：作为多空力量对比的子信号，需与空头力道配合使用\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -380,6 +495,14 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
     name = "fifty_two_week_close_rank"
     category = "momentum"
     description = "当前价格在过去1年中的位置（百分位排名）"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：滚动250日窗口内，统计过去价格大于等于当前收盘价的比例乘以100\n"
+        "经济含义：当前价格在过去52周历史区间中的百分位排名\n"
+        "符号处理/解读：值越高表示价格处于历史相对高位，动量偏强\n"
+        "缺失处理：窗口内数据不足时返回NaN，整体缺失返回空 float Series\n"
+        "使用场景/局限：经典动量因子，趋势延续行情中效果突出\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -409,6 +532,14 @@ class Price1mFactor(FactorBase):
     name = "price_1m"
     category = "momentum"
     description = "收盘价相对于过去1个月均值的偏离程度"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：收盘价 / 21日移动平均 - 1\n"
+        "经济含义：衡量价格相对近1月均线的偏离比例，反映短期超买超卖\n"
+        "符号处理/解读：正值表示价格在均线上方偏强，负值表示偏弱\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：短期动量因子，适合捕捉趋势加速和均值回归机会\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -431,6 +562,14 @@ class Price3mFactor(FactorBase):
     name = "price_3m"
     category = "momentum"
     description = "收盘价相对于过去3个月均值的偏离程度"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：收盘价 / 61日移动平均 - 1\n"
+        "经济含义：衡量价格相对近3月均线的偏离比例，反映中期超买超卖\n"
+        "符号处理/解读：正值表示价格在均线上方偏强，负值表示偏弱\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：中期动量因子，适合跟踪中期趋势走势\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -453,6 +592,14 @@ class Price1yFactor(FactorBase):
     name = "price_1y"
     category = "momentum"
     description = "收盘价相对于过去1年均值的偏离程度"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：收盘价 / 250日移动平均 - 1\n"
+        "经济含义：衡量价格相对近1年均线的偏离比例，反映长期超买超卖\n"
+        "符号处理/解读：正值表示价格在年线上方偏强，负值表示偏弱\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：长期动量因子，适合判断大级别趋势方向\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -476,6 +623,14 @@ class Plrc6Factor(FactorBase):
     name = "plrc_6"
     category = "momentum"
     description = "6日收盘价格与日期线性回归系数"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：对过去6日收盘价做归一化后与时间序列进行线性回归取斜率\n"
+        "经济含义：衡量短期价格趋势的方向和斜率强度\n"
+        "符号处理/解读：正值为上升趋势，负值为下降趋势；绝对值越大趋势越陡\n"
+        "缺失处理：数据不足或均值接近零时返回NaN，整体缺失返回空 float Series\n"
+        "使用场景/局限：对价格波动敏感，适合短线趋势判断\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -508,6 +663,14 @@ class Plrc12Factor(FactorBase):
     name = "plrc_12"
     category = "momentum"
     description = "12日收盘价格与日期线性回归系数"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：对过去12日收盘价做归一化后与时间序列进行线性回归取斜率\n"
+        "经济含义：衡量中期价格趋势的方向和斜率强度\n"
+        "符号处理/解读：正值为上升趋势，负值为下降趋势；绝对值越大趋势越陡\n"
+        "缺失处理：数据不足或均值接近零时返回NaN，整体缺失返回空 float Series\n"
+        "使用场景/局限：比短期斜率更平滑，适合中期趋势跟踪\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -540,6 +703,14 @@ class Plrc24Factor(FactorBase):
     name = "plrc_24"
     category = "momentum"
     description = "24日收盘价格与日期线性回归系数"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：对过去24日收盘价做归一化后与时间序列进行线性回归取斜率\n"
+        "经济含义：衡量中长期价格趋势的方向和斜率强度\n"
+        "符号处理/解读：正值为上升趋势，负值为下降趋势；绝对值越大趋势越陡\n"
+        "缺失处理：数据不足或均值接近零时返回NaN，整体缺失返回空 float Series\n"
+        "使用场景/局限：趋势稳定性高但滞后性大，适合中长期持有决策\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -577,6 +748,14 @@ class SingleDayVPTFactor(FactorBase):
     name = "single_day_vpt"
     category = "momentum"
     description = "单日价量趋势"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close、volume）\n"
+        "构造/计算方法：收盘价日收益率 × 当日成交量\n"
+        "经济含义：价量趋势指标，价格上涨伴随放量则正值较大，反映动量强度\n"
+        "符号处理/解读：正值表示上涨有量能支撑，负值表示下跌有量能确认\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：单日波动大，通常需平滑处理后再做判断\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -597,6 +776,14 @@ class SingleDayVPT6Factor(FactorBase):
     name = "single_day_vpt_6"
     category = "momentum"
     description = "单日价量趋势6日均值"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close、volume）\n"
+        "构造/计算方法：先计算单日VPT（收益率×成交量），再取6日移动平均\n"
+        "经济含义：平滑后的价量趋势，反映短期量价动量方向\n"
+        "符号处理/解读：正值表示近期量价配合上涨，负值表示配合下跌\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：较单日VPT信号更稳定，适合短线动量跟踪\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -618,6 +805,14 @@ class SingleDayVPT12Factor(FactorBase):
     name = "single_day_vpt_12"
     category = "momentum"
     description = "单日价量趋势12均值"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close、volume）\n"
+        "构造/计算方法：先计算单日VPT（收益率×成交量），再取12日移动平均\n"
+        "经济含义：平滑后的价量趋势，反映中期量价动量方向\n"
+        "符号处理/解读：正值表示近期量价配合上涨，负值表示配合下跌\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：较6日VPT更平滑，适合中期趋势确认\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -644,6 +839,14 @@ class Volume1MFactor(FactorBase):
     name = "volume_1m"
     category = "momentum"
     description = "当前交易量相比过去1个月日均交易量与过去20日日均收益率乘积"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close、volume）\n"
+        "构造/计算方法：(当日成交量 / 20日均量) × 20日平均收益率\n"
+        "经济含义：结合相对成交量与平均收益的乘积，衡量量价驱动的动量\n"
+        "符号处理/解读：正值表示放量上涨动量强，负值表示放量下跌动量弱\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：同时捕捉成交量和价格信息，适合识别趋势启动信号\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -671,6 +874,14 @@ class TRIX5Factor(FactorBase):
     name = "trix_5"
     category = "momentum"
     description = "5日终极指标TRIX"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：对收盘价进行3次5日EMA平滑，计算三次平滑后的变动率\n"
+        "经济含义：三重指数平滑消除短期噪声，衡量趋势加速度\n"
+        "符号处理/解读：正值表示趋势加速向上，负值表示趋势加速向下\n"
+        "缺失处理：分母接近零时返回NaN，数据不足返回空 float Series\n"
+        "使用场景/局限：信号滞后但方向判断准确，适合趋势跟踪策略\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -700,6 +911,14 @@ class TRIX10Factor(FactorBase):
     name = "trix_10"
     category = "momentum"
     description = "10日终极指标TRIX"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：对收盘价进行3次10日EMA平滑，计算三次平滑后的变动率\n"
+        "经济含义：三重指数平滑消除短期噪声，衡量趋势加速度\n"
+        "符号处理/解读：正值表示趋势加速向上，负值表示趋势加速向下\n"
+        "缺失处理：分母接近零时返回NaN，数据不足返回空 float Series\n"
+        "使用场景/局限：信号滞后但方向判断准确，适合趋势跟踪策略\n"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs

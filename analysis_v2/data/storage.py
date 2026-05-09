@@ -1010,3 +1010,36 @@ class StorageDataSource(AbstractDataSource):
 
     def is_available(self) -> bool:
         return True
+
+    def get_below_net_asset_stat(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_dividend_plan(self, symbol=None, year=None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_esg_rating(self, source: str = "sina") -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_management_holdings(self, symbol) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_market_anomalies(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_new_high_low_stat(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_peer_comparison(self, symbol, comparison_type="growth") -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_share_structure(self, symbol) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_stock_comment(self, symbol) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_stock_hot_rank(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_technical_ranking(self, symbol) -> pd.DataFrame:
+        return pd.DataFrame()
