@@ -40,7 +40,6 @@ viz = [
     "plotly>=5.0.0",
 ]
 prod = [
-    "jk2bt>=0.1.0",
     "pyqlib; python_version < '3.13'",
     "ta>=0.10.0",
 ]

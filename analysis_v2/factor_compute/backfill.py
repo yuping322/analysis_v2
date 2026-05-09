@@ -413,3 +413,219 @@ def run_backfill(dates: List[str], factor_cache_dir: Optional[Path] = None):
     skipped = sum(1 for r in results if r["status"] == "skipped")
     logger.info("Backfill done: %d ok, %d skipped / %d total", ok, skipped, len(dates))
     return {"ok": ok, "skipped": skipped, "total": len(dates), "results": results}
+
+
+def run_sequential_backfill(
+    dates: Optional[List[str]] = None,
+    symbols: Optional[List[str]] = None,
+    end_date: str = "2026-05-04",
+    preload_session: bool = True,
+) -> dict:
+    """Sequential backfill using FactorComputer — one date at a time.
+
+    If dates is None, auto-discovers all trading dates from market data
+    that have missing or incomplete factor cache.
+
+    Parameters
+    ----------
+    dates : list of str, optional
+        Specific dates to process (YYYY-MM-DD). Auto-discover if None.
+    symbols : list of str, optional
+        Symbols to process. Uses commercial symbols if None.
+    end_date : str
+        End date for SessionDataSource preload.
+    preload_session : bool
+        Whether to preload SessionDataSource (faster but uses more memory).
+
+    Returns
+    -------
+    dict with keys: processed, skipped, failed, total_time
+    """
+    import duckdb
+    import pyarrow.parquet as pq
+
+    from ..core.config import CACHE_DIR as _BACKFILL_CACHE_DIR
+    from ..data.session_cache import SessionDataSource as _SessionDataSource
+    from ..data.abstract_data_source import DataSourceContext as _DataSourceContext
+    from .computer import FactorComputer as _FactorComputer
+    from .config import POSTPROCESS as _POSTPROCESS
+    from .data import init_data_source as _init_data_source
+    from .raw_formatter import format_raw_data as _format_raw_data
+    from .runner import get_commercial_symbols as _get_commercial_symbols
+    from ..core.cache import FactorStore as _FactorStore
+    from ..factors.base import FactorRegistry as _FactorRegistry
+
+    if symbols is None:
+        symbols = _get_commercial_symbols()
+    core_f = [f for f in _FactorRegistry.list_factors() if _FactorRegistry.get(f).category != "intraday"]
+
+    if dates is None:
+        con = duckdb.connect()
+        dates_raw = con.execute(
+            "SELECT DISTINCT date::VARCHAR FROM '{}/*.parquet' WHERE date >= '2022-06-23' ORDER BY date".format(
+                str(_BACKFILL_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**")
+            )
+        ).fetchall()
+        con.close()
+        all_dates = [r[0] for r in dates_raw]
+
+        todo = []
+        for d in all_dates:
+            fp = FACTOR_CACHE_DIR / d[:4] / d / "factors.parquet"
+            if fp.exists():
+                try:
+                    cols = set(pq.read_schema(str(fp)).names)
+                    existing = len([c for c in cols if c not in ("date", "symbol")])
+                    if existing >= len(core_f):
+                        continue
+                except Exception:
+                    pass
+            todo.append(d)
+        todo.reverse()
+    else:
+        todo = sorted(dates)
+
+    if preload_session and todo:
+        base_ds = _init_data_source(str(_BACKFILL_CACHE_DIR / "market_data"))
+        t0 = time.time()
+        session = _SessionDataSource(base_ds, symbols, end_date=end_date)
+        _DataSourceContext.set_data_source(session)
+        logger.info("SessionDataSource preloaded in %.0fs", time.time() - t0)
+
+    store = _FactorStore(FACTOR_CACHE_DIR)
+    t_all = time.time()
+    processed = 0
+    skipped = 0
+    failed = 0
+
+    for idx, date in enumerate(todo):
+        fp = FACTOR_CACHE_DIR / date[:4] / date / "factors.parquet"
+        if fp.exists():
+            try:
+                cols = set(pq.read_schema(str(fp)).names)
+                existing = len([c for c in cols if c not in ("date", "symbol")])
+                if existing >= len(core_f):
+                    skipped += 1
+                    continue
+            except Exception:
+                pass
+
+        t0 = time.time()
+        try:
+            computer = _FactorComputer(factor_names=core_f, postprocess=_POSTPROCESS)
+            result = computer.compute(date, symbols)
+            raw_df = _format_raw_data(date, symbols)
+            combined = result.df.merge(raw_df, on=["date", "symbol"], how="left") if not raw_df.empty else result.df
+            store.merge_and_write(date, combined, {"factor_count": len(combined.columns) - 2})
+            elapsed = time.time() - t0
+            logger.info("[%d/%d] %s: %.0fs %drows %dcols", idx + 1, len(todo), date, elapsed, len(combined), len(combined.columns) - 2)
+            processed += 1
+        except Exception as e:
+            elapsed = time.time() - t0
+            logger.warning("Backfill failed for %s: %s", date, e)
+            failed += 1
+
+    total_elapsed = time.time() - t_all
+    logger.info("Sequential backfill done: %d processed, %d skipped, %d failed in %.0fs", processed, skipped, failed, total_elapsed)
+    return {"processed": processed, "skipped": skipped, "failed": failed, "total_time": total_elapsed}
+
+
+def run_batch_backfill(
+    start_date: str = "2026-02-08",
+    end_date: str = "2026-05-08",
+    batch_size: int = 200,
+) -> dict:
+    """Batch backfill — process symbols in batches to reduce memory usage.
+
+    Divides symbols into batches of ``batch_size``, preloads a fresh
+    SessionDataSource per batch, then computes all factors date-by-date.
+
+    Parameters
+    ----------
+    start_date : str
+        Start date (YYYY-MM-DD).
+    end_date : str
+        End date (YYYY-MM-DD).
+    batch_size : int
+        Number of symbols per batch.
+
+    Returns
+    -------
+    dict with keys: dates, batches, total_time
+    """
+    import gc
+    import duckdb
+    import pyarrow.parquet as pq
+
+    from ..core.config import CACHE_DIR as _BATCH_CACHE_DIR
+    from ..data.session_cache import SessionDataSource as _SessionDataSource
+    from ..data.abstract_data_source import DataSourceContext as _DataSourceContext
+    from .computer import FactorComputer as _FactorComputer, _BATCH_COMPUTABLE_FACTORS
+    from .config import POSTPROCESS as _POSTPROCESS
+    from .data import init_data_source as _init_data_source
+    from .raw_formatter import format_raw_data as _format_raw_data
+    from .runner import get_commercial_symbols as _get_commercial_symbols
+    from ..core.cache import FactorStore as _FactorStore
+    from ..factors.base import FactorRegistry as _FactorRegistry
+
+    symbols = _get_commercial_symbols()
+    sym_batches = [symbols[i:i + batch_size] for i in range(0, len(symbols), batch_size)]
+
+    con = duckdb.connect()
+    dates = [r[0] for r in con.execute(
+        "SELECT DISTINCT date::VARCHAR FROM '{}/*.parquet' WHERE date >= '{}' AND date <= '{}' ORDER BY date".format(
+            str(_BATCH_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**"),
+            start_date, end_date,
+        )
+    ).fetchall()]
+    con.close()
+
+    todo = []
+    for d in dates:
+        fp = FACTOR_CACHE_DIR / d[:4] / d / "factors.parquet"
+        if fp.exists():
+            try:
+                cols = set(pq.read_schema(str(fp)).names)
+                has_raw = any(c.startswith("raw_") for c in cols)
+                f_cols = len([c for c in cols if c not in ("date", "symbol") and not c.startswith("raw_")])
+                if has_raw and f_cols >= 600:
+                    continue
+            except Exception:
+                pass
+        todo.append(d)
+
+    all_factors = [f for f in _FactorRegistry.list_factors()
+                   if not f.startswith("alpha") and not f.startswith("ai_") and not f.startswith("qlib_alpha")]
+
+    base_ds = _init_data_source(str(_BATCH_CACHE_DIR / "market_data"))
+    store = _FactorStore(FACTOR_CACHE_DIR)
+    t_all = time.time()
+
+    for bi, syms in enumerate(sym_batches):
+        batch_t0 = time.time()
+        gc.collect()
+        session = _SessionDataSource(base_ds, syms, end_date=end_date)
+        _DataSourceContext.set_data_source(session)
+
+        for i, date in enumerate(todo):
+            date_t0 = time.time()
+            try:
+                computer = _FactorComputer(factor_names=all_factors, postprocess=_POSTPROCESS)
+                result = computer.compute(date, syms)
+                if result.df.empty:
+                    continue
+                raw_df = _format_raw_data(date, syms)
+                combined = result.df.merge(raw_df, on=["date", "symbol"], how="left") if not raw_df.empty else result.df
+                merged, _ = store.merge_and_write(date, combined, force=False,
+                                                   on=["date", "symbol"], preserve_old=["date", "symbol"])
+                elapsed = time.time() - date_t0
+                n_factor = len([c for c in merged.columns if c not in ("date", "symbol") and not c.startswith("raw_")])
+                logger.info("[b%d][%d/%d] %s: %drows, %dfactors, %.0fs", bi + 1, i + 1, len(todo), date, len(merged), n_factor, elapsed)
+            except Exception as e:
+                logger.warning("[b%d][%d/%d] %s: ERROR %s", bi + 1, i + 1, len(todo), date, e)
+
+        _DataSourceContext.set_data_source(base_ds)
+
+    total = time.time() - t_all
+    logger.info("Batch backfill done: %d dates x %d batches in %.0fs", len(todo), len(sym_batches), total)
+    return {"dates": len(todo), "batches": len(sym_batches), "total_time": total}

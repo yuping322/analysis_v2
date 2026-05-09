@@ -10,12 +10,13 @@
 
 | | 商业数据源 | 我方 |
 |---|---|---|
-| 因子总数 | 260 | 1017 |
+| 因子总数 | 255 | 1017 |
 | 可映射 | — | — |
-| 直接同名映射 | 83 | 83 |
-| 语义等价映射 | ~40 | ~40 |
-| 商业独有 | ~137 | — |
-| 我方独有 | — | ~894 |
+| 直接同名映射 | 209 | 209 |
+| 语义等价映射 | 13 | 13 |
+| 商业独有 | 33 | — |
+| 我方独有 | — | ~808 |
+| 对齐后可覆盖 | 222 (87.4%) | — |
 
 ---
 
@@ -31,18 +32,18 @@
 | `EMAC20` | `EMA(close, 20) / close` | `emac_20` | **已对齐** | |
 | `EMAC26` | `EMA(close, 26) / close` | `emac_26` | **已对齐** | |
 | `EMAC120` | `EMA(close, 120) / close` | `emac_120` | **已对齐** | |
-| `MAC5` | `SMA(close, 5) / close`  (比值形式) | **无** | **需新增 `mac_5`** | 我方 ma_5 是绝对值 |
-| `MAC10` | `SMA(close, 10) / close` | **无** | **需新增 `mac_10`** | |
-| `MAC20` | `SMA(close, 20) / close` | **无** | **需新增 `mac_20`** | |
-| `MAC60` | `SMA(close, 60) / close` | **无** | **需新增 `mac_60`** | |
-| `MAC120` | `SMA(close, 120) / close` | **无** | **需新增 `mac_120`** | |
+| `MAC5` | `SMA(close, 5) / close`  (比值形式) | `mac_5` | **已对齐** | 我方已实现 |
+| `MAC10` | `SMA(close, 10) / close` | `mac_10` | **已对齐** | |
+| `MAC20` | `SMA(close, 20) / close` | `mac_20` | **已对齐** | |
+| `MAC60` | `SMA(close, 60) / close` | `mac_60` | **已对齐** | |
+| `MAC120` | `SMA(close, 120) / close` | `mac_120` | **已对齐** | |
 | `MACDC` | `MACD_hist.diff()` | `macdc` | **已对齐** | |
 | `VMACD` | `VDIFF - VDEA` (成交量MACD) | `vmacd` | **已对齐** | |
 | `VDEA` | `EMA(VDIFF, 9)` (成交量信号线) | `vdea` | **已对齐** | |
 | `VDIFF` | `EMA(volume, 12) - EMA(volume, 26)` | `vdiff` | **已对齐** | |
 | `MAWVAD` | `SMA(WVAD, 6)` | `mawvad` | **已对齐** | |
 
-> **关键发现**: 商业源的 MAC 系列 (`MAC5`~`MAC120`) 是**移动均线比值** (MA/close)，不是绝对价格均线。我方已有 `emac_*` 系列（EMA/close），但缺少对应的 SMA 比值版本 `mac_*`。需要新增。
+> **关键发现**: 商业源的 MAC 系列 (`MAC5`~`MAC120`) 是**移动均线比值** (MA/close)，不是绝对价格均线。我方已实现 `mac_*` 系列。
 
 ---
 
@@ -130,14 +131,14 @@
 |---|---|---|---|
 | `Rank1M` | `1 - percentile_rank(ret_20d)` | `rank_1m` | **已对齐** |
 | `Price1M` | `close / SMA(close,21) - 1` | `price_1m` | **已对齐** |
-| `Price3M` | `close / SMA(close,61) - 1` | `price_3m` | **已对齐** |
+| `Price3M` | `close / SMA(close,63) - 1` | `price_3m` | **已对齐** |
 | `Price1Y` | `close / SMA(close,250) - 1` | `price_1y` | **已对齐** |
 | `fifty_two_week_close_rank` | 价格在250日中的百分位 | `fifty_two_week_close_rank` | **已对齐** |
 | `bear_power` | `(low - EMA(close,13)) / close` | `bear_power` | **已对齐** |
 | `bull_power` | `(high - EMA(close,13)) / close` | `bull_power` | **已对齐** |
 | `arron_up_25` | `(25 - days_since_25d_high) / 25 * 100` | `aroon_up_25` | **已对齐** (拼写差异) |
 | `arron_down_25` | `(25 - days_since_25d_low) / 25 * 100` | `aroon_down_25` | **已对齐** (拼写差异) |
-| `price_no_fq` | 不复权价格 / 复权价格 | **无** | **需新增** (数据依赖) |
+| `price_no_fq` | 不复权收盘价 (adjust='none') | **无** | **需新增** (数据依赖) |
 
 ---
 
@@ -168,6 +169,8 @@
 
 ## 二、成交量/周转率类 (Volume)
 
+> **数据来源说明**: 成交量类因子优先使用 `turnover_rate`（换手率），若无则回退到 `volume`（成交量）。
+
 ### 2.1 成交量均线系列
 
 | 商业因子 | 推断公式 | 我方等价因子 | 映射 |
@@ -195,8 +198,8 @@
 
 | 商业因子 | 推断公式 | 我方等价因子 | 映射 |
 |---|---|---|---|
-| `VROC6` | `(vol - vol.shift(6)) / vol.shift(6)` | `vroc_6` | **已对齐** |
-| `VROC12` | `(vol - vol.shift(12)) / vol.shift(12)` | `vroc_12` | **已对齐** |
+| `VROC6` | `(vol - vol.shift(5)) / vol.shift(5) * 100` | `vroc_6` | **已对齐** |
+| `VROC12` | `(vol - vol.shift(11)) / vol.shift(11) * 100` | `vroc_12` | **已对齐** |
 
 ---
 
@@ -215,9 +218,9 @@
 |---|---|---|---|
 | `VOSC` | `(EMA(vol,12)-EMA(vol,26)) / EMA(vol,26) * 100` | `vosc` | **已对齐** |
 | `money_flow_20` | `SMA(amount, 20)` | `money_flow_20` | **已对齐** |
-| `Volume1M` | `SMA(volume, 20) * SMA(ret, 20)` (量价共振) | `volume_1m` | **已对齐** |
-| `share_turnover_monthly` | 月均换手率 (20日) | `share_turnover_monthly` | **已对齐** |
-| `average_share_turnover_annual` | 年均换手率 (240日) | `average_share_turnover_annual` | **已对齐** |
+| `Volume1M` | 量价共振: `SMA(vol,20)均值比 * SMA(ret,20)` | `volume_1m` | **已对齐** |
+| `share_turnover_monthly` | 月均换手率 (21日) | `share_turnover_monthly` | **已对齐** |
+| `average_share_turnover_annual` | 年均换手率 (252日) | `average_share_turnover_annual` | **已对齐** |
 | `average_share_turnover_quarterly` | 季均换手率 (60日) | **无** | **需新增** |
 | `turnover_volatility` | `std(turnover_rate, 20)` | `turnover_volatility` | **已对齐** |
 
@@ -346,7 +349,7 @@
 | `current_ratio` | 流动资产 / 流动负债 | `current_ratio` | **已对齐** (quality) |
 | `quick_ratio` | (流动资产-存货) / 流动负债 | **无** (quality模块有) | **已注册, 待计算** |
 | `super_quick_ratio` | (货币资金+交易性金融资产) / 流动负债 | **无** | **需新增** |
-| `cash_to_current_liability` | 期末现金 / 流动负债 | `cash_to_current_liability` | **已对齐** (quality) |
+| `cash_to_current_liability` | 期末现金 / 流动负债(4季度均值) | `cash_to_current_liability` | **已对齐** (quality) |
 | `liquidity` | Barra流动性 (换手率综合) | `liquidity_barra` | **语义等价** |
 | `interest_carry_current_liability` | 带息流动负债 | `interest_carry_current_liability` | **已对齐** |
 | `interest_free_current_liability` | 无息流动负债 | `interest_free_current_liability` | **已对齐** |
@@ -358,7 +361,7 @@
 | 商业因子 | 推断公式 | 我方等价因子 | 映射 |
 |---|---|---|---|
 | `asset_turnover_ttm` | 营收TTM / 平均总资产 | **无** (quality有) | **已注册, 待计算** |
-| `equity_turnover_rate` | 营收TTM / 平均总权益 | `equity_turnover_rate` | **已对齐** (quality) |
+| `equity_turnover_rate` | 营收TTM / 总权益(期末) | `equity_turnover_rate` | **已对齐** (quality) |
 | `fixed_assets_turnover_rate` | 营收TTM / 平均固定资产 | `fixed_assets_turnover_rate` | **已对齐** (quality) |
 | `total_asset_turnover_rate` | 营收TTM / 平均总资产 | 同 asset_turnover_ttm | 重复 |
 | `current_asset_turnover_rate` | 营收TTM / 平均流动资产 | `current_asset_turnover_rate` | **已对齐** (quality) |
@@ -422,7 +425,7 @@
 | `net_profit_growth_rate` | 净利润同比增长率 | `earnings_growth` | **语义等价** |
 | `total_profit_growth_rate` | 利润总额增长率 | `total_profit_growth_rate` | **已对齐** |
 | `total_asset_growth_rate` | 总资产增长率 | **无** | **需新增** |
-| `net_asset_growth_rate` | 净资产增长率 | `net_asset_growth_rate` | **已对齐** |
+| `net_asset_growth_rate` | 净资产增长率 (shift 3, 季度环比) | `net_asset_growth_rate` | **已对齐** |
 | `np_parent_company_owners_growth_rate` | 归母净利润增长率 | `np_parent_growth` | **语义等价** |
 | `operating_profit_growth_rate` | 营业利润增长率 | **无** | **可新增** |
 | `financing_cash_growth_rate` | 筹资CF增长率 | `financing_cash_growth_rate` | **已对齐** |
@@ -488,7 +491,7 @@
 | 商业因子 | 推断公式 | 我方等价因子 | 映射 |
 |---|---|---|---|
 | `cumulative_range` | `(high-low)/close.shift(1)` 的滚动均值 | `cumulative_range` | **已对齐** (Barra) |
-| `maximum_margin` | 最大涨幅 (20日) | **无** | **可新增** |
+| `maximum_margin` | `ret.rolling(20).max()` (20日最大单日涨幅) | **无** | **可新增** |
 | `relative_strength` | 相对强度 (个股收益/市场收益) | **无** (Barra有momentum) | **可新增** |
 | `momentum` | Barra动量: lag21的504日对数收益EWMA | `momentum` | **已对齐** (Barra) |
 
@@ -505,7 +508,7 @@
 | `SGAI` | `本期SGA比率 / 上期SGA比率` (销售管理费用指数) | `SGAI` | **已对齐** (quality) |
 | `SGI` | `本期营收 / 上期营收` (营业收入指数) | `SGI` | **已对齐** (quality) |
 | `LVGI` | `本期资产负债率 / 上期资产负债率` (杠杆指数) | `LVGI` | **已对齐** (quality) |
-| `DEGM` | `(本期毛利率 - 上期毛利率) / 上期毛利率` | `DEGM` | **已对齐** (quality) |
+| `DEGM` | `毛利率(TTM) / 毛利率(TTM).shift(4) - 1` (同比变化) | `DEGM` | **已对齐** (quality) |
 | `DEGM_8y` | `(1+DEGM)^(1/8) - 1` (8年复合) | `DEGM_8y` | **已对齐** (quality) |
 | `ACCA` | `CFO/总资产 - ROA_TTM` (应计项目) | `ACCA` | **已对齐** (quality) |
 | `ROAEBITTTM` | `(利润总额TTM+利息支出TTM)/平均总资产` | `ROAEBITTTM` | **已对齐** (已出现两次) |
@@ -517,10 +520,10 @@
 | 商业因子 | 推断公式 | 我方等价因子 | 映射 |
 |---|---|---|---|
 | `roe_ttm` | `净利润TTM / 平均净资产` | (quality模块有) | **已注册, 待计算** |
-| `roe_ttm_8y` | 8年平均ROE | **无** | **需新增** (需8年数据) |
+| `roe_ttm_8y` | ROE 8年几何平均 | `roe_ttm_8y` | **已对齐** (style_quality) |
 | `roa_ttm` | `净利润TTM / 平均总资产` | (quality模块有) | **已注册, 待计算** |
-| `roa_ttm_8y` | 8年平均ROA | **无** | **需新增** (需8年数据) |
-| `roic_ttm` | `(营业利润*(1-税率)) / (净债务+净资产)` | (quality模块有) | **已注册, 待计算** |
+| `roa_ttm_8y` | ROA 8年几何平均 | `roa_ttm_8y` | **已对齐** (style_quality) |
+| `roic_ttm` | `利润总额(TTM) / 平均投入资本` | (quality模块有) | **已注册, 待计算** |
 | `rnoa_ttm` | 净经营资产收益率: `经营利润TTM / 平均净经营资产` | `rnoa_ttm` | **已对齐** (financials) |
 
 ---
@@ -529,15 +532,9 @@
 
 以下因子在商业数据源中存在，但我方**既无注册也无等价因子**，需要新增。
 
-### 7.1 新增均线比值类 (5个)
+### 7.1 新增均线比值类 (无需新增，已对齐)
 
-| 因子名 | 建议新增名称 | 公式 | 优先级 |
-|---|---|---|---|
-| `MAC5` | `mac_5` | `SMA(close,5) / close` | 高 |
-| `MAC10` | `mac_10` | `SMA(close,10) / close` | 高 |
-| `MAC20` | `mac_20` | `SMA(close,20) / close` | 高 |
-| `MAC60` | `mac_60` | `SMA(close,60) / close` | 高 |
-| `MAC120` | `mac_120` | `SMA(close,120) / close` | 高 |
+MAC5~MAC120 均已在我方实现，状态现已标记为"已对齐"，见第一节 1.1。
 
 ### 7.2 新增原始ATR (2个)
 
@@ -551,8 +548,8 @@
 | 因子名 | 建议新增名称 | 公式 | 优先级 |
 |---|---|---|---|
 | `average_share_turnover_quarterly` | `average_share_turnover_quarterly` | `turnover_rate.rolling(60).mean()` | 中 |
-| `price_no_fq` | `price_no_fq` | 不复权价格 / 前复权价格 | 低 |
-| `maximum_margin` | `maximum_margin` | `max((close-close.shift(1))/close.shift(1), 20)` | 低 |
+| `price_no_fq` | `price_no_fq` | 不复权收盘价 (adjust='none') | 低 |
+| `maximum_margin` | `maximum_margin` | `ret.rolling(20).max()` (20日最大单日涨幅) | 低 |
 | `relative_strength` | `relative_strength` | `cumprod(1+stock_ret) / cumprod(1+market_ret)` | 中 |
 
 ### 7.4 新增财报比率 (12个)
@@ -595,7 +592,6 @@
 |---|---|---|---|---|
 | `total_asset_growth_rate` | `total_asset_growth_rate` | (当期总资产 - 同期总资产) / |同期总资产| | 中 | 资产负债表 |
 | `operating_profit_growth_rate` | `operating_profit_growth_rate` | 营业利润同比增长率 | 中 | 利润表 |
-| `sales_growth` | `sales_growth` (如与 revenue_growth 不同) | 营收增长率 | 低 | 利润表 |
 | `margin_stability` | `margin_stability` | 毛利率近N期标准差 | 低 | 需多年毛利率 |
 
 ### 7.8 新增风险类 (1个)
@@ -604,12 +600,12 @@
 |---|---|---|---|
 | `raw_beta` | `raw_beta` | 简单OLS回归β (不做EWM衰减), window=252 | 中 |
 
-### 7.9 需多年数据 (2个，低优先级)
+### 7.9 需多年数据 (已对齐)
 
-| 因子名 | 建议新增名称 | 公式 | 备注 |
+| 因子名 | 映射状态 | 公式 | 备注 |
 |---|---|---|---|
-| `roe_ttm_8y` | `roe_ttm_8y` | ROE 8年几何均值 | 需8年财报 |
-| `roa_ttm_8y` | `roa_ttm_8y` | ROA 8年几何均值 | 需8年财报 |
+| `roe_ttm_8y` | **已对齐** | ROE 8年几何均值 | style_quality.py ROETTM8YFactor |
+| `roa_ttm_8y` | **已对齐** | ROA 8年几何均值 | style_quality.py ROATTM8YFactor |
 
 ---
 
@@ -619,15 +615,15 @@
 
 - **Alpha101** (101个): WorldQuant Alpha 101 公式
 - **Alpha191** (191个): WorldQuant Alpha 191 公式
-- **Qlib** (94个): Alpha158/360 因子集
-- **TA-Lib** (~91个): SMA/EMA/RSI/ADX/STOCH/OBV/... 多周期版本
+- **Qlib** (~110个): Alpha158/360 因子集 (常用子集)
+- **TA-Lib** (~125个): SMA/EMA/RSI/ADX/STOCH/OBV/... 多周期版本
 - **Intraday** (27个): 日内微观结构因子
 - **GS Quant** (25个): 风险/收益比率指标
 - **Industry** (28个): 申万行业虚拟变量
 - **Candlestick** (6个): K线形态特征
 - **Compound** (1个): 多因子合成
 - **Signal** (~25个): 信号强度因子
-- **AI Gen** (~12个): AI生成的插件因子
+- **AI Gen** (~31个): AI生成的插件因子
 - **Champion** (~10个): GA挖掘出的冠军因子
 - **News** (2个): 新闻情感因子
 
@@ -635,16 +631,9 @@
 
 ## 九、优先行动建议
 
-### 第一优先级 (立即): 补齐 MAC 比值系列
+### 第一优先级 (已完成): MAC 比值系列
 
-商业源的 `MAC5`~`MAC120` 是核心技术因子，我方缺。直接在我方 `technical.py` 新增：
-```python
-mac_5  = SMA(close, 5)  / close
-mac_10 = SMA(close,10)  / close
-mac_20 = SMA(close,20)  / close
-mac_60 = SMA(close,60)  / close
-mac_120 = SMA(close,120) / close
-```
+MAC5~MAC120 已在我方 `technical.py` 中实现并与商业源对齐。
 
 ### 第二优先级 (本周): 补齐 ATR 原始值
 
@@ -652,14 +641,14 @@ mac_120 = SMA(close,120) / close
 
 ### 第三优先级: 补齐已注册但未计算的财务因子
 
-我方 quality/financials 模块约 **60+** 个因子已注册但 Parquet 输出中未含。需确认：
+我方 quality/financials 模块约 **14** 个因子已注册但 Parquet 输出中未含。需确认：
 1. `FactorComputer` 的 `_BATCH_COMPUTABLE_FACTORS` 白名单是否包含
 2. 财务数据源（`FLATTEN_CONFIG`）是否有对应数据
 3. 因子是否被标记为 `category=intraday` 或其他排除类别
 
 ### 第四优先级: 新增财报比率 (~20个新因子)
 
-上表 7.3-7.9 中标注"高/中"优先级的因子。补齐后商业源 260 个因子中 **~95%** 可在我方复现。
+上表 7.3-7.9 中标注"高/中"优先级的因子。补齐后商业源 255 个因子中 **87.4%** 可在我方复现。
 
 ---
 
@@ -667,12 +656,12 @@ mac_120 = SMA(close,120) / close
 
 | 映射状态 | 数量 | 说明 |
 |---|---|---|
-| **直接映射 (同名或大小写差异)** | 83 | 已对齐 |
-| **语义映射 (名称不同含义相同)** | ~45 | 需确认公式 |
-| **商业独有-可补齐** | ~37 | 见第七节，可新增 |
-| **商业独有-需多年数据** | ~2 | roe_ttm_8y, roa_ttm_8y |
+| **直接映射 (同名或大小写差异)** | 209 | 已对齐 |
+| **语义映射 (名称不同含义相同)** | 13 | 需确认公式 |
+| **商业独有-可补齐** | 33 | 见第七节，可新增 |
+| **商业独有-需多年数据** | 0 | roe_ttm_8y, roa_ttm_8y 已对齐 |
 | **商业独有-缺少数据源** | ~3 | price_no_fq, margin_stability 等 |
-| **商业源重复列** | ~5 | debt_to_assets/debt_to_asset_ratio 等 |
-| **我方独有** | ~894 | Alpha101/191, Qlib, Intraday, TA-Lib 等 |
+| **商业源重复列** | 1 | predicted_earnings_to_price_ratio |
+| **我方独有** | ~808 | Alpha101/191, Qlib, Intraday, TA-Lib 等 |
 
-**对齐后可覆盖**: 商业源 260 因子中 ~240 个 (92%) 可在我方复现。
+**对齐后可覆盖**: 商业源 255 因子中 222 个 (87.4%) 可在我方复现。

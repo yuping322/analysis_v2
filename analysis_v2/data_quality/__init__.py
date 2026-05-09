@@ -6,6 +6,7 @@ from .compare import compare_sources_cli
 from .spot_check import run_spot_check
 from .test_sources import test_all_sources
 from .scan import scan_table, print_report
+from .verify import run_verify_data_quality, run_factor_cleaning_verification
 
 __all__ = [
     "generate_quality_report",
@@ -15,4 +16,6 @@ __all__ = [
     "test_all_sources",
     "scan_table",
     "print_report",
+    "run_verify_data_quality",
+    "run_factor_cleaning_verification",
 ]

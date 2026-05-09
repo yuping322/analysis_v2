@@ -265,12 +265,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pc.add_argument("--symbol", default="000001", help="股票代码")
     pc.add_argument("--days", type=int, default=20, help="采集天数")
     pc.add_argument("--quick", action="store_true", help="快速测试 (5天)")
-    pc.add_argument("--output", default="data", help="输出目录")
+    pc.add_argument("--output", default="data_cache/temp/calibration", help="输出目录")
     pc.set_defaults(handler=_cmd_calibrate)
 
     pg = sub.add_parser("golden", help="从校准结果(pipeline_result.json)生成引擎配置(golden_config.json)")
-    pg.add_argument("--input", default="data/pipeline_result.json", help="校准结果路径 (默认 data/pipeline_result.json)")
-    pg.add_argument("--output", default="golden_config.json", help="输出路径 (默认 golden_config.json)")
+    pg.add_argument("--input", default="data_cache/temp/calibration/pipeline_result.json", help="校准结果路径 (默认 data_cache/temp/calibration/pipeline_result.json)")
+    pg.add_argument("--output", default="data_cache/golden_config.json", help="输出路径 (默认 data_cache/golden_config.json)")
     pg.set_defaults(handler=_cmd_golden)
 
     pr = sub.add_parser("replay", help="回放验证")

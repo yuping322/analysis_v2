@@ -17,7 +17,7 @@ import warnings
 from datetime import date
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 DEFAULT_CALIBRATION_DIR = os.path.join(PROJECT_ROOT, "data_cache", "calibration")
 
 # 压制第三方库的 FutureWarning / DeprecationWarning 刷屏

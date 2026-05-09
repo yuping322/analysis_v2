@@ -84,7 +84,7 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
 class SuperQuickRatioFactor(FactorBase):
     name = "super_quick_ratio"
     category = "financial"
-    description = "超速动比率 = cash_equivalents / current_liabilities"
+    description = "超速动比率 = (cash_equivalents + trading_financial_assets) / current_liabilities"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -92,6 +92,7 @@ class SuperQuickRatioFactor(FactorBase):
             return pd.Series(dtype=float)
 
         cash = _col(balance, ["cash_equivalents", "货币资金"])
+        tfa = _col(balance, ["trading_financial_assets", "交易性金融资产"])
         cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
         if cash is None or cl is None:
             return pd.Series(dtype=float)
@@ -100,7 +101,12 @@ class SuperQuickRatioFactor(FactorBase):
         if len(common) == 0:
             return pd.Series(dtype=float)
 
-        result = safe_divide(cash.loc[common], cl.loc[common])
+        numerator = cash.loc[common].copy()
+        if tfa is not None:
+            common2 = numerator.index.intersection(tfa.index)
+            if len(common2) > 0:
+                numerator = numerator.add(tfa.loc[common2], fill_value=0)
+        result = safe_divide(numerator, cl.loc[common])
 
         return _apply_filter(result, end_date, **kwargs)
 

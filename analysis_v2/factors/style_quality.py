@@ -465,10 +465,10 @@ class OperatingCycleFactor(FactorBase):
     detail = (
         "数据来源：依赖 FactorRegistry 中的 account_receivable_turnover_days 和 inventory_turnover_days 因子\n"
         "构造/计算方法：\n"
-        "1. 应收账款周转天数 = 360 / 应收账款周转率\n"
-        "2. 存货周转天数 = 360 / 存货周转率\n"
+        "1. 应收账款周转天数 = 365 / 应收账款周转率\n"
+        "2. 存货周转天数 = 365 / 存货周转率\n"
         "3. 营业周期 = 应收账款周转天数 + 存货周转天数\n"
-        "公式：OC = AR_Days + Inventory_Days = 360 × (1/AR_Rate + 1/Inventory_Rate)\n"
+        "公式：OC = AR_Days + Inventory_Days = 365 × (1/AR_Rate + 1/Inventory_Rate)\n"
         "经济含义：反映企业从采购到销售回款所需的平均天数，衡量运营效率\n"
         "符号处理/解读：天数越短说明资金周转越快，运营效率越高；天数越长则资金占用越久\n"
         "缺失处理：任一上游因子返回空时，使用另一个因子的结果；两者均为空时返回空\n"
@@ -1724,13 +1724,13 @@ class IntangibleAssetRatioFactor(FactorBase):
 class InventoryTurnoverDaysFactor(FactorBase):
     name = "inventory_turnover_days"
     category = "quality"
-    description = "存货周转天数 = 360 / 存货周转率"
+    description = "存货周转天数 = 365 / 存货周转率"
     detail = (
         "数据来源：依赖 FactorRegistry 中的 inventory_turnover_rate 因子\n"
         "构造/计算方法：\n"
         "1. 存货周转率 = TTM(营业成本) / 存货\n"
-        "2. 存货周转天数 = 360 / 存货周转率\n"
-        "公式：Inventory_Days = 360 / (Cost_TTM / Inventory)\n"
+        "2. 存货周转天数 = 365 / 存货周转率\n"
+        "公式：Inventory_Days = 365 / (Cost_TTM / Inventory)\n"
         "经济含义：反映企业从购入存货到销售的平均天数，衡量存货管理效率\n"
         "符号处理/解读：天数越短说明存货变现越快，管理效率越高；天数越长说明存货积压\n"
         "缺失处理：上游因子返回空时返回空 float Series\n"
@@ -1742,7 +1742,7 @@ class InventoryTurnoverDaysFactor(FactorBase):
         if turnover_rate is None:
             return pd.Series(dtype=float)
         rate = turnover_rate.compute(symbol, end_date=end_date, **kwargs)
-        result = safe_divide(360, rate)
+        result = safe_divide(365, rate)
         return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(

@@ -25,7 +25,7 @@ from .parameter_calibrator import ParameterCalibrator, print_calibration_report
 from .golden_config import build_golden_config, print_golden_config
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "calibration")
 DEFAULT_CALIBRATION_DIR = os.path.join(PROJECT_ROOT, "data_cache", "calibration")
 
@@ -370,7 +370,7 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
     logger.info("Saved pipeline result to %s", path)
 
     # 8. Print report
-    _print_report(output)
+    _print_report(output, output_dir)
 
     # 9. Generate engine-compatible golden config (directly usable by TimingEngine)
     logger.info("Generating engine config from calibration...")
@@ -391,7 +391,7 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
     return output
 
 
-def _print_report(data: dict):
+def _print_report(data: dict, output_dir: str = DEFAULT_OUTPUT_DIR):
     print(f"\n{'='*70}")
     print(f"  Signal Calibration Pipeline Report")
     print(f"  {data['symbol']}  |  {data['timestamp'][:10]}")
@@ -424,7 +424,7 @@ def _print_report(data: dict):
     print(f"  Params calibrated: {s['param_signals_calibrated']} signals")
     print(f"  Total time: {s['total_time_s']:.0f}s")
     print(f"{'='*70}")
-    print(f"  Saved to data/pipeline_result.json")
+    print(f"  Saved to {output_dir}/pipeline_result.json")
     print(f"{'='*70}")
 
 
@@ -434,7 +434,7 @@ def main(argv=None):
     parser.add_argument('--symbol', default='000001', help='Stock code')
     parser.add_argument('--days', type=int, default=20, help='Trading days to collect')
     parser.add_argument('--quick', action='store_true', help='Quick test (5 days)')
-    parser.add_argument('--output', default='data', help='Output directory')
+    parser.add_argument('--output', default=DEFAULT_OUTPUT_DIR, help='Output directory')
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO,

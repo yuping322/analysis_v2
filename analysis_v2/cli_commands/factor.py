@@ -419,37 +419,142 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 
 def _cmd_factor_diff(args: argparse.Namespace) -> int:
     """对比A/B两套因子数据质量"""
-    import sys
-    import os
-
-    root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    if root_dir not in sys.path:
-        sys.path.insert(0, root_dir)
-
     try:
-        from compare_factors import discover_dates, run_compare_dates
+        from analysis_v2.factor_compute.validation.compare_factors import run_factor_comparison
     except ImportError:
-        print("Error: compare_factors.py not found in project root")
+        print("Error: validation.compare_factors module not available")
         return 1
 
-    common_dates = discover_dates()
-    if not common_dates:
-        print("No common dates found between A and B.")
-        return 1
-
-    if args.dates:
-        pick_dates = [d.strip() for d in args.dates.split(',')]
-        invalid = [d for d in pick_dates if d not in common_dates]
-        if invalid:
-            print(f"Dates not found in common dates: {invalid}")
-            print(f"Available: {common_dates[0]} ... {common_dates[-1]} ({len(common_dates)} dates)")
-            return 1
-    elif args.all:
-        pick_dates = common_dates
+    if args.all:
+        dates = None  # auto-discover
+    elif args.dates:
+        dates = [d.strip() for d in args.dates.split(",")]
     else:
-        pick_dates = [common_dates[0], common_dates[len(common_dates) // 2], common_dates[-1]]
+        dates = None  # default to first/middle/last
 
-    run_compare_dates(pick_dates, args.output)
+    result = run_factor_comparison(dates=dates, output_path=args.output, verbose=True)
+    if result.empty:
+        print("No factor comparison results")
+        return 1
+    return 0
+
+
+def _cmd_comprehensive_validation(args: argparse.Namespace) -> int:
+    """全面验证: 跨日稳定性 + IC + 分布对比"""
+    try:
+        from analysis_v2.factor_compute.validation.comprehensive_validation import run_comprehensive_validation
+    except ImportError:
+        print("Error: comprehensive_validation module not available")
+        return 1
+
+    result = run_comprehensive_validation(date1=args.date1, date2=args.date2)
+
+    print(f"\n=== Comprehensive Validation: {args.date1} vs {args.date2} ===")
+    print(f"Grade: {result['grade']}  ({result['elapsed']:.0f}s)")
+    print(f"\n1. Cross-day stability: {result['stability']['n_stable']}/{result['stability']['n_factors']} "
+          f"({result['stability']['stable_pct']:.1%})")
+    print(f"2. IC sign agreement: {result['ic']['n_sign_agreement']}/{result['ic']['n_factors']} "
+          f"({result['ic']['agreement_pct']:.1%})")
+    print(f"3. Distribution matched: {result['distribution']['n_matched']} factors with ρ>0.95")
+
+    if args.json:
+        import json
+        print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
+def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
+    """顺序回填因子 — 使用 FactorComputer 逐日期计算"""
+    try:
+        from analysis_v2.factor_compute.backfill import run_sequential_backfill
+    except ImportError:
+        print("Error: backfill module not available")
+        return 1
+
+    result = run_sequential_backfill(
+        dates=args.dates,
+        symbols=None,
+        preload_session=not args.no_preload,
+    )
+    print(f"Sequential backfill: {result['processed']} processed, {result['skipped']} skipped, {result['failed']} failed")
+    return 0
+
+
+def _cmd_batch_backfill(args: argparse.Namespace) -> int:
+    """分批回填因子 — 按股票分批处理"""
+    try:
+        from analysis_v2.factor_compute.backfill import run_batch_backfill
+    except ImportError:
+        print("Error: backfill module not available")
+        return 1
+
+    result = run_batch_backfill(
+        start_date=args.start,
+        end_date=args.end,
+        batch_size=args.batch_size,
+    )
+    print(f"Batch backfill: {result['dates']} dates, {result['batches']} batches in {result['total_time']:.0f}s")
+    return 0
+
+
+def _cmd_backfill_financial(args: argparse.Namespace) -> int:
+    """回填缺失的财务因子"""
+    try:
+        from analysis_v2.factor_compute.complete_financial import backfill_missing_financial
+    except ImportError:
+        print("Error: complete_financial module not available")
+        return 1
+
+    result = backfill_missing_financial(
+        date_filter=args.date,
+        dry_run=args.dry_run,
+    )
+    print(f"Financial backfill: {result['ok']} ok, {result['skip']} skip, {result['fail']} fail")
+    return 0
+
+
+def _cmd_vectorized_financial(args: argparse.Namespace) -> int:
+    """向量化计算财务因子"""
+    try:
+        from analysis_v2.factor_compute.complete_financial import run_vectorized_financial
+    except ImportError:
+        print("Error: complete_financial module not available")
+        return 1
+
+    result = run_vectorized_financial(
+        date=args.date,
+        all_dates=args.all_dates,
+        dry_run=args.dry_run,
+    )
+    print(f"Vectorized financial: {result['dates_processed']} dates, {result['symbols_with_data']} symbols, "
+          f"{result['total_factors']} factors, {result['total_values']} values")
+    return 0
+
+
+def _cmd_verify_cleaning(args: argparse.Namespace) -> int:
+    """因子清洗验证 — 清洗前后相关性对比"""
+    try:
+        from analysis_v2.data_quality.verify import run_factor_cleaning_verification
+    except ImportError:
+        print("Error: data_quality.verify module not available")
+        return 1
+
+    result = run_factor_cleaning_verification(date=args.date, clean=not args.no_clean)
+    print(f"\n=== Factor Cleaning Verification: {result['date']} ===")
+    print(f"Common stocks: {result['n_common_stocks']}, Factors: {result['n_factors']}")
+    print(f"  PASS: {result['summary']['n_pass']}, WARN: {result['summary']['n_warn']}, "
+          f"FAIL: {result['summary']['n_fail']}, BAD: {result['summary']['n_bad']}")
+
+    for group_name, items in result["groups"].items():
+        bad = [r for r in items if r["status"] in ("FAIL", "BAD")]
+        if bad:
+            print(f"\n  {group_name.upper()} — {len(bad)} issues:")
+            for r in bad[:10]:
+                print(f"    {r['factor']:40s} pearson={r['pearson']:.4f} [{r['status']}]")
+
+    if args.json:
+        import json
+        print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
     return 0
 
 
@@ -890,3 +995,43 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                       default=["income", "balance", "cashflow"])
     pvdq.add_argument("--output", type=str, default=None, help="报告输出路径")
     pvdq.set_defaults(handler=_cmd_verify_data_quality)
+
+    # ═══ Comprehensive Validation ═════════════════════════════
+    pcv = sub.add_parser("comprehensive-validate", help="全面验证: 跨日稳定性 + IC + 分布对比")
+    pcv.add_argument("--date1", default="2026-04-28", help="第一天 YYYY-MM-DD")
+    pcv.add_argument("--date2", default="2026-04-29", help="第二天 YYYY-MM-DD")
+    pcv.add_argument("--json", action="store_true", help="输出 JSON")
+    pcv.set_defaults(handler=_cmd_comprehensive_validation)
+
+    # ═══ Sequential Backfill ══════════════════════════════════
+    psb = sub.add_parser("sequential-backfill", help="顺序回填因子: FactorComputer 逐日期计算")
+    psb.add_argument("--dates", type=str, nargs="+", help="指定日期列表")
+    psb.add_argument("--no-preload", action="store_true", help="不预加载 SessionDataSource")
+    psb.set_defaults(handler=_cmd_sequential_backfill)
+
+    # ═══ Batch Backfill ═══════════════════════════════════════
+    pbb = sub.add_parser("batch-backfill", help="分批回填因子: 按股票分批处理降低内存")
+    pbb.add_argument("--start", default="2026-02-08", help="起始日期")
+    pbb.add_argument("--end", default="2026-05-08", help="结束日期")
+    pbb.add_argument("--batch-size", type=int, default=200, help="每批股票数")
+    pbb.set_defaults(handler=_cmd_batch_backfill)
+
+    # ═══ Backfill Financial ══════════════════════════════════
+    pbfi = sub.add_parser("backfill-financial", help="回填缺失的财务因子")
+    pbfi.add_argument("--date", default=None, help="单个日期 YYYY-MM-DD")
+    pbfi.add_argument("--dry-run", action="store_true", help="只预览，不执行")
+    pbfi.set_defaults(handler=_cmd_backfill_financial)
+
+    # ═══ Vectorized Financial ════════════════════════════════
+    pvf = sub.add_parser("vectorized-financial", help="向量化计算财务因子(TTM/growth/ratio)")
+    pvf.add_argument("--date", default="2026-04-29", help="日期或起始日期")
+    pvf.add_argument("--all-dates", action="store_true", help="处理所有日期")
+    pvf.add_argument("--dry-run", action="store_true", help="只预览")
+    pvf.set_defaults(handler=_cmd_vectorized_financial)
+
+    # ═══ Verify Cleaning ═════════════════════════════════════
+    pvc = sub.add_parser("verify-cleaning", help="因子清洗验证: 清洗前后相关性对比")
+    pvc.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
+    pvc.add_argument("--no-clean", action="store_true", help="跳过商业端清洗")
+    pvc.add_argument("--json", action="store_true", help="输出 JSON")
+    pvc.set_defaults(handler=_cmd_verify_cleaning)

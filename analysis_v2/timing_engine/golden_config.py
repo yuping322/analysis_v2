@@ -25,19 +25,25 @@ from .config import (
 
 logger = logging.getLogger(__name__)
 
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
+DEFAULT_RESULT_PATH = os.path.join(PROJECT_ROOT, "data_cache", "temp", "calibration", "pipeline_result.json")
+
 PREDICTIVE_THRESHOLD = 0.55
 NOISE_THRESHOLD = 0.45
 MIN_EVENTS = 5
 
 
-def load_pipeline_result(path: str = "data/pipeline_result.json") -> dict:
+def load_pipeline_result(path: str = None) -> dict:
+    if path is None:
+        path = DEFAULT_RESULT_PATH
     with open(path) as f:
         return json.load(f)
 
 
 def build_golden_config(
     pipeline_result: Optional[dict] = None,
-    path: str = "data/pipeline_result.json",
+    path: str = None,
     output_path: Optional[str] = None,
 ) -> dict:
     """Build an engine-ready configuration from pipeline calibration.
