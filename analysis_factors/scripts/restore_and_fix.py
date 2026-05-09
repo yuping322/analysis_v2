@@ -42,34 +42,6 @@ for col in ["open", "high", "low", "close", "volume", "amount", "turnover_rate"]
         daily[col] = np.nan
 print(f"OHLCV (qfq): {len(daily)} rows [{time.time()-t0:.1f}s]")
 
-# ─── Load none-adjusted data separately for ATR/bollinger (Category B fix) ───
-frames_none = []
-for p in all_parts:
-    dt = p.split("date=")[1]
-    if start <= dt <= end:
-        seg = pd.read_parquet(f"{p}/data.parquet")
-        if "adjust" in seg.columns:
-            seg = seg[seg["adjust"] == "none"]
-        else:
-            seg = seg[0:0]
-        seg = seg[seg["symbol"].isin(syms)]
-        if not seg.empty:
-            frames_none.append(seg)
-daily_none = pd.concat(frames_none, ignore_index=True) if frames_none else daily.iloc[0:0]
-if not daily_none.empty:
-    daily_none["date"] = pd.to_datetime(daily_none["date"]).dt.strftime("%Y-%m-%d")
-    daily_none = daily_none.drop_duplicates(subset=["symbol", "date"], keep="last")
-    daily_none = daily_none.sort_values(["symbol", "date"]).reset_index(drop=True)
-    g_high_none = daily_none["high"].groupby(daily_none["symbol"])
-    g_low_none = daily_none["low"].groupby(daily_none["symbol"])
-    g_close_none = daily_none["close"].groupby(daily_none["symbol"])
-    print(f"OHLCV (none): {len(daily_none)} rows [{time.time()-t0:.1f}s]")
-else:
-    g_high_none = g_high
-    g_low_none = g_low
-    g_close_none = g_close
-    print(f"OHLCV (none): EMPTY, falling back to qfq")
-
 daily["volume_shares"] = daily["volume"] * 100
 g_close = daily["close"].groupby(daily["symbol"])
 g_vol_s = daily["volume_shares"].groupby(daily["symbol"])
@@ -80,6 +52,13 @@ g_amt = daily["amount"].groupby(daily["symbol"])
 
 t1 = time.time()
 C = {}
+
+# ── Turnover proxy for share_turnover computation ──
+daily["_tr"] = daily["turnover_rate"] if "turnover_rate" in daily.columns else np.nan
+if "turnover" in daily.columns:
+    tm = daily["_tr"].isna() & daily["turnover"].notna()
+    daily.loc[tm, "_tr"] = daily.loc[tm, "turnover"] * 100
+g_tr = daily["_tr"].groupby(daily["symbol"])
 
 # VEMA/VOSC (volume in 股)
 for w in [5, 10, 12, 26]:
@@ -143,8 +122,8 @@ C["single_day_VPT_6"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolli
 C["single_day_VPT_12"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(12, min_periods=1).mean()).values
 print(f"  VPT [{time.time()-t1:.1f}s]"); t1 = time.time()
 
-# Volume1M (volume in 股, 21-day sum)
-C["Volume1M"] = g_vol_s.transform(lambda x: x.rolling(21, min_periods=1).sum()).values
+# Volume1M (commercial: rolling mean of volume over 21 days)
+C["Volume1M"] = g_vol_s.transform(lambda x: x.rolling(21, min_periods=1).mean()).values
 print(f"  Volume1M [{time.time()-t1:.1f}s]"); t1 = time.time()
 
 # VSTD (volume in 股)
@@ -187,10 +166,9 @@ def _hist_sig(x):
     return x.pct_change().rolling(126, min_periods=2).std() * np.sqrt(252)
 C["historical_sigma"] = g_close.transform(_hist_sig).values
 
-# 52-week rank
-c_min = g_close.transform(lambda x: x.rolling(252, min_periods=1).min())
-c_max = g_close.transform(lambda x: x.rolling(252, min_periods=1).max())
-C["fifty_two_week_close_rank"] = ((daily["close"] - c_min) / (c_max - c_min).replace(0, np.nan)).values
+# 52-week close rank (commercial: close / min(close,252) * 100)
+c_min = g_close.transform(lambda x: x.rolling(252, min_periods=1).min()).replace(0, np.nan)
+C["fifty_two_week_close_rank"] = (daily["close"] / c_min * 100).values
 
 # Momentum
 s126 = g_close.transform(lambda x: x.shift(126))
@@ -205,6 +183,14 @@ C["MACDC"] = ((dif - dea) * 2 / daily["close"].replace(0, np.nan)).values
 
 # Money Flow 20
 C["money_flow_20"] = g_amt.transform(lambda x: x.rolling(20, min_periods=1).sum()).values
+
+# Share turnover (from turnover proxy, matching commercial standard)
+C["share_turnover_monthly"] = g_tr.transform(lambda x: x.rolling(21, min_periods=1).mean()).values
+C["average_share_turnover_annual"] = g_tr.transform(lambda x: x.rolling(252, min_periods=1).mean()).values
+C["turnover_volatility"] = g_tr.transform(lambda x: x.rolling(20, min_periods=2).std()).values
+
+# Volume1M (commercial: rolling mean of volume over 21 days, NOT sum)
+C["Volume1M"] = g_vol_s.transform(lambda x: x.rolling(21, min_periods=1).mean()).values
 
 # OHLCV raw (volume in 股)
 for col in ["close", "open", "high", "low"]:

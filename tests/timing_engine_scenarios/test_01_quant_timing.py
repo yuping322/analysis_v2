@@ -56,66 +56,6 @@ DAILY_SIGNALS = {
 }
 
 
-def demo_quant_timing():
-    """端到端择时扫描演示"""
-    engine = TimingEngine(watchlist=WATCHLIST)
-
-    # 用 patch 注入日线信号，分钟级信号走真实 Mock 数据源
-    with patch.object(engine.daily_orchestrator, "detect_all") as mock_daily:
-        mock_daily.side_effect = lambda symbols, **kw: {
-            s: DAILY_SIGNALS.get(s, []) for s in symbols
-        }
-
-        print("=" * 60)
-        print("  场景1: A股量化择时 — 多信号加权投票")
-        print("=" * 60)
-        print(f"  股票池: {', '.join(WATCHLIST)}")
-        print(f"  日期:   2026-04-30 (盘中)")
-        print()
-
-        for symbol in WATCHLIST:
-            sr = engine.scan(
-                symbol,
-                date="2026-04-30",
-                time="14:00",
-                run_minute=True,
-                run_daily=True,
-            )
-
-            print(f"  ── {symbol} ──")
-            print(f"  整体方向: {sr.direction.upper()}  (置信度: {sr.confidence:.1%})")
-
-            if sr.minute_decision:
-                m = sr.minute_summary
-                print(f"  [分钟] {sr.minute_decision.direction.upper()} "
-                      f"置信度={sr.minute_decision.confidence:.1%}  "
-                      f"买{m.buy_count}/卖{m.sell_count}/持{m.hold_count}")
-
-            if sr.daily_decision:
-                d = sr.daily_summary
-                print(f"  [日线] {sr.daily_decision.direction.upper()} "
-                      f"置信度={sr.daily_decision.confidence:.1%}  "
-                      f"买{d.buy_count}/卖{d.sell_count}/持{d.hold_count}")
-
-            if sr.position_updates:
-                for u in sr.position_updates:
-                    if u.action != "HOLD":
-                        print(f"  [持仓] {u.action} - {u.reason}")
-
-            print()
-
-    # 汇总
-    bullish = sum(1 for s in WATCHLIST
-                  for _sig in [engine.scan(s, date="2026-04-30", run_daily=True)]
-                  if _sig.direction == "bullish")
-    print(f"  汇总: 多头 {bullish} / 空头 {len(WATCHLIST) - bullish}")
-    print("=" * 60)
-
-
-if __name__ == "__main__":
-    demo_quant_timing()
-
-
 # ── pytest 入口 ──────────────────────────────────────────
 
 def test_quant_timing():

@@ -90,6 +90,8 @@ from . import compound
 from . import champion_factors
 # 商业源因子桥接（商业源命名 -> 现有因子映射）
 from . import commercial_bridge
+# 商业源对齐新增因子（财报比率、风险因子等走 individual 路径）
+from . import commercial
 # 工厂模块（对外暴露）
 from .factory import (
     IndicatorFactor,

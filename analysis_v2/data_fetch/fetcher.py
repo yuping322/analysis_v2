@@ -23,8 +23,9 @@ import argparse
 import logging
 import os
 import sys
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -52,6 +53,21 @@ from .config import (
 )
 
 logger = logging.getLogger(__name__)
+
+_rate_lock = threading.Lock()
+_rate_last: float = 0.0
+_RATE_INTERVAL = 0.25
+
+
+def _rate_limit():
+    """跨线程请求频率限制，确保 API 调用间隔不小于 _RATE_INTERVAL 秒。"""
+    global _rate_last
+    with _rate_lock:
+        now = time.time()
+        wait = _RATE_INTERVAL - (now - _rate_last)
+        if wait > 0:
+            time.sleep(wait)
+        _rate_last = time.time()
 
 _ALL_TABLES = frozenset(list_tables())
 
@@ -216,17 +232,17 @@ class DataFetcher:
                 if t in _table_handlers
                 and get_table_schema(t) is not None
                 and get_table_schema(t).partition_by is not None
-                and get_table_schema(t).frequency == "daily"
                 and "symbol" in get_table_schema(t).schema
             ]
 
         if dates is None:
             candidates = set()
             for t in tables:
+                schema_def = get_table_schema(t)
                 pvs = self._manager._partition.list_all_partitions(
                     t,
-                    get_table_schema(t).storage_layer,
-                    get_table_schema(t).partition_by,
+                    schema_def.storage_layer,
+                    schema_def.partition_by,
                 )
                 candidates.update(pvs)
             dates = sorted(candidates)[-5:]
@@ -255,7 +271,7 @@ class DataFetcher:
                     end_date=d,
                     tables=[table],
                     force=False,
-                    max_workers=min(FETCH_MAX_WORKERS, 4),
+                    max_workers=FETCH_MAX_WORKERS,
                 )
 
                 if d not in report:
@@ -285,7 +301,6 @@ class DataFetcher:
                 if t in _table_handlers
                 and get_table_schema(t) is not None
                 and get_table_schema(t).partition_by is not None
-                and get_table_schema(t).frequency == "daily"
                 and "symbol" in get_table_schema(t).schema
             ]
 
@@ -792,6 +807,22 @@ class DataFetcher:
         t0 = time.time()
         all_rows: list[pd.DataFrame] = []
         done = 0
+        failed = 0
+
+        _TIMEOUT = 120
+        _MAX_RETRIES = 2
+
+        def _fetch_single(fn, sym, sd, ed):
+            for attempt in range(_MAX_RETRIES + 1):
+                try:
+                    _rate_limit()
+                    return fn(sym, sd, ed)
+                except Exception:
+                    if attempt < _MAX_RETRIES:
+                        delay = 1.0 + attempt
+                        time.sleep(delay)
+                    else:
+                        raise
 
         logger.info(
             "  %s: concurrent fetch %d symbols (workers=%d, batch=%d)",
@@ -803,27 +834,32 @@ class DataFetcher:
             with ThreadPoolExecutor(max_workers=max_workers) as pool:
                 future_map = {}
                 for sym in batch:
-                    future = pool.submit(fetch_fn, sym, start_date, end_date)
+                    future = pool.submit(_fetch_single, fetch_fn, sym, start_date, end_date)
                     future_map[future] = sym
 
                 for future in as_completed(future_map):
                     sym = future_map[future]
                     try:
-                        raw = future.result()
+                        raw = future.result(timeout=_TIMEOUT)
                         if raw is not None and not raw.empty:
                             df = self._normalizer.normalize(table_name, raw, {context_key: sym})
                             if not df.empty:
                                 all_rows.append(df)
+                    except TimeoutError:
+                        logger.debug("  %s: %s timed out after %ds", table_name, sym, _TIMEOUT)
+                        failed += 1
                     except Exception as e:
                         logger.debug("  %s: %s failed: %s", table_name, sym, e)
+                        failed += 1
                     done += 1
 
             elapsed = time.time() - t0
             total_rows = sum(len(r) for r in all_rows)
             logger.info(
-                "  %s: [%d/%d] %d rows, %.0fs (%.1f sym/s)",
+                "  %s: [%d/%d] %d rows, %.0fs (%.1f sym/s)%s",
                 table_name, done, len(symbols), total_rows, elapsed,
                 done / elapsed if elapsed > 0 else 0,
+                f", {failed} failed" if failed else "",
             )
 
         if not all_rows:
@@ -899,55 +935,13 @@ class DataFetcher:
 
     @register_handler("margin_trading")
     def _fetch_margin_trading(self, ctx: FetchContext) -> int:
-        if self._should_skip("margin_trading", ctx):
-            return 0
-        import akshare as ak
-        from datetime import datetime as dt
-
-        sh_symbols = {s.split(".")[0].zfill(6) for s in ctx.symbols if s.endswith(".SH") or s.startswith("6")}
-        if not sh_symbols:
-            return 0
-
-        sd_str = ctx.start_date_str or "20200101"
-        ed_str = ctx.end_date_str or dt.now().strftime("%Y%m%d")
-        sd_fmt = sd_str.replace("-", "") if "-" in sd_str else sd_str
-        ed_fmt = ed_str.replace("-", "") if "-" in ed_str else ed_str
-        dates = [d.strftime("%Y%m%d") for d in pd.date_range(start=sd_str, end=ed_str, freq="B")]
-        dates = sorted(set(dates), reverse=True)
-
-        total = 0
-        for date_str in dates:
-            if not ctx.force:
-                schema = get_table_schema("margin_trading")
-                if schema.partition_by and self._manager.has_partition("margin_trading", date_str):
-                    continue
-            try:
-                raw = ak.stock_margin_detail_sse(date=date_str)
-                if raw is None or raw.empty:
-                    continue
-                col_map = {
-                    "信用交易日期": "date",
-                    "标的证券代码": "symbol",
-                    "融资余额": "margin_balance",
-                    "融资买入额": "margin_buy",
-                    "融资偿还额": "margin_repay",
-                    "融券余量": "short_balance",
-                    "融券卖出量": "short_sell",
-                }
-                raw = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
-                if "symbol" in raw.columns:
-                    raw["symbol"] = raw["symbol"].astype(str).str.zfill(6)
-                    raw = raw[raw["symbol"].isin(sh_symbols)]
-                if raw.empty:
-                    continue
-                df = self._normalizer.normalize("margin_trading", raw)
-                self._upsert_write("margin_trading", df)
-                total += len(df)
-            except Exception as e:
-                logger.debug("  margin_trading %s: %s", date_str, e)
-        if total:
-            logger.info("  margin_trading: stored %d rows (%d dates, %d symbols)", total, len(dates), len(sh_symbols))
-        return total
+        return self._fetch_and_store(
+            "margin_trading",
+            lambda s, sd, ed: self._ds.get_margin_trading(s, start_date=sd, end_date=ed),
+            ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
+        )
 
     @register_handler("limit_data")
     def _fetch_limit_data(self, ctx: FetchContext) -> int:

@@ -4,7 +4,9 @@ import pandas as pd
 import pytest
 
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest
-from analysis_v2.backtesting.comparison import compare_strategies
+from analysis_v2.backtesting.comparison import (
+    BatchResult, compare_strategies, strategies_to_dataframe, run_batch_backtest,
+)
 from analysis_v2.backtesting.weights import equal_weights, normalize_weight_scores
 from tests.fixtures_integration import sample_ohlcv_data, sample_factor_panel
 
@@ -78,3 +80,19 @@ def test_normalize_weight_scores():
     assert np.isclose(sum(weights.values()), 1.0)
     assert weights["c"] == pytest.approx(0.5)
     assert weights["a"] == pytest.approx(0.2)
+
+
+def test_batch_result_defaults():
+    r = BatchResult()
+    assert r.results == {}
+    assert r.ranking.empty
+
+
+def test_compare_strategies_empty():
+    result = compare_strategies(pd.DataFrame(), {}, {})
+    assert result == {}
+
+
+def test_strategies_to_dataframe_with_empty():
+    result = strategies_to_dataframe({})
+    assert result.empty

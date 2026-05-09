@@ -1,9 +1,12 @@
-"""Tests for factor discovery."""
+"""Tests for factor discovery and robust genetic miner."""
 import numpy as np
 import pandas as pd
 
 from analysis_v2.mining.discovery import (
     detect_regime, evaluate_ic, dedup_by_correlation, compute_factor_values,
+)
+from analysis_v2.mining.robust_miner import (
+    count_nodes, expr_depth, count_factor_refs,
 )
 
 
@@ -40,3 +43,18 @@ def test_compute_factor_values_basic():
 def test_dedup_by_correlation_empty():
     result = dedup_by_correlation({}, pd.DataFrame())
     assert result == ([], {})
+
+
+def test_count_nodes():
+    assert count_nodes("close + volume") > 0
+    assert count_nodes("close") >= 1
+
+
+def test_expr_depth():
+    depth = expr_depth("(close + volume)")
+    assert depth > 0
+
+
+def test_count_factor_refs():
+    refs = count_factor_refs("close + volume", {"close", "volume"})
+    assert refs == 2

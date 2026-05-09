@@ -61,53 +61,6 @@ ALL_SIGNALS = {
 }
 
 
-def demo_resonance():
-    """端到端共振信号验证演示"""
-    engine = TimingEngine(watchlist=["600519.SH", "000858.SZ", "002415.SZ"])
-
-    with patch.object(engine.daily_orchestrator, "detect_all") as mock_daily:
-        mock_daily.side_effect = lambda symbols, **kw: {
-            s: ALL_SIGNALS.get(s, []) for s in symbols
-        }
-
-        print("=" * 60)
-        print("  场景4: 共振信号验证")
-        print("=" * 60)
-        print()
-        print("  预定义共振对:")
-        from analysis_v2.timing_engine.config import RESONANCE_PAIRS
-        for a, b, desc in RESONANCE_PAIRS:
-            print(f"    {a:20s} + {b:20s}  → {desc}")
-        print()
-
-        for symbol in ["600519.SH", "000858.SZ", "002415.SZ"]:
-            results = engine.run_cross_validate(symbol, date="2026-04-30")
-            print(f"  ── {symbol} ──")
-            if results:
-                for r in results:
-                    text = OutputFormatter.format_resonance(r)
-                    for line in text.split("\n"):
-                        print(f"  {line}")
-                    print()
-            else:
-                print("    无共振信号触发\n")
-
-        # 手动演示 CrossValidator 直接使用
-        print("  >> CrossValidator 直接使用:")
-        pairs = [("golden_cross", "rsi_divergence", "金叉+RSI底背离共振")]
-        validator = CrossValidator(resonance_pairs=pairs)
-        results = validator.validate(engine.daily_orchestrator, "600519.SH", end_date="2026-04-30")
-        for r in results:
-            print(f"    {r.pair_name}: {r.direction} ({r.confidence:.0%}) - {r.description}")
-        print()
-
-    print("=" * 60)
-
-
-if __name__ == "__main__":
-    demo_resonance()
-
-
 # ── pytest 入口 ──────────────────────────────────────────
 
 def test_resonance():
