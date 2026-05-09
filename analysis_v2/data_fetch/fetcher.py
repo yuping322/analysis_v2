@@ -138,6 +138,183 @@ class DataFetcher:
             return True
         return False
 
+    def _load_full_symbols(self) -> list[str]:
+        """加载全量股票列表（900 支商业股票）。"""
+        from ..core.config import PROJECT_ROOT
+
+        symbols_file = PROJECT_ROOT / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt"
+        if symbols_file.exists():
+            symbols = [line.strip() for line in symbols_file.read_text().splitlines()
+                       if line.strip() and not line.startswith("#")]
+            if symbols:
+                return sorted(symbols)
+
+        from ..factor_compute.runner import get_commercial_symbols
+        return get_commercial_symbols()
+
+    def get_local_symbols(self, table: str, partition_value: str | None = None) -> list[str]:
+        """获取本地 parquet 中已有 symbol 列表。"""
+        schema_def = get_table_schema(table)
+        if schema_def is None:
+            return []
+        if "symbol" not in schema_def.schema:
+            return []
+        try:
+            return self._manager.distinct(table, "symbol", partition_value=partition_value)
+        except Exception as e:
+            logger.debug("Failed to get local symbols for %s: %s", table, e)
+            return []
+
+    def find_missing_symbols(self, table: str, dates: list[str],
+                             full_symbols: list[str] | None = None) -> dict[str, list[str]]:
+        """对比全集 vs 本地已有，返回每个日期缺失的 symbol。
+
+        Returns:
+            {date: [missing_symbol1, missing_symbol2, ...]}
+            空 dict 表示所有日期都是完整的
+        """
+        if full_symbols is None:
+            full_symbols = self._load_full_symbols()
+
+        full_set = set(full_symbols)
+        missing: dict[str, list[str]] = {}
+
+        for d in dates:
+            if not self._manager.has_partition(table, d):
+                missing[d] = sorted(full_set)
+                continue
+            local = self.get_local_symbols(table, partition_value=d)
+            local_set = set(local)
+            diff = sorted(full_set - local_set)
+            if diff:
+                missing[d] = diff
+
+        return missing
+
+    def fill_gaps(self, dates: list[str] | None = None,
+                  tables: list[str] | None = None,
+                  max_missing_per_date: int = 0) -> dict[str, dict]:
+        """补充缺失的股票数据：只下载缺失 symbol，追加到已有分区。
+
+        Args:
+            dates: 要检查的日期列表，None = 最近 5 个本地已有分区
+            tables: 要检查的表，None = 所有日频分区表（有 symbol 列的）
+            max_missing_per_date: 每次最多补 N 个 symbol，0 = 不限制
+
+        Returns:
+            {date: {"checked": N, "filled": M, "skipped": K, "failed": F}}
+        """
+        from ..core.config import PROJECT_ROOT
+
+        full_symbols = self._load_full_symbols()
+        logger.info("Full symbol set: %d stocks", len(full_symbols))
+
+        if tables is None:
+            all_tables = sorted(set(_table_handlers.keys()) | set(list_tables()))
+            tables = [
+                t for t in all_tables
+                if t in _table_handlers
+                and get_table_schema(t) is not None
+                and get_table_schema(t).partition_by is not None
+                and get_table_schema(t).frequency == "daily"
+                and "symbol" in get_table_schema(t).schema
+            ]
+
+        if dates is None:
+            candidates = set()
+            for t in tables:
+                pvs = self._manager._partition.list_all_partitions(
+                    t,
+                    get_table_schema(t).storage_layer,
+                    get_table_schema(t).partition_by,
+                )
+                candidates.update(pvs)
+            dates = sorted(candidates)[-5:]
+
+        report: dict[str, dict] = {}
+
+        for table in tables:
+            missing = self.find_missing_symbols(table, dates, full_symbols)
+
+            for d in dates:
+                missed = missing.get(d, [])
+                if not missed:
+                    continue
+
+                if max_missing_per_date > 0 and len(missed) > max_missing_per_date:
+                    logger.info("  %s %s: %d symbols missing (capped at %d)",
+                                table, d, len(missed), max_missing_per_date)
+                    missed = missed[:max_missing_per_date]
+
+                logger.info("  %s %s: filling %d missing symbols ...",
+                            table, d, len(missed))
+
+                ok = self.fetch(
+                    symbols=missed,
+                    start_date=d,
+                    end_date=d,
+                    tables=[table],
+                    force=False,
+                    max_workers=min(FETCH_MAX_WORKERS, 4),
+                )
+
+                if d not in report:
+                    report[d] = {"checked": 0, "filled": 0, "failed": 0, "skipped": 0}
+
+                report[d]["checked"] += 1
+                if ok:
+                    report[d]["filled"] += len(missed)
+                else:
+                    report[d]["failed"] += len(missed)
+
+        return report
+
+    def verify_completeness(self, tables: list[str] | None = None,
+                            days: int = 5) -> list[dict]:
+        """检查最近 N 天本地 symbol 完整性，返回摘要。
+
+        Returns:
+            [{table, date, total_full, total_local, missing_count, missing_symbols}]
+        """
+        full_symbols = self._load_full_symbols()
+
+        if tables is None:
+            all_tables = sorted(set(_table_handlers.keys()) | set(list_tables()))
+            tables = [
+                t for t in all_tables
+                if t in _table_handlers
+                and get_table_schema(t) is not None
+                and get_table_schema(t).partition_by is not None
+                and get_table_schema(t).frequency == "daily"
+                and "symbol" in get_table_schema(t).schema
+            ]
+
+        candidates = set()
+        for t in tables:
+            schema_def = get_table_schema(t)
+            pvs = self._manager._partition.list_all_partitions(
+                t, schema_def.storage_layer, schema_def.partition_by)
+            candidates.update(pvs)
+        dates = sorted(candidates)[-days:]
+
+        results: list[dict] = []
+        for table in tables:
+            for d in dates:
+                local = self.get_local_symbols(table, partition_value=d)
+                full_set = set(full_symbols)
+                local_set = set(local)
+                diff = sorted(full_set - local_set)
+                results.append({
+                    "table": table,
+                    "date": d,
+                    "total_full": len(full_symbols),
+                    "total_local": len(local),
+                    "missing_count": len(diff),
+                    "missing_symbols": diff[:10],
+                })
+
+        return results
+
     def _date_range_to_count(
         self, start_date: Optional[datetime], end_date: datetime,
     ) -> int:
@@ -327,25 +504,15 @@ class DataFetcher:
     def _fetch_money_flow(self, ctx: FetchContext) -> int:
         if self._should_skip("money_flow", ctx):
             return 0
-        total = 0
-        for sym in ctx.symbols:
-            try:
-                raw = self._ds.get_money_flow(sym)
-                if raw is not None and not raw.empty:
-                    df = self._normalizer.normalize(
-                        "money_flow", raw, {"symbol": sym}
-                    )
-                    if ctx.is_single_day:
-                        target_date = pd.Timestamp(ctx.end_date.date())
-                        df = df[df["date"] == target_date] if "date" in df.columns else df
-                    if not df.empty:
-                        self._upsert_write("money_flow", df)
-                        total += len(df)
-            except Exception as e:
-                logger.debug("  money_flow %s: %s", sym, e)
-        if total:
-            logger.info("  money_flow: stored %d rows", total)
-        return total
+        return self._fetch_and_store(
+            "money_flow",
+            lambda s, sd, ed: self._ds.get_money_flow(
+                s, start_date=sd, end_date=ed,
+            ),
+            ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
+        )
 
     @register_handler("north_money")
     def _fetch_north_money(self, ctx: FetchContext) -> int:
@@ -1492,6 +1659,38 @@ class DataFetcher:
                 if not ok:
                     overall_ok = False
                     logger.warning("    %s: fetch for %s failed", table, dt_str)
+
+        # ─── Pass 1.5: 日频分区表 → stock 完整性校验 + 补漏 ────
+        stock_tables = [
+            t for t in daily_partitioned
+            if "symbol" in get_table_schema(t).schema
+        ]
+        if stock_tables:
+            if symbols is None:
+                symbols = self._load_full_symbols()
+            full_set = set(symbols)
+            for table in stock_tables:
+                pvs = self._manager._partition.list_all_partitions(
+                    table,
+                    get_table_schema(table).storage_layer,
+                    get_table_schema(table).partition_by,
+                )
+                recent_dates = sorted(pvs)[-5:]
+                for d in recent_dates:
+                    local = self.get_local_symbols(table, partition_value=d)
+                    local_set = set(local)
+                    diff = sorted(full_set - local_set)
+                    if diff:
+                        logger.info("  %s %s: %d/%d stocks missing, filling ...",
+                                    table, d, len(diff), len(full_set))
+                        self.fetch(
+                            symbols=diff,
+                            start_date=d,
+                            end_date=d,
+                            tables=[table],
+                            force=False,
+                            max_workers=min(max_workers, 4),
+                        )
 
         # ─── Pass 2: 非分区表 → 检查 TTL ──────────────────
         non_partitioned = [

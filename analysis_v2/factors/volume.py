@@ -217,7 +217,8 @@ class VROC6Factor(FactorBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = safe_divide(df['volume'] - df['volume'].shift(6), df['volume'].shift(6)) * 100
+        series6 = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        result = safe_divide(series6 - series6.shift(5), series6.shift(5)) * 100
         return _trim_result(result, count)
 
 
@@ -234,7 +235,7 @@ class VROC12Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
-        result = safe_divide(series - series.shift(12), series.shift(12)) * 100
+        result = safe_divide(series - series.shift(11), series.shift(11)) * 100
         return _trim_result(result, count)
 
 

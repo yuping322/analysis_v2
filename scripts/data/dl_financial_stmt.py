@@ -28,7 +28,7 @@ fetcher = DataFetcher()
 normalizer = DataNormalizer()
 
 with open(BASE / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt") as f:
-    all_symbols = [l.strip() for l in f if l.strip()][:900]
+    all_symbols = [l.strip() for l in f if l.strip()]
 
 def fetch_financial(sym, table_name, table_type):
     try:
@@ -119,7 +119,7 @@ def download_table(table_name, table_type, all_symbols):
     return save_combined(table_name, all_rows, schema, t0)
 
 results = {}
-for table_name, table_type in [("financial_balance", "balance"), ("financial_income", "income"), ("financial_cashflow", "cashflow")]:
+for table_name, table_type in [("financial_balance", "balance"), ("financial_income", "income")]:
     results[table_name] = download_table(table_name, table_type, all_symbols)
 
 logger.info("=" * 60)

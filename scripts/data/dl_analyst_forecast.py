@@ -25,7 +25,7 @@ fetcher = DataFetcher()
 normalizer = DataNormalizer()
 
 repo_root = Path(PROJECT)
-all_symbols = (repo_root / "all_symbols.txt").read_text().strip().splitlines()
+all_symbols = (repo_root / "data_cache/ml_data/factors/commercial_symbols.txt").read_text().strip().splitlines()
 print(f"Loaded {len(all_symbols)} symbols")
 
 base = repo_root / "data_cache" / "market_data" / "quarterly" / "analyst_forecast"

@@ -85,10 +85,10 @@ def _register_talib(FactorRegistry):
         _r(FactorRegistry, f"EMAC{p}", talib_EMA,
            inputs=["close"], params={"timeperiod": p})
 
-    # VSTD (volume or price std dev)
+    # VSTD (volume std dev — use volume, not price)
     for p in (10, 20):
         _r(FactorRegistry, f"VSTD{p}", talib_STDDEV,
-           inputs=["close"], params={"timeperiod": p})
+           inputs=["volume"], params={"timeperiod": p})
 
 
 def _r(FactorRegistry, name, func, inputs, params):
@@ -206,15 +206,17 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
 # 统计量类 (kurtosis, skewness, variance, sharpe)
 # ================================================================
 def _register_stats_bridge(FactorRegistry, ExpressionFactor):
-    """Kurtosis/Skewness/Variance/Sharpe 不同窗口"""
-    expressions = {}
-    for p in (20, 60, 120):
-        # These map to gs_ versions (same formula, different naming)
-        expressions[f"Kurtosis{p}"] = f"gs_kurtosis"
-        expressions[f"Skewness{p}"] = f"gs_skewness"
-        expressions[f"sharpe_ratio_{p}"] = f"gs_sharpe_ratio"
+    """Kurtosis/Skewness/Variance/Sharpe 不同窗口
 
-    # Variance same as Vol^2
+    NOTE: Skewness20/60/120, Kurtosis20/60/120, sharpe_ratio_20/60/120
+    are correctly computed by batch computation in computer.py with proper
+    window-size differentiation (rolling(window=w).skew() etc.).
+    Do NOT register them as ExpressionFactor aliases that would collapse
+    all windows to a single gs_* value.
+    """
+    expressions = {}
+
+    # Variance same as Vol^2 — each window independently correct
     for p in (20, 60, 120):
         expressions[f"Variance{p}"] = f"volatility_{p} ** 2"
 

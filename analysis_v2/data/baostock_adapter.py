@@ -245,7 +245,7 @@ class BaoStockDataSource(AbstractDataSource):
 
     # ==================== 3. 财务数据 ====================
 
-    def get_financial(self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly") -> pd.DataFrame:
+    def get_financial(self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly", max_quarters: int = 40) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
@@ -273,11 +273,10 @@ class BaoStockDataSource(AbstractDataSource):
                     years = [now.year - 1, now.year, now.year, now.year]
                     quarters = [4, 1, 2, 3]
             else:  # quarterly
-                # Get last 8 quarters
                 current_q = (now.month - 1) // 3 + 1
                 years = []
                 quarters = []
-                for i in range(8):
+                for i in range(max_quarters):
                     q = current_q - i
                     y = now.year
                     while q <= 0:

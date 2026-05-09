@@ -21,6 +21,12 @@ from urllib3.util.retry import Retry
 
 from .abstract_data_source import (
     AbstractDataSource,
+    CorporateEventExtMixin,
+    CrossMarketMixin,
+    SentimentMixin,
+    TechAnalysisMixin,
+    ESGMixin,
+    IPOMixin,
     AdjustType,
     FinancialTable,
     ReportPeriod,
@@ -118,7 +124,7 @@ def _call_ak_with_timeout(fn, timeout: float = 30.0, *args, **kwargs):
             return None
 
 
-class AKShareDataSource(AbstractDataSource):
+class AKShareDataSource(AbstractDataSource, CorporateEventExtMixin, CrossMarketMixin, SentimentMixin, TechAnalysisMixin, ESGMixin, IPOMixin):
     """AKShare 数据源实现
 
     多数据源策略：
@@ -138,6 +144,7 @@ class AKShareDataSource(AbstractDataSource):
     _BACKUP_METHODS = {
         "get_stock_daily": ["get_stock_daily_sina", "get_stock_daily_tx"],
         "get_market_spot": ["get_market_spot_em"],
+        "get_index_daily": ["get_index_daily_tx"],
         "get_index_components": ["get_index_components_sina", "get_index_components_csindex"],
         "get_industry_daily": ["get_industry_daily_em"],
         "get_industry_list": ["get_industry_list_em"],
@@ -335,49 +342,6 @@ class AKShareDataSource(AbstractDataSource):
             return df.sort_index()
         except Exception as e:
             _log_api_error(f"_fetch_tx_minute for {symbol}", e)
-            return pd.DataFrame()
-
-    def _fetch_tx_index_daily(
-        self,
-        symbol: str,
-    ) -> pd.DataFrame:
-        """通过腾讯 API 获取指数日线数据（备用）
-
-        腾讯指数API返回: date, open, close, high, low, amount
-        - amount: 成交额，单位是 万元
-        - 无 volume (成交量) 字段
-
-        指数的 volume 需要推算：volume = amount / close
-        """
-        try:
-            code = self._normalize_symbol(symbol)
-            prefix = "sh" if code.startswith("000") else "sz"
-            tx_symbol = f"{prefix}{code}"
-
-            df = ak.stock_zh_index_daily_tx(symbol=tx_symbol)
-
-            if df is None or df.empty:
-                return pd.DataFrame()
-
-            df = df.rename(columns={
-                "date": "date",
-                "open": "open",
-                "close": "close",
-                "high": "high",
-                "low": "low",
-            })
-
-            # 腾讯API的amount单位是万元，转换为元
-            # 指数的 volume 推算：volume = amount / close (点数换算)
-            df["amount"] = df["amount"] * 10000  # 万元 -> 元
-            df["volume"] = safe_divide(df["amount"], df["close"]).fillna(0).astype(int)
-
-            df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
-
-            return df.sort_index()
-        except Exception as e:
-            _log_api_error(f"_fetch_tx_index_daily for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 1. 行情数据 ====================
@@ -636,16 +600,18 @@ class AKShareDataSource(AbstractDataSource):
         try:
             norm_symbol = self._normalize_symbol(index_symbol)
 
-            # 常见指数代码 -> 中文名称映射
-            index_name_map = {
-                "000300": "沪深300",
-                "000016": "上证50",
-                "000905": "中证500",
-                "000852": "中证1000",
-                "399006": "创业板指",
-                "000001": "上证指数",
-            }
-            index_name = index_name_map.get(norm_symbol, norm_symbol)
+            from ..core.config import INDEX_NAME_MAP
+            index_name = INDEX_NAME_MAP.get(norm_symbol, norm_symbol)
+
+            if index_name == norm_symbol:
+                try:
+                    info_df = ak.index_stock_info()
+                    if info_df is not None and not info_df.empty:
+                        matched = info_df[info_df["index_code"] == norm_symbol]
+                        if not matched.empty:
+                            index_name = matched["display_name"].iloc[0]
+                except Exception:
+                    pass
 
             # 获取 PE 数据
             try:
@@ -835,6 +801,9 @@ class AKShareDataSource(AbstractDataSource):
                     "INVEST_INCOME": "invest_income",
                     "NONBUSINESS_INCOME": "non_operating_income",
                     "NONBUSINESS_EXPENSE": "non_operating_expense",
+                    "INTEREST_EXPENSE": "interest_expense",
+                    "INTEREST_INCOME": "interest_income",
+                    "FAIRVALUE_CHANGE_INCOME": "fair_value_change_income",
                 }
                 new_cols = {new: df[old] for old, new in field_map.items() if old in df.columns}
                 if new_cols:
@@ -861,11 +830,13 @@ class AKShareDataSource(AbstractDataSource):
                     "CIP": "construction_in_progress",
                     "INTANGIBLE_ASSET": "intangible_assets",
                     "LONG_LOAN": "long_term_debt",
+                    "SHORT_LOAN": "short_term_loan",
                     "BOND_PAYABLE": "bonds_payable",
                     "SHARE_CAPITAL": "total_shares",
                     "CAPITAL_RESERVE": "capital_reserve",
                     "SURPLUS_RESERVE": "surplus_reserve",
                     "UNASSIGN_RPOFIT": "undistributed_profit",
+                    "OTHER_EQUITY_TOOL": "other_equity_instruments",
                     "TOTAL_NONCURRENT_LIAB": "non_current_liabilities",
                 }
                 new_cols = {new: df[old] for old, new in field_map.items() if old in df.columns}
@@ -894,6 +865,7 @@ class AKShareDataSource(AbstractDataSource):
                     "net_profit", "net_profit_parent", "adjusted_net_profit", "minority_interest",
                     "eps", "diluted_eps", "asset_impairment_loss", "invest_income",
                     "non_operating_income", "non_operating_expense",
+                    "interest_expense", "interest_income", "fair_value_change_income",
                 ]
             elif table == "balance":
                 standard_cols += [
@@ -902,8 +874,8 @@ class AKShareDataSource(AbstractDataSource):
                     "total_equity", "equity_parent", "current_assets", "current_liabilities", "cash_equivalents",
                     "notes_receivable", "accounts_receivable", "inventory", "prepayments",
                     "fixed_assets", "construction_in_progress", "intangible_assets",
-                    "long_term_debt", "bonds_payable", "total_shares", "capital_reserve",
-                    "surplus_reserve", "undistributed_profit", "non_current_liabilities",
+                    "long_term_debt", "short_term_loan", "bonds_payable", "total_shares", "capital_reserve",
+                    "surplus_reserve", "undistributed_profit", "other_equity_instruments", "non_current_liabilities",
                 ]
             elif table == "cashflow":
                 standard_cols += [
@@ -1161,6 +1133,85 @@ class AKShareDataSource(AbstractDataSource):
         except Exception as e:
             _log_api_error(f"get_index_components for {index_symbol}", e)
             return []
+
+    def get_index_spot(
+        self,
+        symbol: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取指数实时行情
+
+        使用东方财富 stock_zh_index_spot_em。
+        """
+        self._require_available()
+        try:
+            if symbol is None:
+                symbol = "沪深重要指数"
+            df = ak.stock_zh_index_spot_em(symbol=symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "代码": "symbol", "名称": "name",
+                "最新价": "close", "涨跌额": "change", "涨跌幅": "change_pct",
+                "今开": "open", "昨收": "prev_close",
+                "最高": "high", "最低": "low",
+                "成交量": "volume", "成交额": "amount",
+                "振幅": "amplitude",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            keep_cols = [c for c in col_map.values() if c in df.columns]
+            if "symbol" not in keep_cols:
+                return pd.DataFrame()
+            df = df[keep_cols]
+            numeric_cols = ["close", "change", "change_pct", "open", "high", "low",
+                          "prev_close", "volume", "amount", "amplitude"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
+            if "symbol" in df.columns:
+                df = df.set_index("symbol")
+            return df
+        except Exception as e:
+            _log_api_error(f"get_index_spot", e)
+            return pd.DataFrame()
+
+    def get_index_minute(
+        self,
+        symbol: str,
+        freq: MinuteFreq = "5min",
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取指数分时行情
+
+        使用东方财富 index_zh_a_hist_min_em。
+        """
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            freq_map = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
+            period = freq_map.get(freq, "5")
+            if start_date is None:
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=5)).strftime("%Y-%m-%d 09:30:00")
+            if end_date is None:
+                end_date = pd.Timestamp.today().strftime("%Y-%m-%d 19:00:00")
+
+            df = ak.index_zh_a_hist_min_em(
+                symbol=ak_symbol, period=period,
+                start_date=start_date, end_date=end_date,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "时间": "date", "开盘": "open", "收盘": "close",
+                "最高": "high", "最低": "low",
+                "成交量": "volume", "成交额": "amount", "均价": "avg_price",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            df = self._set_datetime_index(df, "date")
+            numeric_cols = ["open", "high", "low", "close", "volume", "amount", "avg_price"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
+            return df.sort_index()
+        except Exception as e:
+            _log_api_error(f"get_index_minute for {symbol}", e)
+            return pd.DataFrame()
 
     def get_industry_daily(
         self,
@@ -1865,6 +1916,16 @@ class AKShareDataSource(AbstractDataSource):
                 df = ak.macro_china_money_supply()
                 date_col = "月份"
                 val_col = "M2(亿元)"
+            elif indicator_type.lower() == "gdp":
+                return self.get_gdp(start_date, end_date)
+            elif indicator_type.lower() == "usd_cny":
+                return self.get_currency_exchange_rate(start_date, end_date)
+            elif indicator_type.lower() == "foreign_trade":
+                return self.get_foreign_trade(start_date, end_date)
+            elif indicator_type.lower() == "gold":
+                return self.get_gold_price(start_date, end_date)
+            elif indicator_type.lower() == "crude_oil":
+                return self.get_crude_oil(start_date, end_date)
             else:
                 logger.warning(f"Unsupported macro indicator: {indicator_type}")
                 return pd.DataFrame()
@@ -2877,6 +2938,524 @@ class AKShareDataSource(AbstractDataSource):
             _log_api_error(f"get_shareholder_changes for {symbol}", e)
             return pd.DataFrame()
 
+    # ==================== 13. 同行比较 ====================
+
+    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol)
+            if comparison_type == "growth":
+                df = ak.stock_zh_growth_comparison_em(symbol=sym)
+            elif comparison_type == "valuation":
+                df = ak.stock_zh_valuation_comparison_em(symbol=sym)
+            elif comparison_type == "dupont":
+                df = ak.stock_zh_dupont_comparison_em(symbol=sym)
+            elif comparison_type == "scale":
+                df = ak.stock_zh_scale_comparison_em(symbol=sym)
+            else:
+                return pd.DataFrame()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_peer_comparison for {symbol}", e)
+            return pd.DataFrame()
+
+    # ==================== 14. 技术指标排行 ====================
+
+    _TECH_RANKING_MAP = {
+        "cxg": "stock_rank_cxg_ths",
+        "cxd": "stock_rank_cxd_ths",
+        "lxsz": "stock_rank_lxsz_ths",
+        "lxxd": "stock_rank_lxxd_ths",
+        "cxfl": "stock_rank_cxfl_ths",
+        "cxsl": "stock_rank_cxsl_ths",
+        "xstp": "stock_rank_xstp_ths",
+        "xxtp": "stock_rank_xxtp_ths",
+        "ljqs": "stock_rank_ljqs_ths",
+        "ljqd": "stock_rank_ljqd_ths",
+        "xzjp": "stock_rank_xzjp_ths",
+    }
+
+    def get_technical_ranking(self, ranking_type: str = "cxg") -> pd.DataFrame:
+        try:
+            self._require_available()
+            if ranking_type not in self._TECH_RANKING_MAP:
+                logger.warning(f"Unknown ranking_type: {ranking_type}, available: {list(self._TECH_RANKING_MAP.keys())}")
+                return pd.DataFrame()
+            func_name = self._TECH_RANKING_MAP[ranking_type]
+            func = getattr(ak, func_name, None)
+            if func is None:
+                logger.warning(f"AKShare 不支持 {func_name}")
+                return pd.DataFrame()
+            today = pd.Timestamp.today().strftime("%Y%m%d")
+            df = func(symbol=today)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_technical_ranking {ranking_type}", e)
+            return pd.DataFrame()
+
+    # ==================== 15. 盘口异动 / 板块异动 ====================
+
+    def get_market_anomalies(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_changes_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_market_anomalies", e)
+            return pd.DataFrame()
+
+    def get_sector_anomalies(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_board_change_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_sector_anomalies", e)
+            return pd.DataFrame()
+
+    # ==================== 16. 创新高/低 & 破净股 ====================
+
+    def get_new_high_low_stat(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_a_high_low_statistics()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_new_high_low_stat", e)
+            return pd.DataFrame()
+
+    def get_below_net_asset_stat(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_a_below_net_asset_statistics()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_below_net_asset_stat", e)
+            return pd.DataFrame()
+
+    # ==================== 17. 涨停板池扩展 ====================
+
+    _ZT_POOL_MAP = {
+        "today": "stock_zt_pool_em",
+        "previous": "stock_zt_pool_previous_em",
+        "strong": "stock_zt_pool_strong_em",
+        "sub_new": "stock_zt_pool_sub_new_em",
+        "zbgc": "stock_zt_pool_zbgc_em",
+        "dtgc": "stock_zt_pool_dtgc_em",
+    }
+
+    def get_limit_up_pool_ext(self, pool_type: str = "today") -> pd.DataFrame:
+        try:
+            self._require_available()
+            if pool_type not in self._ZT_POOL_MAP:
+                logger.warning(f"Unknown pool_type: {pool_type}, available: {list(self._ZT_POOL_MAP.keys())}")
+                return pd.DataFrame()
+            func_name = self._ZT_POOL_MAP[pool_type]
+            func = getattr(ak, func_name, None)
+            if func is None:
+                return pd.DataFrame()
+            today = pd.Timestamp.today().strftime("%Y%m%d")
+            if pool_type == "today":
+                df = func(date=today)
+            else:
+                df = func(date=today)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_limit_up_pool_ext {pool_type}", e)
+            return pd.DataFrame()
+
+    # ==================== 18. 筹码分布 ====================
+
+    def get_stock_chip_distribution(self, symbol: Optional[str] = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            if symbol is not None:
+                sym = self._normalize_symbol(symbol)
+                df = ak.stock_cyq_em(symbol=sym)
+            else:
+                df = ak.stock_cyq_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_stock_chip_distribution", e)
+            return pd.DataFrame()
+
+    # ==================== 19. ESG评级 ====================
+
+    _ESG_MAP = {
+        "sina": "stock_esg_rate_sina",
+        "msci": "stock_esg_msci_sina",
+        "rft": "stock_esg_rft_sina",
+        "zd": "stock_esg_zd_sina",
+        "hz": "stock_esg_hz_sina",
+    }
+
+    def get_esg_rating(self, source: str = "sina") -> pd.DataFrame:
+        try:
+            self._require_available()
+            if source not in self._ESG_MAP:
+                logger.warning(f"Unknown ESG source: {source}, available: {list(self._ESG_MAP.keys())}")
+                return pd.DataFrame()
+            func_name = self._ESG_MAP[source]
+            func = getattr(ak, func_name, None)
+            if func is None:
+                return pd.DataFrame()
+            df = func()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_esg_rating {source}", e)
+            return pd.DataFrame()
+
+    # ==================== 20. 股票热度 / 人气 ====================
+
+    def get_stock_hot_rank(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_hot_rank_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_stock_hot_rank", e)
+            return pd.DataFrame()
+
+    def get_stock_hot_rank_detail(self, symbol: Optional[str] = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            if symbol is not None:
+                sym = self._normalize_symbol(symbol)
+                df = ak.stock_hot_rank_detail_em(symbol=sym)
+            else:
+                df = ak.stock_hot_rank_detail_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_stock_hot_rank_detail", e)
+            return pd.DataFrame()
+
+    def get_stock_hot_keywords(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_hot_keyword_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_stock_hot_keywords", e)
+            return pd.DataFrame()
+
+    def get_stock_inner_trade(self, symbol: str) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol)
+            df = ak.stock_inner_trade_xq(symbol=sym)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_stock_inner_trade for {symbol}", e)
+            return pd.DataFrame()
+
+    # ==================== 21. 千股千评 / 股票评论 ====================
+
+    def get_stock_comment(self, symbol: Optional[str] = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            if symbol is not None:
+                sym = self._normalize_symbol(symbol)
+                df = ak.stock_comment_em(symbol=sym)
+            else:
+                df = ak.stock_comment_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_stock_comment", e)
+            return pd.DataFrame()
+
+    def get_stock_comment_detail(self, symbol: str) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol)
+            dfs = {}
+            try:
+                dfs["jgcyd"] = ak.stock_comment_detail_zlkp_jgcyd_em(symbol=sym)
+            except Exception:
+                pass
+            try:
+                dfs["lspf"] = ak.stock_comment_detail_zhpj_lspf_em(symbol=sym)
+            except Exception:
+                pass
+            try:
+                dfs["focus"] = ak.stock_comment_detail_scrd_focus_em(symbol=sym)
+            except Exception:
+                pass
+            try:
+                dfs["desire"] = ak.stock_comment_detail_scrd_desire_em(symbol=sym)
+            except Exception:
+                pass
+            if not dfs:
+                return pd.DataFrame()
+            result = pd.DataFrame()
+            for k, v in dfs.items():
+                if v is not None and not v.empty:
+                    if "类型" not in v.columns:
+                        v["类型"] = k
+                    result = pd.concat([result, v], ignore_index=True) if not result.empty else v
+            return result
+        except Exception as e:
+            _log_api_error(f"get_stock_comment_detail for {symbol}", e)
+            return pd.DataFrame()
+
+    # ==================== 22. 全球财经资讯 ====================
+
+    def get_global_finance_news(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_info_global_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_global_finance_news", e)
+            return pd.DataFrame()
+
+    def get_stock_news(self, symbol: Optional[str] = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            if symbol is not None:
+                sym = self._normalize_symbol(symbol)
+                df = ak.stock_news_em(symbol=sym)
+            else:
+                df = ak.stock_news_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_stock_news", e)
+            return pd.DataFrame()
+
+    # ==================== 23. 跨市场：美股 ====================
+
+    def get_us_stock_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, adjust: str = "") -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_us_hist(symbol=symbol, start_date=start_date or "19700101", end_date=end_date or "20500101", adjust=adjust)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_us_stock_daily for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_us_stock_spot(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_us_spot_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_us_stock_spot", e)
+            return pd.DataFrame()
+
+    # ==================== 24. 跨市场：港股 ====================
+
+    def get_hk_stock_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, adjust: str = "") -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_hk_hist(symbol=symbol, start_date=start_date or "19700101", end_date=end_date or "20500101", adjust=adjust)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_hk_stock_daily for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_hk_stock_spot(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_hk_spot_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_hk_stock_spot", e)
+            return pd.DataFrame()
+
+    # ==================== 25. 跨市场：B股 ====================
+
+    def get_b_stock_daily(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, adjust: AdjustType = "qfq") -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_zh_b_daily(symbol=symbol, adjust=adjust)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            if start_date:
+                _s = pd.Timestamp(start_date)
+                if "date" in df.columns:
+                    df["date"] = pd.to_datetime(df["date"])
+                    df = df[df["date"] >= _s]
+            if end_date:
+                _e = pd.Timestamp(end_date)
+                if "date" in df.columns:
+                    df["date"] = pd.to_datetime(df["date"])
+                    df = df[df["date"] <= _e]
+            return df
+        except Exception as e:
+            _log_api_error(f"get_b_stock_daily for {symbol}", e)
+            return pd.DataFrame()
+
+    # ==================== 26. 公司事件扩展：分红配送计划 ====================
+
+    def get_dividend_plan(self, symbol: Optional[str] = None, year: Optional[str] = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            if symbol is not None:
+                sym = self._normalize_symbol(symbol)
+                df = ak.stock_fhps_em(symbol=sym)
+            else:
+                df = ak.stock_fhps_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            if year is not None and "year" in df.columns:
+                df = df[df["year"].astype(str) == str(year)]
+            return df
+        except Exception as e:
+            _log_api_error("get_dividend_plan", e)
+            return pd.DataFrame()
+
+    def get_dividend_plan_detail(self, symbol: str) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol)
+            df = ak.stock_fhps_detail_em(symbol=sym)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_dividend_plan_detail for {symbol}", e)
+            return pd.DataFrame()
+
+    # ==================== 27. 公司事件扩展：股本结构 ====================
+
+    def get_share_structure(self, symbol: str) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol)
+            df = ak.stock_zh_a_gbjg_em(symbol=sym)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_share_structure for {symbol}", e)
+            return pd.DataFrame()
+
+    # ==================== 28. 公司事件扩展：高管持股变动 ====================
+
+    def get_management_holdings(self, symbol: str) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol)
+            df = ak.stock_ggcg_em(symbol=sym)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_management_holdings for {symbol}", e)
+            return pd.DataFrame()
+
+    # ==================== 29. IPO与再融资 ====================
+
+    def get_ipo_declare(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_ipo_declare_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_ipo_declare", e)
+            return pd.DataFrame()
+
+    _REGISTER_BOARD_MAP = {
+        "all": "stock_register_all_em",
+        "kcb": "stock_register_kcb",
+        "cyb": "stock_register_cyb",
+        "sh": "stock_register_sh",
+        "sz": "stock_register_sz",
+        "bj": "stock_register_bj",
+        "db": "stock_register_db",
+    }
+
+    def get_register_progress(self, board: str = "all") -> pd.DataFrame:
+        try:
+            self._require_available()
+            if board not in self._REGISTER_BOARD_MAP:
+                logger.warning(f"Unknown board: {board}, available: {list(self._REGISTER_BOARD_MAP.keys())}")
+                return pd.DataFrame()
+            func_name = self._REGISTER_BOARD_MAP[board]
+            func = getattr(ak, func_name, None)
+            if func is None:
+                return pd.DataFrame()
+            df = func()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error(f"get_register_progress {board}", e)
+            return pd.DataFrame()
+
+    def get_ipo_allotment(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_xgsglb_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_ipo_allotment", e)
+            return pd.DataFrame()
+
+    def get_rights_issue(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_pg_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_rights_issue", e)
+            return pd.DataFrame()
+
+    def get_add_stock_plan(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_qbzf_em()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            _log_api_error("get_add_stock_plan", e)
+            return pd.DataFrame()
 
 
 def init_akshare_data_source() -> None:
@@ -2941,6 +3520,59 @@ def get_market_spot_em(
         return df
     except Exception as e:
         logger.error(f"get_market_spot_em failed: {e}")
+        return pd.DataFrame()
+
+
+def get_index_daily_tx(
+    symbol: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    count: Optional[int] = None,
+) -> pd.DataFrame:
+    """通过腾讯 API 获取指数日线数据（备用）
+
+    腾讯指数API返回: date, open, close, high, low, amount
+    - amount: 成交额，单位是万元
+    - 无 volume (成交量) 字段
+    """
+    try:
+        code = symbol.split(".")[0] if "." in symbol else symbol
+        prefix = "sh" if code.startswith("000") else "sz"
+        tx_symbol = f"{prefix}{code}"
+
+        df = ak.stock_zh_index_daily_tx(symbol=tx_symbol)
+
+        if df is None or df.empty:
+            return pd.DataFrame()
+
+        df = df.rename(columns={
+            "date": "date",
+            "open": "open",
+            "close": "close",
+            "high": "high",
+            "low": "low",
+        })
+
+        df["amount"] = df["amount"] * 10000
+        df["volume"] = (df["amount"] / df["close"].replace(0, float("nan"))).fillna(0).astype(int)
+
+        df["date"] = pd.to_datetime(df["date"])
+        df = df.set_index("date")
+        df.index = pd.DatetimeIndex(df.index)
+
+        for col in ["open", "high", "low", "close", "volume", "amount"]:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
+        if start_date:
+            df = df[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df[df.index <= pd.Timestamp(end_date)]
+        if count is not None and not df.empty:
+            df = df.tail(count)
+
+        return df.sort_index()
+    except Exception as e:
+        logger.error(f"get_index_daily_tx for {symbol} failed: {e}")
         return pd.DataFrame()
 
 

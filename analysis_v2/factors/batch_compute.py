@@ -269,7 +269,7 @@ def compute_boll(
         return pd.DataFrame(
             {
                 "boll_up": upper / close_series,
-                "boll": mid,
+                "boll": mid / close_series,
                 "boll_down": lower / close_series,
                 "boll_width": (upper - lower) / close_series,
             }

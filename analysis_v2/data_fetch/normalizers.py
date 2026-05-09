@@ -112,6 +112,9 @@ class DataNormalizer:
             "板块代码": "concept_code", "板块名称": "concept_name",
             # 财务数据
             "净利润": "net_profit", "营业收入": "operating_revenue", "营业利润": "operating_profit",
+            # goodwill 商誉
+            "商誉": "goodwill", "商誉占净资产比例": "goodwill_ratio",
+            "商誉减值": "goodwill_impairment", "上年商誉": "goodwill_prior",
             # 业绩快报 (performance_express: ak.stock_yjkb_em 返回带连字符的列名)
             "营业收入-营业收入": "operating_revenue", "净利润-净利润": "net_profit",
             "营业收入-去年同期": "operating_revenue_last", "净利润-去年同期": "net_profit_last",
@@ -222,6 +225,19 @@ class DataNormalizer:
                 _seen_targets.add(v)
         result = result.rename(columns=_rename)
 
+        # 1a2. adapter 返回的英文列名 → schema 标准列名（统一不同 adapter 的命名差异）
+        _ADAPTER_ALIASES = {
+            "hold_shares": "holding_shares",
+            "hold_ratio": "holding_ratio",
+            "net_inflow_super": "super_large_net_inflow",
+            "net_inflow_large": "large_net_inflow",
+            "net_inflow_medium": "medium_net_inflow",
+            "net_inflow_small": "small_net_inflow",
+        }
+        for src, tgt in _ADAPTER_ALIASES.items():
+            if src in result.columns and tgt not in result.columns:
+                result = result.rename(columns={src: tgt})
+
         # 1b. 日期列自动重命名（adapter可能返回date但schema用其他名字）
         date_aliases = {"report_date": "report_date", "announce_date": "announce_date", "release_date": "release_date"}
         for target_col, _ in date_aliases.items():
@@ -274,6 +290,17 @@ class DataNormalizer:
             }).fillna("quarterly")
 
         # 3. 补全缺失的其它列（用 pd.NA 填充）
+
+        # 3a. institution_holdings: adapter 返回聚合数据，补全 institution_code/name/change 默认值
+        if table_name == "institution_holdings":
+            for col, default in [
+                ("institution_code", "TOTAL"),
+                ("institution_name", "\u673a\u6784\u6c47\u603b"),
+                ("change", 0.0),
+            ]:
+                if col in schema_def.schema and (col not in result.columns or result[col].isna().all()):
+                    result[col] = default
+
         for col in schema_def.schema:
             if col not in result.columns:
                 result[col] = pd.NA

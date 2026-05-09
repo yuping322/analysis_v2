@@ -54,6 +54,8 @@ _BATCH_COMPUTABLE_FACTORS = {
     "bias_5", "bias_10", "bias_20", "bias_60",
     # Momentum
     "momentum_10", "momentum_20",
+    "momentum_5", "momentum_60", "momentum_120",
+    "MOM5", "MOM10", "MOM20", "MOM60", "MOM120",
     # Volume MA
     "vol_ma_5", "vol_ma_10", "vol_ma_20",
     # Amount MA
@@ -274,8 +276,9 @@ class FactorComputer:
             lookback_days: 历史数据天数
         """
         # 确保所有因子模块都已注册
-        from ..factors import qlib_alpha, qlib_factors  # noqa: F401
         from .config import get_dynamic_factors, POSTPROCESS
+
+        self._qlib_loaded = False
 
         self.factor_names = (
             get_dynamic_factors(exclude_categories={"intraday"})
@@ -285,6 +288,11 @@ class FactorComputer:
         self.postprocess = postprocess or POSTPROCESS
         self.lookback_days = lookback_days
         self.preprocessor = Preprocessor()
+
+    def _ensure_qlib_loaded(self):
+        if not self._qlib_loaded:
+            from ..factors import qlib_alpha, qlib_factors  # noqa: F401
+            self._qlib_loaded = True
 
     def compute(
         self,
@@ -352,6 +360,7 @@ class FactorComputer:
         # 4. 计算逐因子
         individual_result = None
         if individual_names:
+            self._ensure_qlib_loaded()
             try:
                 results = FactorRegistry.compute_factors_batch(
                     names=individual_names,
@@ -469,9 +478,14 @@ class FactorComputer:
         result["date"] = date
 
         for name in factor_names:
-            values = -(size_z ** 3)
+            z3 = size_z ** 3
             if name == "non_linear_size":
-                values = -(size_z ** 3 - 0.5 * size_z)
+                values = z3 - 0.5 * size_z
+            else:
+                # cube_of_size: orthogonalize z^3 against z (regression residual)
+                X = np.column_stack([np.ones(len(size_z)), size_z.values])
+                coeff, _, _, _ = np.linalg.lstsq(X, z3.values, rcond=None)
+                values = pd.Series(z3.values - X @ coeff, index=size_z.index)
             result[name] = values.values
 
         logger.info(
@@ -596,14 +610,11 @@ class FactorComputer:
             if col in kdj_df.columns:
                 result[col] = kdj_df[col]
 
-        # Bollinger
+        # Bollinger (compute_boll returns all bands as ratios to close)
         boll_df = compute_boll(daily)
         for col in ["boll_up", "boll", "boll_down", "boll_width"]:
             if col in boll_df.columns:
                 result[col] = boll_df[col]
-        # Bollinger ratio to close (matching commercial)
-        result["boll_up_ratio"] = result["boll_up"] / daily["close"]
-        result["boll_down_ratio"] = result["boll_down"] / daily["close"]
 
         # ATR (existing - Wilder's EMA alpha=1/N, keeps backward compat)
         atr_df = compute_atr(daily, window=14)
@@ -649,11 +660,12 @@ class FactorComputer:
             if f"bias_{w}" in bias_df.columns:
                 result[f"bias_{w}"] = bias_df[f"bias_{w}"]
 
-        # Momentum
-        for w in [10, 20]:
+        # Momentum (MOM = close - close.shift(w))
+        for w in [5, 10, 20, 60, 120]:
             mom_df = compute_momentum(daily, window=w)
-            if f"momentum_{w}" in mom_df.columns:
-                result[f"momentum_{w}"] = mom_df[f"momentum_{w}"]
+            col_name = f"momentum_{w}"
+            if col_name in mom_df.columns:
+                result[col_name] = mom_df[col_name]
 
         # Volume MA
         for w in [5, 10, 20]:
@@ -711,7 +723,7 @@ class FactorComputer:
 
         # ── VROC ── (volume/turnover-based, matching commercial)
         for w in [6, 12]:
-            shifted = _vol_base.groupby(daily["symbol"]).transform(lambda x, ww=w: x.shift(ww))
+            shifted = _vol_base.groupby(daily["symbol"]).transform(lambda x, ww=w: x.shift(ww-1))
             shifted = shifted.replace(0, np.nan)
             result[f"vroc_{w}"] = (_vol_base - shifted) / shifted * 100
 
@@ -825,9 +837,10 @@ class FactorComputer:
         rise_sum = rise.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum())
         fall_sum = fall.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum()).replace(0, np.nan)
         result["cr_20"] = rise_sum / fall_sum * 100
-        boll_mid = result.get("boll", daily.groupby("symbol")["close"].transform(lambda x: x.rolling(20, min_periods=1).mean()))
-        boll_std = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(20, min_periods=2).std()).replace(0, np.nan)
-        result["bbic"] = (daily["close"] - boll_mid) / (boll_std * 2)
+        # BBIC = MAC20 = MA20/close (commercial format, NOT Bollinger %B)
+        result["bbic"] = daily.groupby("symbol")["close"].transform(
+            lambda x: x.rolling(20, min_periods=20).mean()
+        ) / daily["close"]
 
         # ── PLRC ──
         for w in [6, 12, 24]:
@@ -857,12 +870,12 @@ class FactorComputer:
             result[f"trix_{w}"] = daily.groupby("symbol")["close"].transform(_trix_transform)
 
         # ── Price 1M / 3M / 1Y ──
-        # Price1M = C/SMA(C,21)-1, Price3M = C/SMA(C,61)-1, price_1y = (C-C.shift(252))/C.shift(252)*100
+        # Price1M = C/SMA(C,21)-1, Price3M = C/SMA(C,63)-1, Price1Y = C/SMA(C,250)-1
         for d, name in [(21, "price_1m"), (63, "price_3m")]:
             sma = daily.groupby("symbol")["close"].transform(lambda x, dd=d: x.rolling(dd, min_periods=dd).mean())
             result[name] = daily["close"] / sma - 1
-        shifted252 = daily.groupby("symbol")["close"].transform(lambda x: x.shift(252))
-        result["price_1y"] = (daily["close"] - shifted252) / shifted252 * 100
+        sma_250 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(250, min_periods=250).mean())
+        result["price_1y"] = daily["close"] / sma_250 - 1
 
         # ── Single Day VPT (single-day, matching commercial) ──
         grp_vpt = daily.groupby("symbol")
@@ -917,15 +930,16 @@ class FactorComputer:
             result[f"skewness_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).skew())
             result[f"kurtosis_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).kurt())
 
-        # ── Momentum (252d) ──
-        shifted252 = daily.groupby("symbol")["close"].transform(lambda x: x.shift(252))
-        result["momentum"] = (daily["close"] - shifted252) / shifted252
+        # ── Momentum (Barra: lag=21, halflife=126) ──
+        _log_ret = daily.groupby("symbol")["close"].transform(lambda x: np.log(x / x.shift(1)))
+        _lagged_ret = _log_ret.groupby(daily["symbol"]).transform(lambda x: x.shift(21))
+        result["momentum"] = _lagged_ret.groupby(daily["symbol"]).transform(lambda x: x.ewm(halflife=126).mean())
 
-        # ── Cumulative Range ── mean((H-L)/prev_close, 20)
+        # ── Cumulative Range ── mean((H-L)/prev_close, 120)
         prev_close = daily.groupby("symbol")["close"].transform(lambda x: x.shift(1)).replace(0, np.nan)
         daily_range = (daily["high"] - daily["low"]) / prev_close
         result["cumulative_range"] = daily_range.groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(20, min_periods=1).mean()
+            lambda x: x.rolling(120, min_periods=1).mean()
         )
 
         # ── Historical Sigma ──
@@ -1086,10 +1100,10 @@ class FactorComputer:
             if f"bias_{w}" in bias_df.columns:
                 result[f"bias_{w}"] = bias_df[f"bias_{w}"]
 
-        # ── Fifty-two week close rank / Volume 1M ──
-        _min_252 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(252, min_periods=1).min())
-        _max_252 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(252, min_periods=1).max())
-        result["fifty_two_week_close_rank"] = (daily["close"] - _min_252) / (_max_252 - _min_252).replace(0, np.nan)
+        # ── Fifty-two week close rank (percentile rank, inverted) ──
+        result["fifty_two_week_close_rank"] = 1 - daily.groupby("symbol")["close"].transform(
+            lambda x: x.rolling(252, min_periods=1).rank(pct=True)
+        )
         result["volume_1m"] = daily.groupby("symbol")["volume"].transform(
             lambda x: x.rolling(21, min_periods=1).sum()
         )
@@ -1188,6 +1202,8 @@ class FactorComputer:
             "bias_20": "BIAS20", "bias_60": "BIAS60",
             "roc_6": "ROC6", "roc_12": "ROC12",
             "roc_20": "ROC20", "roc_60": "ROC60", "roc_120": "ROC120",
+            "momentum_5": "MOM5", "momentum_10": "MOM10",
+            "momentum_20": "MOM20", "momentum_60": "MOM60", "momentum_120": "MOM120",
             "cci_10": "CCI10", "cci_15": "CCI15",
             "cci_20": "CCI20", "cci_88": "CCI88",
             "ar": "AR", "br": "BR", "arbr": "ARBR",
@@ -1259,6 +1275,27 @@ class FactorComputer:
                 [result, pd.DataFrame(_alias_updates, index=result.index)],
                 axis=1,
             )
+
+        # 3) 强制覆盖：确保 batch compute 版本优先于 FactorRegistry 版本
+        #    商业桥接 (commercial_bridge.py) 可能注册了冲突的 IndicatorFactor/
+        #    ExpressionFactor，这些单窗口值会错误地覆盖 batch 的多窗口计算
+        _FORCE_OVERWRITE = {
+            "vstd_10": "VSTD10", "vstd_20": "VSTD20",
+            "skewness_20": "Skewness20", "skewness_60": "Skewness60", "skewness_120": "Skewness120",
+            "kurtosis_20": "Kurtosis20", "kurtosis_60": "Kurtosis60", "kurtosis_120": "Kurtosis120",
+            "sharpe_ratio_20": "sharpe_ratio_20",
+            "sharpe_ratio_60": "sharpe_ratio_60",
+            "sharpe_ratio_120": "sharpe_ratio_120",
+            "cci_10": "CCI10", "cci_15": "CCI15",
+            "cci_20": "CCI20", "cci_88": "CCI88",
+            "momentum_5": "MOM5", "momentum_10": "MOM10",
+            "momentum_20": "MOM20", "momentum_60": "MOM60", "momentum_120": "MOM120",
+        }
+        for src, dst in _FORCE_OVERWRITE.items():
+            if src in result.columns:
+                result[dst] = result[src]
+            elif src.lower() in result.columns:
+                result[dst] = result[src.lower()]
 
         # 只保留目标日期的数据
         result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")

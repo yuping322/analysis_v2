@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import threading
+import time as _time
 from pathlib import Path
 from typing import Any
 
@@ -165,12 +167,32 @@ class DuckDBEngine:
             return int(result["cnt"].iloc[0])
         return 0
 
+    def distinct(self, table: str, storage_layer: str, column: str,
+                 partition_by: str | None = None,
+                 partition_value: str | None = None) -> list[str]:
+        """获取某列的去重值列表（用于校验 symbol 完整性）。"""
+        result = self.query(
+            table, storage_layer,
+            partition_by=partition_by,
+            partition_value=partition_value,
+            columns=[f"DISTINCT {column} AS {column}"],
+        )
+        if result is not None and not result.empty and column in result.columns:
+            return sorted(result[column].dropna().unique().tolist())
+        return []
+
     def _execute(self, sql: str) -> pd.DataFrame:
         conn = self._get_connection()
         try:
             conn.execute(f"SET threads={self.threads}")
             conn.execute(f"SET memory_limit='{self.memory_limit}'")
             return conn.execute(sql).fetchdf()
+        except duckdb.IOException as e:
+            logger.error("DuckDB I/O error (likely corrupted parquet file): %s", e)
+            return pd.DataFrame()
+        except duckdb.InvalidInputException as e:
+            logger.error("DuckDB invalid input (likely corrupted parquet file): %s", e)
+            return pd.DataFrame()
         except Exception as e:
             msg = str(e)
             if "No files found that match the pattern" in msg:
@@ -251,6 +273,132 @@ class DuckDBEngine:
         if hasattr(value, "strftime"):
             return f"'{value.strftime('%Y-%m-%d')}'"
         return str(value)
+
+    def _discover_files(
+        self,
+        table_path: Path,
+        partition_col: str,
+        date_start: str,
+        date_end: str,
+        freq: str = "D",
+        skip_recent_seconds: float = 0.0,
+    ) -> list[Path]:
+        parts: list[Path] = []
+        now = _time.time()
+        for d in pd.date_range(pd.Timestamp(date_start), pd.Timestamp(date_end), freq=freq):
+            dkey = f"{partition_col}={d.strftime('%Y-%m-%d')}"
+            dp = table_path / dkey
+            if dp.is_dir():
+                files = sorted(dp.glob("*.parquet"))
+                for f in files:
+                    if f.name.endswith(".tmp"):
+                        continue
+                    if "part_remaining" in f.name:
+                        continue
+                    if "part_final" in f.name:
+                        continue
+                    if "data_0." in f.name:
+                        continue
+                    if skip_recent_seconds > 0:
+                        try:
+                            if now - os.path.getmtime(str(f)) < skip_recent_seconds:
+                                continue
+                        except OSError:
+                            pass
+                    parts.append(f)
+        return parts
+
+    def _execute_with_retry(self, sql: str, max_retries: int = 1, delay: float = 1.0) -> pd.DataFrame:
+        last_err = None
+        for attempt in range(max_retries):
+            conn = self._get_connection()
+            try:
+                conn.execute(f"SET threads={self.threads}")
+                conn.execute(f"SET memory_limit='{self.memory_limit}'")
+                return conn.execute(sql).fetchdf()
+            except Exception as e:
+                last_err = e
+                logger.warning("Query attempt %d/%d failed: %s", attempt + 1, max_retries, e)
+                if attempt < max_retries - 1:
+                    _time.sleep(delay * (attempt + 1))
+        raise last_err  # type: ignore[misc]
+
+    def batch_load(
+        self,
+        table: str,
+        symbols: list[str],
+        date_col: str = "date",
+        date_start: str | None = None,
+        date_end: str | None = None,
+        columns: list[str] | None = None,
+        extra_where: str = "",
+        hive_partitioning: bool = False,
+        union_by_name: bool = True,
+        skip_recent_seconds: float = 30.0,
+        max_retries: int = 1,
+        freq: str = "D",
+        flat_file: bool = False,
+        symbol_col: str = "symbol",
+    ) -> pd.DataFrame:
+        table_path: Path
+        if flat_file:
+            table_path = self.base_dir / table / "data.parquet"
+            if not table_path.exists():
+                logger.debug("Flat file not found: %s", table_path)
+                return pd.DataFrame()
+            paths = [table_path]
+        else:
+            table_path = self.base_dir / table
+            if not table_path.exists():
+                logger.debug("Table path not found: %s", table_path)
+                return pd.DataFrame()
+            if date_start is None or date_end is None:
+                paths = sorted(
+                    p for p in table_path.rglob("*.parquet")
+                    if not p.name.endswith(".tmp") and "part_remaining" not in p.name
+                )
+            else:
+                paths = self._discover_files(
+                    table_path, partition_col=date_col,
+                    date_start=date_start, date_end=date_end,
+                    freq=freq, skip_recent_seconds=skip_recent_seconds,
+                )
+
+        if not paths:
+            logger.debug("No parquet files found for table=%s", table)
+            return pd.DataFrame()
+
+        sym_list = ", ".join(self._fmt(s) for s in symbols if s is not None) if symbols else ""
+        cols = ", ".join(columns) if columns else "*"
+
+        hp = "true" if hive_partitioning else "false"
+        ub = "true" if union_by_name else "false"
+        paths_str = ", ".join(
+            f"'{str(p.resolve()).replace(chr(39), chr(39) + chr(39))}'" for p in paths
+        )
+
+        sql = (
+            f"SELECT {cols} FROM read_parquet([{paths_str}], "
+            f"hive_partitioning={hp}, union_by_name={ub})"
+        )
+        conditions = []
+        if date_start and date_end:
+            conditions.append(
+                f"{date_col} >= {self._fmt(date_start)} AND {date_col} <= {self._fmt(date_end)}"
+            )
+        elif date_start:
+            conditions.append(f"{date_col} >= {self._fmt(date_start)}")
+        elif date_end:
+            conditions.append(f"{date_col} <= {self._fmt(date_end)}")
+        if symbols:
+            conditions.append(f"{symbol_col} IN ({sym_list})")
+        if extra_where:
+            conditions.append(extra_where.strip())
+        if conditions:
+            sql += " WHERE " + " AND ".join(conditions)
+        sql += f" ORDER BY {symbol_col}, {date_col}"
+
+        return self._execute_with_retry(sql, max_retries=max_retries)
 
     def close(self):
         if hasattr(self._local, "conn") and self._local.conn is not None:

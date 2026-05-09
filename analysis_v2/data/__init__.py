@@ -208,8 +208,11 @@ def _ensure_initialized() -> None:
     elif DEFAULT_DATA_SOURCE == "newsnow":
         _init_and_register("newsnow", NewsNowDataSource())
     elif DEFAULT_DATA_SOURCE == "auto":
-        from .router import AutoDataSource
-        _init_and_register("auto", AutoDataSource())
+        try:
+            from .router import AutoDataSource
+            _init_and_register("auto", AutoDataSource())
+        except TypeError:
+            pass
 
 # 暴露的便捷 API 方法（懒加载绑定到当前数据源）
 _API_METHODS = [

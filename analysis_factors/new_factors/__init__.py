@@ -108,6 +108,22 @@ def register_all():
         MaximumMarginFactor,
     )
     
+    # ─── 6. 长期财务比率因子 (DEGM_8y, roe_ttm_8y, roa_ttm_8y, margin_stability) ──
+    from .financial_ratios_3 import (
+        DEGMFactor,
+        DEGM8YFactor,
+        RoeTTM8YFactor,
+        RoaTTM8YFactor,
+        MarginStabilityFactor,
+    )
+    
+    # ─── 7. 分析师预测因子 (predicted_earnings_*, long_term_predicted_*) ──
+    from .analyst_forecast_factors import (
+        PredictedEarningsToPriceFactor,
+        ShortTermPredictedEarningsGrowthFactor,
+        LongTermPredictedEarningsGrowthFactor,
+    )
+    
     logger.info("All new factors registered successfully")
 
 

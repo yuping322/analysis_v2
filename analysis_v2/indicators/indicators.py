@@ -320,7 +320,8 @@ def atr(
     tr2 = abs(high - close.shift(1))
     tr3 = abs(low - close.shift(1))
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-    return tr.ewm(alpha=1/window, adjust=False).mean()
+    atr_val = tr.ewm(alpha=1/window, adjust=False, min_periods=window).mean()
+    return atr_val
 
 
 def volatility(
@@ -572,6 +573,7 @@ def adx(
         dx_raw = 100 * abs(plus_di - minus_di) / di_sum
     dx = dx_raw.where(di_sum != 0, 0.0)
     adx_val = ma(dx, window)
+    adx_val.iloc[:window] = np.nan
 
     return adx_val, plus_di, minus_di
 

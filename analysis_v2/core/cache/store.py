@@ -209,6 +209,16 @@ class FactorStore:
 
             try:
                 conn.execute(sql)
+                # Validate the output file is readable
+                try:
+                    safe_target_validate = _escape_sql_str(str(target_path))
+                    conn.execute(f"SELECT COUNT(*) FROM read_parquet('{safe_target_validate}')").fetchone()
+                except Exception as ve:
+                    logger.error("Merge output validation failed for %s/%s: %s is corrupted", date, category, target_path)
+                    target_path.unlink(missing_ok=True)
+                    if bak_path.exists():
+                        os.replace(str(bak_path), str(target_path))
+                    raise RuntimeError(f"Merge produced corrupted output: {target_path}") from ve
             except Exception as e:
                 logger.error("Merge failed for %s/%s: %s", date, category, e)
                 # 删除可能损坏的目标文件，恢复备份
@@ -269,7 +279,14 @@ class FactorStore:
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
             existing_path = date_dir / "factors.parquet"
             if existing_path.exists() and not force:
-                old_df = pd.read_parquet(existing_path)
+                try:
+                    old_df = pd.read_parquet(existing_path)
+                except Exception as e:
+                    logger.error("[%s] Failed to read existing parquet (may be corrupted): %s", date, e)
+                    corrupted_path = date_dir / f"factors.corrupted.{int(time.time())}.parquet"
+                    os.replace(str(existing_path), str(corrupted_path))
+                    logger.warning("[%s] Renamed corrupted file to %s, will overwrite with new data", date, corrupted_path)
+                    old_df = pd.DataFrame(columns=preserve_old or ["date", "symbol"])
                 merged = old_df.merge(new_data, on=on, how="outer",
                                       suffixes=("_old", ""))
                 for col in new_data.columns:
@@ -335,13 +352,25 @@ class FactorStore:
 
         existing_path = date_dir / "factors.parquet"
         if existing_path.exists():
-            old_cols = set(pd.read_parquet(existing_path, columns=[]).columns)
+            try:
+                old_cols = set(pd.read_parquet(existing_path, columns=[]).columns)
+            except Exception as e:
+                logger.error("Failed to read schema from %s (corrupted): %s", existing_path, e)
+                corrupted_path = date_dir / f"factors.corrupted.{int(time.time())}.parquet"
+                os.replace(str(existing_path), str(corrupted_path))
+                old_cols = set()
             new_cols = set(data.columns)
             missing_in_new = old_cols - new_cols
             if missing_in_new:
                 # Check if any of those missing columns had actual data (not just schema)
-                old_df = pd.read_parquet(existing_path, columns=sorted(missing_in_new))
-                non_null_cols = {c for c in missing_in_new if old_df[c].notna().any()}
+                try:
+                    old_df = pd.read_parquet(existing_path, columns=sorted(missing_in_new))
+                except Exception as e:
+                    logger.error("Failed to read columns from %s (corrupted): %s", existing_path, e)
+                    corrupted_path = date_dir / f"factors.corrupted.{int(time.time())}.parquet"
+                    os.replace(str(existing_path), str(corrupted_path))
+                    old_df = pd.DataFrame()
+                non_null_cols = {c for c in missing_in_new if c in old_df.columns and old_df[c].notna().any()}
                 if non_null_cols:
                     logger.warning(
                         "write(%s): new data has %d columns but existing file has %d. "
@@ -611,19 +640,24 @@ class FactorStore:
                             dirs.append(d)
         count = 0
         now = time.time()
+        cleanup_patterns = [
+            "_tmp_*",
+            "_done_*",
+            "*.parquet.tmp",
+            "*.json.tmp",
+            "*.parquet.bak",
+            "_merge_*.lock",
+            "_write_*.lock",
+            "*.parquet.corrupted.*",
+        ]
         for d in dirs:
-            for f in d.glob("_tmp_*"):
-                if now - f.stat().st_mtime > max_age_seconds:
+            for pattern in cleanup_patterns:
+                for f in d.glob(pattern):
                     try:
-                        f.unlink()
-                        count += 1
-                    except OSError:
-                        pass
-            for f in d.glob("_done_*"):
-                if now - f.stat().st_mtime > max_age_seconds:
-                    try:
-                        f.unlink()
-                        count += 1
+                        if now - f.stat().st_mtime > max_age_seconds:
+                            f.unlink()
+                            count += 1
+                            logger.debug("Cleaned up temp file: %s", f)
                     except OSError:
                         pass
         if count:

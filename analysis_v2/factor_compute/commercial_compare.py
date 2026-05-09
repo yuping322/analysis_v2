@@ -85,12 +85,15 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     if daily.empty:
         return pd.DataFrame()
 
-    dedup_cols = [c for c in ['symbol', 'date', 'adjust'] if c in daily.columns]
-    if dedup_cols:
-        before = len(daily)
-        daily = daily.drop_duplicates(subset=dedup_cols, keep='last')
-        if len(daily) < before:
-            print(f'  [Batch {batch_id}] Dedup removed {before - len(daily)} rows')
+    # Priority: hfq > qfq > none > null (commercial uses HFQ prices)
+    if 'adjust' in daily.columns:
+        priority = {'hfq': 0, 'qfq': 1, 'none': 2}
+        daily['_adj_priority'] = daily['adjust'].map(priority).fillna(3)
+        daily = daily.sort_values(['symbol', 'date', '_adj_priority'])
+        daily = daily.drop_duplicates(subset=['symbol', 'date'], keep='first')
+        daily = daily.drop(columns=['_adj_priority'])
+    else:
+        daily = daily.drop_duplicates(subset=['symbol', 'date'], keep='first')
 
     if 'date' in daily.columns and daily.index.name == 'date':
         daily = daily.reset_index(drop=True)
@@ -234,7 +237,7 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
 
     # VROC
     for w in [6, 12]:
-        shifted = daily.groupby('symbol')['_tr'].transform(lambda x, ww=w: x.shift(ww))
+        shifted = daily.groupby('symbol')['_tr'].transform(lambda x, ww=w: x.shift(ww-1))
         shifted = shifted.replace(0, np.nan)
         cols[f'vroc_{w}'] = (daily['_tr'] - shifted) / shifted * 100
 
@@ -363,8 +366,8 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     for d, name in [(21, 'price_1m'), (63, 'price_3m')]:
         sma = daily.groupby('symbol')['close'].transform(lambda x, dd=d: x.rolling(dd, min_periods=dd).mean())
         cols[name] = daily['close'] / sma - 1
-    shifted252_p = daily.groupby('symbol')['close'].transform(lambda x: x.shift(252))
-    cols['price_1y'] = (daily['close'] - shifted252_p) / shifted252_p
+    sma_250 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(250, min_periods=250).mean())
+    cols['price_1y'] = daily['close'] / sma_250 - 1
 
     # Single Day VPT
     grp_vpt = daily.groupby('symbol')
@@ -416,15 +419,16 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         cols[f'skewness_{w}'] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).skew())
         cols[f'kurtosis_{w}'] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).kurt())
 
-    # Momentum (252d)
-    shifted252 = daily.groupby('symbol')['close'].transform(lambda x: x.shift(252))
-    cols['momentum'] = (daily['close'] - shifted252) / shifted252
+    # Momentum (Barra: lag=21, halflife=126)
+    _log_ret = daily.groupby('symbol')['close'].transform(lambda x: np.log(x / x.shift(1)))
+    _lagged_ret = _log_ret.groupby(daily['symbol']).transform(lambda x: x.shift(21))
+    cols['momentum'] = _lagged_ret.groupby(daily['symbol']).transform(lambda x: x.ewm(halflife=126).mean())
 
-    # Cumulative Range = mean((H-L)/prev_close, 20)
+    # Cumulative Range = mean((H-L)/prev_close, 120)
     prev_close = daily.groupby('symbol')['close'].transform(lambda x: x.shift(1)).replace(0, np.nan)
     daily_range = (daily['high'] - daily['low']) / prev_close
     cols['cumulative_range'] = daily_range.groupby(daily['symbol']).transform(
-        lambda x: x.rolling(20, min_periods=1).mean()
+        lambda x: x.rolling(120, min_periods=1).mean()
     )
 
     # Historical Sigma
@@ -432,10 +436,10 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         lambda x: x.pct_change().rolling(252, min_periods=2).std() * np.sqrt(252)
     )
 
-    # Fifty-two week close rank
-    _min_252 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(252, min_periods=1).min())
-    _max_252 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(252, min_periods=1).max())
-    cols['fifty_two_week_close_rank'] = (daily['close'] - _min_252) / (_max_252 - _min_252).replace(0, np.nan)
+    # Fifty-two week close rank (percentile rank, inverted)
+    cols['fifty_two_week_close_rank'] = 1 - daily.groupby('symbol')['close'].transform(
+        lambda x: x.rolling(252, min_periods=1).rank(pct=True)
+    )
     cols['volume_1m'] = daily.groupby('symbol')['volume'].transform(
         lambda x: x.rolling(21, min_periods=1).sum()
     )
@@ -749,8 +753,6 @@ def run_compute_and_compare(
     # Post-merge cross-sectional ranks
     if '_ret_20' in full_result.columns:
         full_result['Rank1M'] = 1 - full_result['_ret_20'].rank(pct=True)
-    if 'fifty_two_week_close_rank' in full_result.columns:
-        full_result['fifty_two_week_close_rank'] = full_result['fifty_two_week_close_rank'].rank(ascending=False)
 
     if save:
         output_dir = project_root / 'data_cache' / 'factors' / date[:4] / date

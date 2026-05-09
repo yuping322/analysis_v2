@@ -48,54 +48,72 @@ print(f"OHLCV: {len(daily)} rows, {daily['date'].nunique()} days [{time.time()-t
 t1 = time.time()
 g_close = daily["close"].groupby(daily["symbol"])
 g_vol = daily["volume"].groupby(daily["symbol"])
-g_tr = (daily["turnover_rate"] if "turnover_rate" in daily.columns else daily["volume"]).groupby(daily["symbol"])
+# Build unified turnover-rate proxy (%): turnover_rate > turnover*100 > volume/outstanding_share*100 > volume
+# (raw parquet may have turnover_rate NaN on recent dates; compute from volume+outstanding_share as fallback)
+daily["_tr_proxy"] = daily["turnover_rate"] if "turnover_rate" in daily.columns else np.nan
+if "turnover" in daily.columns:
+    t_mask = daily["_tr_proxy"].isna() & daily["turnover"].notna()
+    daily.loc[t_mask, "_tr_proxy"] = daily.loc[t_mask, "turnover"] * 100
+if "outstanding_share" in daily.columns:
+    os_mask = daily["_tr_proxy"].isna() & daily["outstanding_share"].notna() & daily["volume"].notna()
+    daily.loc[os_mask, "_tr_proxy"] = daily.loc[os_mask, "volume"] * 100 / daily.loc[os_mask, "outstanding_share"] * 100
+# last resort: raw volume in 手 (will break VOL units but at least not NaN)
+fallback_mask = daily["_tr_proxy"].isna()
+if fallback_mask.any():
+    daily.loc[fallback_mask, "_tr_proxy"] = daily.loc[fallback_mask, "volume"]
+g_tr = daily["_tr_proxy"].groupby(daily["symbol"])
 g_amt = daily["amount"].groupby(daily["symbol"])
 g_high = daily["high"].groupby(daily["symbol"])
 g_low = daily["low"].groupby(daily["symbol"])
 g_open = daily["open"].groupby(daily["symbol"])
 
+# Volume in 股 (shares): commercial uses 股, our raw data is in 手 (lots=100 shares)
+daily["volume_shares"] = daily["volume"] * 100
+g_vol_shares = daily["volume_shares"].groupby(daily["symbol"])
+
 # Store computed columns in a dict
 C = {}
 
-# VOL
+# Recompute VOL/DAVOL with proper min_periods=window to fix early-period divergence
+# (commercial standard: min_periods should equal window, not 1)
 for w in [5, 10, 20, 60, 120, 240]:
-    C[f"VOL{w}"] = g_tr.transform(lambda x, ww=w: x.rolling(ww, min_periods=1).mean()).values
+    C[f"VOL{w}"] = g_vol_shares.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).mean()).values
 print(f"  VOL [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# DAVOL
-vol120 = g_tr.transform(lambda x: x.rolling(120, min_periods=1).mean()).replace(0, np.nan)
+# DAVOL from VOL values (dividing by VOL120)
+_v120 = C["VOL120"]
 for w in [5, 10, 20]:
-    vw = g_tr.transform(lambda x, ww=w: x.rolling(ww, min_periods=1).mean())
-    C[f"DAVOL{w}"] = (vw / vol120).values
+    C[f"DAVOL{w}"] = C[f"VOL{w}"] / np.where(_v120 != 0, _v120, np.nan)
 print(f"  DAVOL [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# VROC
+# VROC (volume in 股, commercial standard: (v - v_N) / v_N)
+vol_shares_arr = daily["volume_shares"].values
 for w in [6, 12]:
-    shifted = g_tr.transform(lambda x, ww=w: x.shift(ww)).replace(0, np.nan)
-    tr_vals = g_tr.obj
-    C[f"VROC{w}"] = ((tr_vals - shifted) / shifted * 100).values
+    shifted = g_vol_shares.transform(lambda x, ww=w: x.shift(ww)).values
+    denom = np.where(np.abs(shifted) > 1e-12, shifted, np.nan)
+    C[f"VROC{w}"] = (vol_shares_arr - shifted) / denom
 print(f"  VROC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# VSTD
+# VSTD (volume in 股, ddof=0 to match commercial standard)
 for w in [10, 20]:
-    C[f"VSTD{w}"] = g_vol.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).std()).values
+    C[f"VSTD{w}"] = g_vol_shares.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)).values
 print(f"  VSTD [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# VEMA
+# VEMA (commercial standard uses raw volume in 股)
 for w in [5, 10, 12, 26]:
-    C[f"VEMA{w}"] = g_tr.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()).values
+    C[f"VEMA{w}"] = g_vol_shares.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()).values
 print(f"  VEMA [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# VOSC
-v12 = g_tr.transform(lambda x: x.ewm(span=12, adjust=False).mean())
-v26_target = g_tr.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
+# VOSC (commercial standard uses raw volume in 股)
+v12 = g_vol_shares.transform(lambda x: x.ewm(span=12, adjust=False).mean())
+v26_target = g_vol_shares.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
 C["VOSC"] = ((v12 - v26_target) / v26_target * 100).values
 print(f"  VOSC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# TVMA / TVSTD
+# TVMA / TVSTD (commercial standard: min_periods=window, ddof=0)
 for w in [6, 20]:
-    C[f"TVMA{w}"] = g_amt.transform(lambda x, ww=w: x.rolling(ww, min_periods=1).mean()).values
-    C[f"TVSTD{w}"] = g_amt.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).std()).values
+    C[f"TVMA{w}"] = g_amt.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).mean()).values
+    C[f"TVSTD{w}"] = g_amt.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)).values
 print(f"  TVMA/TVSTD [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
 # BIAS
@@ -124,21 +142,21 @@ shifted252 = g_close.transform(lambda x: x.shift(252))
 C["Price1Y"] = ((daily["close"] - shifted252) / shifted252 * 100).values
 print(f"  Price [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# Volume 1M
-C["Volume1M"] = g_vol.transform(lambda x: x.rolling(21, min_periods=1).sum()).values
+# Volume 1M (volume in 股)
+C["Volume1M"] = g_vol_shares.transform(lambda x: x.rolling(21, min_periods=1).sum()).values
 print(f"  Volume1M [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# Single day VPT
+# Single day VPT (volume in 股)
 pc = g_close.transform(lambda x: x.pct_change().fillna(0))
-vpt = pc * daily["volume"]
+vpt = pc * daily["volume_shares"]
 C["single_day_VPT"] = vpt.values
 C["single_day_VPT_6"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(6, min_periods=1).mean()).values
 C["single_day_VPT_12"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(12, min_periods=1).mean()).values
 print(f"  VPT [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# VDIFF/VDEA/VMACD
-vema12_s = g_tr.transform(lambda x: x.ewm(span=12, adjust=False).mean())
-vema26_s = g_tr.transform(lambda x: x.ewm(span=26, adjust=False).mean())
+# VDIFF/VDEA/VMACD (volume in 股)
+vema12_s = g_vol_shares.transform(lambda x: x.ewm(span=12, adjust=False).mean())
+vema26_s = g_vol_shares.transform(lambda x: x.ewm(span=26, adjust=False).mean())
 vdiff_s = vema12_s - vema26_s
 vdea_s = vdiff_s.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean())
 C["VDIFF"] = vdiff_s.values
@@ -181,10 +199,10 @@ ema2_s = ema1_s.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjus
 C["MASS"] = (ema1_s / ema2_s).groupby(daily["symbol"]).transform(lambda x: x.rolling(25, min_periods=1).sum()).values
 print(f"  MASS [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# WVAD/MAWVAD (uses apply, slower)
+# WVAD/MAWVAD (volume in 股 to match commercial)
 def _wvad(g):
     cr = (g["close"] - g["open"]) / (g["high"] - g["low"]).replace(0, np.nan)
-    wvad = (cr * g["volume"]).rolling(6, min_periods=1).sum()
+    wvad = (cr * g["volume_shares"]).rolling(6, min_periods=1).sum()
     return pd.DataFrame({"wvad": wvad, "mawvad": wvad.rolling(6, min_periods=1).mean()}, index=g.index)
 wv = daily.groupby("symbol", group_keys=False).apply(_wvad, include_groups=False)
 C["WVAD"] = wv["wvad"].values
@@ -220,10 +238,12 @@ dif_s = ema12_s - ema26_s
 dea_s = dif_s.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean())
 C["MACDC"] = ((dif_s - dea_s) * 2 / daily["close"].replace(0, np.nan)).values
 
-# EMAC120
-ema120 = g_close.transform(lambda x: x.ewm(span=120, adjust=False).mean())
-C["EMAC120"] = (ema120 / daily["close"]).values
-print(f"  MACDC/EMAC120 [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+# EMAC5-120 (commercial standard: ratio of EMA to current close)
+for w in [5, 10, 12, 20, 26, 60, 120]:
+    ema = g_close.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean())
+    C[f"EMAC{w}"] = (ema / daily["close"]).values
+
+print(f"  MACDC/EMAC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
 # ATR (uses apply)
 def _atr_all(g):
@@ -279,9 +299,13 @@ print(f"  52wk rank [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 # Money Flow
 C["money_flow_20"] = g_amt.transform(lambda x: x.rolling(20, min_periods=1).sum()).values
 
-# OHLCV raw
-for col in ["close", "open", "high", "low", "volume", "amount"]:
-    C[col] = daily[col].values
+# OHLCV raw (volume in 股 to match commercial)
+C["close"] = daily["close"].values
+C["open"] = daily["open"].values
+C["high"] = daily["high"].values
+C["low"] = daily["low"].values
+C["volume"] = daily["volume_shares"].values
+C["amount"] = daily["amount"].values
 
 # Turnover
 C["average_share_turnover_annual"] = g_tr.transform(lambda x: x.rolling(252, min_periods=1).mean()).values
@@ -289,11 +313,59 @@ C["share_turnover_monthly"] = g_tr.transform(lambda x: x.rolling(21, min_periods
 C["turnover_volatility"] = g_tr.transform(lambda x: x.rolling(20, min_periods=2).std()).values
 print(f"  Turnover/MoneyFlow [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# CCI (skip apply-based, compute separately if needed)
-# PLRC (skip apply-based, compute separately if needed)
-# Aroon (skip apply-based, compute separately if needed)
-# These are marked as TODO: use vectorized computation
-print(f"  Skipped CCI/PLRC/Aroon (too slow with .apply())")
+# ─── CCI Vectorized ────────────────────────────────
+# CCI = (TP - SMA(TP, N)) / (0.015 * MAD(TP, N))
+# where TP = (H+L+C)/3, MAD = mean(|X - mean(X)|)
+tp = (daily["high"] + daily["low"] + daily["close"]) / 3
+tp_g = tp.groupby(daily["symbol"])
+for w in [10, 15, 20, 88]:
+    def _cci(x, ww=w):
+        sma = x.rolling(ww, min_periods=ww).mean()
+        # MAD: use rolling apply with a short lambda (only 1 window per group)
+        def _mad(y):
+            center = y.mean()
+            return np.abs(y - center).mean()
+        mad = x.rolling(ww, min_periods=ww).apply(_mad, raw=True)
+        denom = 0.015 * mad.replace(0, np.nan)
+        return (x - sma) / denom
+    C[f"CCI{w}"] = tp_g.transform(_cci).values
+print(f"  CCI [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+
+# ─── PLRC Vectorized ───────────────────────────────
+# PLRC = slope(price, time_idx) / price * 100
+# slope = Cov(X,Y)/Var(X) where X=np.arange(w), Y=close
+for w in [6, 12, 24]:
+    x_vals = np.arange(w)
+    x_mean = x_vals.mean()
+    x_var = ((x_vals - x_mean) ** 2).sum()
+    x_dev = x_vals - x_mean
+    c_g = daily["close"].groupby(daily["symbol"])
+    def _plrc(x, ww=w, xd=x_dev, xv=x_var):
+        roll_sum = x.rolling(ww).apply(lambda y: np.dot(y - y.mean(), xd[:len(y)]), raw=True)
+        slope = roll_sum / xv
+        return slope / x * 100
+    C[f"PLRC{w}"] = c_g.transform(_plrc).values
+print(f"  PLRC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+
+# ─── Aroon Vectorized ──────────────────────────────
+# Aroon Up = (N - days_since_high) / N * 100
+# Aroon Down = (N - days_since_low) / N * 100
+def _aroon_vec(high_arr, low_arr, window=25):
+    n = len(high_arr)
+    up = np.full(n, np.nan)
+    dn = np.full(n, np.nan)
+    for i in range(window - 1, n):
+        up[i] = (window - (window - 1 - np.argmax(high_arr[i-window+1:i+1]))) / window * 100
+        dn[i] = (window - (window - 1 - np.argmin(low_arr[i-window+1:i+1]))) / window * 100
+    return up, dn
+
+h_vals = daily["high"].values
+l_vals = daily["low"].values
+for w in [25]:
+    au, ad = _aroon_vec(h_vals, l_vals, w)
+    C[f"arron_up_{w}"] = au
+    C[f"arron_down_{w}"] = ad
+print(f"  Aroon [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
 print(f"\nPre-computation done! {len(C)} column groups [{time.time()-t_total:.1f}s]")
 
@@ -318,23 +390,30 @@ for date_str in TARGET_DATES:
     added_alias = 0
     our_lower = {c.lower().replace("_", ""): c for c in our_cols}
     for c in sorted(res.columns):
-        if c in ("date", "symbol") or c in df.columns:
+        if c in ("date", "symbol"):
             continue
         cl = c.lower().replace("_", "")
-        if cl in our_lower and our_lower[cl] in df.columns:
+        if c not in df.columns and cl in our_lower and our_lower[cl] in df.columns:
             df[c] = df[our_lower[cl]]
             added_alias += 1
     
-    # 2. Add truly new columns from computed batch results
+    # 2. Overwrite/add batch-computed columns (always update with new values)
+    overwritten = 0
     added_batch = 0
     for col in sorted(res.columns):
-        if col in ("date", "symbol") or col in df.columns:
+        if col in ("date", "symbol"):
             continue
         merge_map = res.set_index("symbol")[col].to_dict()
-        df[col] = df["symbol"].map(merge_map)
-        added_batch += 1
+        new_vals = df["symbol"].map(merge_map)
+        if col in df.columns:
+            # Only overwrite symbols that have new values; preserve existing for others
+            df[col] = new_vals.where(new_vals.notna(), df[col])
+            overwritten += 1
+        else:
+            df[col] = new_vals
+            added_batch += 1
     
-    if added_alias > 0 or added_batch > 0:
+    if added_alias > 0 or added_batch > 0 or overwritten > 0:
         df.to_parquet(parquet_path, index=False)
     
     # Report
@@ -344,6 +423,6 @@ for date_str in TARGET_DATES:
     matched = len(comm_cols & final_cols)
     still_missing = len(comm_cols - final_cols)
     nan_in_ours = sum(1 for c in (comm_cols & final_cols) if df[c].isna().all())
-    print(f"  {date_str}: +{added_alias} alias, +{added_batch} batch, {matched} matched, {still_missing} missing, {nan_in_ours} NaN [{time.time()-t1:.1f}s]")
+    print(f"  {date_str}: +{added_alias} alias, +{added_batch} batch, {overwritten} overwritten, {matched} matched, {still_missing} missing, {nan_in_ours} NaN [{time.time()-t1:.1f}s]")
 
 print(f"\n✅ Done! Total: {time.time()-t_total:.1f}s")

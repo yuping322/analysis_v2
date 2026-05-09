@@ -810,25 +810,28 @@ class FactorRegistry:
         Returns:
             因子名称列表
         """
-        factors = list(cls.__factors.keys())
-        if category:
-            factors = [f for f in factors if cls.__factors[f].category == category]
-        return factors
+        with cls._lock:
+            factors = list(cls.__factors.keys())
+            if category:
+                factors = [f for f in factors if cls.__factors[f].category == category]
+            return factors
 
     @classmethod
     def list_categories(cls) -> List[str]:
         """列出所有类别"""
-        categories = set()
-        for factor in cls.__factors.values():
-            if factor.category:
-                categories.add(factor.category)
-        return list(categories)
+        with cls._lock:
+            categories = set()
+            for factor in cls.__factors.values():
+                if factor.category:
+                    categories.add(factor.category)
+            return list(categories)
 
     @classmethod
     def clear(cls) -> None:
         """清除所有注册（用于测试）"""
-        cls.__factors.clear()
-        cls.__aliases.clear()
+        with cls._lock:
+            cls.__factors.clear()
+            cls.__aliases.clear()
 
 
 def compute_factor(

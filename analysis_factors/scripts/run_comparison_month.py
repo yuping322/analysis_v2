@@ -153,6 +153,9 @@ def _resolve_column(col_name, our_cols, comm_cols, aliases, reverse_aliases):
         results.append(('alias_to_comm', col_name, comm_equiv))
 
     return results if results else None
+
+
+def main():
     overlap_dates = find_overlap_dates()
     print(f"Found {len(overlap_dates)} overlapping dates in April 2026: {overlap_dates[0]} ~ {overlap_dates[-1]}")
 
@@ -217,8 +220,15 @@ def _resolve_column(col_name, our_cols, comm_cols, aliases, reverse_aliases):
         }
 
     # Now load a single date to get NaN/missing info
-    ref_date = overlap_dates[-1]
-    our_ref, comm_ref = load_data(ref_date)
+    ref_date = None
+    for d in reversed(overlap_dates):
+        our_ref, comm_ref = load_data(d)
+        if our_ref is not None and comm_ref is not None:
+            ref_date = d
+            break
+    if ref_date is None:
+        ref_date = overlap_dates[-1]
+        our_ref, comm_ref = load_data(ref_date)
 
     our_ref_cols = set(our_ref.columns) - {'date', 'symbol'} if our_ref is not None else set()
     comm_ref_cols = set(comm_ref.columns) - {'instrument', 'trade_date', 'symbol', 'is_suspended', 'is_st', 'risk_flag', 'future_return_1d', 'label'} if comm_ref is not None else set()

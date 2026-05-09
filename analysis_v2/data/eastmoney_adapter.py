@@ -473,8 +473,20 @@ class EastMoneyDataSource(AbstractDataSource):
         self._require_available()
         try:
             norm_symbol = self._normalize_symbol(index_symbol)
-            index_name_map = {"000300": "沪深300", "000016": "上证50", "000905": "中证500", "000852": "中证1000", "399006": "创业板指", "000001": "上证指数"}
-            index_name = index_name_map.get(norm_symbol, norm_symbol)
+            from ..core.config import INDEX_NAME_MAP
+            index_name = INDEX_NAME_MAP.get(norm_symbol, norm_symbol)
+
+            # 如果本地映射表没有，尝试动态查找
+            if index_name == norm_symbol:
+                try:
+                    info_df = ak.index_stock_info()
+                    if info_df is not None and not info_df.empty:
+                        matched = info_df[info_df["index_code"] == norm_symbol]
+                        if not matched.empty:
+                            index_name = matched["display_name"].iloc[0]
+                except Exception:
+                    pass
+
             try:
                 df_pe = ak.stock_index_pe_lg(symbol=index_name)
             except Exception as e:
@@ -489,24 +501,43 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             result = pd.DataFrame()
             if not df_pe.empty:
-                col_map_pe = {"日期": "date", "滚动市盈率": "pe"}
+                col_map_pe = {
+                    "日期": "date", "指数": "index_value",
+                    "等权静态市盈率": "pe_static_equal_weight",
+                    "静态市盈率": "pe_static",
+                    "静态市盈率中位数": "pe_static_median",
+                    "等权滚动市盈率": "pe_ttm_equal_weight",
+                    "滚动市盈率": "pe",
+                    "滚动市盈率中位数": "pe_ttm_median",
+                }
                 df_pe = self._normalize_df_columns(df_pe, col_map_pe)
-                if "date" in df_pe.columns and "pe" in df_pe.columns:
-                    result = df_pe[["date", "pe"]].copy()
+                keep_cols_pe = [c for c in col_map_pe.values() if c in df_pe.columns]
+                if "date" not in keep_cols_pe:
+                    return pd.DataFrame()
+                result = df_pe[keep_cols_pe].copy()
             if not df_pb.empty:
-                col_map_pb = {"日期": "date", "市净率": "pb"}
+                col_map_pb = {
+                    "日期": "date", "指数": "index_value",
+                    "市净率": "pb",
+                    "等权市净率": "pb_equal_weight",
+                    "市净率中位数": "pb_median",
+                }
                 df_pb = self._normalize_df_columns(df_pb, col_map_pb)
-                if "date" in df_pb.columns and "pb" in df_pb.columns:
-                    df_pb = df_pb[["date", "pb"]].copy()
-                    if result.empty:
-                        result = df_pb
-                    else:
-                        result = result.merge(df_pb, on="date", how="outer")
+                keep_cols_pb = [c for c in col_map_pb.values() if c in df_pb.columns]
+                if "date" not in keep_cols_pb:
+                    return pd.DataFrame()
+                df_pb = df_pb[keep_cols_pb].copy()
+                if result.empty:
+                    result = df_pb
+                else:
+                    result = result.merge(df_pb, on="date", how="outer")
             if result.empty:
                 return pd.DataFrame()
             result = result.drop_duplicates(subset=["date"], keep="last")
             result = self._set_datetime_index(result, "date")
-            result = self._to_numeric_cols(result, ["pe", "pb"])
+            pe_pb_cols = ["pe", "pb", "pe_static", "pe_static_equal_weight", "pe_static_median",
+                         "pe_ttm_equal_weight", "pe_ttm_median", "pb_equal_weight", "pb_median"]
+            result = self._to_numeric_cols(result, [c for c in pe_pb_cols if c in result.columns])
             if start_date:
                 result = result[result.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -553,7 +584,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     if old in df.columns:
                         df[new] = df[old]
             elif table == "balance":
-                field_map = {"资产总计": "total_assets", "负债合计": "total_liabilities", "股东权益合计": "total_equity", "所有者权益合计": "total_equity", "归属于母公司股东权益合计": "equity_parent", "流动资产合计": "current_assets", "流动负债合计": "current_liabilities", "存货": "inventory", "应收账款": "accounts_receivable", "应付账款": "accounts_payable", "货币资金": "cash_equivalents", "固定资产": "fixed_assets", "固定资产净额": "fixed_assets", "固定资产合计": "fixed_assets", "总股本": "total_shares", "实收资本(或股本)": "total_shares", "资本公积金": "capital_reserve", "盈余公积金": "surplus_reserve", "未分配利润": "undistributed_profit", "长期借款": "long_term_debt", "短期借款": "short_term_loan", "应付债券": "bonds_payable", "其他权益工具": "other_equity_instruments", "在建工程": "construction_in_progress", "无形资产": "intangible_assets"}
+                field_map = {"资产总计": "total_assets", "负债合计": "total_liabilities", "所有者权益(或股东权益)合计": "total_equity", "股东权益合计": "total_equity", "所有者权益合计": "total_equity", "归属于母公司股东权益合计": "equity_parent", "流动资产合计": "current_assets", "流动负债合计": "current_liabilities", "存货": "inventory", "应收账款": "accounts_receivable", "应付账款": "accounts_payable", "货币资金": "cash_equivalents", "固定资产": "fixed_assets", "固定资产净额": "fixed_assets", "固定资产合计": "fixed_assets", "总股本": "total_shares", "实收资本(或股本)": "total_shares", "资本公积金": "capital_reserve", "盈余公积金": "surplus_reserve", "未分配利润": "undistributed_profit", "长期借款": "long_term_debt", "短期借款": "short_term_loan", "应付债券": "bonds_payable", "其他权益工具": "other_equity_instruments", "在建工程": "construction_in_progress", "无形资产": "intangible_assets"}
                 for old, new in field_map.items():
                     if old in df.columns:
                         df[new] = df[old]
@@ -667,6 +698,9 @@ class EastMoneyDataSource(AbstractDataSource):
 
         东方财富页面: https://quote.eastmoney.com/zz/2.000859.html
         API: https://push2his.eastmoney.com/api/qt/stock/kline/get
+        
+        CSI 指数 (000xxx/399xxx) 使用东财 stock_zh_index_daily_em，
+        其余指数使用新浪 stock_zh_index_daily。
         """
         self._require_available()
         try:
@@ -676,12 +710,28 @@ class EastMoneyDataSource(AbstractDataSource):
             if end_date is not None:
                 self._warn_non_trading_day(end_date)
             ak_symbol = self._normalize_symbol(symbol)
-            prefix = "sh" if ak_symbol.startswith("000") else "sz"
-            df = ak.stock_zh_index_daily(symbol=f"{prefix}{ak_symbol}")
+            if ak_symbol.startswith("000") or ak_symbol.startswith("399"):
+                df = ak.stock_zh_index_daily_em(symbol=f"csi{ak_symbol}")
+            elif ak_symbol.startswith("6"):
+                df = ak.stock_zh_index_daily(symbol=f"sh{ak_symbol}")
+            else:
+                df = ak.stock_zh_index_daily(symbol=f"sz{ak_symbol}")
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "date": "date", "日期": "date",
+                "开盘": "open", "open": "open",
+                "最高": "high", "high": "high",
+                "最低": "low", "low": "low",
+                "收盘": "close", "close": "close",
+                "成交量": "volume",
+                "成交额": "amount",
+                "涨跌幅": "change_pct",
+            }
+            df = self._normalize_df_columns(df, col_map)
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume"])
+            numeric_cols = ["open", "high", "low", "close", "volume", "amount", "change_pct"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -713,10 +763,90 @@ class EastMoneyDataSource(AbstractDataSource):
             if code_col is None:
                 return []
             codes = df[code_col].tolist()
-            return [self._normalize_symbol(c) if isinstance(c, str) and "." in c else str(c) for c in codes]
+            result = [self._normalize_symbol(c) if isinstance(c, str) and "." in c else str(c) for c in codes]
+            return list(dict.fromkeys(result))
         except Exception as e:
             _log_api_error(f"get_index_components for {index_symbol}", e)
             return []
+
+    def get_index_spot(
+        self,
+        symbol: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """指数实时行情
+
+        使用东方财富 stock_zh_index_spot_em。
+        """
+        self._require_available()
+        try:
+            if symbol is None:
+                symbol = "沪深重要指数"
+            df = ak.stock_zh_index_spot_em(symbol=symbol)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "代码": "symbol", "名称": "name",
+                "最新价": "close", "涨跌额": "change", "涨跌幅": "change_pct",
+                "今开": "open", "昨收": "prev_close",
+                "最高": "high", "最低": "low",
+                "成交量": "volume", "成交额": "amount",
+                "振幅": "amplitude",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            keep_cols = [c for c in col_map.values() if c in df.columns]
+            if "symbol" not in keep_cols:
+                return pd.DataFrame()
+            df = df[keep_cols]
+            numeric_cols = ["close", "change", "change_pct", "open", "high", "low",
+                          "prev_close", "volume", "amount", "amplitude"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
+            if "symbol" in df.columns:
+                df = df.set_index("symbol")
+            return df
+        except Exception as e:
+            _log_api_error(f"get_index_spot", e)
+            return pd.DataFrame()
+
+    def get_index_minute(
+        self,
+        symbol: str,
+        freq: MinuteFreq = "5min",
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """指数分时行情
+
+        使用东方财富 index_zh_a_hist_min_em。
+        """
+        self._require_available()
+        try:
+            ak_symbol = self._normalize_symbol(symbol)
+            freq_map = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
+            period = freq_map.get(freq, "5")
+            if start_date is None:
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=5)).strftime("%Y-%m-%d 09:30:00")
+            if end_date is None:
+                end_date = pd.Timestamp.today().strftime("%Y-%m-%d 19:00:00")
+
+            df = ak.index_zh_a_hist_min_em(
+                symbol=ak_symbol, period=period,
+                start_date=start_date, end_date=end_date,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "时间": "date", "开盘": "open", "收盘": "close",
+                "最高": "high", "最低": "low",
+                "成交量": "volume", "成交额": "amount", "均价": "avg_price",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            df = self._set_datetime_index(df, "date")
+            numeric_cols = ["open", "high", "low", "close", "volume", "amount", "avg_price"]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
+            return df.sort_index()
+        except Exception as e:
+            _log_api_error(f"get_index_minute for {symbol}", e)
+            return pd.DataFrame()
 
     def get_industry_daily(self, industry_name: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         self._require_available()
@@ -1033,6 +1163,16 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = ak.macro_china_money_supply()
                 date_col = "月份"
                 val_col = "M2(亿元)"
+            elif indicator_type.lower() == "gdp":
+                return self.get_gdp(start_date, end_date)
+            elif indicator_type.lower() == "usd_cny":
+                return self.get_currency_exchange_rate(start_date, end_date)
+            elif indicator_type.lower() == "foreign_trade":
+                return self.get_foreign_trade(start_date, end_date)
+            elif indicator_type.lower() == "gold":
+                return self.get_gold_price(start_date, end_date)
+            elif indicator_type.lower() == "crude_oil":
+                return self.get_crude_oil(start_date, end_date)
             else:
                 logger.warning(f"Unsupported macro indicator: {indicator_type}")
                 return pd.DataFrame()

@@ -223,6 +223,10 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date", "pe_ttm": "pe_ratio", "pb": "pb_ratio", "ps_ttm": "ps_ratio", "total_mv": "market_cap", "circ_mv": "circulating_market_cap"})
+            if "market_cap" in df.columns:
+                df["market_cap"] = df["market_cap"] * 10000
+            if "circulating_market_cap" in df.columns:
+                df["circulating_market_cap"] = df["circulating_market_cap"] * 10000
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")

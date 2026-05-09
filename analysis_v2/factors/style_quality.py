@@ -2320,7 +2320,7 @@ class ROATTM8YFactor(FactorBase):
 class ROETTMQualityFactor(FactorBase):
     name = "roe_ttm"
     category = "quality"
-    description = "权益回报率TTM = 净利润(TTM) / 期末股东权益"
+    description = "权益回报率TTM = 净利润(TTM) / 平均股东权益"
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
@@ -2343,8 +2343,9 @@ class ROETTMQualityFactor(FactorBase):
         net_profit = net_profit.loc[common_idx]
         total_equity = total_equity.loc[common_idx]
 
+        avg_equity = (total_equity + total_equity.shift(1)) / 2
         ttm_profit = _calc_ttm(net_profit)
-        result = safe_divide(ttm_profit, total_equity)
+        result = safe_divide(ttm_profit, avg_equity)
         return _apply_filter(result, end_date, **kwargs)
 
 @FactorRegistry.register(

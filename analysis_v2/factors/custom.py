@@ -233,8 +233,7 @@ class ScoreFactor(FactorBase):
             mean_vals = mean_vals.fillna(rolling_mean)
             std_vals = std_vals.fillna(rolling_std)
 
-            std_vals_safe = std_vals.replace(0, np.nan)
-            normalized = (factor_series - mean_vals) / std_vals_safe
+            normalized = safe_divide(factor_series - mean_vals, std_vals, fill_value=0.0, near_zero_threshold=1e-12)
 
             if factor_name in self._valuation_factors:
                 normalized = -normalized

@@ -107,12 +107,12 @@ class StorageDataSource(AbstractDataSource):
     def _query(
         self,
         table: str,
-        symbol: str = None,
-        start: str = None,
-        end: str = None,
-        columns: list[str] = None,
-        order_by: list[str] = None,
-        limit: int = None,
+        symbol: Optional[str] = None,
+        start: Optional[str] = None,
+        end: Optional[str] = None,
+        columns: Optional[List[str]] = None,
+        order_by: Optional[List[str]] = None,
+        limit: Optional[int] = None,
     ) -> pd.DataFrame:
         where = {}
         if symbol:
@@ -133,8 +133,8 @@ class StorageDataSource(AbstractDataSource):
     def get_stock_daily(
         self,
         symbol: str | List[str],
-        start_date: str = None,
-        end_date: str = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
         count: Optional[int] = None,
         adjust: AdjustType = "qfq",
     ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
@@ -190,11 +190,15 @@ class StorageDataSource(AbstractDataSource):
                         continue
                     if "date" not in seg.columns:
                         seg["date"] = pd.to_datetime(dt)
-                m = seg[sym_col] == norm
+                m = (seg[sym_col] == norm) | (seg[sym_col] == sym)
                 if not m.any():
                     continue
                 if "adjust" in seg.columns:
-                    m = m & (seg["adjust"] == adjust)
+                    if adjust and adjust.lower() == "none":
+                        adj_m = seg["adjust"].astype(str).str.lower().isin(["none", "nan", ""])
+                    else:
+                        adj_m = seg["adjust"] == adjust
+                    m = m & adj_m
                     if not m.any():
                         continue
                 segs.append(seg[m])
@@ -226,7 +230,7 @@ class StorageDataSource(AbstractDataSource):
         raise NotImplementedError("Call auction data not stored in market_data")
 
     def get_valuation(
-        self, symbol: str | List[str], start_date: str = None, end_date: str = None
+        self, symbol: str | List[str], start_date: Optional[str] = None, end_date: Optional[str] = None
     ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
         single = isinstance(symbol, str)
         symbols = [symbol] if single else symbol

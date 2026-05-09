@@ -67,6 +67,46 @@ class IndexIndustryMixin(ABC):
     def get_index_daily(self, symbol, start_date=None, end_date=None, count=None): ...
     @abstractmethod
     def get_index_components(self, index_symbol, date): ...
+    def get_index_spot(self, symbol=None) -> pd.DataFrame:
+        """获取指数实时行情数据（可选实现）
+
+        Args:
+            symbol: 指数类别，如 "上证系列指数"。为 None 时返回所有指数
+
+        Returns:
+            DataFrame，index 为代码，列包括:
+                - name: 名称
+                - close: 最新价
+                - change: 涨跌额
+                - change_pct: 涨跌幅
+                - open: 今开
+                - high: 最高
+                - low: 最低
+                - prev_close: 昨收
+                - volume: 成交量
+                - amount: 成交额
+        """
+        raise NotImplementedError
+    def get_index_minute(self, symbol, freq="5min", start_date=None, end_date=None) -> pd.DataFrame:
+        """获取指数分时行情数据（可选实现）
+
+        Args:
+            symbol: 指数代码，如 "000001"
+            freq: 分钟频率，"1min"|"5min"|"15min"|"30min"|"60min"
+            start_date: 开始时间，格式 "YYYY-MM-DD HH:MM:SS"
+            end_date: 结束时间，格式 "YYYY-MM-DD HH:MM:SS"
+
+        Returns:
+            DataFrame，index 为时间戳，列包括:
+                - open: 开盘价
+                - high: 最高价
+                - low: 最低价
+                - close: 收盘价
+                - volume: 成交量
+                - amount: 成交额
+                - avg_price: 均价
+        """
+        raise NotImplementedError
     @abstractmethod
     def get_industry_daily(self, industry_name, start_date=None, end_date=None): ...
     @abstractmethod
@@ -163,6 +203,19 @@ class CorporateEventMixin(ABC):
     def get_performance_express(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_institutional_research(self, symbol, start_date=None, end_date=None): ...
+
+
+class CorporateEventExtMixin(ABC):
+    """公司事件扩展（分红配送、股本结构、高管持股变动）"""
+
+    @abstractmethod
+    def get_dividend_plan(self, symbol=None, year=None) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_dividend_plan_detail(self, symbol) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_share_structure(self, symbol) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_management_holdings(self, symbol) -> pd.DataFrame: ...
 
 
 class ConceptMixin(ABC):
@@ -294,6 +347,85 @@ class RealTimeMixin:
         raise NotImplementedError("Real-time not supported by this data source")
 
 
+class CrossMarketMixin(ABC):
+    """第十五类：跨市场数据 (美股/港股/B股/CDR)"""
+
+    @abstractmethod
+    def get_us_stock_daily(self, symbol, start_date=None, end_date=None, adjust="") -> pd.DataFrame: ...
+    @abstractmethod
+    def get_hk_stock_daily(self, symbol, start_date=None, end_date=None, adjust="") -> pd.DataFrame: ...
+    @abstractmethod
+    def get_b_stock_daily(self, symbol, start_date=None, end_date=None, adjust="qfq") -> pd.DataFrame: ...
+    @abstractmethod
+    def get_hk_stock_spot(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_us_stock_spot(self) -> pd.DataFrame: ...
+
+
+class SentimentMixin(ABC):
+    """第十六类：市场情绪数据 (热度/人气/评论/评级)"""
+
+    @abstractmethod
+    def get_stock_hot_rank(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_stock_hot_rank_detail(self, symbol=None) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_stock_hot_keywords(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_stock_comment(self, symbol=None) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_stock_comment_detail(self, symbol) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_stock_inner_trade(self, symbol) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_global_finance_news(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_stock_news(self, symbol=None) -> pd.DataFrame: ...
+
+
+class TechAnalysisMixin(ABC):
+    """第十七类：技术分析 (排行榜/同行比较/盘口异动)"""
+
+    @abstractmethod
+    def get_technical_ranking(self, ranking_type: str) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_peer_comparison(self, symbol, comparison_type: str) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_market_anomalies(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_sector_anomalies(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_new_high_low_stat(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_below_net_asset_stat(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_limit_up_pool_ext(self, pool_type: str = "today") -> pd.DataFrame: ...
+    @abstractmethod
+    def get_stock_chip_distribution(self, symbol=None) -> pd.DataFrame: ...
+
+
+class ESGMixin(ABC):
+    """第十八类：ESG评级数据"""
+
+    @abstractmethod
+    def get_esg_rating(self, source: str = "sina") -> pd.DataFrame: ...
+
+
+class IPOMixin(ABC):
+    """第十九类：IPO和再融资数据"""
+
+    @abstractmethod
+    def get_ipo_declare(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_register_progress(self, board: str = "all") -> pd.DataFrame: ...
+    @abstractmethod
+    def get_ipo_allotment(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_rights_issue(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_add_stock_plan(self) -> pd.DataFrame: ...
+
+
 class AbstractDataSource(
     MarketDataMixin, ValuationMixin, FinancialMixin,
     IndexIndustryMixin, MacroMixin, MoneyFlowMixin,
@@ -304,6 +436,15 @@ class AbstractDataSource(
 
     定义所有指标计算所需的数据接口。
     子类必须实现全部抽象方法。
+
+    可选 Mixin（按需实现）：
+    - CrossMarketMixin: 美股/港股/B股行情
+    - SentimentMixin: 情绪/热度/评论
+    - TechAnalysisMixin: 技术分析/同行比较/盘口异动
+    - ESGMixin: ESG评级
+    - IPOMixin: IPO/再融资
+
+    数据源适配器可以选择性地继承这些可选 Mixin。
     """
 
     # =========================================================================
@@ -438,8 +579,16 @@ class AbstractDataSource(
 
         Returns:
             DataFrame，index 为 DatetimeIndex，列包括:
-                - pe: 指数市盈率
-                - pb: 指数市净率
+                - pe: 滚动市盈率(TTM)
+                - pb: 市净率
+                - pe_static: 静态市盈率
+                - pe_static_equal_weight: 等权静态市盈率
+                - pe_static_median: 静态市盈率中位数
+                - pe_ttm_equal_weight: 等权滚动市盈率
+                - pe_ttm_median: 滚动市盈率中位数
+                - pb_equal_weight: 等权市净率
+                - pb_median: 市净率中位数
+                - index_value: 指数点位
         """
         ...
 
@@ -560,6 +709,57 @@ class AbstractDataSource(
 
         Returns:
             List[str]，成分股股票代码列表
+        """
+        ...
+
+    def get_index_spot(
+        self,
+        symbol: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取指数实时行情数据（可选实现）
+
+        Args:
+            symbol: 指数类别，如 "上证系列指数"。为 None 时返回所有指数
+
+        Returns:
+            DataFrame，index 为代码，列包括:
+                - name: 名称
+                - close: 最新价
+                - change: 涨跌额
+                - change_pct: 涨跌幅
+                - open: 今开
+                - high: 最高
+                - low: 最低
+                - prev_close: 昨收
+                - volume: 成交量
+                - amount: 成交额
+        """
+        ...
+
+    def get_index_minute(
+        self,
+        symbol: str,
+        freq: MinuteFreq = "5min",
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """获取指数分时行情数据（可选实现）
+
+        Args:
+            symbol: 指数代码，如 "000001"
+            freq: 分钟频率，"1min"|"5min"|"15min"|"30min"|"60min"
+            start_date: 开始时间，格式 "YYYY-MM-DD HH:MM:SS"
+            end_date: 结束时间，格式 "YYYY-MM-DD HH:MM:SS"
+
+        Returns:
+            DataFrame，index 为时间戳，列包括:
+                - open: 开盘价
+                - high: 最高价
+                - low: 最低价
+                - close: 收盘价
+                - volume: 成交量
+                - amount: 成交额
+                - avg_price: 均价
         """
         ...
 

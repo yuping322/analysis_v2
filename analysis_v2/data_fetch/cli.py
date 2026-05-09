@@ -14,6 +14,10 @@
     python -m analysis_v2.data_fetch.cli --clean
     python -m analysis_v2.data_fetch.cli --migrate --dry-run
     python -m analysis_v2.data_fetch.cli --migrate
+
+    # 完整性校验 & 补漏
+    python -m analysis_v2.data_fetch.cli --verify
+    python -m analysis_v2.data_fetch.cli --fill-gaps
 """
 from __future__ import annotations
 
@@ -25,6 +29,15 @@ import time
 
 from .fetcher import DataFetcher
 from .config import DEFAULT_SYMBOLS, BACKFILL_YEARS
+
+
+def _get_default_symbols_for_backfill():
+    """获取backfill模式下的默认股票列表（商业900支）"""
+    try:
+        from analysis_v2.factor_compute.runner import get_commercial_symbols
+        return get_commercial_symbols()[:900]
+    except Exception:
+        return DEFAULT_SYMBOLS
 
 
 def main():
@@ -41,6 +54,9 @@ def main():
     parser.add_argument("--clean", action="store_true", help="清理垃圾数据（part残留/错位数据/过期锁）")
     parser.add_argument("--migrate", action="store_true", help="迁移旧 flat 格式 → 新分区格式")
     parser.add_argument("--dry-run", action="store_true", help="预览模式（配合 --clean / --migrate）")
+    parser.add_argument("--verify", action="store_true", help="校验本地 symbol 完整性")
+    parser.add_argument("--fill-gaps", action="store_true", help="补充缺失的 symbol 数据")
+    parser.add_argument("--days", type=int, default=5, help="最近 N 天（配合 --verify / --fill-gaps）")
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -70,7 +86,36 @@ def main():
             fetcher.migrate(dry_run=args.dry_run)
             return
 
-        symbols = args.symbols or DEFAULT_SYMBOLS
+        if args.verify:
+            logging.info("=== Verify completeness mode ===")
+            tables = args.table
+            results = fetcher.verify_completeness(tables=tables, days=args.days)
+            for r in results:
+                status = "OK" if r["missing_count"] == 0 else f"MISSING {r['missing_count']}"
+                logger = logging.getLogger(__name__)
+                logger.info("  %s %s: %d/%d symbols [%s]",
+                            r["table"], r["date"],
+                            r["total_local"], r["total_full"], status)
+                if r["missing_count"] > 0 and r["missing_count"] <= 10:
+                    logger.info("    missing: %s", r["missing_symbols"])
+            return
+
+        if args.fill_gaps:
+            logging.info("=== Fill gaps mode ===")
+            tables = args.table
+            report = fetcher.fill_gaps(dates=None, tables=tables)
+            for d, info in sorted(report.items()):
+                logging.getLogger(__name__).info(
+                    "  %s: filled=%d, failed=%d",
+                    d, info["filled"], info["failed"],
+                )
+            return
+
+        if args.backfill and not args.symbols:
+            symbols = _get_default_symbols_for_backfill()
+            logging.info("Using commercial 900 symbols for backfill (override with --symbols)")
+        else:
+            symbols = args.symbols or DEFAULT_SYMBOLS
         start_time = time.time()
         tables = args.table if args.table else None
 

@@ -226,6 +226,19 @@ class StoreManager:
               limit: int | None = None) -> pd.DataFrame:
         return self.read(table, where=where, columns=columns, order_by=order_by, limit=limit)
 
+    def distinct(self, table: str, column: str, partition_value: str | None = None) -> list[str]:
+        """获取表中某列的去重值列表（用于校验 symbol 完整性）。"""
+        schema_def = self._get_table_meta(table)
+        if schema_def is None:
+            raise ValueError(f"Unknown table: {table}")
+        return self._engine.distinct(
+            table=table,
+            storage_layer=schema_def.storage_layer,
+            column=column,
+            partition_by=schema_def.partition_by,
+            partition_value=partition_value,
+        )
+
     # ====== Existence ======
 
     def has_partition(self, table: str, partition_value: str) -> bool:

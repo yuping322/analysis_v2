@@ -122,6 +122,8 @@ _RETRY_CONFIG = {
     "get_north_money": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_money_flow": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_index_components": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_index_spot": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_index_minute": {"max_retries": 1, "backoff": 1.0, "backoff_factor": 2.0},
     "get_industry_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_trading_calendar": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
     "get_industry_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
@@ -155,8 +157,8 @@ def get_retry_config(func_name: str) -> dict:
 
 _DEFAULT_PRIORITY = {
     "daily_ohlcv": ["eastmoney", "baostock"],
-    "valuation": ["eastmoney"],
-    "financials": ["eastmoney"],
+    "valuation": ["eastmoney", "joinquant"],
+    "financials": ["eastmoney", "joinquant"],
     "macro": ["eastmoney"],
     "trading_events": ["eastmoney"],
     "funds": ["eastmoney"],
@@ -171,9 +173,11 @@ _METHOD_PRIORITY = {
     "get_stock_daily": ["akshare", "tickflow", "efinance","eastmoney","tushare","mootdx"],
     "get_stock_minute": ["eastmoney", "baostock"],
     "get_index_daily": ["eastmoney", "akshare", "baostock"],
+    "get_index_spot": ["eastmoney", "akshare", "baostock"],
+    "get_index_minute": ["akshare", "eastmoney", "baostock"],
 
-    "get_valuation": ["eastmoney"],
-    "get_financial": ["akshare", "eastmoney"],
+    "get_valuation": ["eastmoney", "joinquant"],
+    "get_financial": ["joinquant", "akshare", "eastmoney", "baostock"],
     "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
 
     "get_north_money": ["eastmoney"],
@@ -200,6 +204,18 @@ _METHOD_PRIORITY = {
 
     "get_call_auction": ["eastmoney"],
 
+    "get_analyst_forecast": ["joinquant", "akshare", "eastmoney"],
+
+    # Supplementary AKShare methods
+    "get_peer_comparison": ["akshare"],
+    "get_esg_rating": ["akshare"],
+    "get_stock_hot_rank": ["akshare"],
+    "get_stock_comment": ["akshare"],
+    "get_new_high_low_stat": ["akshare"],
+    "get_below_net_asset_stat": ["akshare"],
+    "get_dividend_plan": ["akshare"],
+    "get_technical_ranking": ["akshare"],
+
     "get_news_data": ["newsnow"],
     "get_news_sources": ["newsnow"],
 }
@@ -216,11 +232,11 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
     },
     "get_valuation": {
         "primary": ["eastmoney"],
-        "backup": ["tushare", "lixinger"],
+        "backup": ["joinquant", "tushare", "lixinger"],
         "degrade_gracefully": True,
     },
     "get_financial": {
-        "primary": ["baostock"],
+        "primary": ["joinquant", "baostock"],
         "backup": ["akshare", "eastmoney"],
         "degrade_gracefully": True,
     },
@@ -232,6 +248,16 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
     "get_index_daily": {
         "primary": ["eastmoney"],
         "backup": ["akshare", "baostock"],
+        "degrade_gracefully": True,
+    },
+    "get_index_spot": {
+        "primary": ["eastmoney", "akshare"],
+        "backup": [],
+        "degrade_gracefully": True,
+    },
+    "get_index_minute": {
+        "primary": ["akshare", "eastmoney"],
+        "backup": [],
         "degrade_gracefully": True,
     },
     "get_north_money": {
@@ -247,6 +273,11 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
     "get_money_flow": {
         "primary": ["eastmoney"],
         "backup": [],
+        "degrade_gracefully": True,
+    },
+    "get_analyst_forecast": {
+        "primary": ["joinquant"],
+        "backup": ["akshare", "eastmoney"],
         "degrade_gracefully": True,
     },
     "get_name_history": {
@@ -852,6 +883,12 @@ class AutoDataSource(AbstractDataSource):
     def get_index_components(self, index_symbol, date):
         return self._try_sources("auxiliary", "get_index_components", index_symbol, date)
 
+    def get_index_spot(self, symbol=None):
+        return self._try_sources("auxiliary", "get_index_spot", symbol)
+
+    def get_index_minute(self, symbol, freq="5min", start_date=None, end_date=None):
+        return self._try_sources("daily_ohlcv", "get_index_minute", symbol, freq, start_date, end_date)
+
     def get_industry_daily(self, industry_name, start_date=None, end_date=None):
         return self._try_sources("industry", "get_industry_daily", industry_name, start_date, end_date)
 
@@ -1031,6 +1068,32 @@ class AutoDataSource(AbstractDataSource):
 
     def get_news_sources(self):
         return self._try_sources("news", "get_news_sources", _result_type=pd.DataFrame)
+
+    # ==================== 扩展方法 (AKShare supplementary) ====================
+
+    def get_peer_comparison(self, symbol, comparison_type="growth"):
+        return self._try_sources("valuation", "get_peer_comparison", symbol, comparison_type)
+
+    def get_esg_rating(self, source="sina"):
+        return self._try_sources("auxiliary", "get_esg_rating", source)
+
+    def get_stock_hot_rank(self):
+        return self._try_sources("auxiliary", "get_stock_hot_rank")
+
+    def get_stock_comment(self, symbol=None):
+        return self._try_sources("auxiliary", "get_stock_comment", symbol)
+
+    def get_new_high_low_stat(self):
+        return self._try_sources("auxiliary", "get_new_high_low_stat")
+
+    def get_below_net_asset_stat(self):
+        return self._try_sources("auxiliary", "get_below_net_asset_stat")
+
+    def get_dividend_plan(self, symbol=None, year=None):
+        return self._try_sources("financials", "get_dividend_plan", symbol, year)
+
+    def get_technical_ranking(self, ranking_type="cxg"):
+        return self._try_sources("auxiliary", "get_technical_ranking", ranking_type)
 
 
 atexit.register(AutoDataSource._shutdown_call_pool)

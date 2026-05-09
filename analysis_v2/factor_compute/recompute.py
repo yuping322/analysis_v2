@@ -12,8 +12,7 @@ import os
 import sys
 import time
 from datetime import datetime
-import multiprocessing as _mp
-Pool = _mp.get_context("spawn").Pool
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import duckdb
 import pandas as pd
@@ -61,7 +60,17 @@ def get_existing_columns(date: str) -> set:
     try:
         schema = pq.read_schema(str(parquet_file))
         return set(schema.names) - {"date", "symbol"}
-    except Exception:
+    except FileNotFoundError:
+        return set()
+    except Exception as e:
+        logger.critical("[%s] Parquet file appears CORRUPTED: %s — schema read failed: %s",
+                        date, parquet_file, e)
+        corrupted_path = date_dir / f"factors.corrupted.{int(time.time())}.parquet"
+        try:
+            os.replace(str(parquet_file), str(corrupted_path))
+            logger.warning("[%s] Renamed corrupted parquet to %s", date, corrupted_path)
+        except Exception:
+            pass
         return set()
 
 
@@ -263,11 +272,17 @@ def run_recompute(
     results = []
 
     if workers > 1:
-        with Pool(processes=workers) as pool:
-            for i, result in enumerate(pool.imap_unordered(
-                    compute_date_factors, work_args, 1)):
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            fut_to_args = {ex.submit(compute_date_factors, args): args for args in work_args}
+            for fut in as_completed(fut_to_args):
+                try:
+                    result = fut.result()
+                except Exception as e:
+                    args = fut_to_args[fut]
+                    result = {"date": args[0], "status": "error", "time": 0,
+                              "error": str(e)}
                 results.append(result)
-                _log_progress(i + 1, total, result, t_start)
+                _log_progress(len(results), total, result, t_start)
     else:
         for i, w in enumerate(work_args):
             result = compute_date_factors(w)

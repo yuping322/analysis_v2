@@ -183,10 +183,13 @@ def compute_all_financial_factors(ds: FullDataSource, symbols: list, date: str,
         if s is not None:
             ind_cols[c] = s.astype(float)
 
-    # ── E. Derive market_cap (close * total_shares) ────────
+    # ── E. total_shares (balance data has actual values, income is NaN) ──
+    total_shares_s = bal_cols.get("total_shares", inc_cols.get("total_shares"))
+    
+    # ── F. Derive market_cap (close * total_shares) ────────
     mc = None
-    if "total_shares" in inc_cols and close_s is not None:
-        mc = close_s * inc_cols["total_shares"]
+    if total_shares_s is not None and close_s is not None:
+        mc = close_s * total_shares_s
         mc = mc.replace(0, np.nan)
 
     # ═══════════════════════════════════════════════════════
@@ -278,7 +281,7 @@ def compute_all_financial_factors(ds: FullDataSource, symbols: list, date: str,
         R["ROAEBITTTM"] = R["ebit"] / bal_cols["total_assets"].replace(0, np.nan) if "total_assets" in bal_cols else np.nan
 
     # ── Per-share metrics ─────────────────────────────────
-    ts = inc_cols.get("total_shares")
+    ts = total_shares_s
     if ts is not None:
         ts_safe = ts.replace(0, np.nan)
         per_share_map = {
