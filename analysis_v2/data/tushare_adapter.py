@@ -435,7 +435,7 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.index_daily(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"trade_date": "date"})
+            df = df.rename(columns={"trade_date": "date", "vol": "volume"})
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")

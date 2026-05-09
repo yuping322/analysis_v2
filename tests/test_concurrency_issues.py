@@ -189,7 +189,7 @@ class TestSessionDataSourceCacheThreadSafety:
     def test_concurrent_cache_access(self):
         """Verify that concurrent cache access causes issues."""
         from analysis_v2.data.session_cache import SessionDataSource
-        from analysis_v2.data import MockDataSource
+        from analysis_v2.data.mock_adapter import MockDataSource
 
         base_ds = MockDataSource()
         symbols = [f"00000{i}.SZ" for i in range(5)]

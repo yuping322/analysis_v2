@@ -292,7 +292,7 @@ class Alpha101_001(FactorBase):
     """Alpha101 #001: (Rank(Ts_Argmax(SignedPower(((returns<0)?Std(returns,20):close),2.),5))-0.5)"""
     name = "alpha101_001"
     category = "alpha101"
-    description = "Alpha101 factor 001"
+    description = "Alpha101 #001: (Rank(Ts_Argmax(SignedPower(((returns<0)?Std(returns,20):close),2.),5))-0.5)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -328,7 +328,7 @@ class Alpha101_002(FactorBase):
     """Alpha101 #002: (-1*Corr(Rank(Delta(Log(volume),2)),Rank((close-open)/open),6))"""
     name = "alpha101_002"
     category = "alpha101"
-    description = "Alpha101 factor 002"
+    description = "Alpha101 #002: (-1*Corr(Rank(Delta(Log(volume),2)),Rank((close-open)/open),6))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -363,7 +363,7 @@ class Alpha101_003(FactorBase):
     """Alpha101 #003: (-1*Corr(Rank(open),Rank(volume),10))"""
     name = "alpha101_003"
     category = "alpha101"
-    description = "Alpha101 factor 003"
+    description = "Alpha101 #003: (-1*Corr(Rank(open),Rank(volume),10))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -395,7 +395,7 @@ class Alpha101_004(FactorBase):
     """Alpha101 #004: (-1*Ts_Rank(Rank(low),9))"""
     name = "alpha101_004"
     category = "alpha101"
-    description = "Alpha101 factor 004"
+    description = "Alpha101 #004: (-1*Ts_Rank(Rank(low),9))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -425,7 +425,7 @@ class Alpha101_006(FactorBase):
     """Alpha101 #006: (-1*Corr(open,volume,10))"""
     name = "alpha101_006"
     category = "alpha101"
-    description = "Alpha101 factor 006"
+    description = "Alpha101 #006: (-1*Corr(open,volume,10))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -456,7 +456,7 @@ class Alpha101_009(FactorBase):
     """Alpha101 #009: conditional on Delta(close,1) range."""
     name = "alpha101_009"
     category = "alpha101"
-    description = "Alpha101 factor 009"
+    description = "Alpha101 #009: conditional on Delta(close,1) range."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -492,7 +492,7 @@ class Alpha101_010(FactorBase):
     """Alpha101 #010: Rank of conditional on Delta(close,1) range."""
     name = "alpha101_010"
     category = "alpha101"
-    description = "Alpha101 factor 010"
+    description = "Alpha101 #010: Rank of conditional on Delta(close,1) range."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -529,7 +529,7 @@ class Alpha101_005(FactorBase):
     """Alpha101 #005: (-1*Ts_Rank(Abs(Delta(Close, 3)), 6))"""
     name = "alpha101_005"
     category = "alpha101"
-    description = "Alpha101 factor 005"
+    description = "Alpha101 #005: (-1*Ts_Rank(Abs(Delta(Close, 3)), 6))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -559,7 +559,7 @@ class Alpha101_007(FactorBase):
     """Alpha101 #007: ((((2.21*Rank(Close))-(0.51*Rank(Ts_Rank(Close,9))))-(1.6*Rank(Delta(Close,6))))-(1.2*Rank(Ts_Rank(Open,9))))"""
     name = "alpha101_007"
     category = "alpha101"
-    description = "Alpha101 factor 007"
+    description = "Alpha101 #007: ((((2.21*Rank(Close))-(0.51*Rank(Ts_Rank(Close,9))))-(1.6*Rank(Delta(Close,6)))) ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -596,7 +596,7 @@ class Alpha101_008(FactorBase):
     """Alpha101 #008: (-1*Ts_Rank(Delay(((High-Low)/(Ts_Sum(Close,5)/5)),2),8))"""
     name = "alpha101_008"
     category = "alpha101"
-    description = "Alpha101 factor 008"
+    description = "Alpha101 #008: (-1*Ts_Rank(Delay(((High-Low)/(Ts_Sum(Close,5)/5)),2),8))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -630,7 +630,7 @@ class Alpha101_011(FactorBase):
     """Alpha101 #011: ((Ts_Rank(Volume, 32)*(1-Rank(Close, 32)))*(1-Rank(Returns, 32)))"""
     name = "alpha101_011"
     category = "alpha101"
-    description = "Alpha101 factor 011"
+    description = "Alpha101 #011: ((Ts_Rank(Volume, 32)*(1-Rank(Close, 32)))*(1-Rank(Returns, 32)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -663,7 +663,7 @@ class Alpha101_012(FactorBase):
     """Alpha101 #012: (-1*Ts_Rank(Delay(((High-Low)/(Ts_Sum(Close,5)/5)),2),8))"""
     name = "alpha101_012"
     category = "alpha101"
-    description = "Alpha101 factor 012"
+    description = "Alpha101 #012: (-1*Ts_Rank(Delay(((High-Low)/(Ts_Sum(Close,5)/5)),2),8))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -697,7 +697,7 @@ class Alpha101_013(FactorBase):
     """Alpha101 #013: -1 * Rank(Covariance(Rank(Close), Rank(Volume), 6))"""
     name = "alpha101_013"
     category = "alpha101"
-    description = "Alpha101 factor 013"
+    description = "Alpha101 #013: -1 * Rank(Covariance(Rank(Close), Rank(Volume), 6))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -729,7 +729,7 @@ class Alpha101_014(FactorBase):
     """Alpha101 #014: (-1*Corr(Rank(High), Rank(Volume), 18))"""
     name = "alpha101_014"
     category = "alpha101"
-    description = "Alpha101 factor 014"
+    description = "Alpha101 #014: (-1*Corr(Rank(High), Rank(Volume), 18))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -761,7 +761,7 @@ class Alpha101_015(FactorBase):
     """Alpha101 #015: (-1*Ts_Rank(Rank(Sma(Close, 50)), 47))"""
     name = "alpha101_015"
     category = "alpha101"
-    description = "Alpha101 factor 015"
+    description = "Alpha101 #015: (-1*Ts_Rank(Rank(Sma(Close, 50)), 47))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -791,7 +791,7 @@ class Alpha101_016(FactorBase):
     """Alpha101 #016: (SMA(High, 12) - Close)"""
     name = "alpha101_016"
     category = "alpha101"
-    description = "Alpha101 factor 016"
+    description = "Alpha101 #016: (SMA(High, 12) - Close)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -823,7 +823,7 @@ class Alpha101_017(FactorBase):
     """Alpha101 #017: (-1*Ts_Max(Rank(Abs(Delta(Close, 4))), 4))"""
     name = "alpha101_017"
     category = "alpha101"
-    description = "Alpha101 factor 017"
+    description = "Alpha101 #017: (-1*Ts_Max(Rank(Abs(Delta(Close, 4))), 4))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -853,7 +853,7 @@ class Alpha101_018(FactorBase):
     """Alpha101 #018: (-1*Rank(SignedPower(Ts_Max(((High*Low)^0.5)-Close, 16))))"""
     name = "alpha101_018"
     category = "alpha101"
-    description = "Alpha101 factor 018"
+    description = "Alpha101 #018: (-1*Rank(SignedPower(Ts_Max(((High*Low)^0.5)-Close, 16))))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -887,7 +887,7 @@ class Alpha101_019(FactorBase):
     """Alpha101 #019: ((Rank((Close-Delay(Close,7)))^Rank(Ts_Rank(Delay(Close,37),5)))*-1)"""
     name = "alpha101_019"
     category = "alpha101"
-    description = "Alpha101 factor 019"
+    description = "Alpha101 #019: ((Rank((Close-Delay(Close,7)))^Rank(Ts_Rank(Delay(Close,37),5)))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -917,7 +917,7 @@ class Alpha101_020(FactorBase):
     """Alpha101 #020: (-1*Rank(Open-Delay(Close,4)))"""
     name = "alpha101_020"
     category = "alpha101"
-    description = "Alpha101 factor 020"
+    description = "Alpha101 #020: (-1*Rank(Open-Delay(Close,4)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -949,7 +949,7 @@ class Alpha101_021(FactorBase):
     """Alpha101 #021: ((Rank(Ts_ArgMax(SignedPower(((Returns < 0) ? StdDev(Returns, 20) : Close), 2.), 20)) - 1) * -1)"""
     name = "alpha101_021"
     category = "alpha101"
-    description = "Alpha101 factor 021"
+    description = "Alpha101 #021: ((Rank(Ts_ArgMax(SignedPower(((Returns < 0) ? StdDev(Returns, 20) : Close), ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -984,7 +984,7 @@ class Alpha101_022(FactorBase):
     """Alpha101 #022: ((-1*Rank((High-SMA(Close,2))))*Rank((High-Close)))"""
     name = "alpha101_022"
     category = "alpha101"
-    description = "Alpha101 factor 022"
+    description = "Alpha101 #022: ((-1*Rank((High-SMA(Close,2))))*Rank((High-Close)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1016,7 +1016,7 @@ class Alpha101_023(FactorBase):
     """Alpha101 #023: (SignedPower(Rank((-1*Returns)),3)+(-1*Rank(Close)))"""
     name = "alpha101_023"
     category = "alpha101"
-    description = "Alpha101 factor 023"
+    description = "Alpha101 #023: (SignedPower(Rank((-1*Returns)),3)+(-1*Rank(Close)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1048,7 +1048,7 @@ class Alpha101_024(FactorBase):
     """Alpha101 #024: (-1*Ts_Rank(Delay((High-Low),15),20)*Sign(Delta(Close,13)))"""
     name = "alpha101_024"
     category = "alpha101"
-    description = "Alpha101 factor 024"
+    description = "Alpha101 #024: (-1*Ts_Rank(Delay((High-Low),15),20)*Sign(Delta(Close,13)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1081,7 +1081,7 @@ class Alpha101_025(FactorBase):
     """Alpha101 #025: (Rank(Rank(ts_sum(Delay(Returns, 10), 10)))*-1)"""
     name = "alpha101_025"
     category = "alpha101"
-    description = "Alpha101 factor 025"
+    description = "Alpha101 #025: (Rank(Rank(ts_sum(Delay(Returns, 10), 10)))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1113,7 +1113,7 @@ class Alpha101_026(FactorBase):
     """Alpha101 #026: (-1*Rank(Delta(Close, 3))*Correlation(Open, Volume, 10))"""
     name = "alpha101_026"
     category = "alpha101"
-    description = "Alpha101 factor 026"
+    description = "Alpha101 #026: (-1*Rank(Delta(Close, 3))*Correlation(Open, Volume, 10))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1146,7 +1146,7 @@ class Alpha101_027(FactorBase):
     """Alpha101 #027: ((Rank(Delay((High-Low), 9)) ^ Rank(Ts_Rank(Volume, 3)))*-1)"""
     name = "alpha101_027"
     category = "alpha101"
-    description = "Alpha101 factor 027"
+    description = "Alpha101 #027: ((Rank(Delay((High-Low), 9)) ^ Rank(Ts_Rank(Volume, 3)))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1179,7 +1179,7 @@ class Alpha101_028(FactorBase):
     """Alpha101 #028: (-1*Correlation(Rank(Open), Rank(Volume), 7))"""
     name = "alpha101_028"
     category = "alpha101"
-    description = "Alpha101 factor 028"
+    description = "Alpha101 #028: (-1*Correlation(Rank(Open), Rank(Volume), 7))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1211,7 +1211,7 @@ class Alpha101_029(FactorBase):
     """Alpha101 #029: (Rank((Ts_Sum((-(Open-Close)), 4)/Delay(Volume,4))))"""
     name = "alpha101_029"
     category = "alpha101"
-    description = "Alpha101 factor 029"
+    description = "Alpha101 #029: (Rank((Ts_Sum((-(Open-Close)), 4)/Delay(Volume,4))))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1244,7 +1244,7 @@ class Alpha101_030(FactorBase):
     """Alpha101 #030: (-1*Ts_Rank(Rank(Close), 10)*Delta(Close, 5)*Rank(Close/Delay(Close,5)-1))"""
     name = "alpha101_030"
     category = "alpha101"
-    description = "Alpha101 factor 030"
+    description = "Alpha101 #030: (-1*Ts_Rank(Rank(Close), 10)*Delta(Close, 5)*Rank(Close/Delay(Close,5)-1))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1280,7 +1280,7 @@ class Alpha101_031(FactorBase):
     """Alpha101 #031: ((-1*Rank(Delay(Close,5)))*Delta(Close,20)*-1)"""
     name = "alpha101_031"
     category = "alpha101"
-    description = "Alpha101 factor 031"
+    description = "Alpha101 #031: ((-1*Rank(Delay(Close,5)))*Delta(Close,20)*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1311,7 +1311,7 @@ class Alpha101_032(FactorBase):
     """Alpha101 #032: (((-1*Rank(Ts_Rank(Open, 10)))*Rank(Abs(Delta(Close, 3))))*-1)"""
     name = "alpha101_032"
     category = "alpha101"
-    description = "Alpha101 factor 032"
+    description = "Alpha101 #032: (((-1*Rank(Ts_Rank(Open, 10)))*Rank(Abs(Delta(Close, 3))))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1343,7 +1343,7 @@ class Alpha101_033(FactorBase):
     """Alpha101 #033: ((((1.5*Scale(Scale(Close, 2)))+(Rank(Abs(Delta(Close, 16))))+(0.5*Scale(Open, 2)))-(3*Ts_Min(Close,4)))*-1)"""
     name = "alpha101_033"
     category = "alpha101"
-    description = "Alpha101 factor 033"
+    description = "Alpha101 #033: ((((1.5*Scale(Scale(Close, 2)))+(Rank(Abs(Delta(Close, 16))))+(0.5*Scale(Open, ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1383,7 +1383,7 @@ class Alpha101_034(FactorBase):
     """Alpha101 #034: Mean(Returns, 20) / StdDev(Returns, 20)"""
     name = "alpha101_034"
     category = "alpha101"
-    description = "Alpha101 factor 034"
+    description = "Alpha101 #034: Mean(Returns, 20) / StdDev(Returns, 20)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1415,7 +1415,7 @@ class Alpha101_035(FactorBase):
     """Alpha101 #035: (((-1*Rank(Ts_Rank(Abs(Delta(Close, 12)/Open), 20)))*Sign(Delta(Close, 12)))*-1)"""
     name = "alpha101_035"
     category = "alpha101"
-    description = "Alpha101 factor 035"
+    description = "Alpha101 #035: (((-1*Rank(Ts_Rank(Abs(Delta(Close, 12)/Open), 20)))*Sign(Delta(Close, 12)))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1449,7 +1449,7 @@ class Alpha101_036(FactorBase):
     """Alpha101 #036: (((-1*Ts_Rank(Close, 13))*Abs(Delta(Close, 3)))*-1)"""
     name = "alpha101_036"
     category = "alpha101"
-    description = "Alpha101 factor 036"
+    description = "Alpha101 #036: (((-1*Ts_Rank(Close, 13))*Abs(Delta(Close, 3)))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1480,7 +1480,7 @@ class Alpha101_037(FactorBase):
     """Alpha101 #037: ((((1-(Rank((Close-Ts_Max(Close,9))/(Ts_Max(Close,9)-Ts_Min(Close,9)))))-Rank(Delta(Close, 3)))+Sign(Scale(HIGH, 6)))*-1)"""
     name = "alpha101_037"
     category = "alpha101"
-    description = "Alpha101 factor 037"
+    description = "Alpha101 #037: ((((1-(Rank((Close-Ts_Max(Close,9))/(Ts_Max(Close,9)-Ts_Min(Close,9)))))-Rank(De ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1515,7 +1515,7 @@ class Alpha101_038(FactorBase):
     """Alpha101 #038: (((-1*Ts_Rank(Open, 15))*(Close-Open))*-1)"""
     name = "alpha101_038"
     category = "alpha101"
-    description = "Alpha101 factor 038"
+    description = "Alpha101 #038: (((-1*Ts_Rank(Open, 15))*(Close-Open))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1547,7 +1547,7 @@ class Alpha101_039(FactorBase):
     """Alpha101 #039: ((-1*(Ts_Rank(Volume, 19)*(1-Ts_Rank(Close, 19))))*-1)"""
     name = "alpha101_039"
     category = "alpha101"
-    description = "Alpha101 factor 039"
+    description = "Alpha101 #039: ((-1*(Ts_Rank(Volume, 19)*(1-Ts_Rank(Close, 19))))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1579,7 +1579,7 @@ class Alpha101_040(FactorBase):
     """Alpha101 #040: (-1*Correlation(Open, Close, 5)*-1)"""
     name = "alpha101_040"
     category = "alpha101"
-    description = "Alpha101 factor 040"
+    description = "Alpha101 #040: (-1*Correlation(Open, Close, 5)*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1611,7 +1611,7 @@ class Alpha101_041(FactorBase):
     """Alpha101 #041: (Scale(((Ts_Sum(Open, 5)*Ts_Sum(Close, 5))-Delay((Ts_Sum(Open, 5)*Ts_Sum(Close, 5)),10)), 10)*-1)"""
     name = "alpha101_041"
     category = "alpha101"
-    description = "Alpha101 factor 041"
+    description = "Alpha101 #041: (Scale(((Ts_Sum(Open, 5)*Ts_Sum(Close, 5))-Delay((Ts_Sum(Open, 5)*Ts_Sum(Close, ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1644,7 +1644,7 @@ class Alpha101_042(FactorBase):
     """Alpha101 #042: (((-1*Rank(Max(Open-Close, 3)))*Rank(Max(Open-Close, 3)))*-1)"""
     name = "alpha101_042"
     category = "alpha101"
-    description = "Alpha101 factor 042"
+    description = "Alpha101 #042: (((-1*Rank(Max(Open-Close, 3)))*Rank(Max(Open-Close, 3)))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1677,7 +1677,7 @@ class Alpha101_043(FactorBase):
     """Alpha101 #043: ((-1*Sign(Rank(((Close-Ts_Max(Close,6))/(Ts_Max(Close,6)-Ts_Min(Close,6)))))*(Close-Open))*-1"""
     name = "alpha101_043"
     category = "alpha101"
-    description = "Alpha101 factor 043"
+    description = "Alpha101 #043: ((-1*Sign(Rank(((Close-Ts_Max(Close,6))/(Ts_Max(Close,6)-Ts_Min(Close,6)))))*(Cl ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1710,7 +1710,7 @@ class Alpha101_044(FactorBase):
     """Alpha101 #044: -1 * Rank(Ts_Rank(Decay_Linear(Corr(Ts_Rank(Volume, 10), Ts_Rank(Close, 10), 10), 10), 10))"""
     name = "alpha101_044"
     category = "alpha101"
-    description = "Alpha101 factor 044"
+    description = "Alpha101 #044: -1 * Rank(Ts_Rank(Decay_Linear(Corr(Ts_Rank(Volume, 10), Ts_Rank(Close, 10), ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1746,7 +1746,7 @@ class Alpha101_045(FactorBase):
     """Alpha101 #045: (((-1*Rank(Abs(Delta(Close, 4))))*(Close-Open))*-1)"""
     name = "alpha101_045"
     category = "alpha101"
-    description = "Alpha101 factor 045"
+    description = "Alpha101 #045: (((-1*Rank(Abs(Delta(Close, 4))))*(Close-Open))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1778,7 +1778,7 @@ class Alpha101_046(FactorBase):
     """Alpha101 #046: ((-1*Sign(Delta(Close, 4))*Ts_Max(Rank(Abs(Delta(Close, 4))), 5))*-1)"""
     name = "alpha101_046"
     category = "alpha101"
-    description = "Alpha101 factor 046"
+    description = "Alpha101 #046: ((-1*Sign(Delta(Close, 4))*Ts_Max(Rank(Abs(Delta(Close, 4))), 5))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1809,7 +1809,7 @@ class Alpha101_047(FactorBase):
     """Alpha101 #047: ((-1*(Rank((1/Close))*(Close-Open)))*-1)"""
     name = "alpha101_047"
     category = "alpha101"
-    description = "Alpha101 factor 047"
+    description = "Alpha101 #047: ((-1*(Rank((1/Close))*(Close-Open)))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1841,7 +1841,7 @@ class Alpha101_048(FactorBase):
     """Alpha101 #048: (-1*Ts_Max(Rank(Abs(Delta(Close, 3))), 4))*-1)"""
     name = "alpha101_048"
     category = "alpha101"
-    description = "Alpha101 factor 048"
+    description = "Alpha101 #048: (-1*Ts_Max(Rank(Abs(Delta(Close, 3))), 4))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1872,7 +1872,7 @@ class Alpha101_049(FactorBase):
     """Alpha101 #049: (-1*(Ts_Rank(Abs(Volume)/Avg_Volume, 20))*-1)"""
     name = "alpha101_049"
     category = "alpha101"
-    description = "Alpha101 factor 049"
+    description = "Alpha101 #049: (-1*(Ts_Rank(Abs(Volume)/Avg_Volume, 20))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1903,7 +1903,7 @@ class Alpha101_050(FactorBase):
     """Alpha101 #050: ((-1*Ts_Rank(Abs(Delta(Close, 4)/Close), 18))*-1)"""
     name = "alpha101_050"
     category = "alpha101"
-    description = "Alpha101 factor 050"
+    description = "Alpha101 #050: ((-1*Ts_Rank(Abs(Delta(Close, 4)/Close), 18))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1934,7 +1934,7 @@ class Alpha101_051(FactorBase):
     """Alpha101 #051: (-1*(Ts_Rank(Close-Open, 12))*-1)"""
     name = "alpha101_051"
     category = "alpha101"
-    description = "Alpha101 factor 051"
+    description = "Alpha101 #051: (-1*(Ts_Rank(Close-Open, 12))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -1966,7 +1966,7 @@ class Alpha101_052(FactorBase):
     """Alpha101 #052: Sum(((High + Low) / 2 - Delay((High + Low) / 2, 1)) * 20 / (High + Low), 20)"""
     name = "alpha101_052"
     category = "alpha101"
-    description = "Alpha101 factor 052"
+    description = "Alpha101 #052: Sum(((High + Low) / 2 - Delay((High + Low) / 2, 1)) * 20 / (High + Low), 20)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2001,7 +2001,7 @@ class Alpha101_053(FactorBase):
     """Alpha101 #053: -1 * Delta(((1 - (Open / Close)) ^ 2), 3)"""
     name = "alpha101_053"
     category = "alpha101"
-    description = "Alpha101 factor 053"
+    description = "Alpha101 #053: -1 * Delta(((1 - (Open / Close)) ^ 2), 3)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2034,7 +2034,7 @@ class Alpha101_054(FactorBase):
     """Alpha101 #054: (-1*(Sign(Delta(Close, 7))*Ts_Min(Rank(Abs(Delta(Close, 7))), 3))*-1)"""
     name = "alpha101_054"
     category = "alpha101"
-    description = "Alpha101 factor 054"
+    description = "Alpha101 #054: (-1*(Sign(Delta(Close, 7))*Ts_Min(Rank(Abs(Delta(Close, 7))), 3))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2065,7 +2065,7 @@ class Alpha101_055(FactorBase):
     """Alpha101 #055: ((-1*Ts_Rank(Abs(Delta(Close, 12)/Close)), 12))*-1)"""
     name = "alpha101_055"
     category = "alpha101"
-    description = "Alpha101 factor 055"
+    description = "Alpha101 #055: ((-1*Ts_Rank(Abs(Delta(Close, 12)/Close)), 12))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2096,7 +2096,7 @@ class Alpha101_056(FactorBase):
     """Alpha101 #056: (Scale((Ts_Sum(Close, 19)-Ts_Sum(Close, 20))/20)*-1)"""
     name = "alpha101_056"
     category = "alpha101"
-    description = "Alpha101 factor 056"
+    description = "Alpha101 #056: (Scale((Ts_Sum(Close, 19)-Ts_Sum(Close, 20))/20)*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2127,7 +2127,7 @@ class Alpha101_057(FactorBase):
     """Alpha101 #057: (-1*(Ts_Max(Rank(Abs(Delta(Close, 5))), 3)+Rank(Abs(Delta(Close, 7)))))"""
     name = "alpha101_057"
     category = "alpha101"
-    description = "Alpha101 factor 057"
+    description = "Alpha101 #057: (-1*(Ts_Max(Rank(Abs(Delta(Close, 5))), 3)+Rank(Abs(Delta(Close, 7)))))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2158,7 +2158,7 @@ class Alpha101_058(FactorBase):
     """Alpha101 #058: ((-1*Ts_Rank(Abs(Delta(Close, 5)), 7))*-1)"""
     name = "alpha101_058"
     category = "alpha101"
-    description = "Alpha101 factor 058"
+    description = "Alpha101 #058: ((-1*Ts_Rank(Abs(Delta(Close, 5)), 7))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2189,7 +2189,7 @@ class Alpha101_059(FactorBase):
     """Alpha101 #059: (-1*(Ts_Rank(Abs(Volume))*(1-Rank(Close/Open))))"""
     name = "alpha101_059"
     category = "alpha101"
-    description = "Alpha101 factor 059"
+    description = "Alpha101 #059: (-1*(Ts_Rank(Abs(Volume))*(1-Rank(Close/Open))))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2222,7 +2222,7 @@ class Alpha101_060(FactorBase):
     """Alpha101 #060: (-1*Correlation(Ts_Rank(Close, 7), Ts_Rank(Volume, 7), 7))"""
     name = "alpha101_060"
     category = "alpha101"
-    description = "Alpha101 factor 060"
+    description = "Alpha101 #060: (-1*Correlation(Ts_Rank(Close, 7), Ts_Rank(Volume, 7), 7))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2254,7 +2254,7 @@ class Alpha101_061(FactorBase):
     """Alpha101 #061: ((-1*Ts_Rank(Open, 10))*Ts_Rank(Abs(Delta(Close, 5)), 5))*-1)"""
     name = "alpha101_061"
     category = "alpha101"
-    description = "Alpha101 factor 061"
+    description = "Alpha101 #061: ((-1*Ts_Rank(Open, 10))*Ts_Rank(Abs(Delta(Close, 5)), 5))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2286,7 +2286,7 @@ class Alpha101_062(FactorBase):
     """Alpha101 #062: ((-1*(Rank(Abs(Ts_Sum(Close, 7)/Close))*(1-Rank(Ts_Rank(Volume, 9))))))* -1)"""
     name = "alpha101_062"
     category = "alpha101"
-    description = "Alpha101 factor 062"
+    description = "Alpha101 #062: ((-1*(Rank(Abs(Ts_Sum(Close, 7)/Close))*(1-Rank(Ts_Rank(Volume, 9))))))* -1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2318,7 +2318,7 @@ class Alpha101_063(FactorBase):
     """Alpha101 #063: ((-1*Sign(Delta(Close, 3))*Ts_Rank(Abs(Delta(Close, 10)/Close), 10))*-1)"""
     name = "alpha101_063"
     category = "alpha101"
-    description = "Alpha101 factor 063"
+    description = "Alpha101 #063: ((-1*Sign(Delta(Close, 3))*Ts_Rank(Abs(Delta(Close, 10)/Close), 10))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2349,7 +2349,7 @@ class Alpha101_064(FactorBase):
     """Alpha101 #064: ((-1*Sign(Delta(Close, 7))*Ts_Rank(Abs(Delta(Close, 7)), 10))*-1)"""
     name = "alpha101_064"
     category = "alpha101"
-    description = "Alpha101 factor 064"
+    description = "Alpha101 #064: ((-1*Sign(Delta(Close, 7))*Ts_Rank(Abs(Delta(Close, 7)), 10))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2380,7 +2380,7 @@ class Alpha101_065(FactorBase):
     """Alpha101 #065: ((-1*Sign(Delta(Close, 7))*Ts_Rank(Min(Rank(Abs(Delta(Close, 7))), 3), 3))*-1)"""
     name = "alpha101_065"
     category = "alpha101"
-    description = "Alpha101 factor 065"
+    description = "Alpha101 #065: ((-1*Sign(Delta(Close, 7))*Ts_Rank(Min(Rank(Abs(Delta(Close, 7))), 3), 3))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2411,7 +2411,7 @@ class Alpha101_066(FactorBase):
     """Alpha101 #066: ((-1*Rank(Ts_Rank(Close, 5)))*Ts_Rank(Volume/Avg_Volume, 5))"""
     name = "alpha101_066"
     category = "alpha101"
-    description = "Alpha101 factor 066"
+    description = "Alpha101 #066: ((-1*Rank(Ts_Rank(Close, 5)))*Ts_Rank(Volume/Avg_Volume, 5))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2443,7 +2443,7 @@ class Alpha101_067(FactorBase):
     """Alpha101 #067: ((-1*Rank(Ts_Rank(Volume, 5)))*Ts_Rank(Close/Open, 5))"""
     name = "alpha101_067"
     category = "alpha101"
-    description = "Alpha101 factor 067"
+    description = "Alpha101 #067: ((-1*Rank(Ts_Rank(Volume, 5)))*Ts_Rank(Close/Open, 5))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2476,7 +2476,7 @@ class Alpha101_068(FactorBase):
     """Alpha101 #068: ((-1*Ts_Rank(Close/Open, 20))*Ts_Rank(Volume/Avg_Volume, 20))"""
     name = "alpha101_068"
     category = "alpha101"
-    description = "Alpha101 factor 068"
+    description = "Alpha101 #068: ((-1*Ts_Rank(Close/Open, 20))*Ts_Rank(Volume/Avg_Volume, 20))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2509,7 +2509,7 @@ class Alpha101_069(FactorBase):
     """Alpha101 #069: ((-1*Ts_Rank(Volume/Avg_Volume, 20))*-1*Ts_Rank(Close/Open, 20))"""
     name = "alpha101_069"
     category = "alpha101"
-    description = "Alpha101 factor 069"
+    description = "Alpha101 #069: ((-1*Ts_Rank(Volume/Avg_Volume, 20))*-1*Ts_Rank(Close/Open, 20))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2542,7 +2542,7 @@ class Alpha101_070(FactorBase):
     """Alpha101 #070: ((-1*Ts_Rank(Volume/Avg_Volume, 5))*-1*Ts_Rank(Close/Open, 5))"""
     name = "alpha101_070"
     category = "alpha101"
-    description = "Alpha101 factor 070"
+    description = "Alpha101 #070: ((-1*Ts_Rank(Volume/Avg_Volume, 5))*-1*Ts_Rank(Close/Open, 5))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2575,7 +2575,7 @@ class Alpha101_071(FactorBase):
     """Alpha101 #071: ((-1*Ts_Rank(Close/Open, 20))*(Ts_Rank(Volume/Avg_Volume, 20)))"""
     name = "alpha101_071"
     category = "alpha101"
-    description = "Alpha101 factor 071"
+    description = "Alpha101 #071: ((-1*Ts_Rank(Close/Open, 20))*(Ts_Rank(Volume/Avg_Volume, 20)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2608,7 +2608,7 @@ class Alpha101_072(FactorBase):
     """Alpha101 #072: ((-1*Ts_Rank(Close/Open, 10))*(Ts_Rank(Volume/Avg_Volume, 10)))"""
     name = "alpha101_072"
     category = "alpha101"
-    description = "Alpha101 factor 072"
+    description = "Alpha101 #072: ((-1*Ts_Rank(Close/Open, 10))*(Ts_Rank(Volume/Avg_Volume, 10)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2641,7 +2641,7 @@ class Alpha101_073(FactorBase):
     """Alpha101 #073: ((-1*Ts_Rank(Close/Open, 5))*-1*Ts_Rank(Volume/Avg_Volume, 5))"""
     name = "alpha101_073"
     category = "alpha101"
-    description = "Alpha101 factor 073"
+    description = "Alpha101 #073: ((-1*Ts_Rank(Close/Open, 5))*-1*Ts_Rank(Volume/Avg_Volume, 5))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2674,7 +2674,7 @@ class Alpha101_074(FactorBase):
     """Alpha101 #074: ((-1*Ts_Rank(Close/Open, 15))*(Ts_Rank(Volume/Avg_Volume, 15)))"""
     name = "alpha101_074"
     category = "alpha101"
-    description = "Alpha101 factor 074"
+    description = "Alpha101 #074: ((-1*Ts_Rank(Close/Open, 15))*(Ts_Rank(Volume/Avg_Volume, 15)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2707,7 +2707,7 @@ class Alpha101_075(FactorBase):
     """Alpha101 #075: ((-1*Ts_Rank(Volume/Avg_Volume, 20))*(Ts_Rank(Close/Open, 20)))"""
     name = "alpha101_075"
     category = "alpha101"
-    description = "Alpha101 factor 075"
+    description = "Alpha101 #075: ((-1*Ts_Rank(Volume/Avg_Volume, 20))*(Ts_Rank(Close/Open, 20)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2740,7 +2740,7 @@ class Alpha101_076(FactorBase):
     """Alpha101 #076: ((-1*Ts_Rank(Volume/Avg_Volume, 15))*(Ts_Rank(Close/Open, 15)))"""
     name = "alpha101_076"
     category = "alpha101"
-    description = "Alpha101 factor 076"
+    description = "Alpha101 #076: ((-1*Ts_Rank(Volume/Avg_Volume, 15))*(Ts_Rank(Close/Open, 15)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2773,7 +2773,7 @@ class Alpha101_077(FactorBase):
     """Alpha101 #077: ((-1*Ts_Rank(Volume/Avg_Volume, 10))*(Ts_Rank(Close/Open, 10)))"""
     name = "alpha101_077"
     category = "alpha101"
-    description = "Alpha101 factor 077"
+    description = "Alpha101 #077: ((-1*Ts_Rank(Volume/Avg_Volume, 10))*(Ts_Rank(Close/Open, 10)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2806,7 +2806,7 @@ class Alpha101_078(FactorBase):
     """Alpha101 #078: ((-1*Ts_Rank(Close/Open, 8))*-1*Ts_Rank(Volume/Avg_Volume, 8))"""
     name = "alpha101_078"
     category = "alpha101"
-    description = "Alpha101 factor 078"
+    description = "Alpha101 #078: ((-1*Ts_Rank(Close/Open, 8))*-1*Ts_Rank(Volume/Avg_Volume, 8))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2839,7 +2839,7 @@ class Alpha101_079(FactorBase):
     """Alpha101 #079: ((-1*Ts_Rank(Close/Open, 16))*-1*Ts_Rank(Volume/Avg_Volume, 16))"""
     name = "alpha101_079"
     category = "alpha101"
-    description = "Alpha101 factor 079"
+    description = "Alpha101 #079: ((-1*Ts_Rank(Close/Open, 16))*-1*Ts_Rank(Volume/Avg_Volume, 16))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2872,7 +2872,7 @@ class Alpha101_080(FactorBase):
     """Alpha101 #080: ((-1*Ts_Rank(Close/Open, 25))*-1*Ts_Rank(Volume/Avg_Volume, 25))"""
     name = "alpha101_080"
     category = "alpha101"
-    description = "Alpha101 factor 080"
+    description = "Alpha101 #080: ((-1*Ts_Rank(Close/Open, 25))*-1*Ts_Rank(Volume/Avg_Volume, 25))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2905,7 +2905,7 @@ class Alpha101_081(FactorBase):
     """Alpha101 #081: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"""
     name = "alpha101_081"
     category = "alpha101"
-    description = "Alpha101 factor 081"
+    description = "Alpha101 #081: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2938,7 +2938,7 @@ class Alpha101_082(FactorBase):
     """Alpha101 #082: ((-1*Ts_Rank(Close/Open, 30))*-1*Ts_Rank(Volume/Avg_Volume, 30))"""
     name = "alpha101_082"
     category = "alpha101"
-    description = "Alpha101 factor 082"
+    description = "Alpha101 #082: ((-1*Ts_Rank(Close/Open, 30))*-1*Ts_Rank(Volume/Avg_Volume, 30))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -2971,7 +2971,7 @@ class Alpha101_083(FactorBase):
     """Alpha101 #083: -1 * Rank(Covariance(Rank(High), Rank(Volume), 5))"""
     name = "alpha101_083"
     category = "alpha101"
-    description = "Alpha101 factor 083"
+    description = "Alpha101 #083: -1 * Rank(Covariance(Rank(High), Rank(Volume), 5))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3003,7 +3003,7 @@ class Alpha101_084(FactorBase):
     """Alpha101 #084: ((-1*Ts_Rank(Volume/Avg_Volume, 8))*(Ts_Rank(Close/Open, 8)))"""
     name = "alpha101_084"
     category = "alpha101"
-    description = "Alpha101 factor 084"
+    description = "Alpha101 #084: ((-1*Ts_Rank(Volume/Avg_Volume, 8))*(Ts_Rank(Close/Open, 8)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3036,7 +3036,7 @@ class Alpha101_085(FactorBase):
     """Alpha101 #085: ((-1*Ts_Rank(Volume/Avg_Volume, 16))*(Ts_Rank(Close/Open, 16)))"""
     name = "alpha101_085"
     category = "alpha101"
-    description = "Alpha101 factor 085"
+    description = "Alpha101 #085: ((-1*Ts_Rank(Volume/Avg_Volume, 16))*(Ts_Rank(Close/Open, 16)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3069,7 +3069,7 @@ class Alpha101_086(FactorBase):
     """Alpha101 #086: ((-1*Ts_Rank(Volume/Avg_Volume, 25))*(Ts_Rank(Close/Open, 25)))"""
     name = "alpha101_086"
     category = "alpha101"
-    description = "Alpha101 factor 086"
+    description = "Alpha101 #086: ((-1*Ts_Rank(Volume/Avg_Volume, 25))*(Ts_Rank(Close/Open, 25)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3102,7 +3102,7 @@ class Alpha101_087(FactorBase):
     """Alpha101 #087: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*(Ts_Rank(Close/Open, 30)))"""
     name = "alpha101_087"
     category = "alpha101"
-    description = "Alpha101 factor 087"
+    description = "Alpha101 #087: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*(Ts_Rank(Close/Open, 30)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3135,7 +3135,7 @@ class Alpha101_088(FactorBase):
     """Alpha101 #088: ((-1*Ts_Rank(Close/Open, 16))*(Ts_Rank(Volume/Avg_Volume, 16)))"""
     name = "alpha101_088"
     category = "alpha101"
-    description = "Alpha101 factor 088"
+    description = "Alpha101 #088: ((-1*Ts_Rank(Close/Open, 16))*(Ts_Rank(Volume/Avg_Volume, 16)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3168,7 +3168,7 @@ class Alpha101_089(FactorBase):
     """Alpha101 #089: ((-1*Ts_Rank(Close/Open, 25))*(Ts_Rank(Volume/Avg_Volume, 25)))"""
     name = "alpha101_089"
     category = "alpha101"
-    description = "Alpha101 factor 089"
+    description = "Alpha101 #089: ((-1*Ts_Rank(Close/Open, 25))*(Ts_Rank(Volume/Avg_Volume, 25)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3201,7 +3201,7 @@ class Alpha101_090(FactorBase):
     """Alpha101 #090: ((-1*Ts_Rank(Close/Open, 30))*(Ts_Rank(Volume/Avg_Volume, 30)))"""
     name = "alpha101_090"
     category = "alpha101"
-    description = "Alpha101 factor 090"
+    description = "Alpha101 #090: ((-1*Ts_Rank(Close/Open, 30))*(Ts_Rank(Volume/Avg_Volume, 30)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3234,7 +3234,7 @@ class Alpha101_091(FactorBase):
     """Alpha101 #091: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"""
     name = "alpha101_091"
     category = "alpha101"
-    description = "Alpha101 factor 091"
+    description = "Alpha101 #091: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3267,7 +3267,7 @@ class Alpha101_092(FactorBase):
     """Alpha101 #092: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*(Ts_Rank(Close/Open, 30)))"""
     name = "alpha101_092"
     category = "alpha101"
-    description = "Alpha101 factor 092"
+    description = "Alpha101 #092: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*(Ts_Rank(Close/Open, 30)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3300,7 +3300,7 @@ class Alpha101_093(FactorBase):
     """Alpha101 #093: ((-1*Ts_Rank(Close/Open, 30))*(Ts_Rank(Volume/Avg_Volume, 30)))"""
     name = "alpha101_093"
     category = "alpha101"
-    description = "Alpha101 factor 093"
+    description = "Alpha101 #093: ((-1*Ts_Rank(Close/Open, 30))*(Ts_Rank(Volume/Avg_Volume, 30)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3333,7 +3333,7 @@ class Alpha101_094(FactorBase):
     """Alpha101 #094: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"""
     name = "alpha101_094"
     category = "alpha101"
-    description = "Alpha101 factor 094"
+    description = "Alpha101 #094: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3366,7 +3366,7 @@ class Alpha101_095(FactorBase):
     """Alpha101 #095: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"""
     name = "alpha101_095"
     category = "alpha101"
-    description = "Alpha101 factor 095"
+    description = "Alpha101 #095: ((-1*Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3399,7 +3399,7 @@ class Alpha101_096(FactorBase):
     """Alpha101 #096: ((-1*Ts_Rank(Close/Open, 30))*(Ts_Rank(Volume/Avg_Volume, 30)))"""
     name = "alpha101_096"
     category = "alpha101"
-    description = "Alpha101 factor 096"
+    description = "Alpha101 #096: ((-1*Ts_Rank(Close/Open, 30))*(Ts_Rank(Volume/Avg_Volume, 30)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3432,7 +3432,7 @@ class Alpha101_097(FactorBase):
     """Alpha101 #097: ((-1*Ts_Rank(Close/Open, 30))*-1*Ts_Rank(Volume/Avg_Volume, 30))"""
     name = "alpha101_097"
     category = "alpha101"
-    description = "Alpha101 factor 097"
+    description = "Alpha101 #097: ((-1*Ts_Rank(Close/Open, 30))*-1*Ts_Rank(Volume/Avg_Volume, 30))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3465,7 +3465,7 @@ class Alpha101_098(FactorBase):
     """Alpha101 #098: ((-1*Ts_Rank(Close/Open, 30))*(Ts_Rank(Volume/Avg_Volume, 30)))"""
     name = "alpha101_098"
     category = "alpha101"
-    description = "Alpha101 factor 098"
+    description = "Alpha101 #098: ((-1*Ts_Rank(Close/Open, 30))*(Ts_Rank(Volume/Avg_Volume, 30)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3498,7 +3498,7 @@ class Alpha101_099(FactorBase):
     """Alpha101 #099: ((-1*Ts_Rank(Close/Open, 30))*-1*Ts_Rank(Volume/Avg_Volume, 30))"""
     name = "alpha101_099"
     category = "alpha101"
-    description = "Alpha101 factor 099"
+    description = "Alpha101 #099: ((-1*Ts_Rank(Close/Open, 30))*-1*Ts_Rank(Volume/Avg_Volume, 30))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3531,7 +3531,7 @@ class Alpha101_100(FactorBase):
     """Alpha101 #100: ((-1*Ts_Rank(Close/Open, 30))*-1*Ts_Rank(Volume/Avg_Volume, 30))"""
     name = "alpha101_100"
     category = "alpha101"
-    description = "Alpha101 factor 100"
+    description = "Alpha101 #100: ((-1*Ts_Rank(Close/Open, 30))*-1*Ts_Rank(Volume/Avg_Volume, 30))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3564,7 +3564,7 @@ class Alpha101_101(FactorBase):
     """Alpha101 #101: ((Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"""
     name = "alpha101_101"
     category = "alpha101"
-    description = "Alpha101 factor 101"
+    description = "Alpha101 #101: ((Ts_Rank(Volume/Avg_Volume, 30))*-1*Ts_Rank(Close/Open, 30))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
@@ -3816,7 +3816,7 @@ class Alpha191_001(FactorBase):
     """Alpha191 #001: Sum of price change components over 6 days."""
     name = "alpha191_001"
     category = "alpha191"
-    description = "Alpha191 factor 001"
+    description = "Alpha191 #001: Sum of price change components over 6 days."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -3861,7 +3861,7 @@ class Alpha191_002(FactorBase):
     """Alpha191 #002: -1 * Delta(((close-low)-(high-close))/(high-low), 1)"""
     name = "alpha191_002"
     category = "alpha191"
-    description = "Alpha191 factor 002"
+    description = "Alpha191 #002: -1 * Delta(((close-low)-(high-close))/(high-low), 1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -3895,7 +3895,7 @@ class Alpha191_003(FactorBase):
     """Alpha191 #003: Sum over 6 days with conditional logic."""
     name = "alpha191_003"
     category = "alpha191"
-    description = "Alpha191 factor 003"
+    description = "Alpha191 #003: Sum over 6 days with conditional logic."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -3939,7 +3939,7 @@ class Alpha191_004(FactorBase):
     """Alpha191 #004: Conditional on moving average comparison."""
     name = "alpha191_004"
     category = "alpha191"
-    description = "Alpha191 factor 004"
+    description = "Alpha191 #004: Conditional on moving average comparison."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -3984,7 +3984,7 @@ class Alpha191_005(FactorBase):
     """Alpha191 #005: (-1*Max(Corr(Ts_Rank(volume,5),Ts_Rank(high,5),5),3))"""
     name = "alpha191_005"
     category = "alpha191"
-    description = "Alpha191 factor 005"
+    description = "Alpha191 #005: (-1*Max(Corr(Ts_Rank(volume,5),Ts_Rank(high,5),5),3))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4017,7 +4017,7 @@ class Alpha191_006(FactorBase):
     """Alpha191 #006: (Rank(Sign(Delta(((open*0.85)+(high*0.15)),4)))*-1)"""
     name = "alpha191_006"
     category = "alpha191"
-    description = "Alpha191 factor 006"
+    description = "Alpha191 #006: (Rank(Sign(Delta(((open*0.85)+(high*0.15)),4)))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4050,7 +4050,7 @@ class Alpha191_007(FactorBase):
     """Alpha191 #007: ((Rank(Max(vwap-close,3))+Rank(Min(vwap-close,3)))*Rank(Delta(volume,3)))"""
     name = "alpha191_007"
     category = "alpha191"
-    description = "Alpha191 factor 007"
+    description = "Alpha191 #007: ((Rank(Max(vwap-close,3))+Rank(Min(vwap-close,3)))*Rank(Delta(volume,3)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4084,7 +4084,7 @@ class Alpha191_008(FactorBase):
     """Alpha191 #008: Rank(Delta((((high+low)/2)*0.2)+(vwap*0.8),4)*-1)"""
     name = "alpha191_008"
     category = "alpha191"
-    description = "Alpha191 factor 008"
+    description = "Alpha191 #008: Rank(Delta((((high+low)/2)*0.2)+(vwap*0.8),4)*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4118,7 +4118,7 @@ class Alpha191_009(FactorBase):
     """Alpha191 #009: SMA of a volume-weighted price change."""
     name = "alpha191_009"
     category = "alpha191"
-    description = "Alpha191 factor 009"
+    description = "Alpha191 #009: SMA of a volume-weighted price change."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4157,7 +4157,7 @@ class Alpha191_010(FactorBase):
     """Alpha191 #010: (Rank(Max(((RET<0)?Std(RET,20):close)^2),5))"""
     name = "alpha191_010"
     category = "alpha191"
-    description = "Alpha191 factor 010"
+    description = "Alpha191 #010: (Rank(Max(((RET<0)?Std(RET,20):close)^2),5))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4192,7 +4192,7 @@ class Alpha191_011(FactorBase):
     """Alpha191 #011: ((Rank((Open - (Sum(VWAP, 10) / 10)))) * (-1 * (Rank(Abs((Close - VWAP)))))"""
     name = "alpha191_011"
     category = "alpha191"
-    description = "Alpha191 factor 011"
+    description = "Alpha191 #011: ((Rank((Open - (Sum(VWAP, 10) / 10)))) * (-1 * (Rank(Abs((Close - VWAP)))))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4228,7 +4228,7 @@ class Alpha191_012(FactorBase):
     """Alpha191 #012: (((High * Low)^0.5)-VWAP)"""
     name = "alpha191_012"
     category = "alpha191"
-    description = "Alpha191 factor 012"
+    description = "Alpha191 #012: (((High * Low)^0.5)-VWAP)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4262,7 +4262,7 @@ class Alpha191_013(FactorBase):
     """Alpha191 #013: Close - Delay(Close, 5)"""
     name = "alpha191_013"
     category = "alpha191"
-    description = "Alpha191 factor 013"
+    description = "Alpha191 #013: Close - Delay(Close, 5)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4293,7 +4293,7 @@ class Alpha191_014(FactorBase):
     """Alpha191 #014: Open/Delay(Close, 1) - 1"""
     name = "alpha191_014"
     category = "alpha191"
-    description = "Alpha191 factor 014"
+    description = "Alpha191 #014: Open/Delay(Close, 1) - 1"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4325,7 +4325,7 @@ class Alpha191_015(FactorBase):
     """Alpha191 #015: (-1 * TSMax(Rank(Corr(Rank(Volume), Rank(VWAP), 5)), 5))"""
     name = "alpha191_015"
     category = "alpha191"
-    description = "Alpha191 factor 015"
+    description = "Alpha191 #015: (-1 * TSMax(Rank(Corr(Rank(Volume), Rank(VWAP), 5)), 5))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4359,7 +4359,7 @@ class Alpha191_016(FactorBase):
     """Alpha191 #016: Rank((VWAP - TSMax(VWAP, 15))) ^ Delta(Close, 5)"""
     name = "alpha191_016"
     category = "alpha191"
-    description = "Alpha191 factor 016"
+    description = "Alpha191 #016: Rank((VWAP - TSMax(VWAP, 15))) ^ Delta(Close, 5)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4393,7 +4393,7 @@ class Alpha191_017(FactorBase):
     """Alpha191 #017: Close/Delay(Close, 5)"""
     name = "alpha191_017"
     category = "alpha191"
-    description = "Alpha191 factor 017"
+    description = "Alpha191 #017: Close/Delay(Close, 5)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4424,7 +4424,7 @@ class Alpha191_018(FactorBase):
     """Alpha191 #018: Conditional return calculation."""
     name = "alpha191_018"
     category = "alpha191"
-    description = "Alpha191 factor 018"
+    description = "Alpha191 #018: Conditional return calculation."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4465,7 +4465,7 @@ class Alpha191_019(FactorBase):
     """Alpha191 #019: (Close - Delay(Close, 6)) / Delay(Close, 6) * 100"""
     name = "alpha191_019"
     category = "alpha191"
-    description = "Alpha191 factor 019"
+    description = "Alpha191 #019: (Close - Delay(Close, 6)) / Delay(Close, 6) * 100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4496,7 +4496,7 @@ class Alpha191_020(FactorBase):
     """Alpha191 #020: REGBETA(MEAN(Close, 6), SEQUENCE(6))"""
     name = "alpha191_020"
     category = "alpha191"
-    description = "Alpha191 factor 020"
+    description = "Alpha191 #020: REGBETA(MEAN(Close, 6), SEQUENCE(6))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4537,7 +4537,7 @@ class Alpha191_021(FactorBase):
     """Alpha191 #021: Complex conditional SMA formula."""
     name = "alpha191_021"
     category = "alpha191"
-    description = "Alpha191 factor 021"
+    description = "Alpha191 #021: Complex conditional SMA formula."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4577,7 +4577,7 @@ class Alpha191_022(FactorBase):
     """Alpha191 #022: SMA(Close - Delay(Close, 5), 5, 1)"""
     name = "alpha191_022"
     category = "alpha191"
-    description = "Alpha191 factor 022"
+    description = "Alpha191 #022: SMA(Close - Delay(Close, 5), 5, 1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4608,7 +4608,7 @@ class Alpha191_023(FactorBase):
     """Alpha191 #023: Complex formula with decay linear."""
     name = "alpha191_023"
     category = "alpha191"
-    description = "Alpha191 factor 023"
+    description = "Alpha191 #023: Complex formula with decay linear."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4646,7 +4646,7 @@ class Alpha191_024(FactorBase):
     """Alpha191 #024: Complex correlation formula."""
     name = "alpha191_024"
     category = "alpha191"
-    description = "Alpha191 factor 024"
+    description = "Alpha191 #024: Complex correlation formula."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4681,7 +4681,7 @@ class Alpha191_025(FactorBase):
     """Alpha191 #025: WMA formula."""
     name = "alpha191_025"
     category = "alpha191"
-    description = "Alpha191 factor 025"
+    description = "Alpha191 #025: WMA formula."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4722,7 +4722,7 @@ class Alpha191_026(FactorBase):
     """Alpha191 #026: Triple SMA formula."""
     name = "alpha191_026"
     category = "alpha191"
-    description = "Alpha191 factor 026"
+    description = "Alpha191 #026: Triple SMA formula."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4761,7 +4761,7 @@ class Alpha191_027(FactorBase):
     """Alpha191 #027: (Close - Delay(Close, 6)) / Delay(Close, 6) * Volume"""
     name = "alpha191_027"
     category = "alpha191"
-    description = "Alpha191 factor 027"
+    description = "Alpha191 #027: (Close - Delay(Close, 6)) / Delay(Close, 6) * Volume"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4793,7 +4793,7 @@ class Alpha191_028(FactorBase):
     """Alpha191 #028: Formula variant."""
     name = "alpha191_028"
     category = "alpha191"
-    description = "Alpha191 factor 028"
+    description = "Alpha191 #028: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4834,7 +4834,7 @@ class Alpha191_029(FactorBase):
     """Alpha191 #029: (Close - MEAN(Close, 12)) / MEAN(Close, 12) * 100"""
     name = "alpha191_029"
     category = "alpha191"
-    description = "Alpha191 factor 029: Price deviation from 12-day mean"
+    description = "Alpha191 #029: (Close - MEAN(Close, 12)) / MEAN(Close, 12) * 100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4866,7 +4866,7 @@ class Alpha191_030(FactorBase):
     """Alpha191 #030: (-1*SUM(RANK(CORR(RANK(HIGH),RANK(VOLUME),3)),3))"""
     name = "alpha191_030"
     category = "alpha191"
-    description = "Alpha191 factor 030: Negative sum of rank correlation"
+    description = "Alpha191 #030: (-1*SUM(RANK(CORR(RANK(HIGH),RANK(VOLUME),3)),3))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4898,7 +4898,7 @@ class Alpha191_031(FactorBase):
     """Alpha191 #031: (-1*SUM(RANK(CORR(RANK(HIGH),RANK(VOLUME),3)),3))"""
     name = "alpha191_031"
     category = "alpha191"
-    description = "Alpha191 factor 031: Negative sum of rank correlation"
+    description = "Alpha191 #031: (-1*SUM(RANK(CORR(RANK(HIGH),RANK(VOLUME),3)),3))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4930,7 +4930,7 @@ class Alpha191_032(FactorBase):
     """Alpha191 #032: ((((-1*TSMIN(LOW,5))+DELAY(TSMIN(LOW,5),5))*RANK(((SUM(RET,240)-SUM(RET,20))/220)))*TSRANK(VOLUME,5))"""
     name = "alpha191_032"
     category = "alpha191"
-    description = "Alpha191 factor 032: Low-based momentum"
+    description = "Alpha191 #032: ((((-1*TSMIN(LOW,5))+DELAY(TSMIN(LOW,5),5))*RANK(((SUM(RET,240)-SUM(RET,20))/220 ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -4969,7 +4969,7 @@ class Alpha191_033(FactorBase):
     """Alpha191 #033: MEAN(Close, 12) / Close"""
     name = "alpha191_033"
     category = "alpha191"
-    description = "Alpha191 factor 033: 12-day mean price relative to close"
+    description = "Alpha191 #033: MEAN(Close, 12) / Close"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5000,7 +5000,7 @@ class Alpha191_034(FactorBase):
     """Alpha191 #034: MIN(RANK(DECAYLINEAR(DELTA(OPEN,1),15)),RANK(DECAYLINEAR(CORR((VOLUME),((OPEN*0.65)+(OPEN*0.35)),17),7)))*-1"""
     name = "alpha191_034"
     category = "alpha191"
-    description = "Alpha191 factor 034: Min rank of decay linear delta and correlation"
+    description = "Alpha191 #034: MIN(RANK(DECAYLINEAR(DELTA(OPEN,1),15)),RANK(DECAYLINEAR(CORR((VOLUME),((OPEN*0. ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5040,7 +5040,7 @@ class Alpha191_035(FactorBase):
     """Alpha191 #035: Formula variant."""
     name = "alpha191_035"
     category = "alpha191"
-    description = "Alpha191 factor 035"
+    description = "Alpha191 #035: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5081,7 +5081,7 @@ class Alpha191_036(FactorBase):
     """Alpha191 #036: Formula variant."""
     name = "alpha191_036"
     category = "alpha191"
-    description = "Alpha191 factor 036"
+    description = "Alpha191 #036: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5124,7 +5124,7 @@ class Alpha191_037(FactorBase):
     """Alpha191 #037: Formula variant."""
     name = "alpha191_037"
     category = "alpha191"
-    description = "Alpha191 factor 037"
+    description = "Alpha191 #037: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5165,7 +5165,7 @@ class Alpha191_038(FactorBase):
     """Alpha191 #038: Formula variant."""
     name = "alpha191_038"
     category = "alpha191"
-    description = "Alpha191 factor 038"
+    description = "Alpha191 #038: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5213,7 +5213,7 @@ class Alpha191_039(FactorBase):
     """Alpha191 #039: Formula variant."""
     name = "alpha191_039"
     category = "alpha191"
-    description = "Alpha191 factor 039"
+    description = "Alpha191 #039: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5256,7 +5256,7 @@ class Alpha191_040(FactorBase):
     """Alpha191 #040: (Rank(TSMax(Delta((VWAP),3),5))*-1)"""
     name = "alpha191_040"
     category = "alpha191"
-    description = "Alpha191 factor 040: Rank of 5-day max of VWAP delta"
+    description = "Alpha191 #040: (Rank(TSMax(Delta((VWAP),3),5))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5289,7 +5289,7 @@ class Alpha191_041(FactorBase):
     """Alpha191 #041: Formula variant."""
     name = "alpha191_041"
     category = "alpha191"
-    description = "Alpha191 factor 041"
+    description = "Alpha191 #041: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5330,7 +5330,7 @@ class Alpha191_042(FactorBase):
     """Alpha191 #042: Formula variant."""
     name = "alpha191_042"
     category = "alpha191"
-    description = "Alpha191 factor 042"
+    description = "Alpha191 #042: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5372,7 +5372,7 @@ class Alpha191_043(FactorBase):
     """Alpha191 #043: Formula variant."""
     name = "alpha191_043"
     category = "alpha191"
-    description = "Alpha191 factor 043"
+    description = "Alpha191 #043: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5418,7 +5418,7 @@ class Alpha191_044(FactorBase):
     """Alpha191 #044: Formula variant."""
     name = "alpha191_044"
     category = "alpha191"
-    description = "Alpha191 factor 044"
+    description = "Alpha191 #044: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5463,7 +5463,7 @@ class Alpha191_045(FactorBase):
     """Alpha191 #045: (MEAN(Close,3)+MEAN(Close,6)+MEAN(Close,12)+MEAN(Close,24))/(4*Close)"""
     name = "alpha191_045"
     category = "alpha191"
-    description = "Alpha191 factor 045: Average of multiple moving averages divided by close"
+    description = "Alpha191 #045: (MEAN(Close,3)+MEAN(Close,6)+MEAN(Close,12)+MEAN(Close,24))/(4*Close)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5494,7 +5494,7 @@ class Alpha191_046(FactorBase):
     """Alpha191 #046: Formula variant."""
     name = "alpha191_046"
     category = "alpha191"
-    description = "Alpha191 factor 046"
+    description = "Alpha191 #046: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5536,7 +5536,7 @@ class Alpha191_047(FactorBase):
     """Alpha191 #047: Formula variant."""
     name = "alpha191_047"
     category = "alpha191"
-    description = "Alpha191 factor 047"
+    description = "Alpha191 #047: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5582,7 +5582,7 @@ class Alpha191_048(FactorBase):
     """Alpha191 #048: Formula variant."""
     name = "alpha191_048"
     category = "alpha191"
-    description = "Alpha191 factor 048"
+    description = "Alpha191 #048: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5629,7 +5629,7 @@ class Alpha191_049(FactorBase):
     """Alpha191 #049: Formula variant."""
     name = "alpha191_049"
     category = "alpha191"
-    description = "Alpha191 factor 049"
+    description = "Alpha191 #049: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5676,7 +5676,7 @@ class Alpha191_050(FactorBase):
     """Alpha191 #050: SUM(MAX(0,High-Delay((High+Low+Close)/3,1)),26)/SUM(MAX(0,Delay((High+Low+Close)/3,1)-Low),26)*100"""
     name = "alpha191_050"
     category = "alpha191"
-    description = "Alpha191 factor 050: Williams %R-like indicator"
+    description = "Alpha191 #050: SUM(MAX(0,High-Delay((High+Low+Close)/3,1)),26)/SUM(MAX(0,Delay((High+Low+Close) ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5713,7 +5713,7 @@ class Alpha191_051(FactorBase):
     """Alpha191 #051: Formula variant."""
     name = "alpha191_051"
     category = "alpha191"
-    description = "Alpha191 factor 051"
+    description = "Alpha191 #051: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5754,7 +5754,7 @@ class Alpha191_052(FactorBase):
     """Alpha191 #052: Formula variant."""
     name = "alpha191_052"
     category = "alpha191"
-    description = "Alpha191 factor 052"
+    description = "Alpha191 #052: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5796,7 +5796,7 @@ class Alpha191_053(FactorBase):
     """Alpha191 #053: Formula variant."""
     name = "alpha191_053"
     category = "alpha191"
-    description = "Alpha191 factor 053"
+    description = "Alpha191 #053: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5846,7 +5846,7 @@ class Alpha191_054(FactorBase):
     """Alpha191 #054: Formula variant."""
     name = "alpha191_054"
     category = "alpha191"
-    description = "Alpha191 factor 054"
+    description = "Alpha191 #054: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5893,7 +5893,7 @@ class Alpha191_055(FactorBase):
     """Alpha191 #055: Formula variant."""
     name = "alpha191_055"
     category = "alpha191"
-    description = "Alpha191 factor 055"
+    description = "Alpha191 #055: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5935,7 +5935,7 @@ class Alpha191_056(FactorBase):
     """Alpha191 #056: Formula variant."""
     name = "alpha191_056"
     category = "alpha191"
-    description = "Alpha191 factor 056"
+    description = "Alpha191 #056: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -5976,7 +5976,7 @@ class Alpha191_057(FactorBase):
     """Alpha191 #057: Formula variant."""
     name = "alpha191_057"
     category = "alpha191"
-    description = "Alpha191 factor 057"
+    description = "Alpha191 #057: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6016,7 +6016,7 @@ class Alpha191_058(FactorBase):
     """Alpha191 #058: Formula variant."""
     name = "alpha191_058"
     category = "alpha191"
-    description = "Alpha191 factor 058"
+    description = "Alpha191 #058: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6063,7 +6063,7 @@ class Alpha191_059(FactorBase):
     """Alpha191 #059: Formula variant."""
     name = "alpha191_059"
     category = "alpha191"
-    description = "Alpha191 factor 059"
+    description = "Alpha191 #059: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6103,7 +6103,7 @@ class Alpha191_060(FactorBase):
     """Alpha191 #060: SMA(MAX(Close-Delay(Close,1),0),6,1)/SMA(ABS(Close-Delay(Close,1)),6,1)*100"""
     name = "alpha191_060"
     category = "alpha191"
-    description = "Alpha191 factor 060: RSI-like indicator with 6-period"
+    description = "Alpha191 #060: SMA(MAX(Close-Delay(Close,1),0),6,1)/SMA(ABS(Close-Delay(Close,1)),6,1)*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6135,7 +6135,7 @@ class Alpha191_061(FactorBase):
     """Alpha191 #061: Formula variant."""
     name = "alpha191_061"
     category = "alpha191"
-    description = "Alpha191 factor 061"
+    description = "Alpha191 #061: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6186,7 +6186,7 @@ class Alpha191_062(FactorBase):
     """Alpha191 #062: MEAN(Close,6)/Close"""
     name = "alpha191_062"
     category = "alpha191"
-    description = "Alpha191 factor 062: 6-day mean price relative to close"
+    description = "Alpha191 #062: MEAN(Close,6)/Close"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6217,7 +6217,7 @@ class Alpha191_063(FactorBase):
     """Alpha191 #063: (Close-MEAN(Close,6))/MEAN(Close,6)*100"""
     name = "alpha191_063"
     category = "alpha191"
-    description = "Alpha191 factor 063: Price deviation from 6-day mean"
+    description = "Alpha191 #063: (Close-MEAN(Close,6))/MEAN(Close,6)*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6248,7 +6248,7 @@ class Alpha191_064(FactorBase):
     """Alpha191 #064: Formula variant."""
     name = "alpha191_064"
     category = "alpha191"
-    description = "Alpha191 factor 064"
+    description = "Alpha191 #064: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6290,7 +6290,7 @@ class Alpha191_065(FactorBase):
     """Alpha191 #065: Formula variant."""
     name = "alpha191_065"
     category = "alpha191"
-    description = "Alpha191 factor 065"
+    description = "Alpha191 #065: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6334,7 +6334,7 @@ class Alpha191_066(FactorBase):
     """Alpha191 #066: Formula variant."""
     name = "alpha191_066"
     category = "alpha191"
-    description = "Alpha191 factor 066"
+    description = "Alpha191 #066: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6381,7 +6381,7 @@ class Alpha191_067(FactorBase):
     """Alpha191 #067: Formula variant."""
     name = "alpha191_067"
     category = "alpha191"
-    description = "Alpha191 factor 067"
+    description = "Alpha191 #067: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6424,7 +6424,7 @@ class Alpha191_068(FactorBase):
     """Alpha191 #068: (Close-MEAN(Close,24))/MEAN(Close,24)*100"""
     name = "alpha191_068"
     category = "alpha191"
-    description = "Alpha191 factor 068: Price deviation from 24-day mean"
+    description = "Alpha191 #068: (Close-MEAN(Close,24))/MEAN(Close,24)*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6455,7 +6455,7 @@ class Alpha191_069(FactorBase):
     """Alpha191 #069: Formula variant."""
     name = "alpha191_069"
     category = "alpha191"
-    description = "Alpha191 factor 069"
+    description = "Alpha191 #069: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6497,7 +6497,7 @@ class Alpha191_070(FactorBase):
     """Alpha191 #070: Formula variant."""
     name = "alpha191_070"
     category = "alpha191"
-    description = "Alpha191 factor 070"
+    description = "Alpha191 #070: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6544,7 +6544,7 @@ class Alpha191_071(FactorBase):
     """Alpha191 #071: Formula variant."""
     name = "alpha191_071"
     category = "alpha191"
-    description = "Alpha191 factor 071"
+    description = "Alpha191 #071: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6593,7 +6593,7 @@ class Alpha191_072(FactorBase):
     """Alpha191 #072: Formula variant."""
     name = "alpha191_072"
     category = "alpha191"
-    description = "Alpha191 factor 072"
+    description = "Alpha191 #072: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6633,7 +6633,7 @@ class Alpha191_073(FactorBase):
     """Alpha191 #073: Formula variant."""
     name = "alpha191_073"
     category = "alpha191"
-    description = "Alpha191 factor 073"
+    description = "Alpha191 #073: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6675,7 +6675,7 @@ class Alpha191_074(FactorBase):
     """Alpha191 #074: Formula variant."""
     name = "alpha191_074"
     category = "alpha191"
-    description = "Alpha191 factor 074"
+    description = "Alpha191 #074: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6721,7 +6721,7 @@ class Alpha191_075(FactorBase):
     """Alpha191 #075: Formula variant."""
     name = "alpha191_075"
     category = "alpha191"
-    description = "Alpha191 factor 075"
+    description = "Alpha191 #075: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6762,7 +6762,7 @@ class Alpha191_076(FactorBase):
     """Alpha191 #076: SMA(MAX(Close-Delay(Close,1),0),12,1)/SMA(ABS(Close-Delay(Close,1)),12,1)*100"""
     name = "alpha191_076"
     category = "alpha191"
-    description = "Alpha191 factor 076: RSI-like indicator with 12-period"
+    description = "Alpha191 #076: SMA(MAX(Close-Delay(Close,1),0),12,1)/SMA(ABS(Close-Delay(Close,1)),12,1)*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6794,7 +6794,7 @@ class Alpha191_077(FactorBase):
     """Alpha191 #077: (Volume-Delay(Volume,5))/Delay(Volume,5)*100"""
     name = "alpha191_077"
     category = "alpha191"
-    description = "Alpha191 factor 077: Volume change rate over 5 periods"
+    description = "Alpha191 #077: (Volume-Delay(Volume,5))/Delay(Volume,5)*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6825,7 +6825,7 @@ class Alpha191_078(FactorBase):
     """Alpha191 #078: Formula variant."""
     name = "alpha191_078"
     category = "alpha191"
-    description = "Alpha191 factor 078"
+    description = "Alpha191 #078: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6864,7 +6864,7 @@ class Alpha191_079(FactorBase):
     """Alpha191 #079: Formula variant."""
     name = "alpha191_079"
     category = "alpha191"
-    description = "Alpha191 factor 079"
+    description = "Alpha191 #079: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6906,7 +6906,7 @@ class Alpha191_080(FactorBase):
     """Alpha191 #080: Formula variant."""
     name = "alpha191_080"
     category = "alpha191"
-    description = "Alpha191 factor 080"
+    description = "Alpha191 #080: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6948,7 +6948,7 @@ class Alpha191_081(FactorBase):
     """Alpha191 #081: Formula variant."""
     name = "alpha191_081"
     category = "alpha191"
-    description = "Alpha191 factor 081"
+    description = "Alpha191 #081: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -6990,7 +6990,7 @@ class Alpha191_082(FactorBase):
     """Alpha191 #082: Formula variant."""
     name = "alpha191_082"
     category = "alpha191"
-    description = "Alpha191 factor 082"
+    description = "Alpha191 #082: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7033,7 +7033,7 @@ class Alpha191_083(FactorBase):
     """Alpha191 #083: Formula variant."""
     name = "alpha191_083"
     category = "alpha191"
-    description = "Alpha191 factor 083"
+    description = "Alpha191 #083: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7079,7 +7079,7 @@ class Alpha191_084(FactorBase):
     """Alpha191 #084: SMA(Volume,21,2)"""
     name = "alpha191_084"
     category = "alpha191"
-    description = "Alpha191 factor 084: Volume EMA"
+    description = "Alpha191 #084: SMA(Volume,21,2)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7110,7 +7110,7 @@ class Alpha191_085(FactorBase):
     """Alpha191 #085: (Close-Delay(Close,20))/Delay(Close,20)*100"""
     name = "alpha191_085"
     category = "alpha191"
-    description = "Alpha191 factor 085: 20-day price change percentage"
+    description = "Alpha191 #085: (Close-Delay(Close,20))/Delay(Close,20)*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7141,7 +7141,7 @@ class Alpha191_086(FactorBase):
     """Alpha191 #086: Formula variant."""
     name = "alpha191_086"
     category = "alpha191"
-    description = "Alpha191 factor 086"
+    description = "Alpha191 #086: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7184,7 +7184,7 @@ class Alpha191_087(FactorBase):
     """Alpha191 #087: Formula variant."""
     name = "alpha191_087"
     category = "alpha191"
-    description = "Alpha191 factor 087"
+    description = "Alpha191 #087: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7224,7 +7224,7 @@ class Alpha191_088(FactorBase):
     """Alpha191 #088: Formula variant."""
     name = "alpha191_088"
     category = "alpha191"
-    description = "Alpha191 factor 088"
+    description = "Alpha191 #088: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7268,7 +7268,7 @@ class Alpha191_089(FactorBase):
     """Alpha191 #089: Formula variant."""
     name = "alpha191_089"
     category = "alpha191"
-    description = "Alpha191 factor 089"
+    description = "Alpha191 #089: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7316,7 +7316,7 @@ class Alpha191_090(FactorBase):
     """Alpha191 #090: Formula variant."""
     name = "alpha191_090"
     category = "alpha191"
-    description = "Alpha191 factor 090"
+    description = "Alpha191 #090: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7357,7 +7357,7 @@ class Alpha191_091(FactorBase):
     """Alpha191 #091: Formula variant."""
     name = "alpha191_091"
     category = "alpha191"
-    description = "Alpha191 factor 091"
+    description = "Alpha191 #091: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7399,7 +7399,7 @@ class Alpha191_092(FactorBase):
     """Alpha191 #092: STD(Amount,20)"""
     name = "alpha191_092"
     category = "alpha191"
-    description = "Alpha191 factor 092: 20-day amount volatility"
+    description = "Alpha191 #092: STD(Amount,20)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7430,7 +7430,7 @@ class Alpha191_093(FactorBase):
     """Alpha191 #093: Formula variant."""
     name = "alpha191_093"
     category = "alpha191"
-    description = "Alpha191 factor 093"
+    description = "Alpha191 #093: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7472,7 +7472,7 @@ class Alpha191_094(FactorBase):
     """Alpha191 #094: STD(Volume,10)"""
     name = "alpha191_094"
     category = "alpha191"
-    description = "Alpha191 factor 094: 10-day volume volatility"
+    description = "Alpha191 #094: STD(Volume,10)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7503,7 +7503,7 @@ class Alpha191_095(FactorBase):
     """Alpha191 #095: Formula variant."""
     name = "alpha191_095"
     category = "alpha191"
-    description = "Alpha191 factor 095"
+    description = "Alpha191 #095: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7547,7 +7547,7 @@ class Alpha191_096(FactorBase):
     """Alpha191 #096: Formula variant."""
     name = "alpha191_096"
     category = "alpha191"
-    description = "Alpha191 factor 096"
+    description = "Alpha191 #096: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7589,7 +7589,7 @@ class Alpha191_097(FactorBase):
     """Alpha191 #097: STD(Volume,20)"""
     name = "alpha191_097"
     category = "alpha191"
-    description = "Alpha191 factor 097: 20-day volume volatility"
+    description = "Alpha191 #097: STD(Volume,20)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7620,7 +7620,7 @@ class Alpha191_098(FactorBase):
     """Alpha191 #098: Formula variant."""
     name = "alpha191_098"
     category = "alpha191"
-    description = "Alpha191 factor 098"
+    description = "Alpha191 #098: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7668,7 +7668,7 @@ class Alpha191_099(FactorBase):
     """Alpha191 #099: Formula variant."""
     name = "alpha191_099"
     category = "alpha191"
-    description = "Alpha191 factor 099"
+    description = "Alpha191 #099: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7710,7 +7710,7 @@ class Alpha191_100(FactorBase):
     """Alpha191 #100: Formula variant."""
     name = "alpha191_100"
     category = "alpha191"
-    description = "Alpha191 factor 100"
+    description = "Alpha191 #100: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7751,7 +7751,7 @@ class Alpha191_101(FactorBase):
     """Alpha191 #101: Formula variant."""
     name = "alpha191_101"
     category = "alpha191"
-    description = "Alpha191 factor 101"
+    description = "Alpha191 #101: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7794,7 +7794,7 @@ class Alpha191_102(FactorBase):
     """Alpha191 #102: Formula variant."""
     name = "alpha191_102"
     category = "alpha191"
-    description = "Alpha191 factor 102"
+    description = "Alpha191 #102: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7833,7 +7833,7 @@ class Alpha191_103(FactorBase):
     """Alpha191 #103: Close-Delay(Close,20)"""
     name = "alpha191_103"
     category = "alpha191"
-    description = "Alpha191 factor 103: 20-day price change"
+    description = "Alpha191 #103: Close-Delay(Close,20)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7864,7 +7864,7 @@ class Alpha191_104(FactorBase):
     """Alpha191 #104: Formula variant."""
     name = "alpha191_104"
     category = "alpha191"
-    description = "Alpha191 factor 104"
+    description = "Alpha191 #104: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7906,7 +7906,7 @@ class Alpha191_105(FactorBase):
     """Alpha191 #105: Formula variant."""
     name = "alpha191_105"
     category = "alpha191"
-    description = "Alpha191 factor 105"
+    description = "Alpha191 #105: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7950,7 +7950,7 @@ class Alpha191_106(FactorBase):
     """Alpha191 #106: Formula variant."""
     name = "alpha191_106"
     category = "alpha191"
-    description = "Alpha191 factor 106"
+    description = "Alpha191 #106: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -7991,7 +7991,7 @@ class Alpha191_107(FactorBase):
     """Alpha191 #107: Formula variant."""
     name = "alpha191_107"
     category = "alpha191"
-    description = "Alpha191 factor 107"
+    description = "Alpha191 #107: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8033,7 +8033,7 @@ class Alpha191_108(FactorBase):
     """Alpha191 #108: Formula variant."""
     name = "alpha191_108"
     category = "alpha191"
-    description = "Alpha191 factor 108"
+    description = "Alpha191 #108: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8073,7 +8073,7 @@ class Alpha191_109(FactorBase):
     """Alpha191 #109: Formula variant."""
     name = "alpha191_109"
     category = "alpha191"
-    description = "Alpha191 factor 109"
+    description = "Alpha191 #109: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8117,7 +8117,7 @@ class Alpha191_110(FactorBase):
     """Alpha191 #110: Formula variant."""
     name = "alpha191_110"
     category = "alpha191"
-    description = "Alpha191 factor 110"
+    description = "Alpha191 #110: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8165,7 +8165,7 @@ class Alpha191_111(FactorBase):
     """Alpha191 #111: Formula variant."""
     name = "alpha191_111"
     category = "alpha191"
-    description = "Alpha191 factor 111"
+    description = "Alpha191 #111: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8212,7 +8212,7 @@ class Alpha191_112(FactorBase):
     """Alpha191 #112: Formula variant."""
     name = "alpha191_112"
     category = "alpha191"
-    description = "Alpha191 factor 112"
+    description = "Alpha191 #112: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8260,7 +8260,7 @@ class Alpha191_113(FactorBase):
     """Alpha191 #113: Formula variant."""
     name = "alpha191_113"
     category = "alpha191"
-    description = "Alpha191 factor 113"
+    description = "Alpha191 #113: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8307,7 +8307,7 @@ class Alpha191_114(FactorBase):
     """Alpha191 #114: Formula variant."""
     name = "alpha191_114"
     category = "alpha191"
-    description = "Alpha191 factor 114"
+    description = "Alpha191 #114: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8351,7 +8351,7 @@ class Alpha191_115(FactorBase):
     """Alpha191 #115: SUM(High-Open,20)/SUM(Open-Low,20)*100"""
     name = "alpha191_115"
     category = "alpha191"
-    description = "Alpha191 factor 115: High-Open vs Open-Low ratio"
+    description = "Alpha191 #115: SUM(High-Open,20)/SUM(Open-Low,20)*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8384,7 +8384,7 @@ class Alpha191_116(FactorBase):
     """Alpha191 #116: Formula variant."""
     name = "alpha191_116"
     category = "alpha191"
-    description = "Alpha191 factor 116"
+    description = "Alpha191 #116: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8435,7 +8435,7 @@ class Alpha191_117(FactorBase):
     """Alpha191 #117: (Rank((VWAP-Close))/Rank((VWAP+Close)))"""
     name = "alpha191_117"
     category = "alpha191"
-    description = "Alpha191 factor 117: VWAP relative position"
+    description = "Alpha191 #117: (Rank((VWAP-Close))/Rank((VWAP+Close)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8467,7 +8467,7 @@ class Alpha191_118(FactorBase):
     """Alpha191 #118: ((Rank((VWAP-MIN(VWAP,12)))^TSRANK(Corr(TSRANK(VWAP,20),TSRANK(MEAN(Volume,60),2),18),3))*-1)"""
     name = "alpha191_118"
     category = "alpha191"
-    description = "Alpha191 factor 118: Complex VWAP momentum"
+    description = "Alpha191 #118: ((Rank((VWAP-MIN(VWAP,12)))^TSRANK(Corr(TSRANK(VWAP,20),TSRANK(MEAN(Volume,60),2 ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8502,7 +8502,7 @@ class Alpha191_119(FactorBase):
     """Alpha191 #119: SMA(SMA(SMA(LOG(Close),13,2),13,2),13,2)-Delay(SMA(SMA(SMA(LOG(Close),13,2),13,2),13,2),1)"""
     name = "alpha191_119"
     category = "alpha191"
-    description = "Alpha191 factor 119: Triple SMA of log close"
+    description = "Alpha191 #119: SMA(SMA(SMA(LOG(Close),13,2),13,2),13,2)-Delay(SMA(SMA(SMA(LOG(Close),13,2),13,2 ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8535,7 +8535,7 @@ class Alpha191_120(FactorBase):
     """Alpha191 #120: ((Rank(Corr(SUM(((High+Low)/2),20),SUM(MEAN(Volume,60),20),9))<Rank((Open-MIN(Open,14))))*-1)"""
     name = "alpha191_120"
     category = "alpha191"
-    description = "Alpha191 factor 120: Open position vs correlation"
+    description = "Alpha191 #120: ((Rank(Corr(SUM(((High+Low)/2),20),SUM(MEAN(Volume,60),20),9))<Rank((Open-MIN(Op ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8574,7 +8574,7 @@ class Alpha191_121(FactorBase):
     """Alpha191 #121: Formula variant."""
     name = "alpha191_121"
     category = "alpha191"
-    description = "Alpha191 factor 121"
+    description = "Alpha191 #121: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8616,7 +8616,7 @@ class Alpha191_122(FactorBase):
     """Alpha191 #122: Formula variant."""
     name = "alpha191_122"
     category = "alpha191"
-    description = "Alpha191 factor 122"
+    description = "Alpha191 #122: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8663,7 +8663,7 @@ class Alpha191_123(FactorBase):
     """Alpha191 #123: (Close+High+Low)/3"""
     name = "alpha191_123"
     category = "alpha191"
-    description = "Alpha191 factor 123: Typical price"
+    description = "Alpha191 #123: (Close+High+Low)/3"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8696,7 +8696,7 @@ class Alpha191_124(FactorBase):
     """Alpha191 #124: Formula variant."""
     name = "alpha191_124"
     category = "alpha191"
-    description = "Alpha191 factor 124"
+    description = "Alpha191 #124: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8737,7 +8737,7 @@ class Alpha191_125(FactorBase):
     """Alpha191 #125: Formula variant."""
     name = "alpha191_125"
     category = "alpha191"
-    description = "Alpha191 factor 125"
+    description = "Alpha191 #125: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8784,7 +8784,7 @@ class Alpha191_126(FactorBase):
     """Alpha191 #126: SUM((Close-Delay(Close,1)<0?ABS(Close-Delay(Close,1)):0),12)"""
     name = "alpha191_126"
     category = "alpha191"
-    description = "Alpha191 factor 126: 12-day cumulative negative returns"
+    description = "Alpha191 #126: SUM((Close-Delay(Close,1)<0?ABS(Close-Delay(Close,1)):0),12)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8817,7 +8817,7 @@ class Alpha191_127(FactorBase):
     """Alpha191 #127: Formula variant."""
     name = "alpha191_127"
     category = "alpha191"
-    description = "Alpha191 factor 127"
+    description = "Alpha191 #127: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8864,7 +8864,7 @@ class Alpha191_128(FactorBase):
     """Alpha191 #128: Formula variant."""
     name = "alpha191_128"
     category = "alpha191"
-    description = "Alpha191 factor 128"
+    description = "Alpha191 #128: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8908,7 +8908,7 @@ class Alpha191_129(FactorBase):
     """Alpha191 #129: MEAN(Amount,20)"""
     name = "alpha191_129"
     category = "alpha191"
-    description = "Alpha191 factor 129: 20-day average amount"
+    description = "Alpha191 #129: MEAN(Amount,20)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8939,7 +8939,7 @@ class Alpha191_130(FactorBase):
     """Alpha191 #130: Formula variant."""
     name = "alpha191_130"
     category = "alpha191"
-    description = "Alpha191 factor 130"
+    description = "Alpha191 #130: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -8980,7 +8980,7 @@ class Alpha191_131(FactorBase):
     """Alpha191 #131: (Close-Delay(Close,12))/Delay(Close,12)*Volume"""
     name = "alpha191_131"
     category = "alpha191"
-    description = "Alpha191 factor 131: 12-day price change weighted by volume"
+    description = "Alpha191 #131: (Close-Delay(Close,12))/Delay(Close,12)*Volume"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9012,7 +9012,7 @@ class Alpha191_132(FactorBase):
     """Alpha191 #132: Formula variant."""
     name = "alpha191_132"
     category = "alpha191"
-    description = "Alpha191 factor 132"
+    description = "Alpha191 #132: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9053,7 +9053,7 @@ class Alpha191_133(FactorBase):
     """Alpha191 #133: ((-1*Rank(Delta(RET,3)))*Corr(Open,Volume,10))"""
     name = "alpha191_133"
     category = "alpha191"
-    description = "Alpha191 factor 133: Open-volume correlation weighted by return delta"
+    description = "Alpha191 #133: ((-1*Rank(Delta(RET,3)))*Corr(Open,Volume,10))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9088,7 +9088,7 @@ class Alpha191_134(FactorBase):
     """Alpha191 #134: Formula variant."""
     name = "alpha191_134"
     category = "alpha191"
-    description = "Alpha191 factor 134"
+    description = "Alpha191 #134: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9138,7 +9138,7 @@ class Alpha191_135(FactorBase):
     """Alpha191 #135: Formula variant."""
     name = "alpha191_135"
     category = "alpha191"
-    description = "Alpha191 factor 135"
+    description = "Alpha191 #135: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9187,7 +9187,7 @@ class Alpha191_136(FactorBase):
     """Alpha191 #136: (-1*Corr(Open,Volume,10))"""
     name = "alpha191_136"
     category = "alpha191"
-    description = "Alpha191 factor 136: Open-volume correlation"
+    description = "Alpha191 #136: (-1*Corr(Open,Volume,10))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9219,7 +9219,7 @@ class Alpha191_137(FactorBase):
     """Alpha191 #137: Formula variant."""
     name = "alpha191_137"
     category = "alpha191"
-    description = "Alpha191 factor 137"
+    description = "Alpha191 #137: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9271,7 +9271,7 @@ class Alpha191_138(FactorBase):
     """Alpha191 #138: (Rank(Corr(Rank(High),Rank(MEAN(Volume,15)),9))*-1)"""
     name = "alpha191_138"
     category = "alpha191"
-    description = "Alpha191 factor 138: High-volume rank correlation"
+    description = "Alpha191 #138: (Rank(Corr(Rank(High),Rank(MEAN(Volume,15)),9))*-1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9303,7 +9303,7 @@ class Alpha191_139(FactorBase):
     """Alpha191 #139: (((-1*Rank(TSRANK(Close,10)))*Rank(Delta(Delta(Close,1),1)))*Rank(TSRANK((Volume/MEAN(Volume,20)),5)))"""
     name = "alpha191_139"
     category = "alpha191"
-    description = "Alpha191 factor 139: Triple interaction factor"
+    description = "Alpha191 #139: (((-1*Rank(TSRANK(Close,10)))*Rank(Delta(Delta(Close,1),1)))*Rank(TSRANK((Volume ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9339,7 +9339,7 @@ class Alpha191_140(FactorBase):
     """Alpha191 #140: Formula variant."""
     name = "alpha191_140"
     category = "alpha191"
-    description = "Alpha191 factor 140"
+    description = "Alpha191 #140: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9378,7 +9378,7 @@ class Alpha191_141(FactorBase):
     """Alpha191 #141: Formula variant."""
     name = "alpha191_141"
     category = "alpha191"
-    description = "Alpha191 factor 141"
+    description = "Alpha191 #141: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9426,7 +9426,7 @@ class Alpha191_142(FactorBase):
     """Alpha191 #142: (MEAN(Volume,9)-MEAN(Volume,26))/MEAN(Volume,12)*100"""
     name = "alpha191_142"
     category = "alpha191"
-    description = "Alpha191 factor 142: Volume moving average difference"
+    description = "Alpha191 #142: (MEAN(Volume,9)-MEAN(Volume,26))/MEAN(Volume,12)*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9457,7 +9457,7 @@ class Alpha191_143(FactorBase):
     """Alpha191 #143: Formula variant."""
     name = "alpha191_143"
     category = "alpha191"
-    description = "Alpha191 factor 143"
+    description = "Alpha191 #143: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9502,7 +9502,7 @@ class Alpha191_144(FactorBase):
     """Alpha191 #144: Formula variant."""
     name = "alpha191_144"
     category = "alpha191"
-    description = "Alpha191 factor 144"
+    description = "Alpha191 #144: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9549,7 +9549,7 @@ class Alpha191_145(FactorBase):
     """Alpha191 #145: Formula variant."""
     name = "alpha191_145"
     category = "alpha191"
-    description = "Alpha191 factor 145"
+    description = "Alpha191 #145: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9594,7 +9594,7 @@ class Alpha191_146(FactorBase):
     """Alpha191 #146: Formula variant."""
     name = "alpha191_146"
     category = "alpha191"
-    description = "Alpha191 factor 146"
+    description = "Alpha191 #146: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9633,7 +9633,7 @@ class Alpha191_147(FactorBase):
     """Alpha191 #147: (Close+High+Low)/3*Volume"""
     name = "alpha191_147"
     category = "alpha191"
-    description = "Alpha191 factor 147: Typical price weighted by volume"
+    description = "Alpha191 #147: (Close+High+Low)/3*Volume"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9667,7 +9667,7 @@ class Alpha191_148(FactorBase):
     """Alpha191 #148: SMA(Close-Delay(Close,20),20,1)"""
     name = "alpha191_148"
     category = "alpha191"
-    description = "Alpha191 factor 148: 20-day price change smoothed"
+    description = "Alpha191 #148: SMA(Close-Delay(Close,20),20,1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9698,7 +9698,7 @@ class Alpha191_149(FactorBase):
     """Alpha191 #149: SMA(MEAN(Delay(SMA(Delay(Close/Delay(Close,9),1),9,1),12)-MEAN(Delay(SMA(Delay(Close/Delay(Close,9),1),9,1),1),26),9,1)"""
     name = "alpha191_149"
     category = "alpha191"
-    description = "Alpha191 factor 149: MACD-like indicator"
+    description = "Alpha191 #149: SMA(MEAN(Delay(SMA(Delay(Close/Delay(Close,9),1),9,1),12)-MEAN(Delay(SMA(Delay(C ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9732,7 +9732,7 @@ class Alpha191_150(FactorBase):
     """Alpha191 #150: (MEAN(Close,3)+MEAN(Close,6)+MEAN(Close,12)+MEAN(Close,24))/4"""
     name = "alpha191_150"
     category = "alpha191"
-    description = "Alpha191 factor 150: Average of multiple moving averages"
+    description = "Alpha191 #150: (MEAN(Close,3)+MEAN(Close,6)+MEAN(Close,12)+MEAN(Close,24))/4"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9763,7 +9763,7 @@ class Alpha191_151(FactorBase):
     """Alpha191 #151: (((VWAP-MIN(VWAP,16)))<(Corr(VWAP,MEAN(Volume,180),18)))"""
     name = "alpha191_151"
     category = "alpha191"
-    description = "Alpha191 factor 151: VWAP range vs correlation"
+    description = "Alpha191 #151: (((VWAP-MIN(VWAP,16)))<(Corr(VWAP,MEAN(Volume,180),18)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9798,7 +9798,7 @@ class Alpha191_152(FactorBase):
     """Alpha191 #152: SMA(Volume,13,2)-SMA(Volume,27,2)-SMA(SMA(Volume,13,2)-SMA(Volume,27,2),10,2)"""
     name = "alpha191_152"
     category = "alpha191"
-    description = "Alpha191 factor 152: Volume MACD"
+    description = "Alpha191 #152: SMA(Volume,13,2)-SMA(Volume,27,2)-SMA(SMA(Volume,13,2)-SMA(Volume,27,2),10,2)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9831,7 +9831,7 @@ class Alpha191_153(FactorBase):
     """Alpha191 #153: Formula variant."""
     name = "alpha191_153"
     category = "alpha191"
-    description = "Alpha191 factor 153"
+    description = "Alpha191 #153: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9878,7 +9878,7 @@ class Alpha191_154(FactorBase):
     """Alpha191 #154: Formula variant."""
     name = "alpha191_154"
     category = "alpha191"
-    description = "Alpha191 factor 154"
+    description = "Alpha191 #154: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9918,7 +9918,7 @@ class Alpha191_155(FactorBase):
     """Alpha191 #155: ((High-SMA(Close,15,2))-(Low-SMA(Close,15,2)))/Close"""
     name = "alpha191_155"
     category = "alpha191"
-    description = "Alpha191 factor 155: Price distance from SMA"
+    description = "Alpha191 #155: ((High-SMA(Close,15,2))-(Low-SMA(Close,15,2)))/Close"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9952,7 +9952,7 @@ class Alpha191_156(FactorBase):
     """Alpha191 #156: Formula variant."""
     name = "alpha191_156"
     category = "alpha191"
-    description = "Alpha191 factor 156"
+    description = "Alpha191 #156: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -9998,7 +9998,7 @@ class Alpha191_157(FactorBase):
     """Alpha191 #157: SMA((Close<=Delay(Close,1)?STD(Close,20):0),20,1)"""
     name = "alpha191_157"
     category = "alpha191"
-    description = "Alpha191 factor 157: Downside volatility"
+    description = "Alpha191 #157: SMA((Close<=Delay(Close,1)?STD(Close,20):0),20,1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10032,7 +10032,7 @@ class Alpha191_158(FactorBase):
     """Alpha191 #158: MEAN(MAX(MAX((High-Low),ABS(Delay(Close,1)-High)),ABS(Delay(Close,1)-Low)),12)"""
     name = "alpha191_158"
     category = "alpha191"
-    description = "Alpha191 factor 158: Average of true range components"
+    description = "Alpha191 #158: MEAN(MAX(MAX((High-Low),ABS(Delay(Close,1)-High)),ABS(Delay(Close,1)-Low)),12)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10070,7 +10070,7 @@ class Alpha191_159(FactorBase):
     """Alpha191 #159: (SMA(MAX(Close-Delay(Close,1),0),12,1)/SMA(ABS(Close-Delay(Close,1)),12,1)*100-MIN(SMA(MAX(Close-Delay(Close,1),0),12,1)/SMA(ABS(Close-Delay(Close,1)),12,1)*100,12))/(MAX(...)-MIN(...))"""
     name = "alpha191_159"
     category = "alpha191"
-    description = "Alpha191 factor 159: RSI position"
+    description = "Alpha191 #159: (SMA(MAX(Close-Delay(Close,1),0),12,1)/SMA(ABS(Close-Delay(Close,1)),12,1)*100-M ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10105,7 +10105,7 @@ class Alpha191_160(FactorBase):
     """Alpha191 #160: Rank(((((-1*RET)*MEAN(Volume,20))*VWAP)*(High-Close)))"""
     name = "alpha191_160"
     category = "alpha191"
-    description = "Alpha191 factor 160: Complex momentum factor"
+    description = "Alpha191 #160: Rank(((((-1*RET)*MEAN(Volume,20))*VWAP)*(High-Close)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10140,7 +10140,7 @@ class Alpha191_161(FactorBase):
     """Alpha191 #161: SMA((((Close>Delay(Close,1))?1/(Close-Delay(Close,1)):1)-MIN(((Close>Delay(Close,1))?1/(Close-Delay(Close,1)):1),12))/(High-Low)*100,13,2)"""
     name = "alpha191_161"
     category = "alpha191"
-    description = "Alpha191 factor 161: Inverse return weighted"
+    description = "Alpha191 #161: SMA((((Close>Delay(Close,1))?1/(Close-Delay(Close,1)):1)-MIN(((Close>Delay(Close ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10176,7 +10176,7 @@ class Alpha191_162(FactorBase):
     """Alpha191 #162: Formula variant."""
     name = "alpha191_162"
     category = "alpha191"
-    description = "Alpha191 factor 162"
+    description = "Alpha191 #162: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10217,7 +10217,7 @@ class Alpha191_163(FactorBase):
     """Alpha191 #163: Formula variant."""
     name = "alpha191_163"
     category = "alpha191"
-    description = "Alpha191 factor 163"
+    description = "Alpha191 #163: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10261,7 +10261,7 @@ class Alpha191_164(FactorBase):
     """Alpha191 #164: SUM((Close-Delay(Close,1)>0?Close-Delay(Close,1):0),12)"""
     name = "alpha191_164"
     category = "alpha191"
-    description = "Alpha191 factor 164: 12-day cumulative positive returns"
+    description = "Alpha191 #164: SUM((Close-Delay(Close,1)>0?Close-Delay(Close,1):0),12)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10294,7 +10294,7 @@ class Alpha191_165(FactorBase):
     """Alpha191 #165: MEAN(MAX(MAX((HIGH-LOW),ABS(DELAY(CLOSE,1)-HIGH)),ABS(DELAY(CLOSE,1)-LOW)),20)"""
     name = "alpha191_165"
     category = "alpha191"
-    description = "Alpha191 factor 165: 20-day average true range"
+    description = "Alpha191 #165: MEAN(MAX(MAX((HIGH-LOW),ABS(DELAY(CLOSE,1)-HIGH)),ABS(DELAY(CLOSE,1)-LOW)),20)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10332,7 +10332,7 @@ class Alpha191_166(FactorBase):
     """Alpha191 #166: (-1*Volume/MEAN(Volume,20))"""
     name = "alpha191_166"
     category = "alpha191"
-    description = "Alpha191 factor 166: Relative volume"
+    description = "Alpha191 #166: (-1*Volume/MEAN(Volume,20))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10363,7 +10363,7 @@ class Alpha191_167(FactorBase):
     """Alpha191 #167: SMA(MEAN(Delay(SMA(Close-Delay(Close,1),9,1),1),12)-MEAN(Delay(SMA(Close-Delay(Close,1),9,1),1),26),10,1)"""
     name = "alpha191_167"
     category = "alpha191"
-    description = "Alpha191 factor 167: MACD-like on price change"
+    description = "Alpha191 #167: SMA(MEAN(Delay(SMA(Close-Delay(Close,1),9,1),1),12)-MEAN(Delay(SMA(Close-Delay(C ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10398,7 +10398,7 @@ class Alpha191_168(FactorBase):
     """Alpha191 #168: (((Rank((1/Close))*Volume)/MEAN(Volume,20))*((High*Rank((High-Close)))/(SUM(High,5)/5)))-Rank((VWAP-Delay(VWAP,5))))"""
     name = "alpha191_168"
     category = "alpha191"
-    description = "Alpha191 factor 168: Complex volume-price factor"
+    description = "Alpha191 #168: (((Rank((1/Close))*Volume)/MEAN(Volume,20))*((High*Rank((High-Close)))/(SUM(High ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10436,7 +10436,7 @@ class Alpha191_169(FactorBase):
     """Alpha191 #169: ((-1*((Low-Close)*(Open**5)))/((Close-High)*(Close**5)))"""
     name = "alpha191_169"
     category = "alpha191"
-    description = "Alpha191 factor 169: Price range factor"
+    description = "Alpha191 #169: ((-1*((Low-Close)*(Open**5)))/((Close-High)*(Close**5)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10470,7 +10470,7 @@ class Alpha191_170(FactorBase):
     """Alpha191 #170: Formula variant."""
     name = "alpha191_170"
     category = "alpha191"
-    description = "Alpha191 factor 170"
+    description = "Alpha191 #170: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10520,7 +10520,7 @@ class Alpha191_171(FactorBase):
     """Alpha191 #171: 3*SMA(Close,13,2)-2*SMA(SMA(Close,13,2),13,2)+SMA(SMA(SMA(LOG(Close),13,2),13,2),13,2)"""
     name = "alpha191_171"
     category = "alpha191"
-    description = "Alpha191 factor 171: Triple EMA composite"
+    description = "Alpha191 #171: 3*SMA(Close,13,2)-2*SMA(SMA(Close,13,2),13,2)+SMA(SMA(SMA(LOG(Close),13,2),13,2) ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10555,7 +10555,7 @@ class Alpha191_172(FactorBase):
     """Alpha191 #172: SMA((Close>Delay(Close,1)?STD(Close,20):0),20,1)"""
     name = "alpha191_172"
     category = "alpha191"
-    description = "Alpha191 factor 172: Upside volatility"
+    description = "Alpha191 #172: SMA((Close>Delay(Close,1)?STD(Close,20):0),20,1)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10589,7 +10589,7 @@ class Alpha191_173(FactorBase):
     """Alpha191 #173: MEAN(MAX(MAX((High-Low),ABS(Delay(Close,1)-High)),ABS(Delay(Close,1)-Low)),6)"""
     name = "alpha191_173"
     category = "alpha191"
-    description = "Alpha191 factor 173: 6-day average true range"
+    description = "Alpha191 #173: MEAN(MAX(MAX((High-Low),ABS(Delay(Close,1)-High)),ABS(Delay(Close,1)-Low)),6)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10627,7 +10627,7 @@ class Alpha191_174(FactorBase):
     """Alpha191 #174: Corr(Rank(((Close-TSMin(Low,12))/(TSMax(High,12)-TSMin(Low,12)))),RANK(Volume),6)"""
     name = "alpha191_174"
     category = "alpha191"
-    description = "Alpha191 factor 174: Stochastic-volume correlation"
+    description = "Alpha191 #174: Corr(Rank(((Close-TSMin(Low,12))/(TSMax(High,12)-TSMin(Low,12)))),RANK(Volume),6 ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10662,7 +10662,7 @@ class Alpha191_175(FactorBase):
     """Alpha191 #175: ((20-HIGHDAY(High,20))/20)*100"""
     name = "alpha191_175"
     category = "alpha191"
-    description = "Alpha191 factor 175: High position indicator"
+    description = "Alpha191 #175: ((20-HIGHDAY(High,20))/20)*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10693,7 +10693,7 @@ class Alpha191_176(FactorBase):
     """Alpha191 #176: (Close-Delay(Close,1))/Delay(Close,1)*Volume"""
     name = "alpha191_176"
     category = "alpha191"
-    description = "Alpha191 factor 176: Return volume product"
+    description = "Alpha191 #176: (Close-Delay(Close,1))/Delay(Close,1)*Volume"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10725,7 +10725,7 @@ class Alpha191_177(FactorBase):
     """Alpha191 #177: (Rank(Corr(VWAP,Volume,4))*Rank(Corr(RANK(Low),RANK(MEAN(Volume,50)),12)))"""
     name = "alpha191_177"
     category = "alpha191"
-    description = "Alpha191 factor 177: VWAP-volume and low-volume correlation"
+    description = "Alpha191 #177: (Rank(Corr(VWAP,Volume,4))*Rank(Corr(RANK(Low),RANK(MEAN(Volume,50)),12)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10759,7 +10759,7 @@ class Alpha191_178(FactorBase):
     """Alpha191 #178: ((MEAN(Volume,20)<Volume)?((-1*TSRANK(ABS(Delta(Close,7)),60))*SIGN(Delta(Close,7))):(-1*Volume))"""
     name = "alpha191_178"
     category = "alpha191"
-    description = "Alpha191 factor 178: Volume-weighted momentum"
+    description = "Alpha191 #178: ((MEAN(Volume,20)<Volume)?((-1*TSRANK(ABS(Delta(Close,7)),60))*SIGN(Delta(Close, ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10794,7 +10794,7 @@ class Alpha191_179(FactorBase):
     """Alpha191 #179: Formula variant."""
     name = "alpha191_179"
     category = "alpha191"
-    description = "Alpha191 factor 179"
+    description = "Alpha191 #179: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10835,7 +10835,7 @@ class Alpha191_180(FactorBase):
     """Alpha191 #180: Formula variant."""
     name = "alpha191_180"
     category = "alpha191"
-    description = "Alpha191 factor 180"
+    description = "Alpha191 #180: Formula variant."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10875,7 +10875,7 @@ class Alpha191_181(FactorBase):
     """Alpha191 #181: MAX(SUMAC(Close-MEAN(Close,24)))-MIN(SUMAC(Close-MEAN(Close,24)))/STD(Close,24)"""
     name = "alpha191_181"
     category = "alpha191"
-    description = "Alpha191 factor 181: Accumulation range"
+    description = "Alpha191 #181: MAX(SUMAC(Close-MEAN(Close,24)))-MIN(SUMAC(Close-MEAN(Close,24)))/STD(Close,24)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10909,7 +10909,7 @@ class Alpha191_182(FactorBase):
     """Alpha191 #182: (Rank(Corr(Delay((Open-Close),1),Close,200))+Rank((Open-Close)))"""
     name = "alpha191_182"
     category = "alpha191"
-    description = "Alpha191 factor 182: Open-close momentum"
+    description = "Alpha191 #182: (Rank(Corr(Delay((Open-Close),1),Close,200))+Rank((Open-Close)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10942,7 +10942,7 @@ class Alpha191_183(FactorBase):
     """Alpha191 #183: COUNT((CLOSE>DELAY(CLOSE,1)?CLOSE-DELAY(CLOSE,1):0)/SUM(CLOSE>DELAY(CLOSE,1)?CLOSE-DELAY(CLOSE,1):0,20)>0.5,20)/20"""
     name = "alpha191_183"
     category = "alpha191"
-    description = "Alpha191 factor 183: Win rate over 20 days"
+    description = "Alpha191 #183: COUNT((CLOSE>DELAY(CLOSE,1)?CLOSE-DELAY(CLOSE,1):0)/SUM(CLOSE>DELAY(CLOSE,1)?CLO ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -10977,7 +10977,7 @@ class Alpha191_184(FactorBase):
     """Alpha191 #184: Rank((-1*((1-(Open/Close))^2)))"""
     name = "alpha191_184"
     category = "alpha191"
-    description = "Alpha191 factor 184: Open-close gap"
+    description = "Alpha191 #184: Rank((-1*((1-(Open/Close))^2)))"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -11009,7 +11009,7 @@ class Alpha191_185(FactorBase):
     """Alpha191 #185: Complex Chande momentum formula (simplified)"""
     name = "alpha191_185"
     category = "alpha191"
-    description = "Alpha191 factor 185: Chande momentum oscillator"
+    description = "Alpha191 #185: Complex Chande momentum formula (simplified)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -11047,7 +11047,7 @@ class Alpha191_186(FactorBase):
     """Alpha191 #186: SUM((Open<=Delay(Open,1)?0:MAX((High-Open),(Open-Delay(Open,1)))),20)"""
     name = "alpha191_186"
     category = "alpha191"
-    description = "Alpha191 factor 186: 20-day bullish range"
+    description = "Alpha191 #186: SUM((Open<=Delay(Open,1)?0:MAX((High-Open),(Open-Delay(Open,1)))),20)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -11082,7 +11082,7 @@ class Alpha191_187(FactorBase):
     """Alpha191 #187: ((High-Low-SMA(High-Low,11,2))/SMA(High-Low,11,2))*100"""
     name = "alpha191_187"
     category = "alpha191"
-    description = "Alpha191 factor 187: High-low normalized"
+    description = "Alpha191 #187: ((High-Low-SMA(High-Low,11,2))/SMA(High-Low,11,2))*100"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -11115,7 +11115,7 @@ class Alpha191_188(FactorBase):
     """Alpha191 #188: MEAN(ABS(Close-MEAN(Close,6)),6)"""
     name = "alpha191_188"
     category = "alpha191"
-    description = "Alpha191 factor 188: Mean absolute deviation"
+    description = "Alpha191 #188: MEAN(ABS(Close-MEAN(Close,6)),6)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -11146,7 +11146,7 @@ class Alpha191_189(FactorBase):
     """Alpha191 #189: LOG((Count(...)-1)*SUMIF(...)/Count(...)) - complex formula"""
     name = "alpha191_189"
     category = "alpha191"
-    description = "Alpha191 factor 189: Logarithmic count-weighted returns"
+    description = "Alpha191 #189: LOG((Count(...)-1)*SUMIF(...)/Count(...)) - complex formula"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -11178,7 +11178,7 @@ class Alpha191_190(FactorBase):
     """Alpha191 #190: ((Corr(MEAN(Volume,20),Low,5)+((High+Low)/2))-Close)"""
     name = "alpha191_190"
     category = "alpha191"
-    description = "Alpha191 factor 190: Volume-low correlation composite"
+    description = "Alpha191 #190: ((Corr(MEAN(Volume,20),Low,5)+((High+Low)/2))-Close)"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
@@ -11212,7 +11212,7 @@ class Alpha191_191(FactorBase):
     """Alpha191 #191: SMA(SMA(SMA(Close-Delay(Close,20),20,1),20,1),20,1)-Delay(SMA(SMA(SMA(Close-Delay(Close,20),20,1),20,1),20,1),1)"""
     name = "alpha191_191"
     category = "alpha191"
-    description = "Alpha191 factor 191: Triple SMA of 20-day returns"
+    description = "Alpha191 #191: SMA(SMA(SMA(Close-Delay(Close,20),20,1),20,1),20,1)-Delay(SMA(SMA(SMA(Close-Dela ..."
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
         "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"

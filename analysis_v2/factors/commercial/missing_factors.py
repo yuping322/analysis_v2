@@ -37,7 +37,11 @@ def _get_balance_with_non_current(data_source, symbol: str, end_date: str | None
     }
     for old, new in field_map.items():
         if old in balance.columns:
-            balance[new] = pd.to_numeric(balance[old], errors="coerce")
+            mapped = pd.to_numeric(balance[old], errors="coerce")
+            if new in balance.columns:
+                balance[new] = balance[new].fillna(mapped)
+            else:
+                balance[new] = mapped
 
     # 补齐 non_current_liabilities: 总负债 - 流动负债
     tl = balance.get("total_liabilities", balance.get("负债合计"))

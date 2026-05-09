@@ -218,6 +218,7 @@ class DataNormalizer:
             "net_inflow_large": "large_net_inflow",
             "net_inflow_medium": "medium_net_inflow",
             "net_inflow_small": "small_net_inflow",
+            "vol": "volume",
         }
         for src, tgt in _ADAPTER_ALIASES.items():
             if src in result.columns and tgt not in result.columns:

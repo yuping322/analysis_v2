@@ -41,7 +41,11 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     }
     for old, new in field_map.items():
         if old in df.columns:
-            df[new] = pd.to_numeric(df[old], errors="coerce")
+            mapped = pd.to_numeric(df[old], errors="coerce")
+            if new in df.columns:
+                df[new] = df[new].fillna(mapped)
+            else:
+                df[new] = mapped
     return df.sort_index()
 
 
@@ -85,7 +89,11 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     }
     for old, new in field_map.items():
         if old in df.columns:
-            df[new] = pd.to_numeric(df[old], errors="coerce")
+            mapped = pd.to_numeric(df[old], errors="coerce")
+            if new in df.columns:
+                df[new] = df[new].fillna(mapped)
+            else:
+                df[new] = mapped
     return df.sort_index()
 
 
@@ -104,7 +112,11 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     }
     for old, new in field_map.items():
         if old in df.columns:
-            df[new] = pd.to_numeric(df[old], errors="coerce")
+            mapped = pd.to_numeric(df[old], errors="coerce")
+            if new in df.columns:
+                df[new] = df[new].fillna(mapped)
+            else:
+                df[new] = mapped
     return df.sort_index()
 
 
