@@ -1,5 +1,6 @@
 """Audit which registered factors are actually computed vs missing in parquet output."""
-import sys; sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
+import sys
+sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 from collections import defaultdict
 
 import pandas as pd
@@ -29,7 +30,7 @@ for f in all_registered:
     try:
         inst = FactorRegistry.get(f)
         cat = inst.category if inst else "unknown"
-    except:
+    except Exception:
         cat = "unknown"
     reg_by_cat[cat].append(f)
     reg_cats[f] = cat

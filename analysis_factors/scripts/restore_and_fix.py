@@ -106,7 +106,8 @@ for w in [5, 10, 12, 26]:
 v12 = g_vol_s.transform(lambda x: x.ewm(span=12, adjust=False).mean())
 v26 = g_vol_s.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
 C["VOSC"] = ((v12 - v26) / v26 * 100).values
-print(f"  VEMA/VOSC [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  VEMA/VOSC [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # VDIFF/VDEA/VMACD (volume in 股)
 ve12 = g_vol_s.transform(lambda x: x.ewm(span=12, adjust=False).mean())
@@ -116,20 +117,23 @@ vdea = vdiff.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=F
 C["VDIFF"] = vdiff.values
 C["VDEA"] = vdea.values
 C["VMACD"] = (vdiff - vdea).values
-print(f"  VDIFF/VDEA/VMACD [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  VDIFF/VDEA/VMACD [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # EMAC (ratio: EMA/close)
 for w in [5, 10, 12, 20, 26, 60, 120]:
     ema = g_close.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean())
     C[f"EMAC{w}"] = (ema / daily["close"]).values
 C["EMA5"] = C["EMAC5"]  # EMA5 commercial = EMAC5
-print(f"  EMAC [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  EMAC [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # Bear/Bull Power
 ema13 = g_close.transform(lambda x: x.ewm(span=13, adjust=False).mean())
 C["bear_power"] = ((daily["low"] - ema13) / daily["close"]).values
 C["bull_power"] = ((daily["high"] - ema13) / daily["close"]).values
-print(f"  Bear/Bull [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  Bear/Bull [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # ATR (EMA-based raw, qfq prices - Category B needs proper none-data for full fix)
 def _atr_raw(g):
@@ -139,7 +143,8 @@ def _atr_raw(g):
     a6 = tr.ewm(alpha=1/6, adjust=False, min_periods=6).mean()
     a14 = tr.ewm(alpha=1/14, adjust=False, min_periods=14).mean()
     return pd.DataFrame({"a6": a6, "a14": a14}, index=g.index)
-print(f"  ATR (HFQ handled in per-date loop) [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  ATR (HFQ handled in per-date loop) [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # WVAD/MAWVAD (volume in 股)
 def _wvad(g):
@@ -149,7 +154,8 @@ def _wvad(g):
 wv = daily.groupby("symbol", group_keys=False).apply(_wvad, include_groups=False)
 C["WVAD"] = wv["wvad"].values
 C["MAWVAD"] = wv["mawvad"].values
-print(f"  WVAD [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  WVAD [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # Single day VPT (volume in 股)
 pc = g_close.transform(lambda x: x.pct_change().fillna(0))
@@ -157,16 +163,19 @@ vpt = pc * daily["volume_shares"]
 C["single_day_VPT"] = vpt.values
 C["single_day_VPT_6"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(6, min_periods=1).mean()).values
 C["single_day_VPT_12"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(12, min_periods=1).mean()).values
-print(f"  VPT [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  VPT [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # Volume1M (commercial: rolling mean of volume over 21 days)
 C["Volume1M"] = g_vol_s.transform(lambda x: x.rolling(21, min_periods=1).mean()).values
-print(f"  Volume1M [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  Volume1M [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # VSTD (volume in 股)
 for w in [10, 20]:
     C[f"VSTD{w}"] = g_vol_s.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).std()).values
-print(f"  VSTD [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  VSTD [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # Statistics (Sharpe, Variance, Skewness, Kurtosis)
 ret = g_close.transform(lambda x: x.pct_change())
@@ -179,7 +188,8 @@ for w in [20, 60, 120]:
     mn = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).mean())
     sd = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).std()).replace(0, np.nan)
     C[f"sharpe_ratio_{w}"] = ((mn - rf) / sd * np.sqrt(252)).values
-print(f"  Statistics [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  Statistics [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # Bollinger (ratio to close, matching commercial) / BBIC (bandwidth ratio)
 sma20 = g_close.transform(lambda x: x.rolling(20, min_periods=1).mean())
@@ -191,7 +201,8 @@ C["boll_down"] = ((sma20 - 2 * std20) / daily["close"]).values
 sma_std20 = std20.groupby(daily["symbol"]).transform(lambda x: x.rolling(20, min_periods=20).mean())
 sma_sma20 = sma20.groupby(daily["symbol"]).transform(lambda x: x.rolling(20, min_periods=20).mean()).replace(0, np.nan)
 C["BBIC"] = (4 * sma_std20 / sma_sma20).values
-print(f"  Bollinger [{time.time()-t1:.1f}s]"); t1 = time.time()
+print(f"  Bollinger [{time.time()-t1:.1f}s]")
+t1 = time.time()
 
 # Cumulative Range
 prev_c = g_close.transform(lambda x: x.shift(1)).replace(0, np.nan)

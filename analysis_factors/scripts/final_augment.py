@@ -80,61 +80,71 @@ C = {}
 # (commercial standard: min_periods should equal window, not 1)
 for w in [5, 10, 20, 60, 120, 240]:
     C[f"VOL{w}"] = g_vol_shares.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).mean()).values
-print(f"  VOL [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  VOL [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # DAVOL from VOL values (dividing by VOL120)
 _v120 = C["VOL120"]
 for w in [5, 10, 20]:
     C[f"DAVOL{w}"] = C[f"VOL{w}"] / np.where(_v120 != 0, _v120, np.nan)
-print(f"  DAVOL [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  DAVOL [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # VROC (volume in 股, commercial standard: (v - v_N) / v_N)
 vol_shares_arr = daily["volume_shares"].values
 for w in [6, 12]:
-    shifted = g_vol_shares.transform(lambda x, ww=w: x.shift(ww)).values
+    shifted = g_vol_shares.transform(lambda x, ww=w: x.shift(ww-1)).values
     denom = np.where(np.abs(shifted) > 1e-12, shifted, np.nan)
     C[f"VROC{w}"] = (vol_shares_arr - shifted) / denom
-print(f"  VROC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  VROC [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # VSTD (volume in 股, ddof=0 to match commercial standard)
 for w in [10, 20]:
     C[f"VSTD{w}"] = g_vol_shares.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)).values
-print(f"  VSTD [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  VSTD [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # VEMA (commercial standard uses raw volume in 股)
 for w in [5, 10, 12, 26]:
     C[f"VEMA{w}"] = g_vol_shares.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()).values
-print(f"  VEMA [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  VEMA [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # VOSC (commercial standard uses raw volume in 股)
 v12 = g_vol_shares.transform(lambda x: x.ewm(span=12, adjust=False).mean())
 v26_target = g_vol_shares.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
 C["VOSC"] = ((v12 - v26_target) / v26_target * 100).values
-print(f"  VOSC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  VOSC [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # TVMA / TVSTD (commercial standard: min_periods=window, ddof=0)
 for w in [6, 20]:
     C[f"TVMA{w}"] = g_amt.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).mean()).values
     C[f"TVSTD{w}"] = g_amt.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)).values
-print(f"  TVMA/TVSTD [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  TVMA/TVSTD [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # BIAS
 for w in [5, 10, 20, 60]:
     sma = g_close.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).mean()).replace(0, np.nan)
     C[f"BIAS{w}"] = ((daily["close"] - sma) / sma * 100).values
-print(f"  BIAS [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  BIAS [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # ROC
 for w in [6, 12, 20, 60, 120]:
     shifted = g_close.transform(lambda x, ww=w: x.shift(ww)).replace(0, np.nan)
     C[f"ROC{w}"] = ((daily["close"] - shifted) / shifted * 100).values
-print(f"  ROC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  ROC [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # MAC
 for w in [5, 10, 20, 60, 120]:
     sma = g_close.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).mean())
     C[f"MAC{w}"] = (sma / daily["close"]).values
-print(f"  MAC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  MAC [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Price series
 for d, name in [(21, "Price1M"), (63, "Price3M")]:
@@ -142,11 +152,13 @@ for d, name in [(21, "Price1M"), (63, "Price3M")]:
     C[name] = (daily["close"] / sma - 1).values
 shifted252 = g_close.transform(lambda x: x.shift(252))
 C["Price1Y"] = ((daily["close"] - shifted252) / shifted252 * 100).values
-print(f"  Price [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Price [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Volume 1M (volume in 股)
 C["Volume1M"] = g_vol_shares.transform(lambda x: x.rolling(21, min_periods=1).sum()).values
-print(f"  Volume1M [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Volume1M [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Single day VPT (volume in 股)
 pc = g_close.transform(lambda x: x.pct_change().fillna(0))
@@ -154,7 +166,8 @@ vpt = pc * daily["volume_shares"]
 C["single_day_VPT"] = vpt.values
 C["single_day_VPT_6"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(6, min_periods=1).mean()).values
 C["single_day_VPT_12"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(12, min_periods=1).mean()).values
-print(f"  VPT [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  VPT [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # VDIFF/VDEA/VMACD (volume in 股)
 vema12_s = g_vol_shares.transform(lambda x: x.ewm(span=12, adjust=False).mean())
@@ -164,7 +177,8 @@ vdea_s = vdiff_s.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adju
 C["VDIFF"] = vdiff_s.values
 C["VDEA"] = vdea_s.values
 C["VMACD"] = (vdiff_s - vdea_s).values
-print(f"  VDIFF/VDEA/VMACD [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  VDIFF/VDEA/VMACD [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # AR/BR/ARBR (uses apply, slower)
 def _arb(g):
@@ -176,7 +190,8 @@ def _arb(g):
     br = hc.rolling(26, min_periods=1).sum() / lc.rolling(26, min_periods=1).sum().replace(0, np.nan) * 100
     return pd.DataFrame({"ar": ar, "br": br, "arbr": ar - br}, index=g.index)
 arb = daily.groupby("symbol", group_keys=False).apply(_arb, include_groups=False)
-print(f"  AR/BR [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  AR/BR [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 C["AR"] = arb["ar"].values
 C["BR"] = arb["br"].values
 C["ARBR"] = arb["arbr"].values
@@ -184,14 +199,16 @@ C["ARBR"] = arb["arbr"].values
 # PSY
 psy = g_close.transform(lambda x: x.diff().gt(0).rolling(12, min_periods=1).sum() / 12 * 100)
 C["PSY"] = psy.values
-print(f"  PSY [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  PSY [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # VR
 cl_diff = daily["close"].diff()
 vup = daily["volume"].where(cl_diff > 0, 0).groupby(daily["symbol"]).transform(lambda x: x.rolling(26, min_periods=1).sum())
 vdn = daily["volume"].where(cl_diff < 0, 0).groupby(daily["symbol"]).transform(lambda x: x.rolling(26, min_periods=1).sum()).replace(0, np.nan)
 C["VR"] = (vup / vdn * 100).values
-print(f"  VR [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  VR [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # MASS
 hl = daily["high"] - daily["low"]
@@ -199,7 +216,8 @@ hl_grp = hl.groupby(daily["symbol"])
 ema1_s = hl_grp.transform(lambda x: x.ewm(span=9, adjust=False).mean())
 ema2_s = ema1_s.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean()).replace(0, np.nan)
 C["MASS"] = (ema1_s / ema2_s).groupby(daily["symbol"]).transform(lambda x: x.rolling(25, min_periods=1).sum()).values
-print(f"  MASS [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  MASS [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # WVAD/MAWVAD (volume in 股 to match commercial)
 def _wvad(g):
@@ -209,13 +227,15 @@ def _wvad(g):
 wv = daily.groupby("symbol", group_keys=False).apply(_wvad, include_groups=False)
 C["WVAD"] = wv["wvad"].values
 C["MAWVAD"] = wv["mawvad"].values
-print(f"  WVAD [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  WVAD [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Bear/Bull Power
 ema13 = g_close.transform(lambda x: x.ewm(span=13, adjust=False).mean())
 C["bear_power"] = ((daily["low"] - ema13) / daily["close"]).values
 C["bull_power"] = ((daily["high"] - ema13) / daily["close"]).values
-print(f"  Bear/Bull [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Bear/Bull [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Bollinger / BBIC
 sma20 = g_close.transform(lambda x: x.rolling(20, min_periods=1).mean())
@@ -223,7 +243,8 @@ std20 = g_close.transform(lambda x: x.rolling(20, min_periods=2).std())
 C["boll_up"] = (sma20 + 2 * std20).values
 C["boll_down"] = (sma20 - 2 * std20).values
 C["BBIC"] = ((daily["close"] - sma20) / (std20 * 2).replace(0, np.nan)).values
-print(f"  Bollinger [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Bollinger [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # CR20
 prev_mid = (g_high.transform(lambda x: x.shift(1)) + g_low.transform(lambda x: x.shift(1))) / 2
@@ -231,7 +252,8 @@ rise_s = (daily["high"] - prev_mid).clip(lower=0)
 fall_s = (prev_mid - daily["low"]).clip(lower=0)
 cr = rise_s.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum()) / fall_s.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum()).replace(0, np.nan) * 100
 C["CR20"] = cr.values
-print(f"  CR20 [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  CR20 [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # MACDC
 ema12_s = g_close.transform(lambda x: x.ewm(span=12, adjust=False).mean())
@@ -245,7 +267,8 @@ for w in [5, 10, 12, 20, 26, 60, 120]:
     ema = g_close.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean())
     C[f"EMAC{w}"] = (ema / daily["close"]).values
 
-print(f"  MACDC/EMAC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  MACDC/EMAC [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # ATR (uses apply)
 def _atr_all(g):
@@ -260,7 +283,8 @@ C["ATR6"] = atr["a6"].values
 C["ATR14"] = atr["a14"].values
 C["ATR6_raw"] = atr["a6"].values
 C["ATR14_raw"] = atr["a14"].values
-print(f"  ATR [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  ATR [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Statistics
 ret = g_close.transform(lambda x: x.pct_change())
@@ -273,30 +297,35 @@ for w in [20, 60, 120]:
     mn = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).mean())
     sd = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).std()).replace(0, np.nan)
     C[f"sharpe_ratio_{w}"] = ((mn - rf) / sd * np.sqrt(252)).values
-print(f"  Statistics [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Statistics [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Momentum
 shifted126 = g_close.transform(lambda x: x.shift(126))
 C["momentum"] = ((daily["close"] - shifted126) / shifted126).values
-print(f"  Momentum [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Momentum [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Cumulative Range
 prev_c = g_close.transform(lambda x: x.shift(1)).replace(0, np.nan)
 dr = (daily["high"] - daily["low"]) / prev_c
 C["cumulative_range"] = dr.groupby(daily["symbol"]).transform(lambda x: x.rolling(20, min_periods=1).mean()).values
-print(f"  Cumulative Range [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Cumulative Range [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Historical Sigma
 def _hist_sig(x):
     return x.pct_change().rolling(126, min_periods=2).std() * np.sqrt(252)
 C["historical_sigma"] = g_close.transform(_hist_sig).values
-print(f"  Historical Sigma [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Historical Sigma [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # 52-week rank
 c_min = g_close.transform(lambda x: x.rolling(252, min_periods=1).min())
 c_max = g_close.transform(lambda x: x.rolling(252, min_periods=1).max())
 C["fifty_two_week_close_rank"] = ((daily["close"] - c_min) / (c_max - c_min).replace(0, np.nan)).values
-print(f"  52wk rank [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  52wk rank [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # Money Flow
 C["money_flow_20"] = g_amt.transform(lambda x: x.rolling(20, min_periods=1).sum()).values
@@ -313,7 +342,8 @@ C["amount"] = daily["amount"].values
 C["average_share_turnover_annual"] = g_tr.transform(lambda x: x.rolling(252, min_periods=1).mean()).values
 C["share_turnover_monthly"] = g_tr.transform(lambda x: x.rolling(21, min_periods=1).mean()).values
 C["turnover_volatility"] = g_tr.transform(lambda x: x.rolling(20, min_periods=2).std()).values
-print(f"  Turnover/MoneyFlow [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Turnover/MoneyFlow [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # ─── CCI Vectorized ────────────────────────────────
 # CCI = (TP - SMA(TP, N)) / (0.015 * MAD(TP, N))
@@ -331,7 +361,8 @@ for w in [10, 15, 20, 88]:
         denom = 0.015 * mad.replace(0, np.nan)
         return (x - sma) / denom
     C[f"CCI{w}"] = tp_g.transform(_cci).values
-print(f"  CCI [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  CCI [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # ─── PLRC Vectorized ───────────────────────────────
 # PLRC = slope(price, time_idx) / price * 100
@@ -347,7 +378,8 @@ for w in [6, 12, 24]:
         slope = roll_sum / xv
         return slope / x * 100
     C[f"PLRC{w}"] = c_g.transform(_plrc).values
-print(f"  PLRC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  PLRC [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 # ─── Aroon Vectorized ──────────────────────────────
 # Aroon Up = (N - days_since_high) / N * 100
@@ -367,7 +399,8 @@ for w in [25]:
     au, ad = _aroon_vec(h_vals, l_vals, w)
     C[f"arron_up_{w}"] = au
     C[f"arron_down_{w}"] = ad
-print(f"  Aroon [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
+print(f"  Aroon [{time.time()-t1:.1f}s]", flush=True)
+t1 = time.time()
 
 print(f"\nPre-computation done! {len(C)} column groups [{time.time()-t_total:.1f}s]")
 

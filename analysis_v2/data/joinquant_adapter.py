@@ -43,40 +43,9 @@ except ImportError:
     _HAS_JQDATASDK = False
 
 try:
-    from jqdata import (
-        finance,
-        get_all_securities,
-        get_billboard_list,
-        get_blocktrade,
-        get_buyback,
-        get_concept_stocks,
-        get_concepts,
-        get_consensus_predict,
-        get_dividends,
-        get_express,
-        get_extras,
-        get_forcast,
-        get_fundamentals,
-        get_goodwill,
-        get_index_stocks,
-        get_industries,
-        get_industry_stocks,
-        get_locked_shares,
-        get_money_flow,
-        get_mtss,
-        get_num_shareholders,
-        get_pledge_info,
-        get_price,
-        get_research_report,
-        get_security_info,
-        get_shareholders,
-        get_trade_days,
-        get_valuation,
-        query,
-    )
-    from jqdata import (
-        indicator as jq_indicator,
-    )
+    import jqdata
+    from jqdata import finance, query
+    from jqdata import indicator as jq_indicator
 
     _HAS_JQDATA = True
 except ImportError:
@@ -171,7 +140,10 @@ class JoinQuantDataSource(AbstractDataSource):
         if self._mode == "local":
             func = getattr(_jq_sdk, func_name)
         else:
-            func = globals().get(func_name)
+            func = getattr(jqdata, func_name, None)
+            if func is None:
+                # Fallback to globals if not in jqdata module (unlikely for platform APIs)
+                func = globals().get(func_name)
             if func is None:
                 raise AttributeError(f"JoinQuant API 不可用: {func_name}")
         return func(*args, **kwargs)

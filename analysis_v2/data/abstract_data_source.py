@@ -2003,6 +2003,7 @@ class DataSourceContext:
     """
 
     _global_default: AbstractDataSource | None = None
+    _global_lock = threading.Lock()
     _local = threading.local()
 
     @classmethod
@@ -2010,7 +2011,8 @@ class DataSourceContext:
         """设置当前线程的数据源实例。"""
         cls._local._data_source = data_source
         if threading.current_thread() is threading.main_thread():
-            cls._global_default = data_source
+            with cls._global_lock:
+                cls._global_default = data_source
 
     @classmethod
     def get_data_source(cls) -> AbstractDataSource:
@@ -2019,8 +2021,10 @@ class DataSourceContext:
         if ds is not None:
             return ds
         # 子线程首次访问时使用主线程设置的全局默认源
-        if cls._global_default is not None:
-            cls._local._data_source = cls._global_default
+        with cls._global_lock:
+            g_ds = cls._global_default
+        if g_ds is not None:
+            cls._local._data_source = g_ds
             return cls._local._data_source
         # 无默认源时自动创建一份 AutoDataSource
         from ..data.router import AutoDataSource

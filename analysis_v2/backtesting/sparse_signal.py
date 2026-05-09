@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -366,6 +367,7 @@ class PortfolioState:
     """Portfolio state within a daily backtest."""
     cash: float
     holdings: list[HoldingRecord] = field(default_factory=list)
+    _lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class EqualWeightAllocator:
@@ -411,39 +413,40 @@ class EqualWeightAllocator:
         entry_date: pd.Timestamp,
         exit_date: pd.Timestamp,
     ) -> list[HoldingRecord]:
-        if not stocks or portfolio.cash < self.min_cash_per_trade:
-            return []
+        with portfolio._lock:
+            if not stocks or portfolio.cash < self.min_cash_per_trade:
+                return []
 
-        valid_stocks = []
-        valid_prices = {}
-        for s in stocks:
-            if s in prices.index:
-                p = prices[s]
-                if pd.notna(p) and p > 0:
-                    valid_stocks.append(s)
-                    valid_prices[s] = float(p)
+            valid_stocks = []
+            valid_prices = {}
+            for s in stocks:
+                if s in prices.index:
+                    p = prices[s]
+                    if pd.notna(p) and p > 0:
+                        valid_stocks.append(s)
+                        valid_prices[s] = float(p)
 
-        if not valid_stocks:
-            return []
+            if not valid_stocks:
+                return []
 
-        n = len(valid_stocks)
-        cash_per_stock = portfolio.cash / n
+            n = len(valid_stocks)
+            cash_per_stock = portfolio.cash / n
 
-        new_holdings = []
-        for s in valid_stocks:
-            price = valid_prices[s]
-            shares = self.calculate_shares(cash_per_stock, price)
-            h = HoldingRecord(
-                entry_date=entry_date,
-                exit_date=exit_date,
-                stock=s,
-                shares=shares,
-                entry_price=price,
-            )
-            new_holdings.append(h)
-            portfolio.cash -= cash_per_stock
+            new_holdings = []
+            for s in valid_stocks:
+                price = valid_prices[s]
+                shares = self.calculate_shares(cash_per_stock, price)
+                h = HoldingRecord(
+                    entry_date=entry_date,
+                    exit_date=exit_date,
+                    stock=s,
+                    shares=shares,
+                    entry_price=price,
+                )
+                new_holdings.append(h)
+                portfolio.cash -= cash_per_stock
 
-        return new_holdings
+            return new_holdings
 
 
 def daily_hold_backtest(

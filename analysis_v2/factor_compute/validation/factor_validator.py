@@ -3,12 +3,55 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 
 logger = logging.getLogger(__name__)
 
 
-def run_validation(random_count: int = 20, date_count: int = 3) -> str:
-    """Validate random factors on random dates.
+def _normalize_factor_name(name: str) -> list[str]:
+    """Generate possible column names for a factor.
+
+    Handles naming convention mismatches between registry (VROC12) and
+    cache columns (vroc_12). Returns a list of candidates in priority order.
+    """
+    candidates = [name]
+    lower = name.lower()
+    # Already has underscore?  Also try without
+    if "_" in name:
+        candidates.append(name.replace("_", ""))
+        candidates.append(lower)
+    else:
+        letters = re.match(r"^([A-Za-z]+)", name)
+        if letters:
+            prefix = letters.group(1)
+            suffix = name[len(prefix):]
+            if suffix and suffix.isdigit():
+                # VROC12 -> vroc_12
+                candidates.append(f"{prefix.lower()}_{suffix}")
+                # VROC12 -> vroc12
+                candidates.append(lower)
+            else:
+                candidates.append(lower)
+    # Some columns have _1 suffix (e.g. ARBR_1, BBIC_1)
+    candidates.append(f"{lower}_1")
+    # also try uppercase_1
+    candidates.append(f"{name}_1")
+    return candidates
+
+
+def _find_factor_in_columns(factor_name: str, columns: set) -> str | None:
+    """Find factor in cache columns with name normalization."""
+    if factor_name in columns:
+        return factor_name
+    for candidate in _normalize_factor_name(factor_name):
+        if candidate in columns:
+            return candidate
+    return None
+
+
+def run_validation(random_count: int = 20, date_count: int = 3,
+                   date: str | None = None) -> str:
+    """Validate random factors on random or specified dates.
 
     Checks:
       - all registered factors have proper definitions
@@ -49,14 +92,24 @@ def run_validation(random_count: int = 20, date_count: int = 3) -> str:
         report_lines.append(f"  Range: {min(all_dates)} ~ {max(all_dates)}")
 
     # 3. Sample validation
-    report_lines.append("")
-    report_lines.append(f"--- Sample Validation (random_factors={random_count}, random_dates={date_count}) ---")
+    if date:
+        report_lines.append(f"--- Sample Validation (date={date}, random_factors={random_count}) ---")
+    else:
+        report_lines.append(f"--- Sample Validation (random_factors={random_count}, random_dates={date_count}) ---")
 
-    if not all_dates:
+    if not all_dates and not date:
         report_lines.append("  SKIP: no cached dates available")
         return "\n".join(report_lines)
 
-    sample_dates = random.sample(all_dates, min(date_count, len(all_dates)))
+    if date:
+        if date in all_dates:
+            sample_dates = [date]
+        else:
+            report_lines.append(f"  WARNING: requested date {date} not in cache, falling back to random dates")
+            sample_dates = random.sample(all_dates, min(date_count, len(all_dates)))
+    else:
+        sample_dates = random.sample(all_dates, min(date_count, len(all_dates)))
+
     # Filter to factors that are computable (technical + fundamental, skip industry/label)
     sample_factors = [f for f in all_factors
                       if (hasattr(FactorRegistry.get(f), "dependencies") and FactorRegistry.get(f).dependencies)
@@ -74,14 +127,16 @@ def run_validation(random_count: int = 20, date_count: int = 3) -> str:
                 report_lines.append("    EMPTY — no data for this date")
                 issues += 1
                 continue
+            cache_columns = set(df.columns)
             for fname in sample_factors:
-                if fname in df.columns:
-                    col = df[fname].dropna()
+                matched_col = _find_factor_in_columns(fname, cache_columns)
+                if matched_col:
+                    col = df[matched_col].dropna()
                     if len(col) == 0:
-                        report_lines.append(f"    {fname}: all NaN")
+                        report_lines.append(f"    {fname} (col={matched_col}): all NaN")
                         issues += 1
                     elif col.abs().max() > 1e6:
-                        report_lines.append(f"    {fname}: extreme max={col.max():.2e}")
+                        report_lines.append(f"    {fname} (col={matched_col}): extreme max={col.max():.2e}")
                         issues += 1
                     else:
                         continue

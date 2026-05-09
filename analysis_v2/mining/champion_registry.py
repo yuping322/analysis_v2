@@ -7,6 +7,7 @@ import os
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+import threading
 from typing import Any
 
 from analysis_v2.core.types import MiningResult
@@ -53,6 +54,7 @@ class ChampionRegistry:
         self.storage_path.mkdir(parents=True, exist_ok=True)
         self._registry_file = self.storage_path / "champions_registry.json"
         self._champions: dict[str, ChampionFactor] = {}
+        self._lock = threading.Lock()
         self._dirty = False
         self._load()
 
@@ -66,69 +68,73 @@ class ChampionRegistry:
         generation: int = 0,
         parent_names: list[str] | None = None,
     ) -> ChampionFactor:
-        existing = self._champions.get(name)
-        now = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            existing = self._champions.get(name)
+            now = datetime.now(timezone.utc).isoformat()
 
-        if existing is not None:
-            existing.version += 1
-            existing.expression = expression
-            existing.metrics = metrics
-            existing.updated_at = now
-            existing.generation = generation
-            if parent_names:
-                existing.parent_names = parent_names
+            if existing is not None:
+                existing.version += 1
+                existing.expression = expression
+                existing.metrics = metrics
+                existing.updated_at = now
+                existing.generation = generation
+                if parent_names:
+                    existing.parent_names = parent_names
+                self._dirty = True
+                self._save()
+                return existing
+
+            champion = ChampionFactor(
+                name=name,
+                expression=expression,
+                version=1,
+                created_at=now,
+                updated_at=now,
+                metrics=metrics,
+                status="active",
+                generation=generation,
+                parent_names=list(parent_names) if parent_names else [],
+            )
+            self._champions[name] = champion
             self._dirty = True
             self._save()
-            return existing
-
-        champion = ChampionFactor(
-            name=name,
-            expression=expression,
-            version=1,
-            created_at=now,
-            updated_at=now,
-            metrics=metrics,
-            status="active",
-            generation=generation,
-            parent_names=list(parent_names) if parent_names else [],
-        )
-        self._champions[name] = champion
-        self._dirty = True
-        self._save()
-        return champion
+            return champion
 
     def demote(self, name: str, status: str = "archived") -> bool:
-        champion = self._champions.get(name)
-        if champion is None:
-            logger.warning("Champion '%s' not found for demotion", name)
-            return False
-        champion.status = status
-        champion.updated_at = datetime.now(timezone.utc).isoformat()
-        self._dirty = True
-        self._save()
-        return True
+        with self._lock:
+            champion = self._champions.get(name)
+            if champion is None:
+                logger.warning("Champion '%s' not found for demotion", name)
+                return False
+            champion.status = status
+            champion.updated_at = datetime.now(timezone.utc).isoformat()
+            self._dirty = True
+            self._save()
+            return True
 
     def promote(self, name: str) -> bool:
-        champion = self._champions.get(name)
-        if champion is None:
-            logger.warning("Champion '%s' not found for promotion", name)
-            return False
-        champion.status = "active"
-        champion.updated_at = datetime.now(timezone.utc).isoformat()
-        self._dirty = True
-        self._save()
-        return True
+        with self._lock:
+            champion = self._champions.get(name)
+            if champion is None:
+                logger.warning("Champion '%s' not found for promotion", name)
+                return False
+            champion.status = "active"
+            champion.updated_at = datetime.now(timezone.utc).isoformat()
+            self._dirty = True
+            self._save()
+            return True
 
     def update_metrics(self, name: str, metrics: dict[str, float]) -> bool:
-        champion = self._champions.get(name)
-        if champion is None:
-            logger.warning("Champion '%s' not found for metric update", name)
-            return False
-        champion.metrics.update(metrics)
-        champion.updated_at = datetime.now(timezone.utc).isoformat()
-        self._dirty = True
-        self._save()
-        return True
+        with self._lock:
+            champion = self._champions.get(name)
+            if champion is None:
+                logger.warning("Champion '%s' not found for metric update", name)
+                return False
+            champion.metrics.update(metrics)
+            champion.updated_at = datetime.now(timezone.utc).isoformat()
+            self._dirty = True
+            self._save()
+            return True
 
     def get(self, name: str) -> ChampionFactor | None:
         return self._champions.get(name)

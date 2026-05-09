@@ -93,8 +93,6 @@ def _ic_ir_weights_v2(
     close_data: pd.DataFrame,
     periods: list[int] = (5,),
 ) -> dict[str, float]:
-    from analysis_v2.evaluation.data import build_factor_panel, build_returns_panel
-
     from .weights import equal_weights
 
     qg = QualityGate()

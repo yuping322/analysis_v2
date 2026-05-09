@@ -376,7 +376,8 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         from analysis_v2.factor_compute.validation.factor_validator import (
             run_validation,
         )
-        report = run_validation(random_count=args.random or 20, date_count=args.dates or 3)
+        report = run_validation(random_count=args.random or 20, date_count=args.dates or 3,
+                                date=getattr(args, "date", None))
         if args.json: print(json.dumps(report, indent=2))
         else: print(report)
     except ImportError:

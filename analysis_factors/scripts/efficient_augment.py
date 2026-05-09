@@ -133,7 +133,7 @@ def compute_batch_for_date(daily, date_str):
 
     # VROC
     for w in [6, 12]:
-        shifted = grp_tr.transform(lambda x, ww=w: x.shift(ww)).replace(0, np.nan)
+        shifted = grp_tr.transform(lambda x, ww=w: x.shift(ww-1)).replace(0, np.nan)
         result[f"VROC{w}"] = ((tr - shifted) / shifted * 100).values
 
     # VSTD
@@ -340,7 +340,7 @@ def compute_batch_for_date(daily, date_str):
                 try:
                     slope = np.polyfit(np.arange(ww), xc.iloc[:ww], 1)[0]
                     return slope / xc.iloc[-1] * 100 if xc.iloc[-1] != 0 else np.nan
-                except:
+                except Exception:
                     return np.nan
             return col.rolling(ww, min_periods=ww).apply(_apply, raw=False)
         result[f"PLRC{w}"] = grp_close.transform(_plrc).values

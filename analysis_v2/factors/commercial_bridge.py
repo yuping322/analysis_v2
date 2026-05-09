@@ -373,7 +373,7 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "VROC12": {
-            "expr": "(volume - volume.shift(12)) / volume.shift(12) * 100",
+            "expr": "(volume - volume.shift(11)) / volume.shift(11) * 100",
             "detail": {
                 "data_source": "行情数据 volume，通过表达式计算",
                 "formula": "VROC = (volume - volume.shift(N)) / volume.shift(N) * 100",

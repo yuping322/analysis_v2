@@ -34,7 +34,7 @@ def compute_atr_raw(daily: pd.DataFrame, window: int) -> pd.Series:
 
         return tr.ewm(span=window, adjust=False, min_periods=window).mean()
 
-    return daily.groupby("symbol", group_keys=False).apply(_atr_raw)
+    return daily.groupby("symbol", group_keys=False).apply(_atr_raw, include_groups=False)
 
 
 # --- 单因子函数 ---

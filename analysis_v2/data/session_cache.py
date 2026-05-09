@@ -226,6 +226,10 @@ class SessionDataSource:
             if t.session_cache_enabled and t.storage_layer not in ("daily", "quarterly"):
                 continue
             if t.session_cache_enabled:
+                # Per-symbol DuckDB preload uses default column "symbol".
+                # e.g. index_daily uses index_code (handled by _preload_index_daily).
+                if "symbol" not in t.schema:
+                    continue
                 freq = "QE" if t.frequency == "quarterly" else "D"
                 table_path = f"{t.storage_layer}/{t.name}"
                 tables.append((t.name, table_path, t.partition_by, freq,

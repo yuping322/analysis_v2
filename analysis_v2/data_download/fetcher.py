@@ -435,7 +435,8 @@ class DataFetcher:
                 return None
             exists = set(df["adjust"].dropna().unique())
             return exists or None
-        except Exception:
+        except Exception as e:
+            logger.warning("Failed to check stock daily adjust types: %s", e)
             return None
 
     @register_handler("stock_valuation")
@@ -615,7 +616,8 @@ class DataFetcher:
         if latest_date is not None:
             try:
                 days_stale = (ctx.end_date - latest_date).days
-            except Exception:
+            except Exception as e:
+                logger.debug("Failed to compute north_holdings staleness: %s", e)
                 days_stale = 999
             if days_stale > 30:
                 logger.warning(
