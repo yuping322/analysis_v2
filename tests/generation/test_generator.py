@@ -1,5 +1,4 @@
 """Tests for factor generator module."""
-import pytest
 
 from analysis_v2.mining.generator import FactorGenerator
 

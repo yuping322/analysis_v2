@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 """
 因子文档增强计划 - 任务拆分
@@ -15,7 +14,7 @@ TASKS = [
         "factor_range": "ma_* 到 aroon_*",
         "description": "完善文件级文档 + 为前约30个技术因子添加detail"
     },
-    
+
     # 任务 1: 技术因子(2) - MAC/换手率/BOLL辅助/量比/VWAP/量额比
     {
         "id": 1,
@@ -26,7 +25,7 @@ TASKS = [
         "factor_range": "MAC* 到 amount_ratio",
         "description": "继续处理 technical.py 中的约30个因子"
     },
-    
+
     # 任务 2: 技术因子(3) - ROC/BIAS/Momentum/EMAC/MACDC
     {
         "id": 2,
@@ -38,7 +37,7 @@ TASKS = [
         "factor_range": "roc_* 到 macdc 及 momentum.py 全部",
         "description": "完成 technical.py 剩余部分 + 完整处理 momentum.py"
     },
-    
+
     # 任务 3: 风格因子 &amp; 价值因子
     {
         "id": 3,
@@ -51,7 +50,7 @@ TASKS = [
         "factor_range": "全部",
         "description": "完整处理 3 个风格因子文件"
     },
-    
+
     # 任务 4: 成交量 &amp; 波动率因子
     {
         "id": 4,
@@ -64,7 +63,7 @@ TASKS = [
         "factor_range": "全部",
         "description": "完整处理成交量和波动率相关因子"
     },
-    
+
     # 任务 5: 财务 &amp; 风险 &amp; 分析师因子
     {
         "id": 5,
@@ -77,7 +76,7 @@ TASKS = [
         "factor_range": "全部",
         "description": "完整处理财务、风险、分析师相关因子"
     },
-    
+
     # 任务 6: 其他技术因子 &amp; 日内因子
     {
         "id": 6,
@@ -94,7 +93,7 @@ TASKS = [
         "factor_range": "全部",
         "description": "完整处理talib技术指标和所有日内因子"
     },
-    
+
     # 任务 7: 事件驱动 &amp; 资金流向 &amp; 情绪 &amp; 北向
     {
         "id": 7,
@@ -109,7 +108,7 @@ TASKS = [
         "factor_range": "全部",
         "description": "完整处理事件驱动、资金流、情绪、北向因子"
     },
-    
+
     # 任务 8: 高级因子库
     {
         "id": 8,
@@ -124,7 +123,7 @@ TASKS = [
         "factor_range": "全部",
         "description": "完整处理qlib、gs_quant、冠军、AI生成的因子"
     },
-    
+
     # 任务 9: 剩余因子
     {
         "id": 9,

@@ -8,31 +8,25 @@
 """
 from __future__ import annotations
 
-
 import os
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
-
-import numpy as np
-import pandas as pd
+from typing import Any
 
 from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
-    available_sources,
-    fetch_from_sources,
-    compare_sources,
-    get_random_symbols,
-    check_historical_consistency,
-    check_timeseries_correlation,
-    generate_trust_matrix,
-    format_trust_matrix,
-    write_spot_check_report,
-    write_report_to_md,
     ANCHOR_DATES,
-    get_source_reliability,
+    available_sources,
+    check_historical_consistency,
     check_source_warnings,
+    check_timeseries_correlation,
+    compare_sources,
+    fetch_from_sources,
+    format_trust_matrix,
+    generate_trust_matrix,
+    get_random_symbols,
+    write_spot_check_report,
 )
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -46,7 +40,7 @@ def _guess_recent_date() -> str:
     return d.strftime("%Y-%m-%d")
 
 
-def _pick_sources(method: str) -> List[str]:
+def _pick_sources(method: str) -> list[str]:
     all_src = available_sources()
     preferred_map = {
         "stock_daily": ["eastmoney", "tushare", "baostock", "akshare"],
@@ -66,7 +60,7 @@ def _color(val: str, color: str) -> str:
     return f"\033[{c}m{val}\033[m"
 
 
-def _print_section(title: str, lines: List[str], indent: str = "  "):
+def _print_section(title: str, lines: list[str], indent: str = "  "):
     print(f"\n{_color('▸', 'cyan')} {title}")
     for l in lines:
         print(f"{indent}{l}")
@@ -101,7 +95,7 @@ def run_daily_validation(out_dir: Path) -> int:
     sections = []
     if syms:
         config = ALL_CONFIGS[method]()
-        results: List[Any] = []
+        results: list[Any] = []
         anomalies = []
         for sym in syms:
             fr = fetch_from_sources(src, config.method, sym,

@@ -1,0 +1,107 @@
+"""周频/月频表"""
+from __future__ import annotations
+
+from .base import TABLES, CacheTable
+
+STOCK_WEEKLY = CacheTable(
+    name="stock_weekly",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "symbol": "string",
+        "date": "date",
+        "open": "float64",
+        "high": "float64",
+        "low": "float64",
+        "close": "float64",
+        "volume": "float64",
+        "amount": "float64",
+        "turnover_rate": "float64",
+        "adjust": "string",
+    },
+    primary_key=["symbol", "date", "adjust"],
+    storage_layer="daily",
+    frequency="weekly",
+    provider_method="get_stock_weekly",
+    custom_storage=True,
+    session_cache_enabled=True,
+    flatten_enabled=True,
+    flatten_max_lag=120,
+    flatten_fields=["close", "open", "high", "low", "volume", "amount"],
+)
+
+STOCK_MONTHLY = CacheTable(
+    name="stock_monthly",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "symbol": "string",
+        "date": "date",
+        "open": "float64",
+        "high": "float64",
+        "low": "float64",
+        "close": "float64",
+        "volume": "float64",
+        "amount": "float64",
+        "turnover_rate": "float64",
+        "adjust": "string",
+    },
+    primary_key=["symbol", "date", "adjust"],
+    storage_layer="daily",
+    frequency="monthly",
+    provider_method="get_stock_monthly",
+    custom_storage=True,
+    session_cache_enabled=True,
+    flatten_enabled=True,
+    flatten_max_lag=60,
+    flatten_fields=["close", "open", "high", "low", "volume", "amount"],
+)
+
+INDEX_WEEKLY = CacheTable(
+    name="index_weekly",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "index_code": "string",
+        "date": "date",
+        "open": "float64",
+        "high": "float64",
+        "low": "float64",
+        "close": "float64",
+        "volume": "float64",
+        "amount": "float64",
+    },
+    primary_key=["index_code", "date"],
+    storage_layer="daily",
+    frequency="weekly",
+    provider_method="get_index_weekly",
+    custom_storage=True,
+    session_cache_enabled=True,
+)
+
+INDEX_MONTHLY = CacheTable(
+    name="index_monthly",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "index_code": "string",
+        "date": "date",
+        "open": "float64",
+        "high": "float64",
+        "low": "float64",
+        "close": "float64",
+        "volume": "float64",
+        "amount": "float64",
+    },
+    primary_key=["index_code", "date"],
+    storage_layer="daily",
+    frequency="monthly",
+    provider_method="get_index_monthly",
+    custom_storage=True,
+    session_cache_enabled=True,
+)
+
+TABLES.register(STOCK_WEEKLY)
+TABLES.register(STOCK_MONTHLY)
+TABLES.register(INDEX_WEEKLY)
+TABLES.register(INDEX_MONTHLY)

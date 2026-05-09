@@ -16,14 +16,12 @@ COMMERCIAL_ALIASES = {
     # ── Barra / Style 因子 ──
     "book_to_price_ratio": "book_to_price",
     "earnings_to_price_ratio": "earnings_yield",
-    "book_leverage": "leverage",
 
     "equity_to_asset_ratio": "equity_ratio",
     "daily_standard_deviation": "historical_sigma",
     "debt_to_assets": "debt_to_asset_ratio",
 
     # ── 成长类因子 ──
-    "net_profit_growth_rate": "earnings_growth",
     "operating_revenue_growth_rate": "revenue_growth",
     "sales_growth": "revenue_growth",
     "np_parent_company_owners_growth_rate": "np_parent_growth",
@@ -33,10 +31,8 @@ COMMERCIAL_ALIASES = {
     "operating_profit_to_operating_revenue": "operating_profit_to_operating_revenue",
     "operating_profit_to_total_profit": "operating_profit_to_total_profit",
     "sale_expense_to_operating_revenue": "sale_expense_to_operating_revenue",
-    "total_asset_growth_rate": "total_asset_growth_rate",
     "operating_profit_growth_rate": "operating_profit_growth_rate",
     "quick_ratio": "quick_ratio",
-    "operating_cost_to_operating_revenue_ratio": "operating_cost_to_operating_revenue_ratio",
     "operating_tax_to_operating_revenue_ratio_ttm": "operating_tax_to_operating_revenue_ratio_ttm",
     "net_operate_cash_flow_to_asset": "net_operate_cash_flow_to_asset",
     "net_operate_cash_flow_to_net_debt": "net_operate_cash_flow_to_net_debt",

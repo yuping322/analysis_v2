@@ -17,12 +17,10 @@
 """
 from __future__ import annotations
 
-
 import argparse
 import logging
 import sys
 from pathlib import Path
-from typing import Dict
 
 import numpy as np
 import pandas as pd
@@ -43,15 +41,13 @@ def load_data(data_path: str) -> pd.DataFrame:
     from v2.data.pit_panel import load_dataframe
     logger.info(f"加载数据: {data_path}")
     df = load_dataframe(data_path)
-    if 'Unnamed: 0' in df.columns:
-        df = df.rename(columns={'Unnamed: 0': 'stock_id'})
-    df['date'] = pd.to_datetime(df['date'])
+    if "Unnamed: 0" in df.columns:
+        df = df.rename(columns={"Unnamed: 0": "stock_id"})
+    df["date"] = pd.to_datetime(df["date"])
     bad = []
     for d, g in df.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5:
-            bad.append(d)
-        elif np.isinf(valid).any():
+        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
             bad.append(d)
     if bad:
         df = df[~df["date"].isin(bad)]
@@ -61,22 +57,22 @@ def load_data(data_path: str) -> pd.DataFrame:
 def simulate_weekly_rebalance(panel: pd.DataFrame, n_stocks: int) -> pd.Series:
     """基准：每周完全重选最小市值前N支"""
     returns = []
-    dates = sorted(panel['date'].unique())
+    dates = sorted(panel["date"].unique())
     for date in dates:
-        df_date = panel[panel['date'] == date]
+        df_date = panel[panel["date"] == date]
         df_valid = df_date[
-            df_date['circulating_market_cap'].notna() &
-            (df_date['circulating_market_cap'] > 0)
+            df_date["circulating_market_cap"].notna() &
+            (df_date["circulating_market_cap"] > 0)
         ]
         if len(df_valid) == 0:
             returns.append(0.0)
             continue
-        selected = df_valid.nsmallest(min(n_stocks, len(df_valid)), 'circulating_market_cap')
-        returns.append(selected['pchg'].mean())
+        selected = df_valid.nsmallest(min(n_stocks, len(df_valid)), "circulating_market_cap")
+        returns.append(selected["pchg"].mean())
     return pd.Series(returns, index=dates)
 
 
-def simulate_take_profit(panel: pd.DataFrame, n_stocks: int, 
+def simulate_take_profit(panel: pd.DataFrame, n_stocks: int,
                          take_profit_threshold: float) -> tuple:
     """
     止盈换仓策略：
@@ -88,18 +84,18 @@ def simulate_take_profit(panel: pd.DataFrame, n_stocks: int,
     Returns:
         (weekly_returns, avg_turnover, take_profit_count)
     """
-    dates = sorted(panel['date'].unique())
+    dates = sorted(panel["date"].unique())
     holdings = {}  # {stock_id: cumulative_return_since_buy}
     returns = []
     turnover_counts = []
     take_profit_counts = 0
 
     for i, date in enumerate(dates):
-        df_date = panel[panel['date'] == date]
+        df_date = panel[panel["date"] == date]
         df_valid = df_date[
-            df_date['circulating_market_cap'].notna() &
-            (df_date['circulating_market_cap'] > 0) &
-            df_date['pchg'].notna()
+            df_date["circulating_market_cap"].notna() &
+            (df_date["circulating_market_cap"] > 0) &
+            df_date["pchg"].notna()
         ].copy()
 
         if len(df_valid) == 0:
@@ -109,36 +105,36 @@ def simulate_take_profit(panel: pd.DataFrame, n_stocks: int,
 
         # 第一周：买入最小市值前N支
         if len(holdings) == 0:
-            selected = df_valid.nsmallest(min(n_stocks, len(df_valid)), 'circulating_market_cap')
-            for stock_id in selected['stock_id']:
+            selected = df_valid.nsmallest(min(n_stocks, len(df_valid)), "circulating_market_cap")
+            for stock_id in selected["stock_id"]:
                 holdings[stock_id] = 0.0  # 初始累计收益为0
-            returns.append(selected['pchg'].mean())
+            returns.append(selected["pchg"].mean())
             turnover_counts.append(len(holdings))
             continue
 
         # 当前持仓本周收益
         held_stocks = list(holdings.keys())
-        held_df = df_valid[df_valid['stock_id'].isin(held_stocks)]
+        held_df = df_valid[df_valid["stock_id"].isin(held_stocks)]
 
         # 计算本周收益
-        ret = held_df['pchg'].mean() if len(held_df) > 0 else 0.0
+        ret = held_df["pchg"].mean() if len(held_df) > 0 else 0.0
         returns.append(ret)
 
         # 更新每只股票的累计收益
         new_holdings = {}
         take_profit_stocks = []
-        
+
         for stock_id in held_stocks:
-            stock_data = held_df[held_df['stock_id'] == stock_id]
+            stock_data = held_df[held_df["stock_id"] == stock_id]
             if len(stock_data) == 0:
                 # 股票退市或数据缺失，移除
                 continue
-            
-            weekly_return = stock_data['pchg'].iloc[0]
+
+            weekly_return = stock_data["pchg"].iloc[0]
             # 更新累计收益：(1 + old_cum) * (1 + weekly) - 1
             old_cum = holdings[stock_id]
             new_cum = (1 + old_cum) * (1 + weekly_return) - 1
-            
+
             # 判断是否触发止盈
             if new_cum > take_profit_threshold:
                 take_profit_stocks.append(stock_id)
@@ -152,9 +148,9 @@ def simulate_take_profit(panel: pd.DataFrame, n_stocks: int,
 
         if n_to_buy > 0:
             # 从当前最小市值股票中，排除已持有的，选新股票
-            not_held = df_valid[~df_valid['stock_id'].isin(new_holdings.keys())]
-            new_stocks = not_held.nsmallest(min(n_to_buy, len(not_held)), 'circulating_market_cap')
-            for stock_id in new_stocks['stock_id']:
+            not_held = df_valid[~df_valid["stock_id"].isin(new_holdings.keys())]
+            new_stocks = not_held.nsmallest(min(n_to_buy, len(not_held)), "circulating_market_cap")
+            for stock_id in new_stocks["stock_id"]:
                 new_holdings[stock_id] = 0.0  # 新买入，累计收益为0
 
         holdings = new_holdings
@@ -163,7 +159,7 @@ def simulate_take_profit(panel: pd.DataFrame, n_stocks: int,
     return pd.Series(returns, index=dates), avg_turnover, take_profit_counts
 
 
-def calculate_metrics(returns: pd.Series, bench_returns: pd.Series, name: str) -> Dict:
+def calculate_metrics(returns: pd.Series, bench_returns: pd.Series, name: str) -> dict:
     if len(returns) == 0:
         return {}
     cum = (1 + returns).cumprod()
@@ -183,18 +179,18 @@ def calculate_metrics(returns: pd.Series, bench_returns: pd.Series, name: str) -
     win_rate = float((returns > 0).mean())
     total_return = float(cum.iloc[-1] - 1)
     return {
-        'name': name,
-        'n_weeks': n,
-        'total_return': total_return,
-        'ann_return': ann_return,
-        'ann_vol': ann_vol,
-        'sharpe': sharpe,
-        'sortino': sortino,
-        'max_drawdown': max_dd,
-        'calmar': calmar,
-        'win_rate': win_rate,
-        'bench_ann': bench_ann,
-        'excess_ann': ann_return - bench_ann,
+        "name": name,
+        "n_weeks": n,
+        "total_return": total_return,
+        "ann_return": ann_return,
+        "ann_vol": ann_vol,
+        "sharpe": sharpe,
+        "sortino": sortino,
+        "max_drawdown": max_dd,
+        "calmar": calmar,
+        "win_rate": win_rate,
+        "bench_ann": bench_ann,
+        "excess_ann": ann_return - bench_ann,
     }
 
 
@@ -206,7 +202,7 @@ def main():
     args = parser.parse_args()
 
     panel = load_data(args.data)
-    bench_returns = panel.groupby('date')['pchg'].mean()
+    bench_returns = panel.groupby("date")["pchg"].mean()
 
     # 测试的持仓数量和止盈阈值
     sizes = [5, 10]
@@ -221,12 +217,12 @@ def main():
 
         # 基准：纯周调仓
         weekly_ret = simulate_weekly_rebalance(panel, n)
-        m_base = calculate_metrics(weekly_ret, bench_returns, f"周调仓(基准)")
-        m_base['n_target'] = n
-        m_base['threshold'] = -1
-        m_base['avg_weekly_turnover'] = n
-        m_base['avg_turnover_pct'] = 100.0
-        m_base['take_profit_count'] = 0
+        m_base = calculate_metrics(weekly_ret, bench_returns, "周调仓(基准)")
+        m_base["n_target"] = n
+        m_base["threshold"] = -1
+        m_base["avg_weekly_turnover"] = n
+        m_base["avg_turnover_pct"] = 100.0
+        m_base["take_profit_count"] = 0
         all_results.append(m_base)
 
         print(f"\n持仓{n}支 — 不同止盈阈值对比")
@@ -234,7 +230,7 @@ def main():
               f"{'超额收益':>9} | {'胜率':>7} | {'周换手率':>8} | {'止盈次数':>8} | {'vs基准':>9}")
         print("-" * 120)
 
-        base_ann = m_base['ann_return']
+        base_ann = m_base["ann_return"]
         print(f"{'周调仓(基准)':<15} | {m_base['ann_return']*100:>8.2f}% | "
               f"{m_base['sortino']:>8.2f} | {m_base['max_drawdown']*100:>8.2f}% | "
               f"{m_base['excess_ann']*100:>8.2f}% | {m_base['win_rate']*100:>6.2f}% | "
@@ -244,14 +240,14 @@ def main():
             label = f"止盈{thr*100:.0f}%"
             ret_series, avg_to, tp_count = simulate_take_profit(panel, n, thr)
             m = calculate_metrics(ret_series, bench_returns, label)
-            m['n_target'] = n
-            m['threshold'] = thr
-            m['avg_weekly_turnover'] = avg_to
-            m['avg_turnover_pct'] = avg_to / n * 100
-            m['take_profit_count'] = tp_count
+            m["n_target"] = n
+            m["threshold"] = thr
+            m["avg_weekly_turnover"] = avg_to
+            m["avg_turnover_pct"] = avg_to / n * 100
+            m["take_profit_count"] = tp_count
             all_results.append(m)
 
-            diff = m['ann_return'] - base_ann
+            diff = m["ann_return"] - base_ann
             sign = "+" if diff >= 0 else ""
             print(f"{label:<15} | {m['ann_return']*100:>8.2f}% | "
                   f"{m['sortino']:>8.2f} | {m['max_drawdown']*100:>8.2f}% | "
@@ -262,7 +258,7 @@ def main():
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     df_out = pd.DataFrame(all_results)
-    df_out.to_csv(out_path, index=False, encoding='utf-8-sig')
+    df_out.to_csv(out_path, index=False, encoding="utf-8-sig")
     logger.info(f"\n结果已保存: {out_path}")
 
 

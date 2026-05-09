@@ -7,21 +7,31 @@ from __future__ import annotations
 
 import glob
 import logging
+import re
 import time
 from pathlib import Path
-from typing import List, Optional
 
 import numpy as np
 import pandas as pd
 
-from ..core.config import CACHE_DIR
+from ..core.cache.store import _escape_sql_str
+from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
 
 logger = logging.getLogger(__name__)
 
+_BACKFILL_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _require_iso_date(s: str, name: str = "date") -> str:
+    """Require calendar date string YYYY-MM-DD for safe SQL embedding."""
+    if not isinstance(s, str) or not _BACKFILL_ISO_DATE.match(s):
+        raise ValueError(f"{name} must be YYYY-MM-DD, got {s!r}")
+    return s
+
 
 def _precompute_batch_columns(
-    dates: List[str],
-    symbols: Optional[List[str]] = None,
+    dates: list[str],
+    symbols: list[str] | None = None,
 ) -> tuple:
     """预计算所有 batch 列组，返回 (daily, C) 其中 daily 为 OHLCV 数据，C 为列字典"""
     t_total = time.time()
@@ -397,7 +407,7 @@ def backfill_date(
     }
 
 
-def run_backfill(dates: List[str], factor_cache_dir: Optional[Path] = None):
+def run_backfill(dates: list[str], factor_cache_dir: Path | None = None):
     """运行批处理回填"""
     if factor_cache_dir is None:
         factor_cache_dir = CACHE_DIR / "factors"
@@ -416,8 +426,8 @@ def run_backfill(dates: List[str], factor_cache_dir: Optional[Path] = None):
 
 
 def run_sequential_backfill(
-    dates: Optional[List[str]] = None,
-    symbols: Optional[List[str]] = None,
+    dates: list[str] | None = None,
+    symbols: list[str] | None = None,
     end_date: str = "2026-05-04",
     preload_session: bool = True,
 ) -> dict:
@@ -444,16 +454,18 @@ def run_sequential_backfill(
     import duckdb
     import pyarrow.parquet as pq
 
+    _require_iso_date(end_date, "end_date")
+
+    from ..core.cache import FactorStore as _FactorStore
     from ..core.config import CACHE_DIR as _BACKFILL_CACHE_DIR
-    from ..data.session_cache import SessionDataSource as _SessionDataSource
     from ..data.abstract_data_source import DataSourceContext as _DataSourceContext
+    from ..data.session_cache import SessionDataSource as _SessionDataSource
+    from ..factors.base import FactorRegistry as _FactorRegistry
     from .computer import FactorComputer as _FactorComputer
     from .config import POSTPROCESS as _POSTPROCESS
     from .data import init_data_source as _init_data_source
     from .raw_formatter import format_raw_data as _format_raw_data
     from .runner import get_commercial_symbols as _get_commercial_symbols
-    from ..core.cache import FactorStore as _FactorStore
-    from ..factors.base import FactorRegistry as _FactorRegistry
 
     if symbols is None:
         symbols = _get_commercial_symbols()
@@ -461,12 +473,16 @@ def run_sequential_backfill(
 
     if dates is None:
         con = duckdb.connect()
-        dates_raw = con.execute(
-            "SELECT DISTINCT date::VARCHAR FROM '{}/*.parquet' WHERE date >= '2022-06-23' ORDER BY date".format(
-                str(_BACKFILL_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**")
-            )
-        ).fetchall()
-        con.close()
+        try:
+            path_glob = str(_BACKFILL_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**")
+            dates_raw = con.execute(
+                "SELECT DISTINCT date::VARCHAR FROM '{}' WHERE date >= '{}' ORDER BY date".format(
+                    _escape_sql_str(path_glob + "/*.parquet"),
+                    _escape_sql_str("2022-06-23"),
+                )
+            ).fetchall()
+        finally:
+            con.close()
         all_dates = [r[0] for r in dates_raw]
 
         todo = []
@@ -483,7 +499,7 @@ def run_sequential_backfill(
             todo.append(d)
         todo.reverse()
     else:
-        todo = sorted(dates)
+        todo = sorted(_require_iso_date(d, "dates") for d in dates)
 
     if preload_session and todo:
         base_ds = _init_data_source(str(_BACKFILL_CACHE_DIR / "market_data"))
@@ -554,31 +570,39 @@ def run_batch_backfill(
     dict with keys: dates, batches, total_time
     """
     import gc
+
     import duckdb
     import pyarrow.parquet as pq
 
+    from ..core.cache import FactorStore as _FactorStore
     from ..core.config import CACHE_DIR as _BATCH_CACHE_DIR
-    from ..data.session_cache import SessionDataSource as _SessionDataSource
     from ..data.abstract_data_source import DataSourceContext as _DataSourceContext
-    from .computer import FactorComputer as _FactorComputer, _BATCH_COMPUTABLE_FACTORS
+    from ..data.session_cache import SessionDataSource as _SessionDataSource
+    from ..factors.base import FactorRegistry as _FactorRegistry
+    from .computer import FactorComputer as _FactorComputer
     from .config import POSTPROCESS as _POSTPROCESS
     from .data import init_data_source as _init_data_source
     from .raw_formatter import format_raw_data as _format_raw_data
     from .runner import get_commercial_symbols as _get_commercial_symbols
-    from ..core.cache import FactorStore as _FactorStore
-    from ..factors.base import FactorRegistry as _FactorRegistry
 
     symbols = _get_commercial_symbols()
     sym_batches = [symbols[i:i + batch_size] for i in range(0, len(symbols), batch_size)]
 
+    start_date = _require_iso_date(start_date, "start_date")
+    end_date = _require_iso_date(end_date, "end_date")
+
     con = duckdb.connect()
-    dates = [r[0] for r in con.execute(
-        "SELECT DISTINCT date::VARCHAR FROM '{}/*.parquet' WHERE date >= '{}' AND date <= '{}' ORDER BY date".format(
-            str(_BATCH_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**"),
-            start_date, end_date,
-        )
-    ).fetchall()]
-    con.close()
+    try:
+        path_glob = str(_BATCH_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**")
+        dates = [r[0] for r in con.execute(
+            "SELECT DISTINCT date::VARCHAR FROM '{}' WHERE date >= '{}' AND date <= '{}' ORDER BY date".format(
+                _escape_sql_str(path_glob + "/*.parquet"),
+                _escape_sql_str(start_date),
+                _escape_sql_str(end_date),
+            )
+        ).fetchall()]
+    finally:
+        con.close()
 
     todo = []
     for d in dates:

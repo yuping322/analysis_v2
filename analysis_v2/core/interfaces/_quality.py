@@ -11,9 +11,6 @@ Functions:
 """
 from __future__ import annotations
 
-
-from typing import List
-
 import pandas as pd
 
 from ._shared import EmptyDataError, RequiredColumnsError, ReturnTypeError
@@ -47,7 +44,7 @@ def check_columns(df: pd.DataFrame, required_columns: set) -> None:
         raise RequiredColumnsError(f"缺少必需列: {sorted(missing)}")
 
 
-def check_numeric_columns(df: pd.DataFrame, columns: List[str]) -> None:
+def check_numeric_columns(df: pd.DataFrame, columns: list[str]) -> None:
     """检查指定列是否为数值类型
 
     Args:
@@ -82,7 +79,7 @@ def check_datetime_index(df: pd.DataFrame) -> None:
         raise ReturnTypeError(f"索引应为 DatetimeIndex，实际为 {type(df.index).__name__}")
 
 
-def check_not_all_nan(df: pd.DataFrame, columns: List[str]) -> None:
+def check_not_all_nan(df: pd.DataFrame, columns: list[str]) -> None:
     """检查指定列是否不全是 NaN
 
     Args:

@@ -12,15 +12,12 @@ Unit tests for winsorize_cross_section()
 """
 from __future__ import annotations
 
-
 import numpy as np
 import pandas as pd
 import pytest
-
 from v2.preprocessing.factor_preprocessor import (
     winsorize_cross_section,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers

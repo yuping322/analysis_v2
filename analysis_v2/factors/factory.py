@@ -27,16 +27,17 @@
 from __future__ import annotations
 
 import inspect
-from typing import Optional, List, Dict, Any, Callable, Union
+from collections.abc import Callable
+from typing import Any
 
 import pandas as pd
 
-from .base import FactorBase, FactorRegistry
 from ..core.config import DEFAULT_COUNT
+from .base import FactorBase, FactorRegistry
 
 # ── 列提取映射 ──────────────────────────────────────────────────
 
-_COLS: Dict[str, Callable[[pd.DataFrame], pd.Series]] = {
+_COLS: dict[str, Callable[[pd.DataFrame], pd.Series]] = {
     "close":  lambda df: df["close"],
     "open":   lambda df: df["open"],
     "high":   lambda df: df["high"],
@@ -55,9 +56,9 @@ class IndicatorFactor(FactorBase):
         self,
         name: str,
         func: Callable,
-        inputs: Optional[List[str]] = None,
-        params: Optional[Dict[str, Any]] = None,
-        output_names: Optional[List[str]] = None,
+        inputs: list[str] | None = None,
+        params: dict[str, Any] | None = None,
+        output_names: list[str] | None = None,
         category: str = "technical",
         description: str = "",
         detail: str = "",
@@ -74,17 +75,17 @@ class IndicatorFactor(FactorBase):
         self._default_count = default_count
 
     @property
-    def params(self) -> Dict[str, Any]:
+    def params(self) -> dict[str, Any]:
         """返回因子可调参数"""
         return self._params
 
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        end_date: str | None = None,
+        count: int | None = None,
         **kwargs,
-    ) -> Union[pd.Series, pd.DataFrame]:
+    ) -> pd.Series | pd.DataFrame:
         # 获取数据：多取50天用于预热，避免技术指标产生NaN
         # 如果指定了count，至少取 count + 50（用于预热）
         # 如果未指定count，使用 default_count（如果为None则用DEFAULT_COUNT）
@@ -101,7 +102,7 @@ class IndicatorFactor(FactorBase):
 
         # 检测 talib 包装器: 其签名为 wrapper(data, **kwargs)，需要传入完整 DataFrame
         # 注意: wraps 会复制原始函数签名，所以检查函数名是否以 talib_ 开头
-        if self._func.__name__.startswith('talib_'):
+        if self._func.__name__.startswith("talib_"):
             result = self._func(df, **params)
         else:
             args = [_COLS[c](df) for c in self._inputs]
@@ -139,10 +140,10 @@ class IndicatorFactor(FactorBase):
 def register_factor(
     name: str,
     func: Callable,
-    inputs: Optional[List[str]] = None,
-    params: Optional[Dict[str, Any]] = None,
-    output_names: Optional[List[str]] = None,
-    aliases: Optional[List[str]] = None,
+    inputs: list[str] | None = None,
+    params: dict[str, Any] | None = None,
+    output_names: list[str] | None = None,
+    aliases: list[str] | None = None,
     category: str = "technical",
     description: str = "",
     default_count: int = DEFAULT_COUNT,
@@ -166,11 +167,11 @@ def register_factor(
 # ── 工厂函数 ────────────────────────────────────────────────────
 
 def create_factor(
-    name: Optional[str] = None,
-    func: Optional[Callable] = None,
-    inputs: Optional[List[str]] = None,
-    params: Optional[Dict[str, Any]] = None,
-    output_names: Optional[List[str]] = None,
+    name: str | None = None,
+    func: Callable | None = None,
+    inputs: list[str] | None = None,
+    params: dict[str, Any] | None = None,
+    output_names: list[str] | None = None,
     category: str = "technical",
     description: str = "",
     default_count: int = DEFAULT_COUNT,
@@ -231,9 +232,9 @@ def create_factor(
 
 def _create_talib_factor(
     name: str,
-    inputs: Optional[List[str]],
-    params: Optional[Dict[str, Any]],
-    output_names: Optional[List[str]],
+    inputs: list[str] | None,
+    params: dict[str, Any] | None,
+    output_names: list[str] | None,
     category: str,
     description: str,
     default_count: int,
@@ -273,11 +274,11 @@ def _create_talib_factor(
 
 
 def _create_custom_factor(
-    name: Optional[str],
+    name: str | None,
     func: Callable,
-    inputs: Optional[List[str]],
-    params: Optional[Dict[str, Any]],
-    output_names: Optional[List[str]],
+    inputs: list[str] | None,
+    params: dict[str, Any] | None,
+    output_names: list[str] | None,
     category: str,
     description: str,
     default_count: int,
@@ -327,7 +328,7 @@ _OHLC = {"AVGPRICE"}
 _OC = {"IMI"}
 _CV = {"OBV"}
 
-def _infer_talib_inputs(func_name: str) -> List[str]:
+def _infer_talib_inputs(func_name: str) -> list[str]:
     """根据 talib 函数名推断需要的 OHLCV 列。"""
     upper = func_name.upper()
     if upper in _HL_ONLY:
@@ -349,9 +350,9 @@ def _infer_talib_inputs(func_name: str) -> List[str]:
 
 def register_all_talib(
     category: str = "talib",
-    skip: Optional[List[str]] = None,
+    skip: list[str] | None = None,
     default_count: int = DEFAULT_COUNT,
-) -> List[str]:
+) -> list[str]:
     """
     批量注册 talib 全部函数为因子。
 

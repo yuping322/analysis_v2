@@ -1,13 +1,10 @@
 """Tests for BarBuilder — tick → OHLCV bar synthesis."""
 from __future__ import annotations
 
+from datetime import datetime
 
-import pytest
-from datetime import datetime, time
-
+from analysis_v2.core.types import TickEvent
 from analysis_v2.timing_engine.bar_builder import BarBuilder, _round_to_bar
-from analysis_v2.timing_engine._tick_utils import bar_to_dataframe
-from analysis_v2.core.types import TickEvent, BarEvent
 
 
 def _tick(symbol="000001", price=10.0, volume=1000, amount=10000.0,

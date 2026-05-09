@@ -1,16 +1,14 @@
 """注册商业源因子别名 — 将商业名映射到已有的我方因子名
 
-这些别名使得 FactorRegistry 能通过商业名查找我方因子，
+这些别名使得 FactorRegistry 能通过商业名查找我方因子,
 无需修改每个因子的定义文件。
-
-用法: 在 pipeline 启动时 import 本文件即可触发注册。
 """
 import logging
 
 logger = logging.getLogger(__name__)
 
-# 商业名 → 我方因子名映射
-# 用于 FactorRegistry 别名（individual 路径）
+# 商业名 -> 我方因子名映射
+# 用于 FactorRegistry 别名 (individual 路径)
 # 注意: batch 路径的别名在 computer.py 的 _ALIAS_MAP 中定义
 COMMERCIAL_ALIASES = {
     # ── Barra / Style 因子 ──
@@ -103,7 +101,6 @@ COMMERCIAL_ALIASES = {
     "MLEV": "MLEV",
     "liquidity": "liquidity_barra",
     "growth": "growth",
-    "book_leverage": "leverage",
     "leverage": "debt_to_asset_ratio",
     "momentum": "momentum",
     "size": "size",
@@ -130,8 +127,6 @@ COMMERCIAL_ALIASES = {
     "financial_expense_ttm": "financial_expense_ttm",
     "financial_expense_rate": "financial_expense_rate",
     "total_profit_growth_rate": "total_profit_growth_rate",
-    "net_profit_growth_rate": "earnings_growth",
-    "total_asset_growth_rate": "total_asset_growth_rate",
     "np_parent_company_owners_ttm": "np_parent_company_owners_ttm",
     "net_debt": "net_debt",
     "net_working_capital": "net_working_capital",
@@ -168,7 +163,6 @@ COMMERCIAL_ALIASES = {
     "account_receivable_turnover_days": "account_receivable_turnover_days",
     "total_operating_revenue_per_share": "total_operating_revenue_per_share",
     "total_operating_revenue_per_share_ttm": "total_operating_revenue_per_share_ttm",
-    "operating_cost_to_operating_revenue_ratio": "operating_cost_to_operating_revenue_ratio",
 }
 
 

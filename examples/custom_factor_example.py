@@ -9,7 +9,6 @@ Usage:
 
 import logging
 import sys
-from pathlib import Path
 
 import pandas as pd
 
@@ -114,7 +113,7 @@ def query_single_factor(factor_name: str, symbol: str, count: int = 30):
     factor = FactorRegistry.get(factor_name)
     if factor is None:
         logger.error("Factor '%s' not found", factor_name)
-        return
+        return None
 
     logger.info(
         "Computing factor: %s | symbol: %s | count: %d",
@@ -147,7 +146,7 @@ def query_multiple_factors(symbols: list, factors: list, count: int = 30):
     )
 
     print(f"\n{'='*60}")
-    print(f"Batch Query Result")
+    print("Batch Query Result")
     print(f"{'='*60}")
 
     df_wide = result.to_wide()

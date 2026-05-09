@@ -5,7 +5,11 @@ compare with commercial values, quantify bias, and recommend a fix path.
 
 Usage: python3 analysis_factors/scripts/fix_bias_roc_alignment.py
 """
-import sys, os, glob, warnings
+import glob
+import os
+import sys
+import warnings
+
 warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
 
@@ -147,8 +151,7 @@ def main():
                 "n": len(vals), "our_mean": our_mu, "comm_mean": comm_mu,
                 "diff_mean": vals.mean(), "diff_std": vals.std(), "rel_mean": rels.mean(),
             }
-            print("  {:<12s} {:>5d} {:>10.4f} {:>10.4f} {:>10.4f} {:>10.4f} {:>9.2f}%".format(
-                col, len(vals), our_mu, comm_mu, vals.mean(), vals.std(), rels.mean()))
+            print(f"  {col:<12s} {len(vals):>5d} {our_mu:>10.4f} {comm_mu:>10.4f} {vals.mean():>10.4f} {vals.std():>10.4f} {rels.mean():>9.2f}%")
 
     for w in ROC_WINDOWS:
         col = f"roc_{w}"
@@ -161,8 +164,7 @@ def main():
                 "n": len(vals), "our_mean": our_mu, "comm_mean": comm_mu,
                 "diff_mean": vals.mean(), "diff_std": vals.std(), "rel_mean": rels.mean(),
             }
-            print("  {:<12s} {:>5d} {:>10.4f} {:>10.4f} {:>10.4f} {:>10.4f} {:>9.2f}%".format(
-                col, len(vals), our_mu, comm_mu, vals.mean(), vals.std(), rels.mean()))
+            print(f"  {col:<12s} {len(vals):>5d} {our_mu:>10.4f} {comm_mu:>10.4f} {vals.mean():>10.4f} {vals.std():>10.4f} {rels.mean():>9.2f}%")
 
     # ── Systematic bias check ──
     print("\n" + "─" * 90)
@@ -183,9 +185,9 @@ def main():
     print("─" * 90)
 
     cr = df["close_ratio"].dropna()
-    print("  Close ratio (comm/our, qfq): mean={:.6f} std={:.6f}".format(cr.mean(), cr.std()))
+    print(f"  Close ratio (comm/our, qfq): mean={cr.mean():.6f} std={cr.std():.6f}")
     exact = (abs(cr - 1) < 1e-6).sum()
-    print("  Exact matches (ratio=1): {}/{}".format(exact, len(cr)))
+    print(f"  Exact matches (ratio=1): {exact}/{len(cr)}")
 
     # ── Conclusion ──
     print("\n" + "=" * 90)
@@ -194,11 +196,11 @@ def main():
 
     avg_rel = np.mean([s["rel_mean"] for s in factor_stats.values()]) if factor_stats else 0
 
-    print("""
+    print(f"""
   1. ROOT CAUSE: Different 复权 (price adjustment) methods between our system
      and the commercial data vendor.
 
-  2. MAGNITUDE: ~{:.1f}% average relative difference across all BIAS/ROC
+  2. MAGNITUDE: ~{avg_rel:.1f}% average relative difference across all BIAS/ROC
      factors. This is a DATA SOURCE difference, not a formula bug.
 
   3. FEASIBILITY OF FIX:
@@ -211,7 +213,7 @@ def main():
 
      Option B — Try to match commercial (requires investigation):
        - Our data has raw (adjust='None') and qfq prices
-       - Only {} stocks have raw prices
+       - Only {len(overlap)} stocks have raw prices
        - A calibration offset per stock might reduce bias but is fragile
        - Not recommended: would need per-stock, per-date correction factors
 
@@ -222,7 +224,7 @@ def main():
 
   4. RECOMMENDATION: Accept as data source difference. Document clearly when
      reporting factor values.
-""".format(avg_rel, len(overlap)))
+""")
 
     # ── Detailed comparison table ──
     print("\n" + "─" * 90)

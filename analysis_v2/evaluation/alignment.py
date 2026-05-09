@@ -10,12 +10,13 @@ Handles frequency alignment for multi-source temporal data:
 
 from __future__ import annotations
 
-from datetime import datetime, date, timedelta
-from typing import Dict, List, Optional, Any, Tuple
-import pandas as pd
 import logging
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any
+
 import exchange_calendars as xcals
+import pandas as pd
 import pytz
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,7 @@ class FrequencyConfig:
     base_frequency: str  # 'D', 'H', 'T' (minutes), etc.
     calendar: str  # Exchange calendar name
     timezone: str
-    forward_fill_limit: Optional[int] = None  # Max periods to forward fill
+    forward_fill_limit: int | None = None  # Max periods to forward fill
     adaptive_fill: bool = True
     cross_market_alignment: bool = False
     comment: str = ""
@@ -38,7 +39,7 @@ class FrequencyConfig:
 class AlignmentResult:
     """Result of frequency alignment operation"""
     aligned_df: pd.DataFrame
-    fill_statistics: Dict[str, Any]
+    fill_statistics: dict[str, Any]
     gaps_filled: int
     total_gaps: int
     success: bool
@@ -55,7 +56,7 @@ class FrequencyAligner:
     - Missing data gap detection and filling
     """
 
-    def __init__(self, configs: Dict[str, FrequencyConfig]):
+    def __init__(self, configs: dict[str, FrequencyConfig]):
         """
         Initialize Frequency Aligner
 
@@ -74,27 +75,27 @@ class FrequencyAligner:
                 except Exception as e:
                     logger.warning(f"Failed to load calendar {config.calendar}: {e}")
                     # Fallback to NYSE calendar
-                    self.calendars[config.calendar] = xcals.get_calendar('XNYS')
+                    self.calendars[config.calendar] = xcals.get_calendar("XNYS")
 
     @classmethod
-    def from_yaml_config(cls, config_path: str) -> 'FrequencyAligner':
+    def from_yaml_config(cls, config_path: str) -> FrequencyAligner:
         """Create aligner from YAML configuration"""
         import yaml
 
-        with open(config_path, 'r', encoding='utf-8') as f:
+        with open(config_path, encoding="utf-8") as f:
             config_data = yaml.safe_load(f)
 
         configs = {}
-        for source, settings in config_data.get('frequency_configs', {}).items():
+        for source, settings in config_data.get("frequency_configs", {}).items():
             configs[source] = FrequencyConfig(
                 source=source,
-                base_frequency=settings['base_frequency'],
-                calendar=settings['calendar'],
-                timezone=settings['timezone'],
-                forward_fill_limit=settings.get('forward_fill_limit'),
-                adaptive_fill=settings.get('adaptive_fill', True),
-                cross_market_alignment=settings.get('cross_market_alignment', False),
-                comment=settings.get('comment', '')
+                base_frequency=settings["base_frequency"],
+                calendar=settings["calendar"],
+                timezone=settings["timezone"],
+                forward_fill_limit=settings.get("forward_fill_limit"),
+                adaptive_fill=settings.get("adaptive_fill", True),
+                cross_market_alignment=settings.get("cross_market_alignment", False),
+                comment=settings.get("comment", "")
             )
 
         return cls(configs)
@@ -121,7 +122,7 @@ class FrequencyAligner:
         config = self.configs.get(source)
         if not config:
             logger.warning(f"No config for {source}, using defaults")
-            config = FrequencyConfig(source=source, base_frequency='D', calendar='XNYS', timezone='UTC')
+            config = FrequencyConfig(source=source, base_frequency="D", calendar="XNYS", timezone="UTC")
 
         calendar = self.calendars[config.calendar]
 
@@ -139,7 +140,7 @@ class FrequencyAligner:
         df = df.copy()
         if not isinstance(df.index, pd.DatetimeIndex):
             date_col = None
-            for col in ['date', 'as_of_date', 'timestamp']:
+            for col in ["date", "as_of_date", "timestamp"]:
                 if col in df.columns:
                     date_col = col
                     break
@@ -149,7 +150,7 @@ class FrequencyAligner:
 
         # Localize to UTC if naive
         if df.index.tz is None:
-            df.index = df.index.tz_localize('UTC')
+            df.index = df.index.tz_localize("UTC")
 
         # Convert to trading day starts (market open)
         trading_day_starts = trading_days.normalize()  # Set to midnight in target timezone
@@ -163,8 +164,8 @@ class FrequencyAligner:
         self,
         df: pd.DataFrame,
         source: str,
-        max_gap_days: Optional[int] = None
-    ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+        max_gap_days: int | None = None
+    ) -> tuple[pd.DataFrame, dict[str, Any]]:
         """
         Apply adaptive forward fill based on data characteristics
 
@@ -181,41 +182,41 @@ class FrequencyAligner:
 
         df_filled = df.copy()
         fill_stats = {
-            'total_na_before': df.isna().sum().sum(),
-            'gaps_filled': 0,
-            'max_gap_filled': 0,
-            'fill_method': 'adaptive_ffill'
+            "total_na_before": df.isna().sum().sum(),
+            "gaps_filled": 0,
+            "max_gap_filled": 0,
+            "fill_method": "adaptive_ffill"
         }
 
         # Detect gaps
         if isinstance(df.index, pd.DatetimeIndex):
             gaps = df.index.to_series().diff().dt.days > 1
             gap_sizes = df.index.to_series().diff().dt.days[gaps]
-            fill_stats['total_gaps'] = gaps.sum()
-            fill_stats['avg_gap_size'] = gap_sizes.mean() if not gap_sizes.empty else 0
+            fill_stats["total_gaps"] = gaps.sum()
+            fill_stats["avg_gap_size"] = gap_sizes.mean() if not gap_sizes.empty else 0
 
         # Adaptive fill strategy
         if config and config.adaptive_fill:
             # For financial data, be more conservative on weekends/holidays
             for col in df.columns:
-                if df[col].dtype in ['float64', 'int64']:
+                if df[col].dtype in ["float64", "int64"]:
                     # Forward fill within limits
                     df_filled[col] = df[col].ffill(limit=fill_limit)
 
                     # Track fills
                     fills_made = df[col].isna() & df_filled[col].notna()
-                    fill_stats['gaps_filled'] += fills_made.sum()
+                    fill_stats["gaps_filled"] += fills_made.sum()
         else:
             # Simple forward fill
             df_filled = df.ffill(limit=fill_limit)
 
-        fill_stats['total_na_after'] = df_filled.isna().sum().sum()
+        fill_stats["total_na_after"] = df_filled.isna().sum().sum()
 
         return df_filled, fill_stats
 
     def unify_cross_sectional_dates(
         self,
-        dataframes: Dict[str, pd.DataFrame],
+        dataframes: dict[str, pd.DataFrame],
         target_date: date,
         tolerance_hours: int = 24
     ) -> pd.DataFrame:
@@ -248,16 +249,15 @@ class FrequencyAligner:
         # Combine into single row
         if unified_data:
             combined = pd.DataFrame(unified_data).T
-            combined.index.name = 'source'
+            combined.index.name = "source"
             return combined
-        else:
-            return pd.DataFrame()
+        return pd.DataFrame()
 
     def handle_cross_market_timezones(
         self,
         df: pd.DataFrame,
         source: str,
-        target_timezone: str = 'UTC'
+        target_timezone: str = "UTC"
     ) -> pd.DataFrame:
         """
         Handle timezone conversion for cross-market data
@@ -294,11 +294,11 @@ class FrequencyAligner:
 
     def align_multiple_sources(
         self,
-        dataframes: Dict[str, pd.DataFrame],
+        dataframes: dict[str, pd.DataFrame],
         start_date: date,
         end_date: date,
-        target_frequency: str = 'D'
-    ) -> Tuple[pd.DataFrame, Dict[str, AlignmentResult]]:
+        target_frequency: str = "D"
+    ) -> tuple[pd.DataFrame, dict[str, AlignmentResult]]:
         """
         Align multiple data sources to common frequency and calendar
 
@@ -332,8 +332,8 @@ class FrequencyAligner:
                 results[source] = AlignmentResult(
                     aligned_df=filled_df,
                     fill_statistics=fill_stats,
-                    gaps_filled=fill_stats['gaps_filled'],
-                    total_gaps=fill_stats.get('total_gaps', 0),
+                    gaps_filled=fill_stats["gaps_filled"],
+                    total_gaps=fill_stats.get("total_gaps", 0),
                     success=True
                 )
 
@@ -366,7 +366,7 @@ class FrequencyAligner:
                     reindexed.columns = [f"{source}_{col[1]}" for col in reindexed.columns]
                 else:
                     reindexed.columns = [f"{source}_{col}" for col in reindexed.columns]
-                panel_data.update(reindexed.to_dict('series'))
+                panel_data.update(reindexed.to_dict("series"))
 
             panel_df = pd.DataFrame(panel_data)
             panel_df.index = all_dates

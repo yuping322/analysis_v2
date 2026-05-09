@@ -3,9 +3,8 @@
 """
 from __future__ import annotations
 
-
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 @dataclass
@@ -17,7 +16,7 @@ class Rule:
     """
     op: str
     column: str = ""
-    params: Dict[str, Any] = field(default_factory=dict)
+    params: dict[str, Any] = field(default_factory=dict)
     name: str = ""
 
     def describe(self) -> str:
@@ -42,14 +41,14 @@ class Strategy:
       stage1_sort     — 第一阶段排序键（默认按 prediction，若无则按第一个 soft_filter）。
     """
     name: str
-    hard_filters: List[Rule] = field(default_factory=list)
-    soft_filters: List[Rule] = field(default_factory=list)
-    sort_by: Optional[Rule] = None
+    hard_filters: list[Rule] = field(default_factory=list)
+    soft_filters: list[Rule] = field(default_factory=list)
+    sort_by: Rule | None = None
     n_stocks: int = 30
     rebalance_weeks: int = 1
-    stage1_top_pct: Optional[float] = None
-    stage1_sort: Optional[Rule] = None
-    meta: Dict[str, Any] = field(default_factory=dict)
+    stage1_top_pct: float | None = None
+    stage1_sort: Rule | None = None
+    meta: dict[str, Any] = field(default_factory=dict)
 
     def n_filters(self) -> int:
         return len(self.hard_filters) + len(self.soft_filters)
@@ -72,7 +71,7 @@ class Strategy:
 class FilterChoice:
     """搜索空间里一个"过滤槽"，可以从若干备选规则里选一个（或空)。"""
     name: str
-    variants: List[Optional[Rule]]  # 允许含 None 表示"跳过"
+    variants: list[Rule | None]  # 允许含 None 表示"跳过"
 
 
 @dataclass
@@ -87,11 +86,11 @@ class SearchSpace:
       max_combinations — 最多展开多少条策略（超过则随机采样）。
       rebalance_weeks  — 调仓周期（固定，不参与搜索）。
     """
-    base_filters: List[Rule] = field(default_factory=list)
-    filter_choices: List[FilterChoice] = field(default_factory=list)
-    sort_keys: List[Rule] = field(default_factory=list)
-    n_stocks_options: List[int] = field(default_factory=lambda: [30])
-    stage1_top_pcts: List[Optional[float]] = field(default_factory=lambda: [None])
+    base_filters: list[Rule] = field(default_factory=list)
+    filter_choices: list[FilterChoice] = field(default_factory=list)
+    sort_keys: list[Rule] = field(default_factory=list)
+    n_stocks_options: list[int] = field(default_factory=lambda: [30])
+    stage1_top_pcts: list[float | None] = field(default_factory=lambda: [None])
     max_combinations: int = 500
     rebalance_weeks: int = 1
     random_seed: int = 42

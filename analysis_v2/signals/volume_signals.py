@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-from typing import Optional, Tuple
-
 import numpy as np
 import pandas as pd
 
-from ..indicators import ema, mfi, obv, cross_up, cross_down
+from ..indicators import cross_down, cross_up, ema, mfi, obv
 from .base import SignalBase
 
 
 def _find_local_extrema(
     series: pd.Series, window: int = 5
-) -> Tuple[pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series]:
     if series.nunique() <= 1:
         return pd.Series(False, index=series.index), pd.Series(
             False, index=series.index
@@ -39,18 +37,18 @@ class OBVDivergenceSignal(SignalBase):
         self.window = window
         self.lookback = lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.lookback + self.window + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'volume']
+        needed = ["close", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         volume = df["volume"]
@@ -134,18 +132,18 @@ class MFIExtremeSignal(SignalBase):
         self.overbought = overbought
         self.oversold = oversold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.window + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'volume', 'high', 'low']
+        needed = ["close", "volume", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         mfi_value = mfi(df["high"], df["low"], df["close"], df["volume"], self.window)
 
@@ -192,18 +190,18 @@ class CMFSignal(SignalBase):
         self.window = window
         self.threshold = threshold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.window + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'volume', 'high', 'low']
+        needed = ["close", "volume", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         high = df["high"]
         low = df["low"]
@@ -278,18 +276,18 @@ class VolumePriceTrendSignal(SignalBase):
         super().__init__(data_source)
         self.ma_window = ma_window
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.ma_window + 30
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'volume']
+        needed = ["close", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         volume = df["volume"]
@@ -387,18 +385,18 @@ class AccumDistSignal(SignalBase):
         super().__init__(data_source)
         self.lookback = lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.lookback + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'volume', 'high', 'low']
+        needed = ["close", "volume", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         high = df["high"]
         low = df["low"]
@@ -481,18 +479,18 @@ class VolumeClimaxSignal(SignalBase):
         self.window = window
         self.vol_mult = vol_mult
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.window + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'volume', 'open']
+        needed = ["close", "volume", "open"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         volume = df["volume"]
         close = df["close"]
@@ -551,18 +549,18 @@ class VolumeRatioSignal(SignalBase):
         self.upper = upper
         self.lower = lower
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.ma_window + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'volume']
+        needed = ["close", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         volume = df["volume"]
         vol_ma = volume.rolling(window=self.ma_window).mean()
@@ -609,18 +607,18 @@ class TurnoverAnomalySignal(SignalBase):
         self.window = window
         self.factor = factor
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.window + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'volume']
+        needed = ["close", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         volume = df["volume"]
         close = df["close"]
@@ -678,12 +676,12 @@ class TurnoverAnomalySignal(SignalBase):
 
 
 __all__ = [
-    "OBVDivergenceSignal",
-    "MFIExtremeSignal",
-    "CMFSignal",
-    "VolumePriceTrendSignal",
     "AccumDistSignal",
-    "VolumeClimaxSignal",
-    "VolumeRatioSignal",
+    "CMFSignal",
+    "MFIExtremeSignal",
+    "OBVDivergenceSignal",
     "TurnoverAnomalySignal",
+    "VolumeClimaxSignal",
+    "VolumePriceTrendSignal",
+    "VolumeRatioSignal",
 ]

@@ -10,32 +10,31 @@ import logging
 import os
 import time
 from collections import defaultdict
-from datetime import datetime, date
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
-    fetch_from_sources,
     available_sources,
     compare_sources,
+    fetch_from_sources,
     get_random_symbols,
-    create_source,
 )
 
 logger = logging.getLogger(__name__)
 
 
-def score_completeness() -> Dict[str, Any]:
+def score_completeness() -> dict[str, Any]:
     """完整性 — 检查本地 Parquet 存储的覆盖率."""
     from analysis_v2.core.config import MARKET_DATA_DIR
     base = Path(MARKET_DATA_DIR)
 
-    results: Dict[str, Any] = {}
-    table_stats: Dict[str, Dict] = {}
+    results: dict[str, Any] = {}
+    table_stats: dict[str, dict] = {}
 
     daily_dir = base / "daily"
     if daily_dir.exists():
@@ -118,7 +117,7 @@ def score_completeness() -> Dict[str, Any]:
 
 def score_accuracy(
     n_samples: int = 10,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """准确性 — 多源交叉比对."""
     _TOKEN_SOURCES = {"tushare": "ANALYSIS_TUSHARE_TOKEN", "lixinger": "ANALYSIS_LIXINGER_TOKEN"}
 
@@ -159,14 +158,14 @@ def score_accuracy(
     }
 
 
-def score_freshness() -> Dict[str, Any]:
+def score_freshness() -> dict[str, Any]:
     """时效性 — 最新数据日期."""
     from analysis_v2.core.config import MARKET_DATA_DIR
     base = Path(MARKET_DATA_DIR)
     daily_dir = base / "daily"
 
     today = datetime.now().date()
-    latest_dates: Dict[str, date] = {}
+    latest_dates: dict[str, date] = {}
 
     if daily_dir.exists():
         for table_dir in sorted(daily_dir.iterdir()):
@@ -218,7 +217,7 @@ def score_freshness() -> Dict[str, Any]:
     }
 
 
-def score_consistency(n_symbols: int = 10) -> Dict[str, Any]:
+def score_consistency(n_symbols: int = 10) -> dict[str, Any]:
     """一致性 — 检查连续交易日是否有异常跳变."""
     from analysis_v2.data import DataSourceContext
 
@@ -255,7 +254,7 @@ def score_consistency(n_symbols: int = 10) -> Dict[str, Any]:
     }
 
 
-def score_availability() -> Dict[str, Any]:
+def score_availability() -> dict[str, Any]:
     """可用性 — 测试各数据源 API 响应成功率."""
     _TOKEN_SOURCES = {
         "tushare": "ANALYSIS_TUSHARE_TOKEN",
@@ -275,7 +274,7 @@ def score_availability() -> Dict[str, Any]:
     test_symbol = "000001.SZ"
     end = datetime.now().strftime("%Y-%m-%d")
 
-    from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 
     def _test(src_name: str) -> tuple:
         t0 = time.monotonic()

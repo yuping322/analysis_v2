@@ -1,8 +1,7 @@
 """Risk decomposition and stress testing — decompose portfolio risk and run scenario analysis."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -49,8 +48,8 @@ def decompose_risk(
     port_vol = np.sqrt(port_var)
 
     if port_vol < 1e-12:
-        contributions = {a: 0.0 for a in assets}
-        contributions_pct = {a: 0.0 for a in assets}
+        contributions = dict.fromkeys(assets, 0.0)
+        contributions_pct = dict.fromkeys(assets, 0.0)
         return RiskDecomposition(total_risk=0.0, risk_contributions=contributions, risk_contribution_pct=contributions_pct)
 
     mrc = Sigma @ w / port_vol

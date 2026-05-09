@@ -3,10 +3,15 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.mining.discovery import (
-    detect_regime, evaluate_ic, dedup_by_correlation, compute_factor_values,
+    compute_factor_values,
+    dedup_by_correlation,
+    detect_regime,
+    evaluate_ic,
 )
 from analysis_v2.mining.robust_miner import (
-    count_nodes, expr_depth, count_factor_refs,
+    count_factor_refs,
+    count_nodes,
+    expr_depth,
 )
 
 

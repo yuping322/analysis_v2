@@ -10,9 +10,7 @@
 """
 from __future__ import annotations
 
-
 import logging
-from typing import Dict, List, Optional
 
 import pandas as pd
 
@@ -20,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 # ── 硬编码股票词典 (名称/别名 → 标准代码) ──────────────────────
 # 覆盖沪深 300 主要成分股 + 常见中证 500 成分股，共 300+ 只
-STOCK_DICT: Dict[str, str] = {
+STOCK_DICT: dict[str, str] = {
     # ── 白酒 / 食品饮料 ──
     "贵州茅台": "600519.XSHG",
     "茅台": "600519.XSHG",
@@ -405,8 +403,6 @@ STOCK_DICT: Dict[str, str] = {
     "浙江龙盛": "600352.XSHG",
     "巨化股份": "600160.XSHG",
     "多氟多": "002407.XSHE",
-    "天赐材料": "002709.XSHE",
-    "恩捷股份": "002812.XSHE",
     "方大炭素": "600516.XSHG",
     "中国巨石": "600176.XSHG",
     "巨石": "600176.XSHG",
@@ -540,7 +536,6 @@ STOCK_DICT: Dict[str, str] = {
     "新易盛": "300502.XSHE",
     "天孚通信": "300394.XSHE",
     "亨通光电": "600487.XSHG",
-    "中兴通讯": "000063.XSHE",
 
     # ── 传媒 ──
     "分众传媒": "002027.XSHE",
@@ -576,7 +571,6 @@ STOCK_DICT: Dict[str, str] = {
     "海大集团": "002311.XSHE",
     "海大": "002311.XSHE",
     "大北农": "002385.XSHE",
-    "通威股份": "600438.XSHG",
     "圣农发展": "002299.XSHE",
     "圣农": "002299.XSHE",
     "隆平高科": "000998.XSHE",
@@ -593,7 +587,6 @@ STOCK_DICT: Dict[str, str] = {
     "兖矿": "600188.XSHG",
     "陕西煤业": "601225.XSHG",
     "陕煤": "601225.XSHG",
-    "华鲁恒升": "600426.XSHG",
     "中国石油": "601857.XSHG",
     "中国石化": "600028.XSHG",
     "中石油": "601857.XSHG",
@@ -613,26 +606,23 @@ STOCK_DICT: Dict[str, str] = {
     "大全能源": "688303.XSHG",
     "中控技术": "688777.XSHG",
     "中控": "688777.XSHG",
-    "斯达半导": "603290.XSHG",
     "光威复材": "300699.XSHE",
     "光威": "300699.XSHE",
     "中简科技": "300489.XSHE",
-    "宁德时代": "300750.XSHE",
     "福耀玻璃": "600660.XSHG",
     "福耀": "600660.XSHG",
     "信义光能": "00968.HK",
     "信义玻璃": "00868.HK",
     "金山软件": "03888.HK",
-    "中芯国际": "688981.XSHG",
     "小米集团": "01810.HK",
 }
 
 # ── 在 dict 定义完成后构建衍生数据结构 ──────────────────────────
 # 按名称长度降序排列（长匹配优先，避免短别名「茅台」覆盖「贵州茅台」）
-_NAMES_SORTED: List[str] = sorted(STOCK_DICT.keys(), key=len, reverse=True)
+_NAMES_SORTED: list[str] = sorted(STOCK_DICT.keys(), key=len, reverse=True)
 
 # 部分不太可能出现在财经新闻中作为股票指代的高频词前缀排除
-_EXCLUDE_PREFIXES: List[str] = [
+_EXCLUDE_PREFIXES: list[str] = [
     "中国银行",  # 银行名很常见，但也是股票
     "工商银行",
     "建设银行",
@@ -646,7 +636,7 @@ _EXCLUDE_PREFIXES: List[str] = [
 # ── 公开函数 ─────────────────────────────────────────────────────
 
 
-def stock_name_to_code(title: str) -> List[str]:
+def stock_name_to_code(title: str) -> list[str]:
     """从标题中提取 A 股股票代码
 
     Args:
@@ -658,7 +648,7 @@ def stock_name_to_code(title: str) -> List[str]:
     if not title or not isinstance(title, str):
         return []
 
-    matched: List[str] = []
+    matched: list[str] = []
     seen_codes: set = set()
 
     for name in _NAMES_SORTED:
@@ -671,7 +661,7 @@ def stock_name_to_code(title: str) -> List[str]:
     return matched
 
 
-def name_to_code_direct(stock_name: str) -> Optional[str]:
+def name_to_code_direct(stock_name: str) -> str | None:
     """直接通过股票名称查词典（精确匹配）
 
     用于 xueqiu-hotstock 这类 title 就是股票名的场景。
@@ -690,7 +680,7 @@ def name_to_code_direct(stock_name: str) -> Optional[str]:
 
 
 def link_news_to_stocks(news_df: pd.DataFrame,
-                        source_id_col: Optional[str] = None) -> pd.DataFrame:
+                        source_id_col: str | None = None) -> pd.DataFrame:
     """给新闻数据标注命中的股票
 
     输入 DataFrame 需包含列: id, title, ...
@@ -712,7 +702,7 @@ def link_news_to_stocks(news_df: pd.DataFrame,
     # 自动检测 source_id 列
     src_col = source_id_col or ("source_id" if "source_id" in df.columns else None)
 
-    symbols_list: List[List[str]] = []
+    symbols_list: list[list[str]] = []
     for idx, row in df.iterrows():
         title = row.get("title", "")
         if not title or pd.isna(title):

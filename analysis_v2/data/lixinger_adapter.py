@@ -3,16 +3,14 @@
 基于理杏仁 OpenAPI 的数据源适配器，
 对接理杏仁 A 股公司、指数、行业、宏观等数据接口。
 
-需要设置环境变量 LIXINGER_TOKEN 或在 analysis_v2/core/config.py 中配置 LIXINGER_TOKEN。
+需要设置环境变量 ANALYSIS_LIXINGER_TOKEN 或在 analysis_v2/core/config.py 中配置 LIXINGER_TOKEN。
 """
 from __future__ import annotations
 
-
-import logging
-import time
 import json
+import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Optional, List, Dict, ClassVar
+from typing import ClassVar
 
 import numpy as np
 import pandas as pd
@@ -20,17 +18,16 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from ..core.config import TRUST_ENV
+from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
     FinancialTable,
-    ReportPeriod,
-    MinuteFreq,
     IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
 )
-from ..core.utils import safe_divide
-from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
-from ..core.config import LIXINGER_TOKEN, TRUST_ENV
 
 logger = logging.getLogger(__name__)
 
@@ -45,10 +42,10 @@ class LixingerClient:
     管理 Token 认证、HTTP Session 与重试机制。
     """
 
-    _instance: ClassVar[Optional["LixingerClient"]] = None
+    _instance: ClassVar[LixingerClient | None] = None
     BASE_URL = "https://open.lixinger.com/api/"
 
-    def __new__(cls) -> "LixingerClient":
+    def __new__(cls) -> LixingerClient:
         if cls._instance is None:
             instance = super().__new__(cls)
             instance._token = None  # 延迟加载，在 query_api 时读取
@@ -103,7 +100,7 @@ class LixingerClient:
         if not token:
             raise RuntimeError("LIXINGER_TOKEN 未配置，请设置环境变量或修改 config.py")
 
-        params["token"] = token
+        params = {**params, "token": token}
         headers = {"Content-Type": "application/json"}
 
         suffix = api_suffix.replace(".", "/").lstrip("/")
@@ -115,6 +112,7 @@ class LixingerClient:
             headers=headers,
             timeout=timeout,
         )
+        response.raise_for_status()
         return response.json()
 
     @property
@@ -124,10 +122,10 @@ class LixingerClient:
     def batch_query(
         self,
         api_suffix: str,
-        params_list: List[dict],
+        params_list: list[dict],
         timeout: int = 30,
         max_workers: int = 5,
-    ) -> List[dict]:
+    ) -> list[dict]:
         """并发批量查询
 
         Args:
@@ -253,7 +251,7 @@ class LixingerDataSource(AbstractDataSource):
     def _normalize_symbol(self, symbol: str) -> str:
         """标准化股票代码：去掉交易所后缀，只保留 6 位数字"""
         if "." in symbol:
-            return symbol.split(".")[0]
+            return symbol.split(".", maxsplit=1)[0]
         return symbol
 
     def _set_datetime_index(self, df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
@@ -266,7 +264,7 @@ class LixingerDataSource(AbstractDataSource):
         df.index = pd.DatetimeIndex(df.index)
         return df.sort_index()
 
-    def _to_numeric_cols(self, df: pd.DataFrame, cols: List[str]) -> pd.DataFrame:
+    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
         for col in cols:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
@@ -285,7 +283,7 @@ class LixingerDataSource(AbstractDataSource):
             logger.warning("Lixinger API %s failed: %s", api_suffix, e)
             return {"code": -1, "data": []}
 
-    def _batch_query_ds(self, api_suffix: str, params_list: List[dict]) -> List[dict]:
+    def _batch_query_ds(self, api_suffix: str, params_list: list[dict]) -> list[dict]:
         """LixingerDataSource 的并发批量查询代理"""
         return self._client.batch_query(api_suffix, params_list, max_workers=self._max_workers)
 
@@ -295,12 +293,12 @@ class LixingerDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         self._require_available()
         if isinstance(symbol, list):
             result = {}
@@ -397,10 +395,10 @@ class LixingerDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         self._require_available()
         if isinstance(symbol, list):
             if start_date is not None:
@@ -506,10 +504,10 @@ class LixingerDataSource(AbstractDataSource):
 
     def _get_valuation_batch_concurrent(
         self,
-        symbols: List[str],
+        symbols: list[str],
         start_date: str,
-        end_date: Optional[str],
-    ) -> Dict[str, pd.DataFrame]:
+        end_date: str | None,
+    ) -> dict[str, pd.DataFrame]:
         """startDate 模式下并发逐条请求"""
         result = {}
 
@@ -531,8 +529,8 @@ class LixingerDataSource(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -602,13 +600,13 @@ class LixingerDataSource(AbstractDataSource):
 
     def get_financial_batch(
         self,
-        symbols: List[str],
+        symbols: list[str],
         table: FinancialTable,
         period: ReportPeriod = "quarterly",
-    ) -> Dict[str, pd.DataFrame]:
+    ) -> dict[str, pd.DataFrame]:
         """理杏仁 fs/non_financial 支持 stockCodes 数组（上限 100），批量请求"""
         self._require_available()
-        result: Dict[str, pd.DataFrame] = {}
+        result: dict[str, pd.DataFrame] = {}
 
         table_metrics = {
             "income": self._INCOME_METRICS,
@@ -679,8 +677,8 @@ class LixingerDataSource(AbstractDataSource):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -794,9 +792,9 @@ class LixingerDataSource(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -848,7 +846,7 @@ class LixingerDataSource(AbstractDataSource):
         self,
         index_symbol: str,
         date: str,
-    ) -> List[str]:
+    ) -> list[str]:
         self._require_available()
         try:
             code = self._normalize_symbol(index_symbol)
@@ -882,8 +880,8 @@ class LixingerDataSource(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("Lixinger does not support industry daily data directly")
         return pd.DataFrame()
@@ -891,13 +889,13 @@ class LixingerDataSource(AbstractDataSource):
     def get_industry_list(
         self,
         level: IndustryLevel = "sw_l1",
-    ) -> List[str]:
+    ) -> list[str]:
         logger.warning("Lixinger does not provide industry list endpoint")
         return []
 
     def get_industry_classification(
         self,
-        symbols: List[str],
+        symbols: list[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         """理杏仁 cn/company/industries 只支持单 stockCode，使用并发并行请求"""
@@ -916,10 +914,7 @@ class LixingerDataSource(AbstractDataSource):
                         if "name" in item:
                             name = item["name"]
                             # 使用 source 过滤申万行业
-                            if level == "sw_l1" and item.get("source") == "sw":
-                                industry = item["name"]
-                                break
-                            elif item.get("source") == "sw_2021":
+                            if (level == "sw_l1" and item.get("source") == "sw") or item.get("source") == "sw_2021":
                                 industry = item["name"]
                                 break
                     return {"symbol": symbol, "industry": industry, "industry_code": None, "name": name}
@@ -941,8 +936,8 @@ class LixingerDataSource(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1011,16 +1006,16 @@ class LixingerDataSource(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("Lixinger does not support money flow data")
         return pd.DataFrame()
 
     def get_north_money(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1068,8 +1063,8 @@ class LixingerDataSource(AbstractDataSource):
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("Lixinger does not support north money holdings for individual stocks")
         return pd.DataFrame()
@@ -1080,9 +1075,9 @@ class LixingerDataSource(AbstractDataSource):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         self._require_available()
         try:
@@ -1111,17 +1106,17 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_trading_calendar failed: %s", e)
             return pd.DatetimeIndex([])
 
-    def get_stock_info(self, symbol: str) -> Dict:
+    def get_stock_info(self, symbol: str) -> dict:
         batch = self.get_stock_info_batch([symbol])
         return batch.get(symbol, {})
 
     def get_stock_info_batch(
         self,
-        symbols: List[str],
-    ) -> Dict[str, Dict]:
+        symbols: list[str],
+    ) -> dict[str, dict]:
         """理杏仁 cn/company 支持 stockCodes 数组（上限 100），批量请求"""
         self._require_available()
-        result: Dict[str, Dict] = {}
+        result: dict[str, dict] = {}
 
         codes = [self._normalize_symbol(s) for s in symbols]
         batch_size = 100
@@ -1166,8 +1161,8 @@ class LixingerDataSource(AbstractDataSource):
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1228,8 +1223,8 @@ class LixingerDataSource(AbstractDataSource):
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("Lixinger does not support analyst forecast data")
         return pd.DataFrame()
@@ -1237,8 +1232,8 @@ class LixingerDataSource(AbstractDataSource):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1291,8 +1286,8 @@ class LixingerDataSource(AbstractDataSource):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1924,9 +1919,9 @@ class LixingerDataSource(AbstractDataSource):
 
     def get_goodwill_data(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -2223,7 +2218,7 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_concept_constituents failed for %s: %s", concept_code, e)
             return pd.DataFrame()
 
-    def get_stock_industry(self, symbol) -> Dict:
+    def get_stock_industry(self, symbol) -> dict:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3200,6 +3195,2664 @@ class LixingerDataSource(AbstractDataSource):
         except Exception as e:
             logger.error("get_shareholder_changes failed for %s: %s", symbol, e)
             return pd.DataFrame()
+
+    # =========================================================================
+    # 7. cn/company 扩展 API
+    # =========================================================================
+
+    def get_company_profile(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            codes = [self._normalize_symbol(s) for s in symbols]
+            resp = self._query("cn/company/profile", {"stockCodes": codes})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            return pd.json_normalize(data)
+        except Exception as e:
+            logger.error("get_company_profile failed: %s", e)
+            return pd.DataFrame()
+
+    def get_operating_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/company/operating-data", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_operating_data failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_measures(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/company/measures", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_measures failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_company_inquiry(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/company/inquiry", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_company_inquiry failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_company_suppliers(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/company/suppliers", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_company_suppliers failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_company_customers(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/company/customers", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_company_customers failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_company_allotment(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/company/allotment", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "exDate": "ex_date", "allotmentRatio": "allotment_ratio", "allotmentPrice": "allotment_price", "allotmentShares": "allotment_shares"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["allotment_ratio", "allotment_price", "allotment_shares"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_company_allotment failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_company_indices(self, symbol: str, date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if date:
+                params["date"] = date
+            resp = self._query("cn/company/indices", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "index_name", "areaCode": "area_code", "stockCode": "index_code", "source": "source"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_company_indices failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_company_mutual_market(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+            resp = self._query("cn/company/mutual-market", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "shareholdings": "hold_shares", "shareholdingsMoney": "hold_amount"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["hold_shares", "hold_amount"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_company_mutual_market failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_operation_revenue_constitution(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/company/operation-revenue-constitution", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_operation_revenue_constitution failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_senior_executive_shares_change(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/company/senior-executive-shares-change", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "change_date", "name": "executive_name", "changeAmount": "change_shares", "changeReason": "change_reason"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "change_date" in df.columns:
+                df = self._set_datetime_index(df, "change_date")
+            df = self._to_numeric_cols(df, ["change_shares"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_senior_executive_shares_change failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_collection_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/company/fund-collection-shareholders", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "marketCap": "market_cap", "name": "fund_company_name", "holdings": "holdings", "fundCollectionCode": "fund_collection_code"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["market_cap", "holdings"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_collection_shareholders failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_company_hot_tr_dri(self, symbols: list[str]) -> pd.DataFrame:
+        """分红再投入收益率 (A股)"""
+        self._require_available()
+        try:
+            codes = [self._normalize_symbol(s) for s in symbols]
+            resp = self._query("cn/company/hot/tr_dri", {"stockCodes": codes[:100]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "last_data_date": "date", "p_r": "return",
+                "cagr_p_r_fys": "return_ytd", "cagr_p_r_d7": "return_7d", "cagr_p_r_d14": "return_14d",
+                "cagr_p_r_d30": "return_30d", "cagr_p_r_d60": "return_60d", "cagr_p_r_d90": "return_90d",
+                "cagr_p_r_y1": "return_1y", "cagr_p_r_y3": "return_3y", "cagr_p_r_y5": "return_5y",
+                "cagr_p_r_y10": "return_10y", "cagr_p_r_y20": "return_20y",
+                "cagr_p_r_fs": "return_since_ipo", "p_r_fs": "total_return_since_ipo",
+                "period_date": "period_date",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            num_cols = [c for c in col_map.values() if c not in ("symbol", "date", "period_date")]
+            df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_company_hot_tr_dri failed: %s", e)
+            return pd.DataFrame()
+
+    # =========================================================================
+    # 8. cn/fund 扩展 API
+    # =========================================================================
+
+    def get_fund_announcement(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/announcement", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.DataFrame(data)
+            col_map = {"date": "date", "linkText": "title", "linkUrl": "url", "linkType": "link_type", "types": "types"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_announcement failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_asset_combination(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/asset-combination", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_fund_asset_combination failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_asset_industry_combination(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/asset-industry-combination", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_fund_asset_industry_combination failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_dividend(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/dividend", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "exDate": "ex_date", "dividend": "dividend"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["dividend"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_dividend failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_drawdown(self, symbol: str, start_date: str | None = None, end_date: str | None = None, granularity: str = "y1") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol, "granularity": granularity}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/drawdown", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "value": "drawdown"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["drawdown"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_drawdown failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_exchange_traded_close_price(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/exchange-traded-close-price", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "open": "open", "close": "close", "low": "low", "high": "high"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "close", "low", "high"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_exchange_traded_close_price failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_fees(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/fees", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "m_f_r": "management_fee_ratio", "m_f": "management_fee", "c_f_r": "custodian_fee_ratio", "c_f": "custodian_fee"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            num_cols = ["management_fee_ratio", "management_fee", "custodian_fee_ratio", "custodian_fee"]
+            df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_fees failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_hot_f_nlacan(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("cn/fund/hot/f_nlacan", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "f_c_d": "price_date", "f_c_c": "close", "f_c_cr": "close_change_pct",
+                "f_c_a": "amount", "f_nv_eicpd": "nav_estimate_date", "f_nv_esnv": "nav_estimate_prev",
+                "f_nv_esvd": "nav_estimate_prev_date", "f_nv_eicpcr": "nav_estimate_index_change",
+                "f_nv_env": "nav_estimate", "f_nv_d": "nav_date", "f_nv": "nav", "f_nv_cr": "nav_change_pct",
+                "f_pnv_pr": "premium_rate", "f_pnv_pr_avg_d5": "premium_avg_5d",
+                "f_pnv_pr_avg_d10": "premium_avg_10d", "f_pnv_pr_avg_d20": "premium_avg_20d",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_fund_hot_f_nlacan failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_manager(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("cn/fund/manager", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            return df
+        except Exception as e:
+            logger.error("get_fund_manager failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_net_value_of_dividend_reinvestment(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/net-value-of-dividend-reinvestment", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "netValue": "nav_dividend_reinvest"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["nav_dividend_reinvest"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_net_value_of_dividend_reinvestment failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_profile(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("cn/fund/profile", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "date": "date", "c_name": "custodian", "e_t_short_name": "short_name",
+                "f_c_name": "fund_company", "inception_date": "inception_date",
+                "op_mode": "operating_mode", "m_stock_code": "main_code",
+                "investment_o": "investment_objective", "investment_s": "investment_strategy",
+                "p_c_benchmark": "benchmark", "risk_r_c": "risk_return",
+                "ipo_date": "listing_date", "s_f_stock_codes": "sub_fund_codes",
+                "feeder_funds": "feeder_funds",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_fund_profile failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_shareholders_structure(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/shareholders-structure", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "date": "date", "h_a": "holder_count", "h_s_a": "avg_share_per_holder",
+                "ins_h_s": "institution_shares", "ins_h_s_r": "institution_ratio",
+                "ind_h_s": "individual_shares", "ind_h_s_r": "individual_ratio",
+                "f_f_s": "feeder_fund_shares", "f_f_s_r": "feeder_fund_ratio",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            num_cols = [c for c in col_map.values() if c != "date"]
+            df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_shareholders_structure failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_shares(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/shares", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "s": "total_shares", "as": "total_asset_scale", "et_shares": "etf_shares", "et_as": "etf_asset_scale"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["total_shares", "total_asset_scale", "etf_shares", "etf_asset_scale"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_shares failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_split(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/split", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "splitRatio": "split_ratio"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["split_ratio"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_split failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_total_net_value(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/total-net-value", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "totalNetValue": "total_net_value"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["total_net_value"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_total_net_value failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_turnover_rate(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund/turnover-rate", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "value": "turnover_rate"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["turnover_rate"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_turnover_rate failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_company(self, stock_codes: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {}
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("cn/fund-company", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "name", "stockCode": "code", "inceptionDate": "inception_date", "fundsNum": "fund_count", "assetScale": "asset_scale", "fundCollectionType": "type"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_fund_company failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_company_asset_scale(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund-company/asset-scale", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "equityAssetScale": "equity_scale", "hybridAssetScale": "hybrid_scale", "qdiiAssetScale": "qdii_scale", "bondAssetScale": "bond_scale"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["equity_scale", "hybrid_scale", "qdii_scale", "bond_scale"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_company_asset_scale failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_company_fund_list(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("cn/fund-company/fund-list", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            return pd.json_normalize(data)
+        except Exception as e:
+            logger.error("get_fund_company_fund_list failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_company_fund_manager_list(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("cn/fund-company/fund-manager-list", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            return pd.json_normalize(data)
+        except Exception as e:
+            logger.error("get_fund_company_fund_manager_list failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_company_hot_fc_as(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("cn/fund-company/hot/fc_as", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "fc_as_d": "date", "fc_as": "total_asset_scale",
+                "fc_nb_as": "non_bond_scale", "fc_h_as": "hybrid_scale",
+                "fc_e_as": "equity_scale", "fc_q_as": "qdii_scale", "fc_b_as": "bond_scale",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_fund_company_hot_fc_as failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_company_shareholdings(self, symbol: str, market: str = "a", start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol, "market": market}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund-company/shareholdings", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "holdings": "holdings", "marketCap": "market_cap", "stockCode": "symbol"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["holdings", "market_cap"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_company_shareholdings failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_manager_info(self, stock_codes: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {}
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("cn/fund-manager", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "name", "birthYear": "birth_year", "resume": "resume", "stockCode": "code", "gender": "gender"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_fund_manager_info failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_manager_hot_fmp(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("cn/fund-manager/hot/fmp", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "fm_p_r_d": "date", "fm_p_r_fys": "return_ytd",
+                "fm_p_r_m1": "return_1m", "fm_p_r_m3": "return_3m", "fm_p_r_m6": "return_6m",
+                "fm_p_r_y1": "return_1y", "fm_p_r_y3": "return_3y", "fm_p_r_y5": "return_5y",
+                "fm_p_r_y10": "return_10y", "fm_cagr_p_r_fs": "return_cagr",
+                "fm_p_r_fys_rp": "rank_ytd", "fm_p_r_m1_rp": "rank_1m", "fm_p_r_m3_rp": "rank_3m",
+                "fm_p_r_m6_rp": "rank_6m", "fm_p_r_y1_rp": "rank_1y", "fm_p_r_y3_rp": "rank_3y",
+                "fm_p_r_y5_rp": "rank_5y", "fm_p_r_y10_rp": "rank_10y", "fm_cagr_p_r_fs_rp": "rank_cagr",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_fund_manager_hot_fmp failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_manager_management_funds(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("cn/fund-manager/management-funds", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            return pd.json_normalize(data)
+        except Exception as e:
+            logger.error("get_fund_manager_management_funds failed: %s", e)
+            return pd.DataFrame()
+
+    def get_fund_manager_profit_ratio(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund-manager/profit-ratio", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "startDate": "start_date", "value": "value"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["value"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_manager_profit_ratio failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_fund_manager_shareholdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/fund-manager/shareholdings", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "marketCap": "market_cap", "holdings": "holdings", "holdingsToCcRatio": "holdings_ratio", "stockCode": "symbol"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["market_cap", "holdings", "holdings_ratio"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_fund_manager_shareholdings failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_index_hot_mm_ha(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            codes = [self._normalize_symbol(s) for s in symbols]
+            resp = self._query("cn/index/hot/mm_ha", {"stockCodes": codes[:100]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "last_data_date": "date", "cpc": "change_pct",
+                "mm_sha": "hold_amount", "mm_sha_mc_r": "hold_market_cap_ratio",
+                "mm_sh_nba_q1": "net_buy_q1", "mm_sh_nba_q2": "net_buy_q2",
+                "mm_sh_nba_q3": "net_buy_q3", "mm_sh_nba_q4": "net_buy_q4",
+                "mm_sha_mc_rc_q1": "hold_change_q1", "mm_sha_mc_rc_q2": "hold_change_q2",
+                "mm_sha_mc_rc_q3": "hold_change_q3", "mm_sha_mc_rc_q4": "hold_change_q4",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_index_hot_mm_ha failed: %s", e)
+            return pd.DataFrame()
+
+    def get_index_constituent_weightings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/index/constituent-weightings", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "stockCode": "symbol", "weighting": "weight"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["weight"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_index_constituent_weightings failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_index_drawdown(self, symbol: str, start_date: str | None = None, end_date: str | None = None, granularity: str = "y") -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code, "granularity": granularity}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("cn/index/drawdown", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "value": "drawdown"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["drawdown"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_index_drawdown failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_index_tracking_fund(self, symbol: str) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            resp = self._query("cn/index/tracking-fund", {"stockCode": code})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "name", "stockCode": "symbol", "shortName": "short_name", "areaCode": "area_code", "market": "market", "exchange": "exchange"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_index_tracking_fund failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_index_margin_trading(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            code = self._normalize_symbol(symbol)
+            params = {"stockCode": code}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=90)).strftime("%Y-%m-%d")
+            resp = self._query("cn/index/margin-trading-and-securities-lending", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "date": "date", "financingBalance": "margin_balance", "securitiesBalance": "short_balance",
+                "financingBalanceToMarketCap": "margin_market_cap_ratio", "securitiesBalanceToMarketCap": "short_market_cap_ratio",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["margin_balance", "short_balance", "margin_market_cap_ratio", "short_market_cap_ratio"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_index_margin_trading failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_industry_info(self, source: str = "sw_2021", level: str | None = "one", stock_codes: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"source": source}
+            if level:
+                params["level"] = level
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("cn/industry", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"stockCode": "code", "name": "name", "launchDate": "launch_date", "areaCode": "area_code", "market": "market", "fsTableType": "fs_table_type", "level": "level", "source": "source", "currency": "currency"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_industry_info failed: %s", e)
+            return pd.DataFrame()
+
+    def get_industry_constituents_sw_2021(self, stock_codes: list[str] | None = None, date: str = "latest") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"date": date}
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("cn/industry/constituents/sw_2021", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            results = []
+            for item in data:
+                idx_code = item.get("stockCode", "")
+                for c in item.get("constituents", []):
+                    if isinstance(c, dict):
+                        results.append({"index_code": idx_code, "symbol": c.get("stockCode", ""), "area_code": c.get("areaCode", ""), "market": c.get("market", "")})
+            if not results:
+                return pd.DataFrame()
+            return pd.DataFrame(results)
+        except Exception as e:
+            logger.error("get_industry_constituents_sw_2021 failed: %s", e)
+            return pd.DataFrame()
+
+    def get_industry_fs_sw_2021_hybrid(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/industry/fs/sw_2021/hybrid", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_industry_fs_sw_2021_hybrid failed: %s", e)
+            return pd.DataFrame()
+
+    def get_industry_fundamental_sw_2021(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("cn/industry/fundamental/sw_2021", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_industry_fundamental_sw_2021 failed: %s", e)
+            return pd.DataFrame()
+
+    def get_industry_hot_mm_ha_sw_2021(self, stock_codes: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("cn/industry/hot/mm_ha/sw_2021", {"stockCodes": stock_codes[:100]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "last_data_date": "date", "mm_sha": "hold_amount",
+                "mm_sha_mc_r": "hold_market_cap_ratio", "mm_sh_nba_q1": "net_buy_q1",
+                "mm_sh_nba_q2": "net_buy_q2", "mm_sh_nba_q3": "net_buy_q3", "mm_sh_nba_q4": "net_buy_q4",
+                "mm_sha_mc_rc_q1": "hold_change_q1", "mm_sha_mc_rc_q2": "hold_change_q2",
+                "mm_sha_mc_rc_q3": "hold_change_q3", "mm_sha_mc_rc_q4": "hold_change_q4",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_industry_hot_mm_ha_sw_2021 failed: %s", e)
+            return pd.DataFrame()
+
+    def get_industry_margin_trading_sw_2021(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=90)).strftime("%Y-%m-%d")
+            resp = self._query("cn/industry/margin-trading-and-securities-lending/sw_2021", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "financingBalance": "margin_balance", "securitiesBalance": "short_balance", "financingBalanceToMarketCap": "margin_market_cap_ratio", "securitiesBalanceToMarketCap": "short_market_cap_ratio"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["margin_balance", "short_balance", "margin_market_cap_ratio", "short_market_cap_ratio"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_industry_margin_trading_sw_2021 failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_industry_mutual_market_sw_2021(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+            resp = self._query("cn/industry/mutual-market/sw_2021", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "shareholdingsMoney": "hold_amount", "shareholdingsMoneyToMarketCap": "hold_amount_ratio"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["hold_amount", "hold_amount_ratio"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_industry_mutual_market_sw_2021 failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    # =========================================================================
+    # 9. hk/company API
+    # =========================================================================
+
+    def get_hk_stock_info(self, stock_codes: list[str] | None = None, page_index: int = 0) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"pageIndex": page_index}
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("hk/company", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "name", "stockCode": "symbol", "areaCode": "area_code", "market": "market", "exchange": "exchange", "fsTableType": "fs_table_type", "ipoDate": "list_date", "delistedDate": "delist_date", "sharesPerLot": "shares_per_lot", "stockCodeA": "a_share_code"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_stock_info failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_daily(self, symbol: str, start_date: str | None = None, end_date: str | None = None, adjust: str = "lxr_fc_rights") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol, "type": adjust}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("hk/company/candlestick", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "open": "open", "close": "close", "high": "high", "low": "low", "volume": "volume", "amount": "amount", "change": "change_pct", "to_r": "turnover_rate"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "close", "high", "low", "volume", "amount", "change_pct", "turnover_rate"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_daily failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_dividend(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/dividend", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "date": "date", "content": "content", "bonusSharesFromProfit": "stock_dividend",
+                "bonusSharesFromCapitalReserve": "stock_split", "dividend": "cash_dividend",
+                "currency": "currency", "dividendAmount": "dividend_amount_hkd",
+                "annualNetProfit": "annual_net_profit", "annualNetProfitDividendRatio": "dividend_ratio",
+                "registerDate": "register_date", "exDate": "ex_date", "paymentDate": "payment_date", "fsEndDate": "fs_end_date",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            num_cols = ["stock_dividend", "stock_split", "cash_dividend", "dividend_amount_hkd", "annual_net_profit", "dividend_ratio"]
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_dividend failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_allotment(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/allotment", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "exDate": "ex_date", "currency": "currency", "allotmentRatio": "allotment_ratio", "allotmentPrice": "allotment_price", "allotmentShares": "allotment_shares"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["allotment_ratio", "allotment_price", "allotment_shares"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_allotment failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_announcement(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/announcement", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.DataFrame(data)
+            col_map = {"date": "date", "linkText": "title", "linkUrl": "url", "linkType": "link_type", "types": "types"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_announcement failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_employee(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/employee", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_hk_employee failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_equity_change(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/equity-change", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "capitalization": "total_shares", "capitalizationH": "h_shares"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["total_shares", "h_shares"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_equity_change failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_fs_non_financial(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("hk/company/fs/non_financial", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_hk_fs_non_financial failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_fundamental_non_financial(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("hk/company/fundamental/non_financial", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_hk_fundamental_non_financial failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_company_hot_tr_dri(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("hk/company/hot/tr_dri", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "last_data_date": "date", "p_r": "return",
+                "cagr_p_r_fys": "return_ytd", "cagr_p_r_d7": "return_7d",
+                "cagr_p_r_d14": "return_14d", "cagr_p_r_d30": "return_30d",
+                "cagr_p_r_d60": "return_60d", "cagr_p_r_d90": "return_90d",
+                "cagr_p_r_y1": "return_1y", "cagr_p_r_y3": "return_3y",
+                "cagr_p_r_y5": "return_5y", "cagr_p_r_y10": "return_10y",
+                "cagr_p_r_fs": "return_since_ipo", "period_date": "period_date",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_company_hot_tr_dri failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_company_indices(self, symbol: str, date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if date:
+                params["date"] = date
+            resp = self._query("hk/company/indices", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "index_name", "areaCode": "area_code", "stockCode": "index_code", "source": "source"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_company_indices failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_company_industries(self, symbol: str, date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if date:
+                params["date"] = date
+            resp = self._query("hk/company/industries", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "industry_name", "areaCode": "area_code", "stockCode": "industry_code", "source": "source"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_company_industries failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_latest_shareholders(self, symbol: str) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("hk/company/latest-shareholders", {"stockCode": symbol})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            return pd.json_normalize(data)
+        except Exception as e:
+            logger.error("get_hk_latest_shareholders failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_mutual_market(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/mutual-market", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"shareholdings": "holdings"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_mutual_market failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_operation_revenue_constitution(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/operation-revenue-constitution", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_hk_operation_revenue_constitution failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_company_profile(self, symbols: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("hk/company/profile", {"stockCodes": [str(s) for s in symbols[:100]]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "listingDate": "listing_date", "chairman": "chairman",
+                "classAdescription": "class_a_desc", "classBdescription": "class_b_desc",
+                "capitalStructureClassA": "capital_a", "capitalStructureClassB": "capital_b",
+                "fiscalYearEnd": "fiscal_year_end", "summary": "summary",
+                "listingCategory": "listing_category", "registrar": "registrar",
+                "website": "website", "registeredAddress": "registered_address",
+                "officeAddress": "office_address",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_company_profile failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_repurchase(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/repurchase", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "methodOfRepurchase": "method", "highestPrice": "highest_price",
+                "lowestPrice": "lowest_price", "avgPrice": "avg_price", "num": "shares",
+                "totalPaid": "total_amount", "numPurchasedInYearSinceResolution": "year_total_shares",
+                "ratioPurchasedSinceResolution": "ratio_shares",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            num_cols = ["highest_price", "lowest_price", "avg_price", "shares", "total_amount", "year_total_shares", "ratio_shares"]
+            df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_repurchase failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_shareholders_equity_change(self, date: str | None = None, start_date: str | None = None, end_date: str | None = None, symbol: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {}
+            if symbol:
+                params["stockCode"] = symbol
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("hk/company/shareholders-equity-change", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            return pd.json_normalize(data)
+        except Exception as e:
+            logger.error("get_hk_shareholders_equity_change failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_short_selling(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/short-selling", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "shares": "short_shares", "shareMoney": "short_amount"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["short_shares", "short_amount"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_short_selling failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_split(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/split", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "exDate": "ex_date", "content": "content", "splitRatio": "split_ratio"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["split_ratio"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_split failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_fund_collection_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/fund-collection-shareholders", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "marketCap": "market_cap", "name": "name", "holdings": "holdings", "fundCollectionCode": "fund_collection_code"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["market_cap", "holdings"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_fund_collection_shareholders failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_fund_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/company/fund-shareholders", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "fundCode": "fund_code", "marketCap": "market_cap", "marketCapRank": "market_cap_rank", "holdings": "holdings", "netValueRatio": "net_value_ratio"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["market_cap", "market_cap_rank", "holdings", "net_value_ratio"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_fund_shareholders failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    # =========================================================================
+    # 10. hk/index & hk/industry API
+    # =========================================================================
+
+    def get_hk_index_info(self, stock_codes: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {}
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("hk/index", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "name", "stockCode": "code", "areaCode": "area_code", "market": "market", "fsTableType": "fs_table_type", "source": "source", "currency": "currency", "series": "series", "launchDate": "launch_date", "rebalancingFrequency": "rebalancing_freq", "caculationMethod": "calc_method"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_index_info failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_index_daily(self, symbol: str, start_date: str | None = None, end_date: str | None = None, price_type: str = "normal") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol, "type": price_type}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("hk/index/candlestick", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "open": "open", "close": "close", "high": "high", "low": "low", "volume": "volume", "amount": "amount", "change": "change_pct"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "close", "high", "low", "volume", "amount", "change_pct"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_index_daily failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_index_constituents(self, stock_codes: list[str] | None = None, date: str = "latest") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"date": date}
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("hk/index/constituents", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            results = []
+            for item in data:
+                idx_code = item.get("stockCode", "")
+                for c in item.get("constituents", []):
+                    if isinstance(c, dict):
+                        results.append({"index_code": idx_code, "symbol": c.get("stockCode", ""), "area_code": c.get("areaCode", ""), "market": c.get("market", "")})
+            if not results:
+                return pd.DataFrame()
+            return pd.DataFrame(results)
+        except Exception as e:
+            logger.error("get_hk_index_constituents failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_index_drawdown(self, symbol: str, start_date: str | None = None, end_date: str | None = None, granularity: str = "y") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol, "granularity": granularity}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("hk/index/drawdown", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "value": "drawdown"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["drawdown"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_index_drawdown failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_index_fs_hybrid(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("hk/index/fs/hybrid", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_hk_index_fs_hybrid failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_index_fundamental(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("hk/index/fundamental", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_hk_index_fundamental failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_index_mutual_market(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+            resp = self._query("hk/index/mutual-market", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "shareholdingsMoney": "hold_amount", "shareholdingsMoneyToMarketCap": "hold_amount_ratio"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["hold_amount", "hold_amount_ratio"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_index_mutual_market failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_index_tracking_fund(self, symbol: str) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("hk/index/tracking-fund", {"stockCode": symbol})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "name", "stockCode": "symbol", "shortName": "short_name", "areaCode": "area_code", "market": "market", "exchange": "exchange"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_index_tracking_fund failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_hk_industry_info(self, source: str = "hsi", level: str | None = "one", stock_codes: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"source": source}
+            if level:
+                params["level"] = level
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("hk/industry", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"stockCode": "code", "name": "name", "launchDate": "launch_date", "areaCode": "area_code", "market": "market", "fsTableType": "fs_table_type", "level": "level", "source": "source", "currency": "currency"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_industry_info failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_industry_constituents_hsi(self, stock_codes: list[str] | None = None, date: str = "latest") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"date": date}
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("hk/industry/constituents/hsi", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            results = []
+            for item in data:
+                idx_code = item.get("stockCode", "")
+                for c in item.get("constituents", []):
+                    if isinstance(c, dict):
+                        results.append({"index_code": idx_code, "symbol": c.get("stockCode", ""), "area_code": c.get("areaCode", ""), "market": c.get("market", "")})
+            if not results:
+                return pd.DataFrame()
+            return pd.DataFrame(results)
+        except Exception as e:
+            logger.error("get_hk_industry_constituents_hsi failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_industry_fs_hsi_hybrid(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("hk/industry/fs/hsi/hybrid", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_hk_industry_fs_hsi_hybrid failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_industry_fundamental_hsi(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("hk/industry/fundamental/hsi", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_hk_industry_fundamental_hsi failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_industry_hot_mm_ah_hsi(self, stock_codes: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("hk/industry/hot/mm_ah/hsi", {"stockCodes": stock_codes[:100]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "last_data_date": "date", "mm_sha": "hold_amount",
+                "mm_sha_mc_r": "hold_market_cap_ratio", "mm_sh_nba_d1": "net_buy_d1",
+                "mm_sh_nba_d5": "net_buy_d5", "mm_sh_nba_d20": "net_buy_d20",
+                "mm_sh_nba_d60": "net_buy_d60", "mm_sh_nba_d120": "net_buy_d120",
+                "mm_sh_nba_d240": "net_buy_d240", "mm_sh_nba_ys": "net_buy_ytd",
+                "mm_sha_mc_rc_d1": "hold_change_d1", "mm_sha_mc_rc_d5": "hold_change_d5",
+                "mm_sha_mc_rc_d20": "hold_change_d20", "mm_sha_mc_rc_d60": "hold_change_d60",
+                "mm_sha_mc_rc_d120": "hold_change_d120", "mm_sha_mc_rc_d240": "hold_change_d240",
+                "mm_sha_mc_rc_ys": "hold_change_ytd",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_hk_industry_hot_mm_ah_hsi failed: %s", e)
+            return pd.DataFrame()
+
+    def get_hk_industry_mutual_market_hsi(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+            resp = self._query("hk/industry/mutual-market/hsi", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "shareholdingsMoney": "hold_amount", "shareholdingsMoneyToMarketCap": "hold_amount_ratio"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["hold_amount", "hold_amount_ratio"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_hk_industry_mutual_market_hsi failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    # =========================================================================
+    # 11. macro 扩展 API
+    # =========================================================================
+
+    def _macro_query(self, api_suffix: str, area_code: str, metrics_list: list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        if not start_date:
+            start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+        if not end_date:
+            end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
+        params = {"areaCode": area_code, "metricsList": metrics_list, "startDate": start_date, "endDate": end_date}
+        resp = self._query(api_suffix, params)
+        if resp.get("code") != 1:
+            return pd.DataFrame()
+        data = resp.get("data", [])
+        if not data:
+            return pd.DataFrame()
+        df = pd.json_normalize(data)
+        if "date" in df.columns:
+            df = self._set_datetime_index(df, "date")
+        numeric_cols = [c for c in df.columns if c != "date"]
+        df = self._to_numeric_cols(df, numeric_cols)
+        return df.sort_index() if not df.empty else df
+
+    def get_bop(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/bop", "cn", metrics_list or ["m.bop_cura.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_bop failed: %s", e)
+            return pd.DataFrame()
+
+    def get_central_bank_balance_sheet(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/central-bank-balance-sheet", "cn", metrics_list or ["m.t_a.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_central_bank_balance_sheet failed: %s", e)
+            return pd.DataFrame()
+
+    def get_credit_securities_account(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/credit-securities-account", "cn", metrics_list or ["ncsa"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_credit_securities_account failed: %s", e)
+            return pd.DataFrame()
+
+    def get_domestic_debt_securities(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/domestic-debt-securities", "cn", metrics_list or ["m.gs_i.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_domestic_debt_securities failed: %s", e)
+            return pd.DataFrame()
+
+    def get_domestic_trade(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/domestic-trade", "cn", metrics_list or ["m.src.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_domestic_trade failed: %s", e)
+            return pd.DataFrame()
+
+    def get_energy(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/energy", "cn", metrics_list or ["m.ep.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_energy failed: %s", e)
+            return pd.DataFrame()
+
+    def get_foreign_assets(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/foreign-assets", "cn", metrics_list or ["m.f_e.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_foreign_assets failed: %s", e)
+            return pd.DataFrame()
+
+    def get_industrialization(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/industrialization", "cn", metrics_list or ["m.adsietp.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_industrialization failed: %s", e)
+            return pd.DataFrame()
+
+    def get_investment_in_fixed_assets(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/investment-in-fixed-assets", "cn", metrics_list or ["m.fai_ef.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_investment_in_fixed_assets failed: %s", e)
+            return pd.DataFrame()
+
+    def get_investor(self, start_date=None, end_date=None, granularity: str = "m", metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            if not start_date:
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            if not end_date:
+                end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
+            params = {"areaCode": "cn", "metricsList": metrics_list or ["ni"], "startDate": start_date, "endDate": end_date, "granularity": granularity}
+            resp = self._query("macro/investor", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_investor failed: %s", e)
+            return pd.DataFrame()
+
+    def get_leverage_ratio(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/leverage-ratio", "cn", metrics_list or ["lr_h"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_leverage_ratio failed: %s", e)
+            return pd.DataFrame()
+
+    def get_national_debt(self, area_code: str = "cn", start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/national-debt", area_code, metrics_list or ["tcm_y10"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_national_debt failed: %s", e)
+            return pd.DataFrame()
+
+    def get_natural_gas(self, start_date=None, end_date=None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/natural-gas", "us", ["hh_ng_sp"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_natural_gas failed: %s", e)
+            return pd.DataFrame()
+
+    def get_non_ferrous_metals(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/non-ferrous-metals", "us", metrics_list or ["l_cu_p"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_non_ferrous_metals failed: %s", e)
+            return pd.DataFrame()
+
+    def get_official_reserve_assets(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/official-reserve-assets", "cn", metrics_list or ["m.ora.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_official_reserve_assets failed: %s", e)
+            return pd.DataFrame()
+
+    def get_petroleum(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/petroleum", "us", metrics_list or ["y.w_petaol_sto.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_petroleum failed: %s", e)
+            return pd.DataFrame()
+
+    def get_platinum_price(self, start_date=None, end_date=None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/platinum-price", "us", ["pl_usd"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_platinum_price failed: %s", e)
+            return pd.DataFrame()
+
+    def get_population(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/population", "cn", metrics_list or ["y.tp.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_population failed: %s", e)
+            return pd.DataFrame()
+
+    def get_real_estate(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/real-estate", "cn", metrics_list or ["m.rei.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_real_estate failed: %s", e)
+            return pd.DataFrame()
+
+    def get_required_reserves(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/required-reserves", "cn", metrics_list or ["lfi_drr"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_required_reserves failed: %s", e)
+            return pd.DataFrame()
+
+    def get_rmb_deposits(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/rmb-deposits", "cn", metrics_list or ["m.rmb_d.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_rmb_deposits failed: %s", e)
+            return pd.DataFrame()
+
+    def get_rmb_loans(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/rmb-loans", "cn", metrics_list or ["m.rmb_l.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_rmb_loans failed: %s", e)
+            return pd.DataFrame()
+
+    def get_rmb_index(self, start_date=None, end_date=None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            if not start_date:
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            if not end_date:
+                end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
+            resp = self._query("macro/rmbidx", {"startDate": start_date, "endDate": end_date})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_rmb_index failed: %s", e)
+            return pd.DataFrame()
+
+    def get_silver_price(self, start_date=None, end_date=None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/silver-price", "us", ["si_eur"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_silver_price failed: %s", e)
+            return pd.DataFrame()
+
+    def get_stamp_duty(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/stamp-duty", "cn", metrics_list or ["sdsha"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_stamp_duty failed: %s", e)
+            return pd.DataFrame()
+
+    def get_traffic_transportation(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            return self._macro_query("macro/traffic-transportation", "cn", metrics_list or ["m.rfv.t"], start_date, end_date)
+        except Exception as e:
+            logger.error("get_traffic_transportation failed: %s", e)
+            return pd.DataFrame()
+
+    def get_usd_index(self, start_date=None, end_date=None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            if not start_date:
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            if not end_date:
+                end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
+            resp = self._query("macro/usdx", {"startDate": start_date, "endDate": end_date})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_usd_index failed: %s", e)
+            return pd.DataFrame()
+
+    # =========================================================================
+    # 12. us/index API
+    # =========================================================================
+
+    def get_us_index_info(self, stock_codes: list[str] | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {}
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("us/index", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "name", "stockCode": "code", "areaCode": "area_code", "market": "market", "fsTableType": "fs_table_type", "source": "source", "currency": "currency", "series": "series", "launchDate": "launch_date", "rebalancingFrequency": "rebalancing_freq", "caculationMethod": "calc_method"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_us_index_info failed: %s", e)
+            return pd.DataFrame()
+
+    def get_us_index_daily(self, symbol: str, start_date: str | None = None, end_date: str | None = None, price_type: str = "normal") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol, "type": price_type}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("us/index/candlestick", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "open": "open", "close": "close", "high": "high", "low": "low", "volume": "volume", "amount": "amount", "change": "change_pct"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["open", "close", "high", "low", "volume", "amount", "change_pct"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_us_index_daily failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_us_index_constituents(self, stock_codes: list[str] | None = None, date: str = "latest") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"date": date}
+            if stock_codes:
+                params["stockCodes"] = stock_codes[:100]
+            resp = self._query("us/index/constituents", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            results = []
+            for item in data:
+                idx_code = item.get("stockCode", "")
+                for c in item.get("constituents", []):
+                    if isinstance(c, dict):
+                        results.append({"index_code": idx_code, "symbol": c.get("stockCode", ""), "area_code": c.get("areaCode", ""), "market": c.get("market", "")})
+            if not results:
+                return pd.DataFrame()
+            return pd.DataFrame(results)
+        except Exception as e:
+            logger.error("get_us_index_constituents failed: %s", e)
+            return pd.DataFrame()
+
+    def get_us_index_drawdown(self, symbol: str, start_date: str | None = None, end_date: str | None = None, granularity: str = "y") -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCode": symbol, "granularity": granularity}
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            if not start_date:
+                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            resp = self._query("us/index/drawdown", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"date": "date", "value": "drawdown"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["drawdown"])
+            return df.sort_index() if not df.empty else df
+        except Exception as e:
+            logger.error("get_us_index_drawdown failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
+    def get_us_index_fs_non_financial(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("us/index/fs/non_financial", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_us_index_fs_non_financial failed: %s", e)
+            return pd.DataFrame()
+
+    def get_us_index_fundamental(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        self._require_available()
+        try:
+            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            if date:
+                params["date"] = date
+            if start_date:
+                params["startDate"] = start_date
+            if end_date:
+                params["endDate"] = end_date
+            resp = self._query("us/index/fundamental", params)
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            if "date" in df.columns:
+                df = self._set_datetime_index(df, "date")
+            return df
+        except Exception as e:
+            logger.error("get_us_index_fundamental failed: %s", e)
+            return pd.DataFrame()
+
+    def get_us_index_hot_cp(self, stock_codes: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("us/index/hot/cp", {"stockCodes": stock_codes[:100]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "last_data_date": "date", "cpc": "change_pct",
+                "cpc_fys": "change_ytd", "cpc_w1": "change_1w", "cpc_w2": "change_2w",
+                "cpc_m1": "change_1m", "cpc_m3": "change_3m", "cpc_m6": "change_6m",
+                "cpc_y1": "change_1y", "cp_cac_y2": "cagr_2y", "cp_cac_y3": "cagr_3y",
+                "cp_cac_y5": "cagr_5y", "cp_cac_y10": "cagr_10y", "cp_cac_fs": "cagr_since_launch",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_us_index_hot_cp failed: %s", e)
+            return pd.DataFrame()
+
+    def get_us_index_hot_ifet_sni(self, stock_codes: list[str]) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("us/index/hot/ifet_sni", {"stockCodes": stock_codes[:100]})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol", "last_data_date": "date", "cpc": "change_pct",
+                "ifet_as": "fund_asset_scale", "ifet_sni_ytd": "net_inflow_d1",
+                "ifet_sni_w1": "net_inflow_w1", "ifet_sni_w2": "net_inflow_w2",
+                "ifet_ssni_m1": "net_inflow_m1", "ifet_sni_m3": "net_inflow_m3",
+                "ifet_sni_m6": "net_inflow_m6", "ifet_sni_y1": "net_inflow_y1",
+                "ifet_sni_y2": "net_inflow_y2", "ifet_sni_fys": "net_inflow_ytd",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_us_index_hot_ifet_sni failed: %s", e)
+            return pd.DataFrame()
+
+    def get_us_index_tracking_fund(self, symbol: str) -> pd.DataFrame:
+        self._require_available()
+        try:
+            resp = self._query("us/index/tracking-fund", {"stockCode": symbol})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {"name": "name", "stockCode": "symbol", "shortName": "short_name", "areaCode": "area_code", "market": "market", "exchange": "exchange"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error("get_us_index_tracking_fund failed for %s: %s", symbol, e)
+            return pd.DataFrame()
+
 
 
 def init_lixinger_data_source() -> None:

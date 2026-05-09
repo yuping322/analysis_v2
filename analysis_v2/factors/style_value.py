@@ -20,14 +20,12 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-from .base import FactorBase, FactorRegistry
 from ..core.config import FACTOR_FALLBACK_COUNT
 from ..core.utils import safe_divide
+from .base import FactorBase, FactorRegistry
 
 
 def _validate_valuation_data(df: pd.DataFrame, symbol: str) -> dict:
@@ -133,7 +131,7 @@ class MarketCapFactor(FactorBase):
         "使用场景/局限：常用于市值分层、风格划分；受股价波动影响，且含非流通部分\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
         if df.empty:
             return pd.Series(dtype=float)
@@ -169,7 +167,7 @@ class CirculatingMarketCapFactor(FactorBase):
         "使用场景/局限：比总市值更贴近实际可交易规模；流通市值数据更新频率依赖于估值数据披露\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
         if df.empty:
             return pd.Series(dtype=float)
@@ -205,7 +203,7 @@ class PERatioFactor(FactorBase):
         "使用场景/局限：经典估值指标，但盈利波动大或为负时失去参考意义；需结合行业和增长预期使用\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
         if df.empty:
             return pd.Series(dtype=float)
@@ -241,7 +239,7 @@ class PBRatioFactor(FactorBase):
         "使用场景/局限：适用于重资产行业（银行、地产），轻资产或高科技行业参考价值有限\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
         if df.empty:
             return pd.Series(dtype=float)
@@ -277,7 +275,7 @@ class PSRatioFactor(FactorBase):
         "使用场景/局限：适用于盈利为负或波动大的公司（如成长股、周期股）；无法反映成本控制能力\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
         if df.empty:
             return pd.Series(dtype=float)
@@ -313,7 +311,7 @@ class PCFRatioFactor(FactorBase):
         "使用场景/局限：比 PE 更难被会计操纵，适用于现金流稳定的行业；但现金流波动大的公司参考价值有限\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
         if df.empty:
             return pd.Series(dtype=float)
@@ -349,7 +347,7 @@ class TurnoverRatioFactor(FactorBase):
         "使用场景/局限：用于衡量流动性风险和市场情绪；极端高换手可能伴随操纵或过热\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
 
@@ -385,7 +383,7 @@ class CapitalizationFactor(FactorBase):
         "使用场景/局限：用于计算市值和每股指标；总股本变动（增发、回购）会导致序列跳变\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
 
@@ -436,7 +434,7 @@ class CirculatingCapFactor(FactorBase):
         "使用场景/局限：用于计算流通市值和流动性指标；解禁、增发等事件会导致序列跳变\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
 
@@ -487,7 +485,7 @@ class NaturalLogOfMarketCapFactor(FactorBase):
         "使用场景/局限：主要用于其他因子的正交化和标准化处理，不适合单独作为选股信号\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         size_factor = FactorRegistry.get("size")
         if size_factor is None:
             return pd.Series(dtype=float)
@@ -508,7 +506,7 @@ class CubeOfSizeFactor(FactorBase):
         "使用场景/局限：用于捕捉市值因子的非线性暴露，常用于 Barra 风格因子体系中的非线性规模因子\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
         if df.empty:
             return pd.Series(dtype=float)
@@ -539,15 +537,15 @@ class CubeOfSizeFactor(FactorBase):
 
 
 __all__ = [
-    "MarketCapFactor",
-    "CirculatingMarketCapFactor",
-    "PERatioFactor",
-    "PBRatioFactor",
-    "PSRatioFactor",
-    "PCFRatioFactor",
-    "TurnoverRatioFactor",
     "CapitalizationFactor",
     "CirculatingCapFactor",
-    "NaturalLogOfMarketCapFactor",
+    "CirculatingMarketCapFactor",
     "CubeOfSizeFactor",
+    "MarketCapFactor",
+    "NaturalLogOfMarketCapFactor",
+    "PBRatioFactor",
+    "PCFRatioFactor",
+    "PERatioFactor",
+    "PSRatioFactor",
+    "TurnoverRatioFactor",
 ]

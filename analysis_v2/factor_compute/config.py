@@ -1,8 +1,7 @@
 """因子计算模块配置"""
 from __future__ import annotations
 
-from ..core.config import LOOKBACK_DAYS, INDICES
-
+from ..core.config import LOOKBACK_DAYS
 
 DEFAULT_SYMBOLS = ["002001.SZ", "002415.SZ", "002594.SZ"]
 
@@ -22,9 +21,9 @@ def _load_all_registered_factors(exclude_categories=None):
 
 
 ALL_FACTORS = [f for f in _load_all_registered_factors(exclude_categories={"intraday"})
-               if not f.startswith('ai_')
-               and not f.startswith('qlib_alpha')
-               and not f.startswith('alpha')]
+               if not f.startswith("ai_")
+               and not f.startswith("qlib_alpha")
+               and not f.startswith("alpha")]
 
 
 def get_dynamic_factors(exclude_categories=None) -> list:
@@ -34,9 +33,9 @@ def get_dynamic_factors(exclude_categories=None) -> list:
     FactorRegistry，因此包含运行时注册的冠军因⼦。
     """
     base = _load_all_registered_factors(exclude_categories)
-    return [f for f in base if not f.startswith('ai_')
-            and not f.startswith('qlib_alpha')
-            and not f.startswith('alpha')]
+    return [f for f in base if not f.startswith("ai_")
+            and not f.startswith("qlib_alpha")
+            and not f.startswith("alpha")]
 
 
 POSTPROCESS = {

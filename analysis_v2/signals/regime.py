@@ -5,8 +5,6 @@
 """
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
@@ -42,7 +40,7 @@ class RegimeVolatilitySignal(SignalBase):
         self.long_window = long_window
         self.threshold = threshold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.long_window + 10
         )
@@ -50,7 +48,7 @@ class RegimeVolatilitySignal(SignalBase):
         if df.empty or len(df) < self.long_window:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        if 'close' not in df.columns:
+        if "close" not in df.columns:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         returns = df["close"].pct_change(fill_method=None)
@@ -130,7 +128,7 @@ class RegimeTrendSignal(SignalBase):
         self.window = window
         self.adx_threshold = adx_threshold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         from ..indicators import adx
 
         df = self.data_source.get_stock_daily(
@@ -140,7 +138,7 @@ class RegimeTrendSignal(SignalBase):
         if df.empty or len(df) < self.window + 14:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])

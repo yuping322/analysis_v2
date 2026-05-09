@@ -24,48 +24,46 @@
 """
 from __future__ import annotations
 
-
 import logging
-from typing import Optional
 
 import pandas as pd
 
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.signals import (
-    # Cross 信号
-    MACrossSignal,
-    EMACrossSignal,
-    MACDSignal,
-    RSISignal,
-    # Breakthrough 信号
-    BreakoutSignal,
-    BollingerBreakoutSignal,
-    VolumeBreakoutSignal,
-    # Patterns 信号
-    GoldenCrossSignal,
-    # Extreme 信号
-    BIASExtremeSignal,
-    KDJSignal,
-    WRSignal,
-    CCISignal,
-    # Divergence 信号
-    RSIDivergenceSignal,
-    MACDDivergenceSignal,
-    # Volume 信号
-    OBVDivergenceSignal,
-    MFIExtremeSignal,
     # Trend 信号
     ADXTrendSignal,
-    SuperTrendSignal,
     AroonSignal,
-    # Support/Resistance 信号
-    SupportBounceSignal,
-    ResistanceBreakSignal,
+    # Extreme 信号
+    BIASExtremeSignal,
+    BollingerBreakoutSignal,
+    # Breakthrough 信号
+    BreakoutSignal,
+    CCISignal,
+    EMACrossSignal,
+    # Patterns 信号
+    GoldenCrossSignal,
+    KDJSignal,
+    MACDDivergenceSignal,
+    MACDSignal,
+    # Cross 信号
+    MACrossSignal,
+    MFIExtremeSignal,
+    MTFBollingerSignal,
     # Multi-timeframe 信号
     MTFCrossSignal,
-    MTFRSISignal,
     MTFMACDSignal,
-    MTFBollingerSignal,
+    MTFRSISignal,
+    # Volume 信号
+    OBVDivergenceSignal,
+    ResistanceBreakSignal,
+    # Divergence 信号
+    RSIDivergenceSignal,
+    RSISignal,
+    SuperTrendSignal,
+    # Support/Resistance 信号
+    SupportBounceSignal,
+    VolumeBreakoutSignal,
+    WRSignal,
 )
 
 logger = logging.getLogger(__name__)
@@ -89,7 +87,7 @@ class SignalStrengthFactor(FactorBase):
         polarity: 极性。buy 为正贡献时 = 1, sell 为正贡献时 = -1
     """
 
-    name: str = ""
+    name: str = "signal_strength"
     category: str = "signal"
     description: str = "信号强度截面因子"
     detail = (
@@ -112,7 +110,7 @@ class SignalStrengthFactor(FactorBase):
             self.description = f"[信号因子] {signal_instance.description}"
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         """
         计算该股在 end_date 附近的信号强度时序

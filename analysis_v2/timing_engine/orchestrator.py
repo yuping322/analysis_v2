@@ -7,21 +7,18 @@ duplication between daily and minute pipelines.
 """
 from __future__ import annotations
 
-
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Dict, List, Optional, Any
 import logging
-import pandas as pd
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from ..core.types import SignalResult
-from ..signals import SignalDetector, SignalRegistry
+from ..signals import SignalDetector
 
 logger = logging.getLogger(__name__)
 
 
 class SignalOrchestrator:
 
-    def __init__(self, signal_names: List[str], data_source=None):
+    def __init__(self, signal_names: list[str], data_source=None):
         self._detector = SignalDetector.from_registry(signal_names, data_source=data_source)
         self._signal_names = list(signal_names)
 
@@ -30,14 +27,14 @@ class SignalOrchestrator:
         return self._detector
 
     @property
-    def signal_names(self) -> List[str]:
+    def signal_names(self) -> list[str]:
         return list(self._signal_names)
 
-    def detect_all(self, symbols: List[str],
-                   signal_names: Optional[List[str]] = None,
-                   end_date: Optional[str] = None) -> Dict[str, List[SignalResult]]:
+    def detect_all(self, symbols: list[str],
+                   signal_names: list[str] | None = None,
+                   end_date: str | None = None) -> dict[str, list[SignalResult]]:
         names = signal_names or self._signal_names
-        result_map: Dict[str, List[SignalResult]] = {}
+        result_map: dict[str, list[SignalResult]] = {}
         max_workers = min(32, len(symbols) or 1)
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             fut_map = {pool.submit(self._detect_symbol, sym, names, end_date): sym for sym in symbols}
@@ -51,9 +48,9 @@ class SignalOrchestrator:
         return result_map
 
     def _detect_symbol(self, symbol: str,
-                       signal_names: List[str],
-                       end_date: Optional[str] = None) -> List[SignalResult]:
-        results: List[SignalResult] = []
+                       signal_names: list[str],
+                       end_date: str | None = None) -> list[SignalResult]:
+        results: list[SignalResult] = []
         for name in signal_names:
             try:
                 df = self._detector.detect(name, symbol, end_date)

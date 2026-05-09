@@ -283,7 +283,7 @@ def build_leaderboard(results: list[dict]) -> list[dict]:
 def print_report(results: list[dict], leaderboard: list[dict]) -> None:
     """Print comprehensive report with leaderboard and robustness analysis."""
     print(f"\n{'='*80}")
-    print(f"  BATCH GA EXPLORATION — FINAL REPORT")
+    print("  BATCH GA EXPLORATION — FINAL REPORT")
     print(f"{'='*80}")
 
     # Config summary
@@ -304,7 +304,7 @@ def print_report(results: list[dict], leaderboard: list[dict]) -> None:
 
     # Global leaderboard
     print(f"\n{'─'*80}")
-    print(f"  GLOBAL LEADERBOARD — Top 25 Factor Expressions")
+    print("  GLOBAL LEADERBOARD — Top 25 Factor Expressions")
     print(f"{'─'*80}")
     print(f"  {'Rank':<5} {'Config':<20} {'Expression':<48} {'IC_IR':<8} {'IC':<8} {'H':<3}")
     print(f"  {'─'*5} {'─'*20} {'─'*48} {'─'*8} {'─'*8} {'─'*3}")
@@ -315,7 +315,7 @@ def print_report(results: list[dict], leaderboard: list[dict]) -> None:
 
     # Best per category
     print(f"\n{'─'*80}")
-    print(f"  BEST PER EXPERIMENT CATEGORY")
+    print("  BEST PER EXPERIMENT CATEGORY")
     print(f"{'─'*80}")
     categories = {
         "Factor Subset (A1-A4)": [e for e in leaderboard if e["config"].startswith("A")],
@@ -345,11 +345,11 @@ def print_report(results: list[dict], leaderboard: list[dict]) -> None:
     if multi:
         sorted_multi = sorted(multi.items(), key=lambda x: max(abs(v) for v in x[1]["ic_irs"]), reverse=True)
         print(f"\n{'─'*80}")
-        print(f"  ROBUSTNESS — Expressions found in 2+ configs")
+        print("  ROBUSTNESS — Expressions found in 2+ configs")
         print(f"{'─'*80}")
         for expr, data in sorted_multi[:10]:
             avg_ic_ir = sum(data["ic_irs"]) / len(data["ic_irs"])
             cfgs = ", ".join(data["configs"])
             print(f"  ⭐ {expr:<50} avg_IC_IR={avg_ic_ir:<7.4f}  [{cfgs}]")
     else:
-        print(f"\n  (No expression appeared in multiple configs)")
+        print("\n  (No expression appeared in multiple configs)")

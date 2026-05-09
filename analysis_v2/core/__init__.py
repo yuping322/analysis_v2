@@ -14,7 +14,6 @@ Core 模块 - 工具函数、类型定义、配置与接口重导出
 """
 from __future__ import annotations
 
-
 import importlib as _importlib
 
 # 集中式配置
@@ -25,83 +24,84 @@ _LAZY_MODULES = {"ic_core"}
 
 # 接口与类型 (从 data.abstract_data_source 模块导入)
 from ..data.abstract_data_source import (
-    AbstractDataSource as DataSource,
     AbstractDataSource,
+    AdjustType,
     DataSourceContext,
     FinancialTable,
-    ReportPeriod,
-    AdjustType,
-    MinuteFreq,
     IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
 )
-
-# 数据结构
-from .types import (
-    OHLCV,
-    IndicatorResult,
-    Signal,
-    FactorValue,
-    VolatilityResult,
-    DrawdownResult,
-    # Engine types
-    SignalResult,
-    VoteSummary,
-    TradingDecision,
-    ScanResult,
-    ResonanceResult,
-    Position,
-    PositionUpdate,
-    VoteThresholds,
-    PositionRule,
-    # Real-time types
-    TickEvent,
-    BarEvent,
-    QuoteEvent,
-    # Enums
-    EventType,
-    # Integration types (formerly types_integration)
-    BacktestResult,
-    MiningResult,
-    GenerationResult,
-    CompilationResult,
-    BacktestEngine,
-    FactorMiner,
-    FactorGenerator,
-    FormulaCompiler,
-    StrategyProtocol,
-    DataSourceProtocol,
+from ..data.abstract_data_source import (
+    AbstractDataSource as DataSource,
+)
+from .field_mapping import (
+    FIELD_TYPES,
+    FIELD_UNITS,
+    STANDARD_COLUMNS,
+    CheckResult,
+    DataSourceValidator,
+    DataSpec,
+    ValidationReport,
+    apply_field_mapping,
+    get_df_column_set,
+    get_missing_columns,
+    get_optional_columns,
+    require_columns,
+    resolve_volume_or_amount,
+    standardize_ohlcva,
+    validate_ohlcva_columns,
 )
 
 # 策略配置
 from .strategy_config import StrategyConfig
 
-# 工具函数
-from .utils import (
-    safe_divide,
-    validate_ohlcv,
-    extract_ohlcv,
-    normalize_date,
-    ensure_dataframe,
-    rolling_window,
-    compute_returns,
+# 数据结构
+from .types import (
+    OHLCV,
+    BacktestEngine,
+    # Integration types (formerly types_integration)
+    BacktestResult,
+    BarEvent,
+    CompilationResult,
+    DataSourceProtocol,
+    DrawdownResult,
+    # Enums
+    EventType,
+    FactorGenerator,
+    FactorMiner,
+    FactorValue,
+    FormulaCompiler,
+    GenerationResult,
+    IndicatorResult,
+    MiningResult,
+    Position,
+    PositionRule,
+    PositionUpdate,
+    QuoteEvent,
+    ResonanceResult,
+    ScanResult,
+    Signal,
+    # Engine types
+    SignalResult,
+    StrategyProtocol,
+    # Real-time types
+    TickEvent,
+    TradingDecision,
+    VolatilityResult,
+    VoteSummary,
+    VoteThresholds,
 )
 
-from .field_mapping import (
-    DataSourceValidator,
-    ValidationReport,
-    DataSpec,
-    CheckResult,
-    apply_field_mapping,
-    get_df_column_set,
-    require_columns,
-    get_missing_columns,
-    get_optional_columns,
-    resolve_volume_or_amount,
-    validate_ohlcva_columns,
-    standardize_ohlcva,
-    STANDARD_COLUMNS,
-    FIELD_UNITS,
-    FIELD_TYPES,
+# 工具函数
+from .utils import (
+    compute_returns,
+    ensure_dataframe,
+    extract_ohlcv,
+    normalize_date,
+    rolling_window,
+    safe_divide,
+    validate_ohlcv,
 )
 
 

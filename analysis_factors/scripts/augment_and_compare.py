@@ -4,11 +4,15 @@ then run comparison with commercial data for 1 month.
 Usage:
     python3 analysis_factors/scripts/augment_and_compare.py
 """
-import sys, os, logging, time, json
+import json
+import logging
+import sys
+import time
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
-logger = logging.getLogger('augment')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("augment")
 logger.setLevel(logging.INFO)
 
 import numpy as np
@@ -78,7 +82,6 @@ ALIAS_MAP = {
     "vdea": "VDEA", "vdiff": "VDIFF", "vmacd": "VMACD",
     "wvad": "WVAD",
     "atr_norm": "atr_norm",
-    "emac_5": "EMA5",
     "volatility_120": "volatility_120", "volatility_250": "volatility_250",
     "turnover_volatility": "turnover_volatility",
     "cumulative_range": "cumulative_range",
@@ -391,7 +394,7 @@ def main():
             grades[grade].append(fname)
             print(f"  {fname:35s} {avg_match:>8.1%} {avg_corr:>7.4f} {n_dates:>4d}  {grade:>5s}")
 
-        print(f"\n  Grade Distribution:")
+        print("\n  Grade Distribution:")
         for g in ["A", "B", "C", "D", "F"]:
             print(f"    {g}: {len(grades[g])} factors")
 
@@ -416,7 +419,7 @@ def main():
     with open(report_path, "w") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
     print(f"\n  Detailed report saved to {report_path}")
-    print(f"\n  Done!")
+    print("\n  Done!")
 
 
 if __name__ == "__main__":

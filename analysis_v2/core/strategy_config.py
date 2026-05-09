@@ -12,7 +12,6 @@ Each strategy is a StrategyConfig dataclass describing:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
 
 from .types import PositionRule, VoteThresholds
 
@@ -22,23 +21,23 @@ class StrategyConfig:
     name: str = "default"
 
     # Signal selection
-    pre_market_signals: List[str] = field(default_factory=list)
-    intraday_signals: List[str] = field(default_factory=list)
-    minute_signals: List[str] = field(default_factory=list)
+    pre_market_signals: list[str] = field(default_factory=list)
+    intraday_signals: list[str] = field(default_factory=list)
+    minute_signals: list[str] = field(default_factory=list)
 
     # Weights
-    signal_weights: Dict[str, float] = field(default_factory=dict)
-    minute_weights: Dict[str, float] = field(default_factory=dict)
+    signal_weights: dict[str, float] = field(default_factory=dict)
+    minute_weights: dict[str, float] = field(default_factory=dict)
 
     # Resonance pairs
-    resonance_pairs: List[Tuple[str, str, str]] = field(default_factory=list)
-    minute_resonance_pairs: List[Tuple[str, str, str]] = field(default_factory=list)
+    resonance_pairs: list[tuple[str, str, str]] = field(default_factory=list)
+    minute_resonance_pairs: list[tuple[str, str, str]] = field(default_factory=list)
 
     # Position rules
-    position_rules: List[PositionRule] = field(default_factory=list)
+    position_rules: list[PositionRule] = field(default_factory=list)
 
     # Vote thresholds
     vote_thresholds: VoteThresholds = field(default_factory=VoteThresholds)
 
     # Watchlist
-    watchlist: List[str] = field(default_factory=list)
+    watchlist: list[str] = field(default_factory=list)

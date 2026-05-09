@@ -3,8 +3,8 @@ Backfill historical strategy CSVs by running predictor on all weekly factor file
 """
 from __future__ import annotations
 
-import sys
 import logging
+import sys
 from pathlib import Path
 
 import pandas as pd

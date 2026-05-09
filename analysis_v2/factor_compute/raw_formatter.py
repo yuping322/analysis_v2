@@ -2,15 +2,16 @@
 from __future__ import annotations
 
 import logging
+
 import pandas as pd
-from typing import List
+
 from ..data.abstract_data_source import DataSourceContext
 from .config import FLATTEN_CONFIG
 
 logger = logging.getLogger(__name__)
 
 
-def format_raw_data(date: str, symbols: List[str]) -> pd.DataFrame:
+def format_raw_data(date: str, symbols: list[str]) -> pd.DataFrame:
     ds = DataSourceContext.get_data_source()
     rows = []
 

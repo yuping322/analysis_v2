@@ -37,7 +37,6 @@ import logging
 import sys
 import time
 from pathlib import Path
-from typing import List, Optional
 
 import numpy as np
 import pandas as pd
@@ -49,14 +48,13 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from v2.rule_library import (  # noqa: E402
-    Strategy,
+    expand_search_space,
     load_aliases,
     load_base_filters,
     load_search_space,
-    expand_search_space,
     run_backtest,
 )
-from v2.rule_library.backtest import BacktestResult, ScoreWeights, score  # noqa: E402
+from v2.rule_library.backtest import BacktestResult  # noqa: E402
 from v2.rule_library.loader import load_candidates  # noqa: E402
 
 logging.basicConfig(
@@ -69,8 +67,8 @@ logger = logging.getLogger("rule_search")
 # ---------- 数据加载 ----------
 
 def _load_weekly_dir(data_dir: Path,
-                     date_start: Optional[str] = None,
-                     date_end: Optional[str] = None) -> pd.DataFrame:
+                     date_start: str | None = None,
+                     date_end: str | None = None) -> pd.DataFrame:
     files = sorted(glob.glob(str(data_dir / "factors_*_all.csv")))
     if not files:
         raise FileNotFoundError(f"No factors_*.csv in {data_dir}")
@@ -101,9 +99,7 @@ def _load_weekly_dir(data_dir: Path,
     bad = []
     for d, g in panel.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5:
-            bad.append(d)
-        elif np.isinf(valid).any():
+        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
             bad.append(d)
     if bad:
         logger.warning("Dropping %d anomaly weeks: %s",
@@ -115,8 +111,8 @@ def _load_weekly_dir(data_dir: Path,
 
 
 def load_panel(data_arg: str,
-               date_start: Optional[str] = None,
-               date_end: Optional[str] = None) -> pd.DataFrame:
+               date_start: str | None = None,
+               date_end: str | None = None) -> pd.DataFrame:
     p = Path(data_arg)
     if p.is_dir():
         return _load_weekly_dir(p, date_start, date_end)
@@ -158,8 +154,8 @@ def _flatten_result(r: BacktestResult, rank: int = 0) -> dict:
     return row
 
 
-def _sort_and_save(results: List[BacktestResult], out_path: Path,
-                   topk: Optional[int] = None) -> pd.DataFrame:
+def _sort_and_save(results: list[BacktestResult], out_path: Path,
+                   topk: int | None = None) -> pd.DataFrame:
     # 按 composite_score 降序
     results_sorted = sorted(results, key=lambda r: r.composite_score, reverse=True)
     rows = [_flatten_result(r, rank=i + 1)
@@ -182,7 +178,7 @@ def cmd_candidates(args):
     panel = load_panel(args.data, args.date_start, args.date_end)
 
     logger.info("Running %d candidate strategies", len(strategies))
-    results: List[BacktestResult] = []
+    results: list[BacktestResult] = []
     for i, s in enumerate(strategies, 1):
         t0 = time.time()
         r = run_backtest(
@@ -215,7 +211,7 @@ def cmd_grid(args):
 
     logger.info("Expanded %d strategies (seed=%d, cap=%d)",
                 len(strategies), sp.random_seed, sp.max_combinations)
-    results: List[BacktestResult] = []
+    results: list[BacktestResult] = []
     t_start = time.time()
     for i, s in enumerate(strategies, 1):
         r = run_backtest(

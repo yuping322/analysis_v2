@@ -15,13 +15,11 @@
 """
 from __future__ import annotations
 
-
 import json
 import logging
 import os
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Optional, Union
 
 import pandas as pd
 
@@ -56,7 +54,7 @@ def _get_cli_path() -> Path:
     )
 
 
-def _run_cli(function_name: str, params: Dict, timeout: int = 120) -> Dict:
+def _run_cli(function_name: str, params: dict, timeout: int = 120) -> dict:
     """调用 JoinQuant CLI 并返回 JSON 结果"""
     cli_path = _get_cli_path()
 
@@ -93,9 +91,9 @@ def _run_cli(function_name: str, params: Dict, timeout: int = 120) -> Dict:
         if not output:
             return {"error": "No output from CLI", "function": function_name}
 
-        for line in reversed(output.split('\n')):
+        for line in reversed(output.split("\n")):
             line = line.strip()
-            if line.startswith('{') or line.startswith('['):
+            if line.startswith("{") or line.startswith("["):
                 try:
                     return json.loads(line)
                 except json.JSONDecodeError:
@@ -111,9 +109,9 @@ def _run_cli(function_name: str, params: Dict, timeout: int = 120) -> Dict:
         return {"error": str(e), "function": function_name}
 
 
-def _parse_result(result: Dict, index_col: str = "date") -> pd.DataFrame:
+def _parse_result(result: dict, index_col: str = "date") -> pd.DataFrame:
     """解析 CLI 返回结果为 DataFrame"""
-    if "error" in result and result["error"]:
+    if result.get("error"):
         logger.warning("CLI 调用失败: %s", result["error"])
         return pd.DataFrame()
 
@@ -130,9 +128,9 @@ def _parse_result(result: Dict, index_col: str = "date") -> pd.DataFrame:
             df[index_col] = pd.to_datetime(df[index_col], errors="coerce")
             df = df.set_index(index_col)
         return df
-    elif isinstance(data, dict):
+    if isinstance(data, dict):
         return pd.DataFrame([data])
-    elif isinstance(data, list) and len(data) == 0:
+    if isinstance(data, list) and len(data) == 0:
         return pd.DataFrame()
 
     return pd.DataFrame()
@@ -186,7 +184,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
                 "或确保 joinquant_data_cli.js 存在。"
             )
 
-    def _call(self, function: str, **kwargs) -> Dict:
+    def _call(self, function: str, **kwargs) -> dict:
         """调用 CLI 并返回结果"""
         self._require_available()
         result = _run_cli(function, kwargs)
@@ -200,12 +198,12 @@ class JoinQuantCLIAdapter(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             kwargs = {
                 "symbols": symbol,
@@ -255,10 +253,10 @@ class JoinQuantCLIAdapter(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             result = {}
             for s in symbol:
@@ -271,8 +269,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"index_symbol": index_symbol, "start_date": start_date, "end_date": end_date}
         result = _run_cli("get_index_valuation", kwargs)
@@ -295,8 +293,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
         result = _run_cli("get_finance_indicators", kwargs)
@@ -317,9 +315,9 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol}
         if count:
@@ -336,7 +334,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         self,
         index_symbol: str,
         date: str,
-    ) -> List[str]:
+    ) -> list[str]:
         kwargs = {"index_symbol": index_symbol, "date": date}
         result = _run_cli("get_index_components", kwargs)
         if "data" in result:
@@ -346,15 +344,15 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持行业指数日线")
 
     def get_industry_list(
         self,
         level: IndustryLevel = "sw_l1",
-    ) -> List[str]:
+    ) -> list[str]:
         kwargs = {"level": level}
         result = _run_cli("get_industry_list", kwargs)
         if "data" in result:
@@ -363,7 +361,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
 
     def get_industry_classification(
         self,
-        symbols: List[str],
+        symbols: list[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         kwargs = {"symbols": symbols, "level": level}
@@ -376,8 +374,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持国债收益率")
 
@@ -392,8 +390,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
         result = _run_cli("get_money_flow", kwargs)
@@ -401,24 +399,24 @@ class JoinQuantCLIAdapter(AbstractDataSource):
 
     def get_north_money(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持北向资金")
 
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持北向资金持仓")
 
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
         result = _run_cli("get_analyst_forecast", kwargs)
@@ -427,8 +425,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
         result = _run_cli("get_shareholder_data", kwargs)
@@ -437,8 +435,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持宏观数据")
 
@@ -448,9 +446,9 @@ class JoinQuantCLIAdapter(AbstractDataSource):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         kwargs = {}
         if start_date:
@@ -468,7 +466,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_stock_info(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         kwargs = {"symbol": symbol}
         result = _run_cli("get_stock_info", kwargs)
         if "data" in result:
@@ -478,16 +476,16 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持AH溢价")
 
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持融资融券")
 
@@ -506,8 +504,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_dragon_tiger_summary(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持龙虎榜统计")
 
@@ -527,24 +525,24 @@ class JoinQuantCLIAdapter(AbstractDataSource):
 
     def get_limit_stats(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持涨跌停统计")
 
     def get_limit_list(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持涨跌停历史")
 
     def get_block_deal(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持大宗交易")
 
@@ -561,16 +559,16 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_equity_pledge(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持股权质押")
 
     def get_restricted_release(
         self,
-        symbol: Optional[str] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"start_date": start_date, "end_date": end_date}
         result = _run_cli("get_restricted_release", kwargs)
@@ -579,40 +577,40 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_goodwill_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持商誉数据")
 
     def get_repurchase_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持回购数据")
 
     def get_performance_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持业绩预告")
 
     def get_performance_express(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持业绩快报")
 
     def get_institutional_research(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持机构调研")
 
@@ -637,7 +635,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_stock_industry(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         kwargs = {"symbol": symbol}
         result = _run_cli("get_stock_industry", kwargs)
         if "data" in result:
@@ -652,7 +650,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
 
     def get_st_stocks(
         self,
-    ) -> List[str]:
+    ) -> list[str]:
         result = _run_cli("get_st_stocks", {})
         if "data" in result:
             return result["data"]
@@ -671,8 +669,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_etf_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
         result = _run_cli("get_etf_hist", kwargs)
@@ -681,8 +679,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_fund_nav(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持基金净值")
 
@@ -695,8 +693,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_convert_bond_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
         result = _run_cli("get_convert_bond_hist", kwargs)
@@ -719,86 +717,86 @@ class JoinQuantCLIAdapter(AbstractDataSource):
 
     def get_cpi_data(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持CPI")
 
     def get_ppi_data(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持PPI")
 
     def get_pmi_index(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持PMI")
 
     def get_m2_supply(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持M2")
 
     def get_gdp(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持GDP")
 
     def get_gold_price(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持黄金价格")
 
     def get_crude_oil(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持原油价格")
 
     def get_shibor_rate(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持Shibor")
 
     def get_social_financing(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持社融")
 
     def get_foreign_trade(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持外贸数据")
 
     def get_currency_exchange_rate(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持汇率数据")
 
     def get_macro_series(
         self,
-        indicators: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        indicators: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持宏观指标")
 
@@ -809,31 +807,31 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_top_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持前十大股东")
 
     def get_top10_float_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持前十大流通股东")
 
     def get_institution_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持机构持仓")
 
     def get_shareholder_changes(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("JoinQuant 不支持股东增减持")

@@ -44,9 +44,7 @@ class BacktestValidator:
             return
 
         n_rows = len(ohlcv)
-        if "close" in ohlcv.columns:
-            close = ohlcv["close"]
-        elif isinstance(ohlcv.index, pd.MultiIndex) and "close" in ohlcv.columns:
+        if "close" in ohlcv.columns or (isinstance(ohlcv.index, pd.MultiIndex) and "close" in ohlcv.columns):
             close = ohlcv["close"]
         else:
             close = ohlcv.iloc[:, 0] if ohlcv.shape[1] > 0 else pd.Series(dtype=float)
@@ -61,9 +59,8 @@ class BacktestValidator:
         if not isinstance(ohlcv.index, pd.MultiIndex):
             if isinstance(close, pd.Series) and close.empty:
                 self._errors.append("No close price data available")
-        else:
-            if close.empty if isinstance(close, pd.DataFrame) else False:
-                self._warnings.append("Close data has no stocks after processing")
+        elif close.empty if isinstance(close, pd.DataFrame) else False:
+            self._warnings.append("Close data has no stocks after processing")
 
     def validate_factor(self, factor: pd.Series | pd.DataFrame) -> None:
         if factor is None or (isinstance(factor, pd.Series) and factor.empty):
@@ -73,7 +70,7 @@ class BacktestValidator:
             self._errors.append("Factor DataFrame is empty")
             return
 
-        vals = factor.values.flatten() if hasattr(factor, 'values') else np.array([])
+        vals = factor.values.flatten() if hasattr(factor, "values") else np.array([])
         vals = vals[~np.isnan(vals)] if len(vals) > 0 else vals
         if len(vals) == 0:
             self._errors.append("Factor has no valid (non-NaN) values")

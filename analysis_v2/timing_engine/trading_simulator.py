@@ -1,8 +1,8 @@
 from __future__ import annotations
+
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional
 
 import numpy as np
 
@@ -37,17 +37,17 @@ class BacktestReport:
     avg_pnl: float
     max_drawdown: float
     sharpe: float
-    trades: List[Trade] = field(default_factory=list)
-    per_signal: Dict[str, dict] = field(default_factory=dict)
+    trades: list[Trade] = field(default_factory=list)
+    per_signal: dict[str, dict] = field(default_factory=dict)
 
     @staticmethod
     def print_report(report: BacktestReport) -> None:
         lines = [
             f"\n{'='*70}",
-            f"  回测报告 — Trading Simulator",
+            "  回测报告 — Trading Simulator",
             f"{'='*70}",
             f"  总交易: {report.total_trades}",
-            f"  胜率:   {report.win_count}/{report.total_trades} ({report.win_rate:.1%})" if report.total_trades else f"  胜率:   N/A",
+            f"  胜率:   {report.win_count}/{report.total_trades} ({report.win_rate:.1%})" if report.total_trades else "  胜率:   N/A",
             f"  总收益: {report.total_pnl_pct:+.2f}%",
             f"  平均收益: {report.avg_pnl:+.3f}%" if report.total_trades else "",
             f"  最大回撤: {report.max_drawdown:.2f}%",
@@ -72,12 +72,12 @@ class TradingSimulator:
 
     def simulate(
         self,
-        bars: List[dict],
-        signal_events: List[dict],
-        active_signals: Optional[List[str]] = None,
+        bars: list[dict],
+        signal_events: list[dict],
+        active_signals: list[str] | None = None,
     ) -> BacktestReport:
         active = set(active_signals) if active_signals else None
-        trades: List[Trade] = []
+        trades: list[Trade] = []
 
         for ev in signal_events:
             if active and ev.get("signal_name") not in active:

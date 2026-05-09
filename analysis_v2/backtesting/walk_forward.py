@@ -1,8 +1,8 @@
 """Walk-forward validation module."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import numpy as np
 import pandas as pd
@@ -104,7 +104,7 @@ def walk_forward_backtest(
     oos_sharpe_std = float(np.std(oos_sharpes)) if oos_sharpes else 0.0
     avg_is_sharpe = float(np.mean(is_sharpes)) if is_sharpes else 0.0
     sharpe_drop = avg_is_sharpe - avg_oos_sharpe
-    stability_score = 1.0 - sharpe_drop / max(avg_is_sharpe, 0.01)
+    stability_score = max(0.0, 1.0 - sharpe_drop / max(avg_is_sharpe, 0.01))
 
     return WalkForwardResult(
         window_results=window_results,
@@ -137,8 +137,8 @@ def walk_forward_validation_report(result: WalkForwardResult) -> str:
         for wr in result.window_results:
             lines.append(f"### Window {wr['window_idx']}")
             lines.append("")
-            lines.append(f"| | Value |")
-            lines.append(f"|--------|-------|")
+            lines.append("| | Value |")
+            lines.append("|--------|-------|")
             lines.append(f"| Train Range | {wr['train_start']} \u2013 {wr['train_end']} |")
             lines.append(f"| Test Range | {wr['test_start']} \u2013 {wr['test_end']} |")
             lines.append("")

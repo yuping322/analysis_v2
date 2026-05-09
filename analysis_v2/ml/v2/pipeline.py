@@ -10,12 +10,11 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Union
 
 import pandas as pd
 
 from .data.pit_panel import FactorPanel, build_pit_panel
-from .family.family_map import FAMILY_MAP, get_family_factors
+from .family.family_map import FAMILY_MAP
 from .portfolio.optimizer import TopNEqualWeightOptimizer
 from .preprocessing.factor_preprocessor import (
     impute_factors,
@@ -29,7 +28,7 @@ from .synthesis.intra_family import (
     ridge_family_score,
     stack_family_scores_oof,
 )
-from .validation.walk_forward import FinalHoldoutPartition, WalkForwardSplitter
+from .validation.walk_forward import FinalHoldoutPartition
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +38,7 @@ class PipelineConfig:
     """Pipeline configuration parameters."""
 
     # L0: Data governance
-    csv_path: Union[str, Path] = "data_cache/ml_data/factors_weekly"
+    csv_path: str | Path = "data_cache/ml_data/factors_weekly"
     new_stock_cooldown_days: int = 60
 
     # L1: Preprocessing

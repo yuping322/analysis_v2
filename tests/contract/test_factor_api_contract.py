@@ -7,9 +7,10 @@ Validates:
 - Critical error types are correct
 """
 import inspect
-import pytest
+from typing import get_args, get_origin
+
 import pandas as pd
-from typing import get_type_hints, get_origin, get_args
+import pytest
 
 
 class TestFactorReturnTypes:
@@ -56,7 +57,7 @@ class TestFactorRegistryAPI:
 
     def test_register_returns_factor_instance(self):
         """FactorRegistry.register should return an instance of the factor."""
-        from analysis_v2.factors.base import FactorRegistry, FactorBase
+        from analysis_v2.factors.base import FactorBase, FactorRegistry
 
         class TestFactor(FactorBase):
             name = "test_reg_return"
@@ -73,7 +74,7 @@ class TestFactorRegistryAPI:
 
     def test_get_returns_factor_or_none(self):
         """FactorRegistry.get should return FactorBase or None."""
-        from analysis_v2.factors.base import FactorRegistry, FactorBase
+        from analysis_v2.factors.base import FactorBase, FactorRegistry
 
         FactorRegistry.clear()
 
@@ -102,7 +103,7 @@ class TestFactorRegistryAPI:
 
     def test_expression_factor_registered(self):
         """ExpressionFactor can be registered via register_expression."""
-        from analysis_v2.factors.base import FactorRegistry, ExpressionFactor
+        from analysis_v2.factors.base import ExpressionFactor, FactorRegistry
 
         FactorRegistry.clear()
         factor = FactorRegistry.register_expression(

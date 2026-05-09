@@ -5,9 +5,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
-
+from dataclasses import dataclass
 
 # =========================================================================
 # 调度时间配置
@@ -38,7 +36,7 @@ class LiveConfig:
     bestip: bool = False                    # mootdx 自动选择最优服务器（默认关闭，避免卡死）
     timeout: int = 8                        # 连接超时（秒）
     multithread: bool = True                # 线程安全模式（heartbeat 需要为 True）
-    server_host: Optional[str] = "110.41.147.114"  # 固定服务器IP (深圳双线主站1)
+    server_host: str | None = "110.41.147.114"  # 固定服务器IP (深圳双线主站1)
     server_port: int = 7709                 # 固定服务器端口
     check_interval_seconds: int = 10        # 主循环检查间隔（秒）
     enable_pre_market: bool = True          # 启动时执行盘前扫描
@@ -137,7 +135,7 @@ MINUTE_SIGNALS: tuple[str, ...] = (
 )
 
 # 分钟共振信号对
-MINUTE_RESONANCE_PAIRS: List[Tuple[str, str, str]] = [
+MINUTE_RESONANCE_PAIRS: list[tuple[str, str, str]] = [
     ("vwap", "intraday_momentum", "VWAP+分钟动量共振"),
     ("minute_ma_cross", "minute_volume_breakout", "分钟均线金叉+放量突破共振"),
     ("intraday_breakout", "intraday_momentum", "分钟突破+动量确认共振"),
@@ -149,7 +147,7 @@ MINUTE_RESONANCE_PAIRS: List[Tuple[str, str, str]] = [
 ]
 
 # 分钟信号权重
-MINUTE_SIGNAL_WEIGHTS: Dict[str, float] = {
+MINUTE_SIGNAL_WEIGHTS: dict[str, float] = {
     "vwap": 1.3,
     "intraday_momentum": 1.0,
     "volume_profile": 1.1,
@@ -172,7 +170,7 @@ MINUTE_SIGNAL_WEIGHTS: Dict[str, float] = {
 # 共振信号对配置
 # =========================================================================
 
-RESONANCE_PAIRS: List[Tuple[str, str, str]] = [
+RESONANCE_PAIRS: list[tuple[str, str, str]] = [
     ("golden_cross", "rsi_divergence", "趋势金叉+RSI底背离共振买点"),
     ("ma_cross", "volume_breakout", "均线金叉+放量突破共振"),
     ("super_trend", "adx_trend", "SuperTrend+ADX双趋势确认"),
@@ -196,7 +194,7 @@ RESONANCE_PAIRS: List[Tuple[str, str, str]] = [
 # 信号权重（用于加权投票）
 # =========================================================================
 
-SIGNAL_WEIGHTS: Dict[str, float] = {
+SIGNAL_WEIGHTS: dict[str, float] = {
     # ── 趋势 ──
     "super_trend": 1.5,
     "adx_trend": 1.3,

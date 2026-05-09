@@ -9,7 +9,6 @@ from __future__ import annotations
 import threading
 from collections import deque
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 
@@ -27,8 +26,8 @@ class TickBuffer:
 
     def __init__(self, max_ticks: int = 20000):
         self._max_ticks = max_ticks
-        self._buffers: Dict[str, deque] = {}
-        self._locks: Dict[str, threading.Lock] = {}
+        self._buffers: dict[str, deque] = {}
+        self._locks: dict[str, threading.Lock] = {}
         self._global_lock = threading.Lock()
 
     def _get_lock(self, symbol: str) -> threading.Lock:
@@ -79,9 +78,9 @@ class TickBuffer:
 
         return count
 
-    def _df_to_events(self, symbol: str, df: pd.DataFrame) -> List[TickEvent]:
+    def _df_to_events(self, symbol: str, df: pd.DataFrame) -> list[TickEvent]:
         """Convert mootdx transaction DataFrame to TickEvent list."""
-        events: List[TickEvent] = []
+        events: list[TickEvent] = []
 
         # Mootdx transaction data columns vary by version.
         # Typical columns: time (int HHMMSS), price, vol, amount, buyorsell
@@ -138,8 +137,8 @@ class TickBuffer:
     def get_ticks(
         self,
         symbol: str,
-        since: Optional[datetime] = None,
-    ) -> List[TickEvent]:
+        since: datetime | None = None,
+    ) -> list[TickEvent]:
         """Get tick events for a symbol, optionally filtered by time.
 
         Args:
@@ -161,7 +160,7 @@ class TickBuffer:
 
             return [ev for ev in buf if ev.timestamp > since]
 
-    def get_last_tick(self, symbol: str) -> Optional[TickEvent]:
+    def get_last_tick(self, symbol: str) -> TickEvent | None:
         """Get the most recent tick for a symbol.
 
         Args:
@@ -176,7 +175,7 @@ class TickBuffer:
         with lock:
             return buf[-1] if buf else None
 
-    def get_last_timestamp(self, symbol: str) -> Optional[datetime]:
+    def get_last_timestamp(self, symbol: str) -> datetime | None:
         """Get timestamp of the most recent tick.
 
         Useful for the poller to know where to resume.
@@ -187,7 +186,7 @@ class TickBuffer:
     def get_ohlcv(
         self,
         symbol: str,
-        since: Optional[datetime] = None,
+        since: datetime | None = None,
     ) -> pd.DataFrame:
         """Aggregate ticks into OHLCV DataFrame.
 
@@ -220,7 +219,7 @@ class TickBuffer:
         df = pd.DataFrame(records, index=[t.timestamp for t in ticks])
         return df
 
-    def clear(self, symbol: Optional[str] = None) -> None:
+    def clear(self, symbol: str | None = None) -> None:
         """Clear buffer for a symbol or all symbols.
 
         Args:
@@ -235,13 +234,13 @@ class TickBuffer:
                 self._locks.pop(symbol, None)
 
     @property
-    def symbols(self) -> List[str]:
+    def symbols(self) -> list[str]:
         """List of symbols with buffered data."""
         with self._global_lock:
             return list(self._buffers.keys())
 
     @property
-    def tick_counts(self) -> Dict[str, int]:
+    def tick_counts(self) -> dict[str, int]:
         """Number of buffered ticks per symbol."""
         result = {}
         with self._global_lock:

@@ -16,8 +16,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ..core.ic_core import cross_sectional_ic, ic_half_life, ic_decay
-
+from ..core.ic_core import cross_sectional_ic, ic_decay, ic_half_life
 from .types import (
     CapacityResult,
     GroupReturnResult,

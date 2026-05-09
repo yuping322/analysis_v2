@@ -4,7 +4,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .weights import equal_weights, normalize_weight_scores, inverse_volatility_weights, inverse_covariance_weights
+from .weights import (
+    equal_weights,
+    inverse_covariance_weights,
+    inverse_volatility_weights,
+    normalize_weight_scores,
+)
 
 
 def calculate_industry_exposure(

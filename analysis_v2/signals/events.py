@@ -11,7 +11,6 @@
 """
 from __future__ import annotations
 
-
 import logging
 
 import pandas as pd
@@ -413,10 +412,10 @@ class CorpActionSignal(SignalBase):
 
 
 __all__ = [
-    "EarningsCalendarSignal",
+    "CorpActionSignal",
     "DividendExDateSignal",
+    "EarningsCalendarSignal",
+    "EquityPledgeSignal",
     "RestrictedUnlockSignal",
     "ShareRepurchaseSignal",
-    "EquityPledgeSignal",
-    "CorpActionSignal",
 ]

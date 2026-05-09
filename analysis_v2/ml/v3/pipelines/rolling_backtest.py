@@ -17,24 +17,27 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 import time
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
-from analysis_v2.ml.v3.backtest.engine_daily import run_daily_backtest
 from analysis_v2.core.ic_core import cross_sectional_ic_long
-from analysis_v2.ml.v3.common.config import DailyConfig, DEFAULT_DAILY_CONFIG
-from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics, compute_ic_series
+from analysis_v2.ml.v3.backtest.engine_daily import run_daily_backtest
+from analysis_v2.ml.v3.common.config import DailyConfig
+from analysis_v2.ml.v3.evaluation.metrics_daily import (
+    compute_all_metrics,
+)
 from analysis_v2.ml.v3.ml.model_inference import score_cross_section
 from analysis_v2.ml.v3.portfolio.optimizer import build_long_only_portfolio
 from analysis_v2.ml.v3.rules.rule_registry import apply_all_rules
-from analysis_v2.ml.v3.signals.signal_builder import smooth_signal_ema, apply_holding_decay
+from analysis_v2.ml.v3.signals.signal_builder import (
+    apply_holding_decay,
+    smooth_signal_ema,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("rolling_backtest")
@@ -141,17 +144,17 @@ def select_factors_rolling(
     # 只用最近 lookback_months 的数据
     cutoff = train_df["trade_date"].max() - pd.DateOffset(months=lookback_months)
     recent_df = train_df[train_df["trade_date"] >= cutoff].copy()
-    
+
     if len(recent_df) < 100:
         logger.warning("滚动因子筛选：数据量不足，使用全量因子")
         return all_factors, []
-    
+
     # 计算每个因子的截面 IC（委托给 evaluation/ic_core）
     ic_results = []
     for factor in all_factors:
         if factor not in recent_df.columns:
             continue
-        
+
         ic_series = cross_sectional_ic_long(
             recent_df,
             factor_col=factor,
@@ -161,11 +164,11 @@ def select_factors_rolling(
         )
         if len(ic_series.dropna()) < 5:
             continue
-        
+
         ic_mean = float(ic_series.dropna().mean())
         ic_std = float(ic_series.dropna().std())
         ic_ir = ic_mean / ic_std if ic_std > 0 else 0
-        
+
         ic_results.append({
             "factor": factor,
             "ic_mean": ic_mean,
@@ -173,18 +176,18 @@ def select_factors_rolling(
             "ic_std": ic_std,
             "n_days": len(ic_series.dropna()),
         })
-    
+
     ic_df = pd.DataFrame(ic_results)
-    
+
     # 筛选：|ICIR| > threshold
     good_factors = ic_df[ic_df["ic_ir"].abs() > ic_ir_threshold]["factor"].tolist()
     neg_factors = ic_df[ic_df["ic_ir"] < -ic_ir_threshold]["factor"].tolist()
-    
+
     logger.info(
         "滚动因子筛选：%d → %d 个因子（|ICIR|>%.2f），其中 %d 个负向",
         len(all_factors), len(good_factors), ic_ir_threshold, len(neg_factors)
     )
-    
+
     return good_factors, neg_factors
 
 
@@ -198,7 +201,7 @@ def train_model_fold(
     """训练单折模型。"""
     X = train_df[factor_cols].fillna(0).values
     y = train_df["label"].values
-    
+
     if model_type == "ridge":
         from sklearn.linear_model import Ridge
         model = Ridge(alpha=1.0)
@@ -227,7 +230,7 @@ def train_model_fold(
             subsample=0.8,
             random_state=42,
         )
-    
+
     model.fit(X, y)
     return model
 
@@ -261,21 +264,21 @@ def compute_cross_sectional_ic(
 
 def main():
     args = parse_args()
-    
+
     # 加载因子列表
     from analysis_v2.ml.v3.common.factor_config import get_all_factors
     all_factors = get_all_factors()
     logger.info("因子数量：%d", len(all_factors))
-    
+
     # 加载全量数据（需要包含训练窗口）
     train_start = pd.Timestamp(args.start) - pd.DateOffset(months=args.train_window_months + args.gap_months)
     logger.info("加载数据：%s ~ %s（含训练窗口）", train_start.date(), args.end)
     panel = load_panel(train_start.strftime("%Y-%m-%d"), args.end, all_factors)
-    
+
     # 生成重训时间点
     test_dates = pd.date_range(args.start, args.end, freq=args.retrain_freq)
     logger.info("重训时间点：%d 个（%s）", len(test_dates), args.retrain_freq)
-    
+
     # 配置
     config = DailyConfig(
         top_k=args.top_k,
@@ -285,23 +288,23 @@ def main():
         execution_lag_days=1,
         transaction_cost_bps=10,
     )
-    
+
     # 滚动回测
     all_results = []
     all_weights = []
     all_ic_series = []
-    
+
     for i, test_start in enumerate(test_dates):
         # 计算训练窗口
         train_end = test_start - pd.DateOffset(months=args.gap_months)
         train_start_fold = train_end - pd.DateOffset(months=args.train_window_months)
-        
+
         # 计算测试窗口（到下一个重训点或结束日期）
         if i + 1 < len(test_dates):
             test_end = test_dates[i + 1] - pd.Timedelta(days=1)
         else:
             test_end = pd.Timestamp(args.end)
-        
+
         logger.info(
             "\n[Fold %d/%d] 训练：%s ~ %s，Gap：%s ~ %s，测试：%s ~ %s",
             i + 1, len(test_dates),
@@ -309,83 +312,86 @@ def main():
             train_end.date(), test_start.date(),
             test_start.date(), test_end.date(),
         )
-        
+
         # 提取训练/测试数据
         train_df = panel[
             (panel["trade_date"] >= train_start_fold) &
             (panel["trade_date"] < train_end)
         ].copy()
-        
+
         test_df = panel[
             (panel["trade_date"] >= test_start) &
             (panel["trade_date"] <= test_end)
         ].copy()
-        
+
         if len(train_df) < 1000 or len(test_df) < 100:
             logger.warning("数据量不足，跳过此折")
             continue
-        
+
         # 预处理训练数据
         train_df = preprocess(train_df, all_factors)
-        
+
         # 滚动因子筛选
         good_factors, neg_factors = select_factors_rolling(
             train_df, all_factors, lookback_months=12
         )
-        
+
         if len(good_factors) < 10:
             logger.warning("有效因子不足，跳过此折")
             continue
-        
+
         # 负向因子取反
         for col in neg_factors:
             if col in train_df.columns:
                 train_df[col] = -train_df[col]
             if col in test_df.columns:
                 test_df[col] = -test_df[col]
-        
+
         # 训练模型
         logger.info("训练模型：%s，样本数=%d，因子数=%d", args.model_type, len(train_df), len(good_factors))
         t0 = time.time()
         model = train_model_fold(train_df, good_factors, model_type=args.model_type)
         logger.info("训练完成，耗时=%.1fs", time.time() - t0)
-        
+
         # 预处理测试数据
         test_df = preprocess(test_df, good_factors)
-        
+
         # 打分
         score_df = score_cross_section(test_df, good_factors, model)
-        
+
         # EMA 平滑
         score_df = smooth_signal_ema(score_df, halflife=config.ema_halflife, score_col="ml_score")
         smoothed_col = "ml_score_smoothed"
-        
+
         # 规则过滤
         rule_df = apply_all_rules(test_df)
-        
+
         # 逐日循环构建组合（使用真实持仓状态）
-        from analysis_v2.ml.v3.portfolio.position_manager import PositionManager, apply_position_constraints
-        
+        from analysis_v2.ml.v3.portfolio.position_manager import (
+            PositionManager,
+            apply_position_constraints,
+        )
+
         position_manager = PositionManager()
         fold_weights = []
-        
+
         for date in sorted(score_df["trade_date"].unique()):
             day_score = score_df[score_df["trade_date"] == date].copy()
             day_rule = rule_df[rule_df["trade_date"] == date].copy()
-            
+
             # 持仓衰减
             current_holdings = set(position_manager.get_current_weights()["instrument"])
             day_score = apply_holding_decay(
                 day_score, current_holdings,
                 decay_factor=0.95, score_col=smoothed_col
             )
-            
+
             # 组合构建
             day_weights = build_long_only_portfolio(
                 day_score, day_rule, top_k=config.top_k,
                 max_weight=config.max_position_weight, score_col=smoothed_col
             )
-            
+
             # 应用持仓约束（最小持有期 + 换手上限）
             constrained_weights = apply_position_constraints(
                 target_weights=day_weights,
@@ -394,27 +400,27 @@ def main():
                 turnover_cap=config.turnover_cap_daily,
                 trade_date=date,
             )
-            
+
             # 更新持仓状态
             position_manager.update_positions(date, constrained_weights)
-            
+
             # 记录执行权重
             exec_weights = constrained_weights.copy()
             exec_weights["trade_date"] = date
             fold_weights.append(exec_weights)
-        
+
         fold_weights_df = pd.concat(fold_weights, ignore_index=True)
         all_weights.append(fold_weights_df)
-        
+
         # 计算截面 IC
         ic_series = compute_cross_sectional_ic(score_df, test_df, score_col=smoothed_col)
         all_ic_series.append(ic_series)
-        
+
         logger.info(
             "Fold %d 完成：测试日=%d，IC均值=%.4f，IC>0比率=%.1f%%",
             i + 1, len(ic_series), ic_series.mean(), (ic_series > 0).mean() * 100
         )
-        
+
         all_results.append({
             "fold": i + 1,
             "train_start": str(train_start_fold.date()),
@@ -428,7 +434,7 @@ def main():
             "ic_ir": float(ic_series.mean() / ic_series.std()) if ic_series.std() > 0 else 0,
             "ic_positive_rate": float((ic_series > 0).mean()),
         })
-    
+
     # 拼接所有权重（处理空fold情况）
     if all_weights:
         weights = pd.concat(all_weights, ignore_index=True)
@@ -440,12 +446,12 @@ def main():
         performance = pd.DataFrame(columns=["trade_date", "portfolio_return", "cumulative_return"])
         metrics = {}
         ic_series_all = pd.Series(dtype=float)
-        
+
         # 保存空结果并退出
         out_dir = Path(OUTPUT_DIR)
         out_dir.mkdir(parents=True, exist_ok=True)
         run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-        
+
         summary = {
             "run_id": run_id,
             "config": asdict(config),
@@ -455,23 +461,23 @@ def main():
             "ic_stats": {},
             "warning": "无有效fold，所有数据被跳过"
         }
-        
+
         summary_path = out_dir / f"rolling_summary_{run_id}.json"
         with open(summary_path, "w") as f:
             json.dump(summary, f, indent=2, ensure_ascii=False, default=str)
-        
+
         print(f"\n{'='*80}")
-        print(f"警告：无有效fold，所有数据被跳过")
+        print("警告：无有效fold，所有数据被跳过")
         print(f"结果已保存：{summary_path}")
         print(f"{'='*80}\n")
         return
-    
+
     # 拼接IC序列
     if all_ic_series:
         ic_series_all = pd.concat(all_ic_series)
     else:
         ic_series_all = pd.Series(dtype=float)
-    
+
     # 回测
     performance = run_daily_backtest(
         weights=weights,
@@ -479,7 +485,7 @@ def main():
         transaction_cost_bps=config.transaction_cost_bps,
         execution_lag_days=config.execution_lag_days,
     )
-    
+
     # 计算指标（处理空performance情况）
     if len(performance) > 0:
         # 从performance DataFrame中提取net_return列作为Series
@@ -491,13 +497,13 @@ def main():
             metrics = {}
     else:
         metrics = {}
-    
+
     # 保存结果
     out_dir = Path(OUTPUT_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
-    
+
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-    
+
     # 保存摘要
     summary = {
         "run_id": run_id,
@@ -512,32 +518,32 @@ def main():
             "positive_rate": float((ic_series_all > 0).mean()),
         },
     }
-    
+
     summary_path = out_dir / f"rolling_summary_{run_id}.json"
     with open(summary_path, "w") as f:
         json.dump(summary, f, indent=2, ensure_ascii=False, default=str)
-    
+
     # 保存详细结果
     performance.to_csv(out_dir / f"rolling_performance_{run_id}.csv", index=False)
     weights.to_csv(out_dir / f"rolling_weights_{run_id}.csv", index=False)
     ic_series_all.to_csv(out_dir / f"rolling_ic_series_{run_id}.csv")
-    
+
     # 打印摘要
     print(f"\n{'='*80}")
     print(f"滚动回测完成：{len(all_results)} 折")
     print(f"{'='*80}")
-    print(f"\n整体指标：")
+    print("\n整体指标：")
     print(f"  年化收益：{metrics.get('ann_return', 0)*100:.2f}%")
     print(f"  Sharpe：{metrics.get('sharpe', 0):.2f}")
     print(f"  最大回撤：{metrics.get('max_drawdown', 0)*100:.2f}%")
     avg_turnover = performance["turnover"].mean() if "turnover" in performance.columns else 0
     print(f"  日均换手：{avg_turnover*100:.2f}%")
-    print(f"\nIC 统计：")
+    print("\nIC 统计：")
     print(f"  均值：{summary['ic_stats']['mean']:.4f}")
     print(f"  标准差：{summary['ic_stats']['std']:.4f}")
     print(f"  ICIR：{summary['ic_stats']['ir']:.2f}")
     print(f"  正比率：{summary['ic_stats']['positive_rate']*100:.1f}%")
-    print(f"\n各折 IC：")
+    print("\n各折 IC：")
     for r in all_results:
         print(f"  Fold {r['fold']}: IC={r['ic_mean']:+.4f} (IR={r['ic_ir']:.2f}, "
               f"正比率={r['ic_positive_rate']*100:.0f}%, 测试日={r['n_test_days']})")

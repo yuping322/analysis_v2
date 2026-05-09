@@ -5,8 +5,6 @@
 """
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
@@ -42,17 +40,17 @@ class BIASExtremeSignal(SignalBase):
         self.overbought = overbought
         self.oversold = oversold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测BIAS极值信号"""
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.window + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        if 'close' not in df.columns:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        if "close" not in df.columns:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         bias_value = bias(df["close"], self.window)
 
@@ -122,19 +120,19 @@ class KDJSignal(SignalBase):
         self.overbought = overbought
         self.oversold = oversold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测KDJ信号"""
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.n + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         k, d, j = kdj(df["high"], df["low"], df["close"], self.n, self.m1, self.m2)
 
@@ -260,19 +258,19 @@ class WRSignal(SignalBase):
         self.overbought = overbought  # WR值高于此为超买
         self.oversold = oversold  # WR值低于此为超卖
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测WR信号"""
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.window + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         wr_value = wr(df["high"], df["low"], df["close"], self.window)
 
@@ -284,15 +282,16 @@ class WRSignal(SignalBase):
             if pd.isna(wr_val):
                 continue
 
-            # 超买区域（WR > -20）
+            # 超买区域（WR > overbought）；WR ∈ [-100, 0]，归一化到 [0,1] 朝向 0
             if wr_val > self.overbought:
+                ob_span = max(0.0 - self.overbought, 1e-9)
                 signals.append(
                     {
                         "date": date,
                         "type": "wr_overbought",
                         "direction": "sell",
                         "strength": np.clip(
-                            (wr_val - self.overbought) / (-100 - self.overbought),
+                            (wr_val - self.overbought) / ob_span,
                             0.0,
                             1.0,
                         ),
@@ -300,15 +299,18 @@ class WRSignal(SignalBase):
                     }
                 )
 
-            # 超卖区域（WR < -80）
+            # 超卖区域（WR < oversold）；朝向 -100 归一化
             elif wr_val < self.oversold:
+                os_span = max(self.oversold + 100.0, 1e-9)
                 signals.append(
                     {
                         "date": date,
                         "type": "wr_oversold",
                         "direction": "buy",
                         "strength": np.clip(
-                            (self.oversold - wr_val) / (self.oversold - 0), 0.0, 1.0
+                            (self.oversold - wr_val) / os_span,
+                            0.0,
+                            1.0,
                         ),
                         "metadata": {"wr": wr_val},
                     }
@@ -343,19 +345,19 @@ class CCISignal(SignalBase):
         self.overbought = overbought
         self.oversold = oversold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测CCI信号"""
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.window + 10
         )
 
         if df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         cci_value = cci(df["high"], df["low"], df["close"], self.window)
 
@@ -396,7 +398,7 @@ class CCISignal(SignalBase):
 
 __all__ = [
     "BIASExtremeSignal",
+    "CCISignal",
     "KDJSignal",
     "WRSignal",
-    "CCISignal",
 ]

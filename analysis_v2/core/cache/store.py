@@ -19,8 +19,8 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from ..lock import FileLock
 from ..config import FILE_LOCK_TIMEOUT, MERGE_LOCK_TIMEOUT
+from ..lock import FileLock
 
 logger = logging.getLogger(__name__)
 
@@ -405,7 +405,7 @@ class FactorStore:
             meta["raw_data_columns"] = len([c for c in data.columns if c.startswith("raw_")])
             meta["columns"] = list(data.columns)
             meta["version"] = "2.0.0"
-            
+
             # 添加简化的列哈希（用于检测变化）
             if factor_columns:
                 import hashlib

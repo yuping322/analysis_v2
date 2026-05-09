@@ -10,40 +10,38 @@
 """
 from __future__ import annotations
 
-
-from .indicators import (
-    ma,
-    ema,
-    sma,
-    wma,
-    macd,
-    boll,
-    boll_width,
-    sar,
-    rsi,
-    kdj,
-    wr,
-    cci,
-    atr,
-    volatility,
-    obv,
-    vwma,
-    mfi,
-    cross_up,
-    cross_down,
-    highest,
-    lowest,
-    hhv,
-    llv,
-    bias,
-    roc,
-    momentum,
-    adx,
-    dmi,
-)
-
 # TA-Lib 封装器 - 所有函数以 talib_ 前缀导出
 from . import talib_wrapper as _talib_wrapper
+from .indicators import (
+    adx,
+    atr,
+    bias,
+    boll,
+    boll_width,
+    cci,
+    cross_down,
+    cross_up,
+    dmi,
+    ema,
+    hhv,
+    highest,
+    kdj,
+    llv,
+    lowest,
+    ma,
+    macd,
+    mfi,
+    momentum,
+    obv,
+    roc,
+    rsi,
+    sar,
+    sma,
+    volatility,
+    vwma,
+    wma,
+    wr,
+)
 
 # 将 talib 函数注入当前命名空间
 for _name in _talib_wrapper.__all__:

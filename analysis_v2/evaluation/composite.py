@@ -18,24 +18,25 @@ from __future__ import annotations
 
 import glob
 import itertools
-import sys
 import logging
 import os
 import pickle
+import sys
 import time
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy import stats, cluster
+from scipy import cluster, stats
 from scipy.spatial.distance import squareform
 
 logger = logging.getLogger(__name__)
 
-_OUT_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'data_cache', 'temp', 'evaluation', 'factor_pool_scan')
-ALL_IC_CSV = os.path.join(_OUT_DIR, 'all_factors_ic.csv')
+_OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data_cache", "temp", "evaluation", "factor_pool_scan")
+ALL_IC_CSV = os.path.join(_OUT_DIR, "all_factors_ic.csv")
 
 
 # ---------------------------------------------------------------------------
@@ -43,11 +44,11 @@ ALL_IC_CSV = os.path.join(_OUT_DIR, 'all_factors_ic.csv')
 # ---------------------------------------------------------------------------
 
 def compute_correlation(
-    panels: Dict[str, pd.DataFrame],
-    invert_set: Optional[set] = None,
+    panels: dict[str, pd.DataFrame],
+    invert_set: set | None = None,
     sample_date_step: int = 3,
     sample_stocks: int = 400,
-) -> Tuple[List[str], np.ndarray]:
+) -> tuple[list[str], np.ndarray]:
     """Compute time-series average Spearman rank correlation between factors.
 
     Args:
@@ -96,10 +97,10 @@ def compute_correlation(
 # ---------------------------------------------------------------------------
 
 def cluster_factors(
-    names: List[str],
+    names: list[str],
     corr: np.ndarray,
     threshold: float = 0.5,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Hierarchical clustering based on correlation distance.
 
     Distance = 1 - |correlation|.  Clusters are formed by cutting the
@@ -118,7 +119,7 @@ def cluster_factors(
     np.fill_diagonal(dist, 0)
     condensed = squareform(dist)
     linkage = cluster.hierarchy.average(condensed)
-    clusters = cluster.hierarchy.fcluster(linkage, 1 - threshold, criterion='distance')
+    clusters = cluster.hierarchy.fcluster(linkage, 1 - threshold, criterion="distance")
 
     n_clusters = len(set(clusters))
     logger.info(f"Clusters at threshold={threshold}: {n_clusters}")
@@ -132,13 +133,13 @@ def cluster_factors(
 def fast_ic_eval_single(
     panel: pd.DataFrame,
     returns: pd.DataFrame,
-    ranked_rets: Optional[pd.DataFrame] = None,
+    ranked_rets: pd.DataFrame | None = None,
     name_str: str = "",
     k: int = 0,
     scheme: str = "",
     min_dates: int = 10,
     min_stocks: int = 30,
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Evaluate a single composite factor panel.
 
     Vectorized rank IC, group return spread, decay, turnover scoring.
@@ -190,18 +191,18 @@ def fast_ic_eval_single(
                          + abs(spr_mean) * 10000 * 0.20 + max(0, 100 - roll_ic_std * 200) * 0.15))
 
     return {
-        'combination': name_str, 'k': k, 'weight_scheme': scheme,
-        'ic_mean': round(ic_mean, 6), 'ic_ir': round(ic_ir, 6),
-        'ic_pos_ratio': round(ic_pos, 4),
-        'ic_pvalue': round(ic_sig, 6),
-        'spread_return': round(spr_mean, 8),
-        'annualized_spread': round(spr_ann, 6),
-        'spread_t_stat': round(spr_t, 4),
-        'max_drawdown': round(max_dd, 6),
-        'ic_decay': round(ic_decay, 6),
-        'turnover': round(turnover, 4),
-        'n_dates': len(rank_ic), 'n_stocks': f.shape[1],
-        'score': round(score, 4),
+        "combination": name_str, "k": k, "weight_scheme": scheme,
+        "ic_mean": round(ic_mean, 6), "ic_ir": round(ic_ir, 6),
+        "ic_pos_ratio": round(ic_pos, 4),
+        "ic_pvalue": round(ic_sig, 6),
+        "spread_return": round(spr_mean, 8),
+        "annualized_spread": round(spr_ann, 6),
+        "spread_t_stat": round(spr_t, 4),
+        "max_drawdown": round(max_dd, 6),
+        "ic_decay": round(ic_decay, 6),
+        "turnover": round(turnover, 4),
+        "n_dates": len(rank_ic), "n_stocks": f.shape[1],
+        "score": round(score, 4),
     }
 
 
@@ -212,8 +213,8 @@ def fast_ic_eval_single(
 def build_composite(
     combo: Sequence[str],
     scheme: str,
-    zscore_panels: Dict[str, pd.DataFrame],
-    weights: Dict[str, Dict[str, float]],
+    zscore_panels: dict[str, pd.DataFrame],
+    weights: dict[str, dict[str, float]],
 ) -> pd.DataFrame:
     """Build a weighted composite from z-score normalized factor panels."""
     ws = [weights[n][scheme] for n in combo]
@@ -247,7 +248,7 @@ def _eval_worker(args):
     combo, scheme, k = args
     global _worker_zs, _worker_w, _worker_rets, _worker_rr
     zs, w, rets, rr = _worker_zs, _worker_w, _worker_rets, _worker_rr
-    name_str = '+'.join(combo)
+    name_str = "+".join(combo)
     try:
         ws = [w[n][scheme] for n in combo]
         tw = sum(ws)
@@ -262,13 +263,13 @@ def _eval_worker(args):
 
 
 def run_enumeration(
-    selected_factors: List[str],
-    zscore_panels: Dict[str, pd.DataFrame],
-    weights: Dict[str, Dict[str, float]],
+    selected_factors: list[str],
+    zscore_panels: dict[str, pd.DataFrame],
+    weights: dict[str, dict[str, float]],
     returns: pd.DataFrame,
     min_k: int = 2,
     max_k: int = 4,
-    n_workers: Optional[int] = None,
+    n_workers: int | None = None,
 ) -> pd.DataFrame:
     """Enumerate all K-factor combinations with EW/ICIR/IR weighting.
 
@@ -292,7 +293,7 @@ def run_enumeration(
     tasks = []
     for k in range(min_k, max_k + 1):
         for combo in itertools.combinations(selected_factors, k):
-            for scheme in ['ew', 'icir', 'ir']:
+            for scheme in ["ew", "icir", "ir"]:
                 tasks.append((list(combo), scheme, k))
 
     total = len(tasks)
@@ -302,9 +303,9 @@ def run_enumeration(
     t_start = time.time()
     n_workers = n_workers or min(os.cpu_count() or 4, 10)
 
-    if sys.platform == 'darwin':
+    if sys.platform == "darwin":
         n_workers = 1
-        logger.info(f"Using single-threaded enumeration (macOS)...")
+        logger.info("Using single-threaded enumeration (macOS)...")
     else:
         logger.info(f"Using {n_workers} worker processes...")
 
@@ -337,7 +338,7 @@ def run_enumeration(
 
     df = pd.DataFrame(results)
     if len(df) > 0:
-        df = df.sort_values('score', ascending=False).reset_index(drop=True)
+        df = df.sort_values("score", ascending=False).reset_index(drop=True)
 
     elapsed = time.time() - t_start
     logger.info(f"Enumeration complete: {len(df)} combos in {elapsed:.0f}s")
@@ -420,94 +421,94 @@ def load_panels(cache_dir, start, end):
         return a.div(b.replace(0, np.nan)).fillna(0)
 
     if mc is not None:
-        reg('size', np.log(mc.replace(0, np.nan)).fillna(0))
-    reg('vwap_rat', (c / safe_div(a, v) - 1).fillna(0))
-    reg('ma20_bias', (c / c.rolling(20).mean() - 1).fillna(0))
-    reg('vol_20', rets.rolling(20, min_periods=10).std().fillna(0))
-    reg('skew_60', rets.rolling(60, min_periods=20).skew().fillna(0))
-    reg('kurt_60', rets.rolling(60, min_periods=20).kurt().fillna(0))
-    reg('dvol_20', safe_div(a, a.rolling(20, min_periods=10).mean()).fillna(0))
-    reg('vma_20', safe_div(v, v.rolling(20, min_periods=10).mean()).fillna(0))
-    reg('mom_20', c.pct_change(20).fillna(0))
+        reg("size", np.log(mc.replace(0, np.nan)).fillna(0))
+    reg("vwap_rat", (c / safe_div(a, v) - 1).fillna(0))
+    reg("ma20_bias", (c / c.rolling(20).mean() - 1).fillna(0))
+    reg("vol_20", rets.rolling(20, min_periods=10).std().fillna(0))
+    reg("skew_60", rets.rolling(60, min_periods=20).skew().fillna(0))
+    reg("kurt_60", rets.rolling(60, min_periods=20).kurt().fillna(0))
+    reg("dvol_20", safe_div(a, a.rolling(20, min_periods=10).mean()).fillna(0))
+    reg("vma_20", safe_div(v, v.rolling(20, min_periods=10).mean()).fillna(0))
+    reg("mom_20", c.pct_change(20).fillna(0))
     gain14 = rets.where(rets > 0, 0).rolling(14).mean()
     loss14 = (-rets.where(rets < 0, 0)).rolling(14).mean().replace(0, np.nan)
-    reg('rsi_14', (100 - 100 / (1 + safe_div(gain14, loss14))).fillna(50))
-    reg('body', safe_div(abs(c - o), (h - l)))
+    reg("rsi_14", (100 - 100 / (1 + safe_div(gain14, loss14))).fillna(50))
+    reg("body", safe_div(abs(c - o), (h - l)))
     if pe is not None:
-        reg('ep', (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
-    reg('mf_net', (-rets * v).fillna(0))
+        reg("ep", (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
+    reg("mf_net", (-rets * v).fillna(0))
 
     for w in [5, 10, 20, 60, 120]:
         ma = c.rolling(w).mean()
-        reg(f'ma_{w}', ma)
-        reg(f'bias_{w}', (c / ma - 1).fillna(0))
-        reg(f'ema_{w}', c.ewm(span=w, adjust=False).mean())
-        reg(f'vol_ma_{w}', v.rolling(w).mean())
-        reg(f'amount_ma_{w}', a.rolling(w).mean())
+        reg(f"ma_{w}", ma)
+        reg(f"bias_{w}", (c / ma - 1).fillna(0))
+        reg(f"ema_{w}", c.ewm(span=w, adjust=False).mean())
+        reg(f"vol_ma_{w}", v.rolling(w).mean())
+        reg(f"amount_ma_{w}", a.rolling(w).mean())
 
     for w in [5, 10, 20, 60, 120]:
-        reg(f'volatility_{w}', rets.rolling(w, min_periods=max(5, w // 4)).std().fillna(0))
-    reg('atr_14', (h - l).rolling(14).mean().fillna(0))
-    reg('atr_6', (h - l).rolling(6).mean().fillna(0))
+        reg(f"volatility_{w}", rets.rolling(w, min_periods=max(5, w // 4)).std().fillna(0))
+    reg("atr_14", (h - l).rolling(14).mean().fillna(0))
+    reg("atr_6", (h - l).rolling(6).mean().fillna(0))
 
     for w in [3, 5, 10, 20, 60, 120]:
-        reg(f'momentum_{w}', c.pct_change(w).fillna(0))
+        reg(f"momentum_{w}", c.pct_change(w).fillna(0))
     for w in [6, 12, 20, 60]:
-        reg(f'roc_{w}', c.pct_change(w).fillna(0))
+        reg(f"roc_{w}", c.pct_change(w).fillna(0))
 
     for w in [6, 14, 20]:
         g = rets.where(rets > 0, 0).rolling(w).mean()
         l2 = (-rets.where(rets < 0, 0)).rolling(w).mean().replace(0, np.nan)
-        reg(f'rsi_{w}', (100 - 100 / (1 + safe_div(g, l2))).fillna(50))
+        reg(f"rsi_{w}", (100 - 100 / (1 + safe_div(g, l2))).fillna(50))
 
     e12, e26 = c.ewm(span=12).mean(), c.ewm(span=26).mean()
     dif = e12 - e26
     dea = dif.ewm(span=9).mean()
-    reg('macd_dif', dif)
-    reg('macd_dea', dea)
-    reg('macd_hist', (2 * (dif - dea)))
+    reg("macd_dif", dif)
+    reg("macd_dea", dea)
+    reg("macd_hist", (2 * (dif - dea)))
 
-    reg('vwap', safe_div(a, v))
-    reg('volume_ratio', safe_div(v, v.rolling(5).mean()))
-    reg('amount_ratio', safe_div(a, a.rolling(5).mean()))
+    reg("vwap", safe_div(a, v))
+    reg("volume_ratio", safe_div(v, v.rolling(5).mean()))
+    reg("amount_ratio", safe_div(a, a.rolling(5).mean()))
     for w in [60, 120]:
-        reg(f'dvol_{w}', safe_div(a, a.rolling(w, min_periods=max(10, w // 6)).mean()))
+        reg(f"dvol_{w}", safe_div(a, a.rolling(w, min_periods=max(10, w // 6)).mean()))
 
     tp = (h + l + c) / 3
     raw_mf = tp * v
     pos_mf = raw_mf.where(rets > 0, 0).rolling(14).sum()
     neg_mf = raw_mf.where(rets < 0, 0).rolling(14).sum()
-    reg('mfi_14', (100 - 100 / (1 + safe_div(pos_mf, neg_mf))).fillna(50))
-    reg('cmf_20', ((tp - tp.rolling(20).mean()) * v).rolling(20).sum().div(v.rolling(20).sum().replace(0, np.nan)).fillna(0))
+    reg("mfi_14", (100 - 100 / (1 + safe_div(pos_mf, neg_mf))).fillna(50))
+    reg("cmf_20", ((tp - tp.rolling(20).mean()) * v).rolling(20).sum().div(v.rolling(20).sum().replace(0, np.nan)).fillna(0))
 
     obv = (v * np.sign(rets.fillna(0))).cumsum()
-    reg('obv', obv)
-    reg('obv_ma_20', obv.rolling(20).mean())
+    reg("obv", obv)
+    reg("obv_ma_20", obv.rolling(20).mean())
 
     hl_s = (h - l).replace(0, np.nan)
-    reg('body_ratio', safe_div(abs(c - o), h - l))
-    reg('upper_shadow', safe_div(h - np.maximum(c, o), h - l))
-    reg('lower_shadow', safe_div(np.minimum(c, o) - l, h - l))
-    reg('close_location', safe_div(c - l, h - l))
+    reg("body_ratio", safe_div(abs(c - o), h - l))
+    reg("upper_shadow", safe_div(h - np.maximum(c, o), h - l))
+    reg("lower_shadow", safe_div(np.minimum(c, o) - l, h - l))
+    reg("close_location", safe_div(c - l, h - l))
 
     for w in [1, 5, 10, 20]:
-        reg(f'log_return_{w}', np.log(c / c.shift(1)).rolling(w).sum())
-        reg(f'return_{w}', c.pct_change(w))
+        reg(f"log_return_{w}", np.log(c / c.shift(1)).rolling(w).sum())
+        reg(f"return_{w}", c.pct_change(w))
 
     for w in [20, 60, 120]:
-        reg(f'skew_{w}', rets.rolling(w, min_periods=max(10, w // 3)).skew())
-        reg(f'kurt_{w}', rets.rolling(w, min_periods=max(10, w // 3)).kurt())
+        reg(f"skew_{w}", rets.rolling(w, min_periods=max(10, w // 3)).skew())
+        reg(f"kurt_{w}", rets.rolling(w, min_periods=max(10, w // 3)).kurt())
 
     tp2 = (h + l + c) / 3
     sma_tp = tp2.rolling(20).mean()
     mad_tp = tp2.rolling(20).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
-    reg('cci_20', safe_div(tp2 - sma_tp, 0.015 * mad_tp))
+    reg("cci_20", safe_div(tp2 - sma_tp, 0.015 * mad_tp))
 
-    reg('corr_cv_20', np.log(c / c.shift(1)).rolling(20).corr(np.log(v / v.shift(1)).fillna(0)))
-    reg('corr_cv_60', np.log(c / c.shift(1)).rolling(60).corr(np.log(v / v.shift(1)).fillna(0)))
+    reg("corr_cv_20", np.log(c / c.shift(1)).rolling(20).corr(np.log(v / v.shift(1)).fillna(0)))
+    reg("corr_cv_60", np.log(c / c.shift(1)).rolling(60).corr(np.log(v / v.shift(1)).fillna(0)))
 
     for w in [20, 60, 120]:
-        reg(f'sharpe_{w}', safe_div(rets.rolling(w).mean(), rets.rolling(w).std()))
+        reg(f"sharpe_{w}", safe_div(rets.rolling(w).mean(), rets.rolling(w).std()))
 
     def aroon(c, w):
         up = c.rolling(w).apply(lambda x: (w - 1 - x.values.argmax()) / (w - 1) * 100 if len(x) == w else np.nan, raw=False)
@@ -516,32 +517,32 @@ def load_panels(cache_dir, start, end):
 
     for w in [14, 25]:
         au, ad = aroon(c, w)
-        reg(f'aroon_up_{w}', au)
-        reg(f'aroon_down_{w}', ad)
-        reg(f'aroon_osc_{w}', (au - ad).fillna(0))
+        reg(f"aroon_up_{w}", au)
+        reg(f"aroon_down_{w}", ad)
+        reg(f"aroon_osc_{w}", (au - ad).fillna(0))
 
     t1 = c.ewm(span=12).mean()
     t2 = t1.ewm(span=12).mean()
     t3 = t2.ewm(span=12).mean()
-    reg('trix', t3.pct_change())
+    reg("trix", t3.pct_change())
 
     for w in [14, 20]:
         hh = h.rolling(w).max()
         ll = l.rolling(w).min()
-        reg(f'williams_r_{w}', safe_div(hh - c, hh - ll) * -100)
+        reg(f"williams_r_{w}", safe_div(hh - c, hh - ll) * -100)
 
     for w in [20, 60, 120]:
         hh = c.rolling(w).max()
         ll = c.rolling(w).min()
-        reg(f'dist_high_{w}', safe_div(hh - c, c))
-        reg(f'dist_low_{w}', safe_div(c - ll, ll))
+        reg(f"dist_high_{w}", safe_div(hh - c, c))
+        reg(f"dist_low_{w}", safe_div(c - ll, ll))
 
-    reg('vol_ratio_20', safe_div(v, v.rolling(20).mean()))
-    reg('turnover_ratio', safe_div(v, v.rolling(252).mean()))
+    reg("vol_ratio_20", safe_div(v, v.rolling(20).mean()))
+    reg("turnover_ratio", safe_div(v, v.rolling(252).mean()))
 
     if pe is not None:
-        reg('pe_inv', (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
-        reg('pe_log', np.log(pe.replace(0, np.nan).clip(lower=1)).fillna(0))
+        reg("pe_inv", (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
+        reg("pe_log", np.log(pe.replace(0, np.nan).clip(lower=1)).fillna(0))
 
     base_f = Path(cache_dir) / "factors"
     if base_f.exists():
@@ -636,10 +637,10 @@ def run_composite_research(
     logger.info(f"Selected {len(selected)} factors (1 per cluster, {n_clusters} total)")
 
     sel_df = pd.DataFrame({
-        'factor': selected,
-        'cluster': [cl for cl in sorted(cluster_map) for _ in cluster_map[cl] if _ in selected]
+        "factor": selected,
+        "cluster": [cl for cl in sorted(cluster_map) for _ in cluster_map[cl] if _ in selected]
     })
-    sel_df.to_csv(f'{OUT}/selected_factors.csv', index=False)
+    sel_df.to_csv(f"{OUT}/selected_factors.csv", index=False)
     logger.info(f"Saved selected factors to {OUT}/selected_factors.csv")
 
     for cl in sorted(cluster_map):
@@ -691,14 +692,14 @@ def run_composite_research(
         r = ev[ev.factor == name].iloc[0]
         ic, ir = r.ic_mean, r.ic_ir
         weights[name] = {
-            'ew': 1.0,
-            'icir': abs(ic * ir) if not (np.isnan(ir) or ir == 0) else 1.0,
-            'ir': abs(ir) if not (np.isnan(ir) or ir == 0) else 1.0,
+            "ew": 1.0,
+            "icir": abs(ic * ir) if not (np.isnan(ir) or ir == 0) else 1.0,
+            "ir": abs(ir) if not (np.isnan(ir) or ir == 0) else 1.0,
         }
 
     pickle.dump(
-        {'zscore_panels': zscore_panels, 'weights': weights, 'selected': selected, 'rets': rets1},
-        open(f'{OUT}/composite_data.pkl', 'wb'),
+        {"zscore_panels": zscore_panels, "weights": weights, "selected": selected, "rets": rets1},
+        open(f"{OUT}/composite_data.pkl", "wb"),
         protocol=4,
     )
     logger.info(f"Saved composite data ({len(selected)} factors, {rets1.shape[1]} stocks)")
@@ -706,20 +707,20 @@ def run_composite_research(
     results_df = run_enumeration(selected, zscore_panels, weights, rets1, max_k=max_k)
 
     if results_df is not None and len(results_df) > 0:
-        results_df.to_csv(f'{OUT}/expanded_composite_results.csv', index=False)
-        results_df.head(100).to_csv(f'{OUT}/expanded_composite_top100.csv', index=False)
-        best_by_k = results_df.loc[results_df.groupby(['k', 'weight_scheme'])['score'].idxmax()]
-        best_by_k.to_csv(f'{OUT}/expanded_composite_best_by_k.csv', index=False)
+        results_df.to_csv(f"{OUT}/expanded_composite_results.csv", index=False)
+        results_df.head(100).to_csv(f"{OUT}/expanded_composite_top100.csv", index=False)
+        best_by_k = results_df.loc[results_df.groupby(["k", "weight_scheme"])["score"].idxmax()]
+        best_by_k.to_csv(f"{OUT}/expanded_composite_best_by_k.csv", index=False)
 
         cols = [
-            'combination', 'k', 'weight_scheme', 'ic_mean', 'ic_ir',
-            'ic_pos_ratio', 'annualized_spread', 'spread_t_stat', 'turnover', 'score',
+            "combination", "k", "weight_scheme", "ic_mean", "ic_ir",
+            "ic_pos_ratio", "annualized_spread", "spread_t_stat", "turnover", "score",
         ]
-        pd.set_option('display.max_columns', 20)
-        pd.set_option('display.width', 250)
-        print(f"\nTop 20 by Score:")
+        pd.set_option("display.max_columns", 20)
+        pd.set_option("display.width", 250)
+        print("\nTop 20 by Score:")
         print(results_df[cols].head(20).to_string(index=False))
-        print(f"\nSummary:")
+        print("\nSummary:")
         print(f"  Positive IC_IR: {(results_df.ic_ir > 0).sum()} / {len(results_df)}")
         print(f"  Best IC_IR: {results_df.ic_ir.max():.4f}")
         print(f"  Best Score: {results_df.score.max():.1f}")

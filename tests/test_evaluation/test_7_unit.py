@@ -1,26 +1,31 @@
 """Module-level unit tests — covers every public function and method."""
 
-import json
-import shutil
 import tempfile
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from analysis_v2.evaluation import (
-    CapacityResult, FDRController, FactorMetadata, FactorMonitor,
-    FactorRegistry, FactorScorer, FactorSelector, GroupReturnResult,
-    ICResult, OverfittingDetector, QualityGate, StabilityResult,
-    compute_ic_weight, ic_half_life, multiindex_to_panel,
-    panel_to_multiindex, quantize_factor,
-)
-from analysis_v2.evaluation.quality_gate import (
-    compute_mean_returns_spread, factor_rank_autocorrelation, quantile_turnover,
+    CapacityResult,
+    FactorMetadata,
+    FactorMonitor,
+    FactorRegistry,
+    FactorScorer,
+    FactorSelector,
+    FDRController,
+    GroupReturnResult,
+    ICResult,
+    OverfittingDetector,
+    QualityGate,
+    StabilityResult,
+    compute_ic_weight,
+    multiindex_to_panel,
+    panel_to_multiindex,
 )
 from analysis_v2.evaluation.monitoring import (
-    analyze_seasonality, calculate_transition_matrix, detect_structural_breaks,
+    analyze_seasonality,
+    calculate_transition_matrix,
+    detect_structural_breaks,
 )
 
 

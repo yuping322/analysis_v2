@@ -11,7 +11,6 @@ from __future__ import annotations
 import logging
 import random
 import re
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -59,7 +58,7 @@ def count_factor_refs(expr: str, factor_names: set[str]) -> int:
     """Count how many distinct base factor columns appear in the expression."""
     found = set()
     for name in factor_names:
-        if re.search(r'\b' + re.escape(name) + r'\b', expr):
+        if re.search(r"\b" + re.escape(name) + r"\b", expr):
             found.add(name)
     return len(found)
 
@@ -149,24 +148,22 @@ class RobustGeneticMiner:
             var = random.choice(vars_)
             op = random.choice(UNARY_OPS)
             return creator.Individual([f"{op}({var})"])
-        else:
-            # Rolling or binary
-            t = random.choice(["rolling", "binary", "unary", "single"])
-            if t == "rolling":
-                var = random.choice(vars_)
-                op = random.choice(ROLLING_OPS)
-                w = random.choice(WINDOW_OPTIONS)
-                return creator.Individual([f"{op}({var}, {w})"])
-            elif t == "unary":
-                var = random.choice(vars_)
-                op = random.choice(UNARY_OPS)
-                return creator.Individual([f"{op}({var})"])
-            elif t == "single":
-                return creator.Individual([random.choice(vars_)])
-            else:
-                v1, v2 = random.sample(vars_, 2) if len(vars_) >= 2 else (vars_[0], vars_[0])
-                op = random.choice(BINARY_OPS)
-                return creator.Individual([f"({v1} {op} {v2})"])
+        # Rolling or binary
+        t = random.choice(["rolling", "binary", "unary", "single"])
+        if t == "rolling":
+            var = random.choice(vars_)
+            op = random.choice(ROLLING_OPS)
+            w = random.choice(WINDOW_OPTIONS)
+            return creator.Individual([f"{op}({var}, {w})"])
+        if t == "unary":
+            var = random.choice(vars_)
+            op = random.choice(UNARY_OPS)
+            return creator.Individual([f"{op}({var})"])
+        if t == "single":
+            return creator.Individual([random.choice(vars_)])
+        v1, v2 = random.sample(vars_, 2) if len(vars_) >= 2 else (vars_[0], vars_[0])
+        op = random.choice(BINARY_OPS)
+        return creator.Individual([f"({v1} {op} {v2})"])
 
     def _compute_expr(self, expr: str, data: pd.DataFrame) -> pd.Series | None:
         safe = {"np": np, "pd": pd}

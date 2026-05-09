@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -59,7 +59,7 @@ def compare_results(
         bt = results[name]
         ret = return_series.get(name, pd.Series(dtype=float))
 
-        equity_dates = bt.equity_dates if bt.equity_dates else None
+        equity_dates = bt.equity_dates or None
         equity = pd.Series(bt.equity_curve, index=equity_dates) if bt.equity_curve else pd.Series(dtype=float)
 
         sortino = _compute_sortino(ret)
@@ -129,9 +129,7 @@ def compare_results(
     # Best by metric
     best_by_metric: dict[str, str] = {}
     for metric in ["sharpe", "calmar", "sortino", "max_dd", "win_rate", "total_return", "volatility"]:
-        if metric == "max_dd":
-            best = min(strategies, key=lambda s: s.metrics.get(metric, 0))
-        elif metric == "volatility":
+        if metric == "max_dd" or metric == "volatility":
             best = min(strategies, key=lambda s: s.metrics.get(metric, 0))
         else:
             best = max(strategies, key=lambda s: s.metrics.get(metric, 0))

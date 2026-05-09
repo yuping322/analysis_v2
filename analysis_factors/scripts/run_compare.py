@@ -1,6 +1,5 @@
 """Phase 2: Compare our exported factors with the commercial CSV."""
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -268,7 +267,7 @@ def write_report(factor_results, match_ok, match_diff, missing_comm, missing_our
     lines.append("")
     lines.append("1. **15 out of 68 factor columns** have actual computed values in our parquet")
     lines.append("2. **37 factor computations** were not run / produced NaN (CCI, volume, price, etc.)")
-    lines.append("3. **16 factors** are completely missing from the parquet schema (statistics, risk)")  
+    lines.append("3. **16 factors** are completely missing from the parquet schema (statistics, risk)")
     lines.append("4. **12 factors** use internal names that don't match commercial column names")
     lines.append("5. For the 7 factors with data, the match rate is ~0% — indicating formula/unit differences")
     lines.append("")

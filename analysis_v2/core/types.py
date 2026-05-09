@@ -12,13 +12,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Protocol, Tuple, TypedDict
+from typing import Any, Protocol, TypedDict
 
 import pandas as pd
-
-if TYPE_CHECKING:
-    import numpy as np
-
 
 # =====================================================================
 # Standard data types (preserved from original)
@@ -38,7 +34,7 @@ class OHLCV(TypedDict):
 class IndicatorResult:
     value: float
     status: str
-    message: Optional[str] = None
+    message: str | None = None
 
 
 @dataclass
@@ -47,7 +43,7 @@ class Signal:
     signal_type: str
     direction: str
     strength: float
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
 
 
 @dataclass
@@ -128,8 +124,8 @@ class QuoteEvent:
     last_close: float
     volume: float
     amount: float
-    bid: List[Tuple[float, float]] = field(default_factory=list)
-    ask: List[Tuple[float, float]] = field(default_factory=list)
+    bid: list[tuple[float, float]] = field(default_factory=list)
+    ask: list[tuple[float, float]] = field(default_factory=list)
     timestamp: datetime = field(default_factory=datetime.now)
 
 
@@ -145,7 +141,7 @@ class SignalResult:
     direction: str
     strength: float
     date: Any
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def invert(self) -> SignalResult:
         if self.direction == "buy":
@@ -178,10 +174,10 @@ class VoteSummary:
     hold_count: int
     buy_weighted_score: float
     sell_weighted_score: float
-    buy_signals: List[Dict[str, Any]] = field(default_factory=list)
-    sell_signals: List[Dict[str, Any]] = field(default_factory=list)
-    hold_signals: List[Dict[str, Any]] = field(default_factory=list)
-    signal_breakdown: Dict[str, str] = field(default_factory=dict)
+    buy_signals: list[dict[str, Any]] = field(default_factory=list)
+    sell_signals: list[dict[str, Any]] = field(default_factory=list)
+    hold_signals: list[dict[str, Any]] = field(default_factory=list)
+    signal_breakdown: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def empty(cls, symbol: str) -> VoteSummary:
@@ -208,10 +204,10 @@ class WindowedVoteSummary:
 class TradingDecision:
     direction: str
     confidence: float
-    reasons: List[str] = field(default_factory=list)
-    warnings: List[str] = field(default_factory=list)
-    top_buy: List[Dict[str, Any]] = field(default_factory=list)
-    top_sell: List[Dict[str, Any]] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    top_buy: list[dict[str, Any]] = field(default_factory=list)
+    top_sell: list[dict[str, Any]] = field(default_factory=list)
 
 
 # =====================================================================
@@ -233,7 +229,7 @@ class PositionUpdate:
     action: str
     reason: str = ""
     confidence: float = 0.0
-    triggered_signals: List[Dict[str, Any]] = field(default_factory=list)
+    triggered_signals: list[dict[str, Any]] = field(default_factory=list)
     current_state: str = "normal"
 
 
@@ -245,14 +241,14 @@ class PositionUpdate:
 class ScanResult:
     symbol: str
     timestamp: str
-    minute_signals: List[SignalResult] = field(default_factory=list)
-    minute_summary: Optional[VoteSummary] = None
-    minute_decision: Optional[TradingDecision] = None
-    daily_signals: List[SignalResult] = field(default_factory=list)
-    daily_summary: Optional[VoteSummary] = None
-    daily_decision: Optional[TradingDecision] = None
-    daily_windowed_summary: Optional["WindowedVoteSummary"] = None
-    position_updates: List[PositionUpdate] = field(default_factory=list)
+    minute_signals: list[SignalResult] = field(default_factory=list)
+    minute_summary: VoteSummary | None = None
+    minute_decision: TradingDecision | None = None
+    daily_signals: list[SignalResult] = field(default_factory=list)
+    daily_summary: VoteSummary | None = None
+    daily_decision: TradingDecision | None = None
+    daily_windowed_summary: WindowedVoteSummary | None = None
+    position_updates: list[PositionUpdate] = field(default_factory=list)
     direction: str = "neutral"
     confidence: float = 0.0
 
@@ -288,8 +284,8 @@ class ResonanceResult:
     direction: str
     confidence: float
     description: str = ""
-    detail_a: Dict[str, Any] = field(default_factory=dict)
-    detail_b: Dict[str, Any] = field(default_factory=dict)
+    detail_a: dict[str, Any] = field(default_factory=dict)
+    detail_b: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -304,8 +300,8 @@ class VoteThresholds:
 @dataclass
 class PositionRule:
     signal_name: str
-    from_direction: Optional[str]
-    to_direction: Optional[str]
+    from_direction: str | None
+    to_direction: str | None
     action: str
     reason: str
 

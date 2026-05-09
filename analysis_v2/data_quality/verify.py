@@ -2,15 +2,12 @@
 from __future__ import annotations
 
 import logging
-import os
 import random
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from ..core.config import CACHE_DIR
@@ -56,7 +53,7 @@ class CacheSource:
     CACHE_DIR = CACHE_DIR / "market_data" / "quarterly"
 
     def __init__(self):
-        self._cache: Dict[str, Optional[pd.DataFrame]] = {}
+        self._cache: dict[str, pd.DataFrame | None] = {}
         self._load_all()
 
     def _load_all(self):
@@ -79,13 +76,13 @@ class CacheSource:
                 logger.warning("读取缓存 %s 失败: %s", dirname, e)
                 self._cache[table] = None
 
-    def get_symbol_list(self, table: str) -> List[str]:
+    def get_symbol_list(self, table: str) -> list[str]:
         df = self._cache.get(table)
         if df is None or df.empty:
             return []
         return sorted(df["symbol"].unique())
 
-    def get_coverage_report(self, tables: List[str]) -> Dict[str, dict]:
+    def get_coverage_report(self, tables: list[str]) -> dict[str, dict]:
         result = {}
         for table in tables:
             df = self._cache.get(table)
@@ -108,7 +105,7 @@ class CacheSource:
         return result
 
 
-def cross_validate_api(symbols: List[str], tables: List[str], tolerance: float = 0.05) -> Dict[str, Any]:
+def cross_validate_api(symbols: list[str], tables: list[str], tolerance: float = 0.05) -> dict[str, Any]:
     from analysis_v2.data.akshare_adapter import AKShareDataSource
     from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
 
@@ -123,8 +120,8 @@ def cross_validate_api(symbols: List[str], tables: List[str], tolerance: float =
         logger.warning("可用 API 数据源不足, 跳过交叉验证")
         return {}
 
-    field_agreement: Dict[str, List[float]] = {}
-    source_pairs: Dict[str, List[float]] = {}
+    field_agreement: dict[str, list[float]] = {}
+    source_pairs: dict[str, list[float]] = {}
 
     for symbol in symbols:
         for table in tables:
@@ -185,8 +182,8 @@ def cross_validate_api(symbols: List[str], tables: List[str], tolerance: float =
 def run_verify_data_quality(
     sample_symbols: int = 90,
     tolerance: float = 0.05,
-    tables: Optional[List[str]] = None,
-    output: Optional[str] = None,
+    tables: list[str] | None = None,
+    output: str | None = None,
 ):
     if tables is None:
         tables = ["income", "balance", "cashflow"]
@@ -318,7 +315,7 @@ def _clean_commercial_factors(df: pd.DataFrame) -> pd.DataFrame:
     return d
 
 
-def run_factor_cleaning_verification(date: str = "2026-04-29", clean: bool = True) -> Dict:
+def run_factor_cleaning_verification(date: str = "2026-04-29", clean: bool = True) -> dict:
     """Verify factor quality by comparing own-computed vs commercial data.
 
     Applies data cleaning to both sides, computes Pearson/Spearman correlation
@@ -350,7 +347,7 @@ def run_factor_cleaning_verification(date: str = "2026-04-29", clean: bool = Tru
     ratio_cols = [c for c in factor_cols if any(k in c.lower() for k in ["_ratio", "_margin", "_per_share"]) or c in ("eps_ttm",)]
     other_cols = [c for c in factor_cols if c not in ttm_cols and c not in growth_cols and c not in ratio_cols]
 
-    def _compute_group(cols, group_name: str) -> List[Dict]:
+    def _compute_group(cols, group_name: str) -> list[dict]:
         results = []
         for col in sorted(cols):
             a = pd.to_numeric(own[col], errors="coerce")

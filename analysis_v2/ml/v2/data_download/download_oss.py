@@ -4,11 +4,11 @@ OSS 文件下载工具
 """
 from __future__ import annotations
 
-import os
 import logging
-from pathlib import Path
+import os
 from datetime import datetime, timedelta
-from typing import List, Optional
+from pathlib import Path
+
 import oss2
 
 from analysis_v2.core.config import PROJECT_ROOT
@@ -24,7 +24,7 @@ except ImportError:
 LOGGER = logging.getLogger(__name__)
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 
 
@@ -38,10 +38,10 @@ def _load_oss_credentials():
     # 查找 .env 文件（从当前文件所在目录向上查找，直到项目根目录）
     current_file = Path(__file__).resolve()
     current_dir = current_file.parent
-    
+
     # 优先查找当前目录的 .env 文件
     env_file = current_dir / ".env"
-    
+
     # 如果当前目录没有，向上查找项目根目录（查找包含 .git 或 README.md 的目录）
     if not env_file.exists():
         # 从当前目录向上查找，直到找到包含 .git 或 README.md 的目录
@@ -54,7 +54,7 @@ def _load_oss_credentials():
         else:
             # 如果没找到项目根目录，使用当前目录
             env_file = current_dir / ".env"
-    
+
     # 优先从 .env 文件加载（强制从 .env 读取）
     if DOTENV_AVAILABLE and env_file.exists():
         # override=True 表示 .env 文件的值优先于环境变量
@@ -64,13 +64,13 @@ def _load_oss_credentials():
         LOGGER.warning("未安装 python-dotenv，无法从 .env 文件读取配置，将使用环境变量")
     else:
         LOGGER.warning(f"未找到 .env 文件: {env_file}，将使用环境变量")
-    
+
     # 从环境变量读取（.env 文件的值已通过 load_dotenv 加载到环境变量中）
     access_key_id = os.getenv("OSS_ACCESS_KEY_ID")
     access_key_secret = os.getenv("OSS_ACCESS_KEY_SECRET")
     endpoint = os.getenv("OSS_ENDPOINT", "https://oss-cn-hangzhou.aliyuncs.com")
-    bucket_name = os.getenv("OSS_BUCKET_NAME", "test123432")
-    
+    bucket_name = os.getenv("OSS_BUCKET_NAME")
+
     return access_key_id, access_key_secret, endpoint, bucket_name
 
 
@@ -83,6 +83,10 @@ if not _OSS_ACCESS_KEY_ID or not _OSS_ACCESS_KEY_SECRET:
     LOGGER.warning("请检查 .env 文件或环境变量中的 OSS_ACCESS_KEY_ID 和 OSS_ACCESS_KEY_SECRET")
     auth = None
     bucket = None
+elif not _OSS_BUCKET_NAME:
+    LOGGER.warning("OSS_BUCKET_NAME 未配置，相关函数将无法访问 OSS 资源")
+    auth = None
+    bucket = None
 else:
     auth = oss2.Auth(_OSS_ACCESS_KEY_ID, _OSS_ACCESS_KEY_SECRET)
     bucket = oss2.Bucket(auth, _OSS_ENDPOINT, _OSS_BUCKET_NAME)
@@ -93,7 +97,7 @@ else:
 PREFIX = "uploads/"  # OSS 根目录
 
 
-def list_oss_files(prefix: str = PREFIX, max_keys: int = 100) -> List[str]:
+def list_oss_files(prefix: str = PREFIX, max_keys: int = 100) -> list[str]:
     """
     列出 OSS 指定前缀下的所有文件
     
@@ -107,19 +111,19 @@ def list_oss_files(prefix: str = PREFIX, max_keys: int = 100) -> List[str]:
     if bucket is None:
         LOGGER.error("OSS 未初始化，无法列出文件")
         return []
-    
+
     files = []
     marker = ""
-    
+
     while True:
         result = bucket.list_objects(prefix=prefix, marker=marker, max_keys=max_keys)
         files.extend([obj.key for obj in result.object_list])
-        
+
         if result.is_truncated:
             marker = result.next_marker
         else:
             break
-    
+
     LOGGER.info(f"在 {prefix} 下找到 {len(files)} 个文件")
     return files
 
@@ -138,12 +142,12 @@ def download_file(oss_path: str, local_path: str) -> bool:
     if bucket is None:
         LOGGER.error("OSS 未初始化，无法下载文件")
         return False
-    
+
     try:
         # 确保本地目录存在
         local_dir = Path(local_path).parent
         local_dir.mkdir(parents=True, exist_ok=True)
-        
+
         # 下载文件
         bucket.get_object_to_file(oss_path, local_path)
         LOGGER.info(f"已下载: {oss_path} -> {local_path}")
@@ -181,30 +185,30 @@ def download_daily_factors(
         成功下载的文件数量
     """
     # 解析日期
-    start_dt = datetime.strptime(start_date.replace('-', ''), '%Y%m%d')
-    end_dt = datetime.strptime(end_date.replace('-', ''), '%Y%m%d')
-    
+    start_dt = datetime.strptime(start_date.replace("-", ""), "%Y%m%d")
+    end_dt = datetime.strptime(end_date.replace("-", ""), "%Y%m%d")
+
     LOGGER.info(f"开始下载因子文件: {start_dt.date()} 到 {end_dt.date()}")
-    
+
     success_count = 0
     current_dt = start_dt
-    
+
     while current_dt <= end_dt:
-        year = current_dt.strftime('%Y')
-        date_str = current_dt.strftime('%Y%m%d')
-        
+        year = current_dt.strftime("%Y")
+        date_str = current_dt.strftime("%Y%m%d")
+
         # 构建 OSS 路径和本地路径
         filename = file_pattern.format(date=date_str)
         oss_path = f"{oss_base_prefix}{year}/{filename}"
         local_path = Path(local_base_dir) / year / filename
-        
+
         # 下载文件
         if download_file(oss_path, str(local_path)):
             success_count += 1
-        
+
         # 移动到下一天
         current_dt += timedelta(days=1)
-    
+
     LOGGER.info(f"下载完成: 成功 {success_count} 个文件")
     return success_count
 
@@ -230,23 +234,23 @@ def download_year_factors(
     if bucket is None:
         LOGGER.error("OSS 未初始化，无法下载文件")
         return 0
-    
+
     year_prefix = f"{oss_base_prefix}{year}/"
     LOGGER.info(f"开始下载 {year} 年的所有因子文件")
-    
+
     # 列出该年份下的所有文件
     files = list_oss_files(prefix=year_prefix)
-    
+
     success_count = 0
     for oss_path in files:
         # 提取文件名
         filename = Path(oss_path).name
         local_path = Path(local_base_dir) / str(year) / filename
-        
+
         # 下载文件
         if download_file(oss_path, str(local_path)):
             success_count += 1
-    
+
     LOGGER.info(f"下载完成: 成功 {success_count}/{len(files)} 个文件")
     return success_count
 
@@ -264,7 +268,7 @@ def check_file_exists(oss_path: str) -> bool:
     if bucket is None:
         LOGGER.error("OSS 未初始化，无法检查文件")
         return False
-    
+
     try:
         bucket.head_object(oss_path)
         return True

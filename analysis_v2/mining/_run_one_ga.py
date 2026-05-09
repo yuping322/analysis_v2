@@ -5,9 +5,12 @@ from __future__ import annotations
 
 Usage: python _run_one_ga.py <config_index> [output_dir]
 """
-import json, logging, os, random, sys, time
-import numpy as np
-import pandas as pd
+import json
+import logging
+import os
+import random
+import sys
+import time
 
 os.environ["PYTHONWARNINGS"] = "ignore"
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s [W] %(message)s")

@@ -4,39 +4,43 @@ Compute financial + risk factors (individual path) and merge into parquet.
 Usage:
     python3 analysis_factors/scripts/compute_financial_risk.py [--date 2024-06-04]
 """
-import argparse, os, sys, logging, time
+import argparse
+import logging
+import os
+import sys
+import time
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
-logging.getLogger('analysis_v2').setLevel(logging.WARNING)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.getLogger("analysis_v2").setLevel(logging.WARNING)
 
-from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.cache import FactorStore
-from analysis_v2.data.session_cache import SessionDataSource
+from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.data.abstract_data_source import DataSourceContext
-from analysis_v2.factor_compute.data import init_data_source
+from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.factor_compute.computer import FactorComputer
-
+from analysis_v2.factor_compute.data import init_data_source
 
 FINANCIAL_FACTORS = [
-    'roe_ttm', 'roa_ttm', 'roic_ttm', 'quick_ratio', 'current_ratio',
-    'super_quick_ratio', 'long_debt_to_asset_ratio',
-    'long_debt_to_working_capital_ratio', 'cash_earnings_to_price_ratio',
-    'net_operate_cash_flow_to_total_liability',
-    'net_operate_cash_flow_to_total_current_liability',
-    'net_operate_cash_flow_to_net_debt', 'net_operating_cash_flow_coverage',
-    'inventory_turnover_rate', 'asset_turnover_ttm',
-    'operating_profit_to_operating_revenue', 'operating_profit_to_total_profit',
-    'total_operating_revenue_per_share', 'total_operating_revenue_per_share_ttm',
-    'total_operating_cost_ttm', 'operating_cost_to_operating_revenue_ratio',
-    'net_profit_to_total_operate_revenue_ttm', 'total_profit_to_cost_ratio',
-    'sales_to_price_ratio', 'total_asset_growth_rate',
-    'operating_profit_growth_rate', 'sales_growth',
-    'non_current_asset_ratio', 'sale_expense_to_operating_revenue',
-    'average_share_turnover_quarterly',
+    "roe_ttm", "roa_ttm", "roic_ttm", "quick_ratio", "current_ratio",
+    "super_quick_ratio", "long_debt_to_asset_ratio",
+    "long_debt_to_working_capital_ratio", "cash_earnings_to_price_ratio",
+    "net_operate_cash_flow_to_total_liability",
+    "net_operate_cash_flow_to_total_current_liability",
+    "net_operate_cash_flow_to_net_debt", "net_operating_cash_flow_coverage",
+    "inventory_turnover_rate", "asset_turnover_ttm",
+    "operating_profit_to_operating_revenue", "operating_profit_to_total_profit",
+    "total_operating_revenue_per_share", "total_operating_revenue_per_share_ttm",
+    "total_operating_cost_ttm", "operating_cost_to_operating_revenue_ratio",
+    "net_profit_to_total_operate_revenue_ttm", "total_profit_to_cost_ratio",
+    "sales_to_price_ratio", "total_asset_growth_rate",
+    "operating_profit_growth_rate", "sales_growth",
+    "non_current_asset_ratio", "sale_expense_to_operating_revenue",
+    "average_share_turnover_quarterly",
 ]
 
 RISK_FACTORS = [
-    'raw_beta', 'relative_strength', 'maximum_margin',
+    "raw_beta", "relative_strength", "maximum_margin",
 ]
 
 ALL_INDIVIDUAL = FINANCIAL_FACTORS + RISK_FACTORS
@@ -50,14 +54,14 @@ def main():
     args = parser.parse_args()
 
     date = args.date
-    print("Computing financial + risk factors for {}".format(date))
-    print("Financial factors: {}".format(len(FINANCIAL_FACTORS)))
-    print("Risk factors: {}".format(len(RISK_FACTORS)))
-    print("Total individual: {}".format(len(ALL_INDIVIDUAL)))
+    print(f"Computing financial + risk factors for {date}")
+    print(f"Financial factors: {len(FINANCIAL_FACTORS)}")
+    print(f"Risk factors: {len(RISK_FACTORS)}")
+    print(f"Total individual: {len(ALL_INDIVIDUAL)}")
 
     from analysis_v2.factor_compute.runner import get_commercial_symbols
     syms = get_commercial_symbols()
-    print("Symbols: {}".format(len(syms)))
+    print(f"Symbols: {len(syms)}")
 
     init_data_source("data_cache/market_data")
     base_ds = DataSourceContext.get_data_source()
@@ -90,21 +94,17 @@ def main():
                     force=False, on=["date", "symbol"],
                     preserve_old=["date", "symbol"],
                 )
-                print("[{}/{}] {} symbols: {} ok, {} all-nan".format(
-                    batch_idx, total_batches, len(batch_syms),
-                    len(ok_cols), len(nan_cols)))
+                print(f"[{batch_idx}/{total_batches}] {len(batch_syms)} symbols: {len(ok_cols)} ok, {len(nan_cols)} all-nan")
             else:
-                print("[{}/{}] {} symbols: empty result".format(
-                    batch_idx, total_batches, len(batch_syms)))
+                print(f"[{batch_idx}/{total_batches}] {len(batch_syms)} symbols: empty result")
 
         except Exception as e:
-            print("[{}/{}] ERROR: {}".format(batch_idx, total_batches, e))
+            print(f"[{batch_idx}/{total_batches}] ERROR: {e}")
         finally:
             DataSourceContext.set_data_source(base_ds)
 
     elapsed = time.time() - t0
-    print("\nDone: {} symbols in {:.0f}s ({:.1f}min)".format(
-        len(syms), elapsed, elapsed / 60))
+    print(f"\nDone: {len(syms)} symbols in {elapsed:.0f}s ({elapsed / 60:.1f}min)")
 
 
 if __name__ == "__main__":

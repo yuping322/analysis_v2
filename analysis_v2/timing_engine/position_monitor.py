@@ -5,12 +5,11 @@ making it easy to add new signals without modifying core logic.
 """
 from __future__ import annotations
 
-
-import threading
-from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
-
 import logging
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 
 from ..core.types import Position, PositionUpdate
 
@@ -19,22 +18,22 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class SignalRule:
-    condition: Callable[[Dict[str, Any]], bool]
+    condition: Callable[[dict[str, Any]], bool]
     action: str
     reason_template: str
-    confidence_fn: Callable[[Dict[str, Any]], float]
+    confidence_fn: Callable[[dict[str, Any]], float]
     state: str
 
 
-def _st(ev: Dict[str, Any]) -> float:
+def _st(ev: dict[str, Any]) -> float:
     return ev["strength"]
 
 
-def _st_bounded(ev: Dict[str, Any], multiplier: float = 1.0) -> float:
+def _st_bounded(ev: dict[str, Any], multiplier: float = 1.0) -> float:
     return min(ev["strength"] * multiplier, 1.0)
 
 
-DAILY_SIGNAL_RULES: List[SignalRule] = [
+DAILY_SIGNAL_RULES: list[SignalRule] = [
     SignalRule(
         condition=lambda ev: ev["name"] == "rsi_signal" and ev["from"] == "buy" and ev["to"] == "sell",
         action="REDUCE",
@@ -79,7 +78,7 @@ DAILY_SIGNAL_RULES: List[SignalRule] = [
     ),
 ]
 
-MINUTE_SIGNAL_RULES: List[SignalRule] = [
+MINUTE_SIGNAL_RULES: list[SignalRule] = [
     SignalRule(
         condition=lambda ev: ev["name"] == "vwap" and ev["to"] == "sell",
         action="ALERT",
@@ -129,9 +128,9 @@ class PositionMonitor:
 
     def __init__(self):
         self._lock = threading.Lock()
-        self._signal_states: Dict[str, Dict[str, str]] = {}
-        self._minute_states: Dict[str, Dict[str, str]] = {}
-        self._positions: Dict[str, Position] = {}
+        self._signal_states: dict[str, dict[str, str]] = {}
+        self._minute_states: dict[str, dict[str, str]] = {}
+        self._positions: dict[str, Position] = {}
 
     def add_position(self, position: Position) -> None:
         with self._lock:
@@ -144,16 +143,16 @@ class PositionMonitor:
             self._positions.pop(symbol, None)
             self._signal_states.pop(symbol, None)
 
-    def get_position(self, symbol: str) -> Optional[Position]:
+    def get_position(self, symbol: str) -> Position | None:
         with self._lock:
             return self._positions.get(symbol)
 
     def _collect_triggered(
-        self, results: List[Any], states: Dict[str, Dict[str, str]], symbol: str,
-    ) -> tuple[Dict[str, str], List[Dict[str, Any]]]:
+        self, results: list[Any], states: dict[str, dict[str, str]], symbol: str,
+    ) -> tuple[dict[str, str], list[dict[str, Any]]]:
         prev_states = states.get(symbol, {}).copy()
-        current_states: Dict[str, str] = {}
-        triggered: List[Dict[str, Any]] = []
+        current_states: dict[str, str] = {}
+        triggered: list[dict[str, Any]] = []
 
         for r in results:
             current_states[r.signal_name] = r.direction
@@ -171,9 +170,9 @@ class PositionMonitor:
         return current_states, triggered
 
     def _evaluate_rules(
-        self, triggered: List[Dict[str, Any]], rules: List[SignalRule],
-    ) -> List[PositionUpdate]:
-        updates: List[PositionUpdate] = []
+        self, triggered: list[dict[str, Any]], rules: list[SignalRule],
+    ) -> list[PositionUpdate]:
+        updates: list[PositionUpdate] = []
         for ev in triggered:
             ev["name"] = ev["signal_name"]
             for rule in rules:
@@ -188,7 +187,7 @@ class PositionMonitor:
                     ))
         return updates
 
-    def update(self, results: List[Any]) -> List[PositionUpdate]:
+    def update(self, results: list[Any]) -> list[PositionUpdate]:
         with self._lock:
             if not results:
                 return []
@@ -220,7 +219,7 @@ class PositionMonitor:
 
             return updates
 
-    def update_minute(self, results: List[Any]) -> List[PositionUpdate]:
+    def update_minute(self, results: list[Any]) -> list[PositionUpdate]:
         with self._lock:
             if not results:
                 return []

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import List
 
 import numpy as np
 import pandas as pd
@@ -12,7 +11,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
-def get_index_constituents(index_symbol: str, date: str) -> List[str]:
+def get_index_constituents(index_symbol: str, date: str) -> list[str]:
     try:
         from analysis_v2.data import DataSourceContext
         ds = DataSourceContext.get_data_source()
@@ -26,7 +25,7 @@ def get_index_constituents(index_symbol: str, date: str) -> List[str]:
     return []
 
 
-def get_all_stock_symbols() -> List[str]:
+def get_all_stock_symbols() -> list[str]:
     symbols = set()
     try:
         from analysis_v2.core.config import MARKET_DATA_DIR
@@ -40,7 +39,7 @@ def get_all_stock_symbols() -> List[str]:
     return sorted(symbols)
 
 
-def get_random_symbols(n: int = 10, seed: int = 42) -> List[str]:
+def get_random_symbols(n: int = 10, seed: int = 42) -> list[str]:
     all_syms = get_all_stock_symbols()
     if not all_syms:
         return []

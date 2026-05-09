@@ -6,12 +6,10 @@
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
+
 
 def test_ic_calculation_consistency():
     """验证 walk_forward_cv 的 IC 计算与 compute_ic_series 一致"""
@@ -65,7 +63,7 @@ def test_ic_calculation_consistency():
     ic_series_label = compute_ic_series(score_df, market_df_label, score_col="ml_score", return_col="label")
     ic_method2_label = float(ic_series_label.mean()) if len(ic_series_label) > 0 else 0.0
 
-    print(f"\n使用相同列验证：")
+    print("\n使用相同列验证：")
     print(f"方法 1 (walk_forward_cv 逻辑): IC = {ic_method1:.8f}")
     print(f"方法 2 (compute_ic_series):   IC = {ic_method2_label:.8f}")
     print(f"差异: {abs(ic_method1 - ic_method2_label):.2e}")
@@ -119,7 +117,7 @@ def test_ic_calculation_with_missing_data():
     ic_series = compute_ic_series(score_df, market_df, score_col="ml_score", return_col="future_return_1d")
     ic_method2 = float(ic_series.mean()) if len(ic_series) > 0 else 0.0
 
-    print(f"\n有缺失数据的情况：")
+    print("\n有缺失数据的情况：")
     print(f"方法 1 (walk_forward_cv 逻辑): IC = {ic_method1:.8f}")
     print(f"方法 2 (compute_ic_series):   IC = {ic_method2:.8f}")
     print(f"差异: {abs(ic_method1 - ic_method2):.2e}")

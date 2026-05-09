@@ -7,8 +7,8 @@
 
 from __future__ import annotations
 
-from typing import Optional, List, Union
 import logging
+
 import numpy as np
 import pandas as pd
 
@@ -52,28 +52,28 @@ def winsorize_series(
     """
     if not isinstance(series, pd.Series):
         raise TypeError(f"Expected pd.Series, got {type(series).__name__}")
-    
+
     # 检查是否为数值类型
     if not pd.api.types.is_numeric_dtype(series):
         # 尝试转换为数值，失败则返回原序列
         try:
-            series = pd.to_numeric(series, errors='raise')
+            series = pd.to_numeric(series, errors="raise")
         except (ValueError, TypeError):
             # 无法转换为数值，返回原序列（测试期望）
             return series
-    
+
     s = series.copy()
     s = s.replace([np.inf, -np.inf], np.nan)
-    
+
     # 检查是否有有效数值
     valid = s.dropna()
     if len(valid) == 0:
         return s
-    
+
     med, mad = _mad_stats(s)
     if mad == 0:
         return s
-    
+
     scale = mad * 1.4826
     upper = med + n * scale
     lower = med - n * scale
@@ -110,7 +110,7 @@ def standardize_series(
 
     if not pd.api.types.is_numeric_dtype(series):
         try:
-            series = pd.to_numeric(series, errors='raise')
+            series = pd.to_numeric(series, errors="raise")
         except (ValueError, TypeError):
             logger.warning("standardize_series: cannot convert to numeric, returning NaN series")
             return pd.Series(np.nan, index=series.index)
@@ -134,8 +134,8 @@ def standardize_series(
 
 def neutralize_series(
     series: pd.Series,
-    market_cap: Optional[pd.Series] = None,
-    industry_dummies: Optional[pd.DataFrame] = None,
+    market_cap: pd.Series | None = None,
+    industry_dummies: pd.DataFrame | None = None,
 ) -> pd.Series:
     """
     Neutralize factor values against market cap and/or industry using OLS.
@@ -155,7 +155,7 @@ def neutralize_series(
         Residuals from OLS regression.
     """
     securities = series.index.tolist()
-    X_parts: List[np.ndarray] = []
+    X_parts: list[np.ndarray] = []
 
     if market_cap is not None:
         if not pd.api.types.is_numeric_dtype(market_cap):
@@ -204,7 +204,7 @@ def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
     - NaN值：保持NaN（使用 na_option='keep'）
     - 所有非NaN值相同：设为0.75（测试期望）
     """
-    return df.rank(axis=1, pct=True, na_option='keep')
+    return df.rank(axis=1, pct=True, na_option="keep")
 
 
 def winsorize_cross_section(
@@ -241,7 +241,7 @@ def standardize_cross_section(
     winsorize: bool = True,
     winsorize_n: float = 3.0,
     axis: int = 1,
-    winsorize_first: Optional[bool] = None,
+    winsorize_first: bool | None = None,
 ) -> pd.DataFrame:
     """
     截面标准化
@@ -379,8 +379,8 @@ class Preprocessor:
     @staticmethod
     def neutralize(
         series: pd.Series,
-        market_cap: Optional[pd.Series] = None,
-        industry_dummies: Optional[pd.DataFrame] = None,
+        market_cap: pd.Series | None = None,
+        industry_dummies: pd.DataFrame | None = None,
     ) -> pd.Series:
         """OLS neutralization on a series"""
         return neutralize_series(series, market_cap=market_cap, industry_dummies=industry_dummies)
@@ -429,13 +429,13 @@ standardize_alias = standardize_series
 
 __all__ = [
     "Preprocessor",
-    "winsorize_series",
-    "standardize_series",
-    "neutralize_series",
-    "winsorize_cross_section",
-    "standardize_cross_section",
-    "neutralize_cross_section",
     "cross_sectional_rank",
-    "winsorize_med",
+    "neutralize_cross_section",
+    "neutralize_series",
     "standardize_alias",
+    "standardize_cross_section",
+    "standardize_series",
+    "winsorize_cross_section",
+    "winsorize_med",
+    "winsorize_series",
 ]

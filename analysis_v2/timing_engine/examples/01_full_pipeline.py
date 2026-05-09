@@ -14,13 +14,12 @@
 """
 from __future__ import annotations
 
-
 import json
 import logging
 import os
 import sys
 import tempfile
-from datetime import datetime, date
+from datetime import date, datetime
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -37,7 +36,6 @@ def demo_stock_filter():
     print("  Step 1: 动态选股 (StockFilter)")
     print("=" * 60)
 
-    from analysis_v2.timing_engine.stock_filter import StockFilter
 
     # StockFilter 需要一个 data_source 获取日线数据，
     # 如果 DataSourceContext 没有设置，它会尝试自动创建。
@@ -45,9 +43,9 @@ def demo_stock_filter():
     candidates = ["000001.SZ", "600519.SH", "000858.SZ", "600036.SH"]
 
     print(f"  候选股票: {', '.join(candidates)}")
-    print(f"  过滤条件: min_daily_volume=50_000_000, max_volatility=0.08")
-    print(f"  → 调用 StockFilter.filter(candidates, ...)")
-    print(f"  （跳过实际过滤，需数据源在线）")
+    print("  过滤条件: min_daily_volume=50_000_000, max_volatility=0.08")
+    print("  → 调用 StockFilter.filter(candidates, ...)")
+    print("  （跳过实际过滤，需数据源在线）")
 
     # 模拟过滤结果
     filtered = candidates
@@ -85,7 +83,7 @@ def demo_calibration():
     gs = selector.select(min_events=5)
 
     selector.print_golden(gs)
-    print(f"\n  predictive 信号（实战用）:")
+    print("\n  predictive 信号（实战用）:")
     print(f"    日线: {', '.join(gs.active_daily) if gs.active_daily else '(无)'}")
     print(f"    分钟: {', '.join(gs.active_minute) if gs.active_minute else '(无)'}")
     print(f"  权重映射: { {k: round(v, 2) for k, v in gs.weight_map.items()} }")
@@ -102,10 +100,10 @@ def demo_per_signal_threshold():
     print("  Step 3: Per-Signal Strength Threshold")
     print("=" * 60)
 
-    from analysis_v2.timing_engine.voting import VotingAggregator
-
     # 模拟一组信号结果，包含 strength 不同的情况
     from collections import namedtuple
+
+    from analysis_v2.timing_engine.voting import VotingAggregator
     MockResult = namedtuple("MockResult", "signal_name direction strength symbol date signal_type")
 
     signals = [
@@ -134,7 +132,7 @@ def demo_per_signal_threshold():
         },
     )
     summary2 = voter_calibrated.aggregate(signals)
-    print(f"\n  校准阈值 (per-signal):")
+    print("\n  校准阈值 (per-signal):")
     for s in signals:
         thr = voter_calibrated._per_signal_min_strength.get(s.signal_name, 0.3)
         passed = s.strength >= thr
@@ -171,7 +169,7 @@ def demo_voting(voter_calibrated):
     print(f"    理由: {decision.reasons[0]}")
 
     # 场景 B: 矛盾信号
-    print(f"\n  ── 场景 B: 矛盾信号 ──")
+    print("\n  ── 场景 B: 矛盾信号 ──")
     mixed_signals = [
         MockResult("golden_cross", "buy",  0.60, "000001", date.today(), "trend"),
         MockResult("rsi_signal",   "sell", 0.75, "000001", date.today(), "oscillator"),
@@ -195,15 +193,15 @@ def demo_position(decision):
     print("  Step 5: 持仓监控 + 仓位建议 (PositionMonitor)")
     print("=" * 60)
 
-    from analysis_v2.timing_engine.position_monitor import PositionMonitor
     from analysis_v2.core.types import Position
+    from analysis_v2.timing_engine.position_monitor import PositionMonitor
 
     pm = PositionMonitor()
 
     # 添加一个持仓
     pm.add_position(Position(symbol="000001", entry_price=12.50, quantity=8000))
-    print(f"  当前持仓: 000001  8000股 @ ¥12.50 (市值 ¥100,000)")
-    print(f"  总资金: ¥1,000,000  单股上限: 15%")
+    print("  当前持仓: 000001  8000股 @ ¥12.50 (市值 ¥100,000)")
+    print("  总资金: ¥1,000,000  单股上限: 15%")
 
     # 仓位建议
     sizing = pm.suggest_size(
@@ -213,7 +211,7 @@ def demo_position(decision):
         max_percent=0.15,
     )
     print(f"\n  决策方向: {decision.direction} (置信度 {decision.confidence:.1%})")
-    print(f"  仓位建议:")
+    print("  仓位建议:")
     print(f"    建议加仓: {sizing['suggested_qty']} 股")
     print(f"    建议金额: ¥{sizing['suggested_amount']:.0f}")
     print(f"    原因: {sizing['reason']}")
@@ -241,7 +239,7 @@ def demo_sqlite():
     bus.subscribe(SQLiteHandler(db_path))
 
     # 构造一个模拟的 ScanResult
-    from analysis_v2.core.types import ScanResult, TradingDecision, VoteSummary
+    from analysis_v2.core.types import ScanResult, TradingDecision
     sr = ScanResult(symbol="000001", timestamp=date.today().isoformat())
     sr.daily_decision = TradingDecision(direction="bullish", confidence=0.78)
     sr.direction = "bullish"
@@ -275,6 +273,7 @@ def demo_regime():
     print("=" * 60)
 
     import numpy as np
+
     from analysis_v2.timing_engine.market_regime import RegimeDetector
 
     detector = RegimeDetector()
@@ -322,8 +321,8 @@ def demo_signal_accumulation():
     print("  问题: 信号 A 和 B 相隔多周期触发，单次 scan() 永远无法同时投票")
     print("  解决: 用累积器保留多周期信号，强度逐周期衰减，过期回收\n")
 
-    from analysis_v2.timing_engine.signal_accumulator import SignalAccumulator
     from analysis_v2.core.types import SignalResult
+    from analysis_v2.timing_engine.signal_accumulator import SignalAccumulator
 
     acc = SignalAccumulator(window=4, decay=0.6, expire_strength=0.1)
 
@@ -355,8 +354,8 @@ def demo_signal_accumulation():
             print(f"    cycle {i}: (空)")
 
     print()
-    print(f"  效果: cycle 0 的 golden_cross 衰减到 cycle 3 仍参与投票")
-    print(f"        最终与 ma_cross, rsi_signal 合并决策，置信度更高")
+    print("  效果: cycle 0 的 golden_cross 衰减到 cycle 3 仍参与投票")
+    print("        最终与 ma_cross, rsi_signal 合并决策，置信度更高")
 
 
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
@@ -397,7 +396,7 @@ def demo_timing_engine():
     print(f"  校准后分钟信号数: {len(engine._minute_signals)}")
 
     if engine._voter._per_signal_min_strength:
-        print(f"  Per-signal thresholds:")
+        print("  Per-signal thresholds:")
         for sig, thr in sorted(engine._voter._per_signal_min_strength.items()):
             print(f"    {sig:20s}: min_strength={thr:.2f}")
 

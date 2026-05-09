@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Optional
 
 import pandas as pd
 
@@ -207,11 +206,11 @@ def verify_commercial_aliases():
 
 
 def _import_factors():
-    import analysis_v2.factors  # noqa: F401
-    import analysis_v2.factors.commercial.financial_ratios  # noqa: F401
-    import analysis_v2.factors.commercial.financial_ratios_extra  # noqa: F401
+    import analysis_v2.factors
+    import analysis_v2.factors.commercial.commercial_aliases
+    import analysis_v2.factors.commercial.financial_ratios
+    import analysis_v2.factors.commercial.financial_ratios_extra
     import analysis_v2.factors.commercial.risk_extra  # noqa: F401
-    import analysis_v2.factors.commercial.commercial_aliases  # noqa: F401
 
 
 def check_parquet_status(date_str: str):

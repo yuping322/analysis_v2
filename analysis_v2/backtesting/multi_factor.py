@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 import numpy as np
 import pandas as pd
 
@@ -10,8 +8,8 @@ from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.core.types import BacktestResult
 
 try:
-    from analysis_v2.evaluation.quality_gate import QualityGate
     from analysis_v2.evaluation.data import build_factor_panel, build_returns_panel
+    from analysis_v2.evaluation.quality_gate import QualityGate
 
     EVAL_AVAILABLE = True
 except ImportError:
@@ -95,8 +93,9 @@ def _ic_ir_weights_v2(
     close_data: pd.DataFrame,
     periods: list[int] = (5,),
 ) -> dict[str, float]:
-    from .weights import equal_weights
     from analysis_v2.evaluation.data import build_factor_panel, build_returns_panel
+
+    from .weights import equal_weights
 
     qg = QualityGate()
     ic_ir_values: dict[str, float] = {}

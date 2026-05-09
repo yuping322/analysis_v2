@@ -8,9 +8,6 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
@@ -45,7 +42,7 @@ class RealizedVarianceFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -94,7 +91,7 @@ class BiPowerVariationFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -144,7 +141,7 @@ class JumpIndicatorFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -199,7 +196,7 @@ class JumpRatioFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -257,7 +254,7 @@ class QuantileVolatilityFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -310,7 +307,7 @@ class IntermittencyFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")

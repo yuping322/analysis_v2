@@ -8,32 +8,31 @@ Randomly selects 3 trading days, 20 factors per day from different categories,
 validates computation correctness using MockDataSource.
 """
 
-import sys
-import os
 import json
+import os
 import random
-import traceback
-from datetime import datetime, timedelta
+import sys
 from collections import defaultdict
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
 # ── Mock ALL missing/optional modules BEFORE any project imports ──────────────
 _missing = [
-    'akshare', 'duckdb', 'talib', 'jk2bt', 'ta', 'openpyxl',
-    'sklearn', 'joblib', 'psutil', 'requests',
-    'redis', 'pymongo', 'sqlalchemy', 'clickhouse_driver',
-    'loguru', 'tqdm', 'numba',
-    'matplotlib', 'matplotlib.pyplot', 'matplotlib.testing',
-    'matplotlib.testing.conftest',
-    'pyqlib', 'qlib',
-    'hypothesis',
-    'osqp',
-    'jupyter_lsp', 'jupyter_server',
-    'numpy._core._multiarray_tests',
-    'scipy_doctest',
-    'pytest_run_parallel',
-    'curl_cffi',
-    'IPython',
+    "akshare", "duckdb", "talib", "jk2bt", "ta", "openpyxl",
+    "sklearn", "joblib", "psutil", "requests",
+    "redis", "pymongo", "sqlalchemy", "clickhouse_driver",
+    "loguru", "tqdm", "numba",
+    "matplotlib", "matplotlib.pyplot", "matplotlib.testing",
+    "matplotlib.testing.conftest",
+    "pyqlib", "qlib",
+    "hypothesis",
+    "osqp",
+    "jupyter_lsp", "jupyter_server",
+    "numpy._core._multiarray_tests",
+    "scipy_doctest",
+    "pytest_run_parallel",
+    "curl_cffi",
+    "IPython",
 ]
 for m in _missing:
     if m not in sys.modules:
@@ -50,7 +49,7 @@ class _NumbaMock:
         def deco(f):
             return f
         return deco
-sys.modules['numba'] = _NumbaMock()
+sys.modules["numba"] = _NumbaMock()
 
 # scipy - create proper submodules since it's not installed
 def _make_scipy_mock():
@@ -68,36 +67,36 @@ def _make_scipy_mock():
     return sc
 
 sc = _make_scipy_mock()
-sys.modules['scipy'] = sc
-sys.modules['scipy.stats'] = sc.stats
-sys.modules['scipy.optimize'] = sc.optimize
-sys.modules['scipy.ndimage'] = sc.ndimage
-sys.modules['scipy.signal'] = sc.signal
-sys.modules['scipy.linalg'] = sc.linalg
-sys.modules['scipy.spatial'] = sc.spatial
-sys.modules['scipy.interpolate'] = sc.interpolate
-sys.modules['scipy.integrate'] = sc.integrate
-sys.modules['scipy.special'] = sc.special
+sys.modules["scipy"] = sc
+sys.modules["scipy.stats"] = sc.stats
+sys.modules["scipy.optimize"] = sc.optimize
+sys.modules["scipy.ndimage"] = sc.ndimage
+sys.modules["scipy.signal"] = sc.signal
+sys.modules["scipy.linalg"] = sc.linalg
+sys.modules["scipy.spatial"] = sc.spatial
+sys.modules["scipy.interpolate"] = sc.interpolate
+sys.modules["scipy.integrate"] = sc.integrate
+sys.modules["scipy.special"] = sc.special
 
 # talib wrapper mock
 talib_wrapper_mock = MagicMock()
 talib_wrapper_mock.__all__ = []
 talib_wrapper_mock.talib_available = False
-sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mock
+sys.modules["analysis_v2.indicators.talib_wrapper"] = talib_wrapper_mock
 
 # Mock jk2bt if needed
 jk2bt_mock = MagicMock()
 jk2bt_mock.data_adapters = MagicMock()
-sys.modules['jk2bt'] = jk2bt_mock
-sys.modules['jk2bt.data_adapters'] = jk2bt_mock.data_adapters
+sys.modules["jk2bt"] = jk2bt_mock
+sys.modules["jk2bt.data_adapters"] = jk2bt_mock.data_adapters
 
 # ── Now import project modules ───────────────────────────────────
 import numpy as np
 import pandas as pd
 
-from analysis_v2.factors.base import FactorRegistry, FactorComputeError
-from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.data.mock_adapter import MockDataSource
+from analysis_v2.factors.base import FactorRegistry
 
 # ── Constants ─────────────────────────────────────────────────────
 RANDOM_SEED = 42
@@ -138,7 +137,7 @@ def select_factors_by_category(all_factors, num, categories):
     by_cat = defaultdict(list)
     for name in all_factors:
         f = FactorRegistry.get(name)
-        cat = getattr(f, 'category', 'unknown') if f else 'unknown'
+        cat = getattr(f, "category", "unknown") if f else "unknown"
         by_cat[cat].append(name)
     available = [c for c in categories if c in by_cat]
     if not available:
@@ -240,11 +239,11 @@ def run_validation():
     print(f"Total registered factors: {len(all_factor_names)}")
 
     all_categories = sorted(set(
-        getattr(FactorRegistry.get(n), 'category', 'unknown')
+        getattr(FactorRegistry.get(n), "category", "unknown")
         for n in all_factor_names
     ))
-    preferred = [c for c in all_categories if c not in ('qlib', 'alpha101', 'alpha191')]
-    preferred = preferred + ['qlib', 'alpha101', 'alpha191']
+    preferred = [c for c in all_categories if c not in ("qlib", "alpha101", "alpha191")]
+    preferred = preferred + ["qlib", "alpha101", "alpha191"]
 
     results = []
     day_plans = {}
@@ -260,83 +259,80 @@ def run_validation():
 
         for factor_name in factors:
             factor_obj = FactorRegistry.get(factor_name)
-            category = getattr(factor_obj, 'category', 'unknown') if factor_obj else 'unknown'
+            category = getattr(factor_obj, "category", "unknown") if factor_obj else "unknown"
 
             result_record = {
-                'factor': factor_name,
-                'category': category,
-                'date': day,
-                'status': 'pending',
-                'errors': [],
-                'warnings': [],
-                'severity': None,
-                'details': {},
+                "factor": factor_name,
+                "category": category,
+                "date": day,
+                "status": "pending",
+                "errors": [],
+                "warnings": [],
+                "severity": None,
+                "details": {},
             }
 
             ok, result, exc = check_no_exception(factor_name, factor_obj, day)
             if not ok:
-                result_record['status'] = 'failed'
-                result_record['errors'].append(f'exception:{exc[:200]}')
-                result_record['severity'] = 'P0'
-                result_record['details']['exception'] = exc[:500]
+                result_record["status"] = "failed"
+                result_record["errors"].append(f"exception:{exc[:200]}")
+                result_record["severity"] = "P0"
+                result_record["details"]["exception"] = exc[:500]
                 results.append(result_record)
                 continue
 
             type_ok, type_err = check_return_type(result)
             if not type_ok:
-                result_record['status'] = 'failed'
-                result_record['errors'].append(f'bad_type:{type_err}')
-                result_record['severity'] = 'P1'
+                result_record["status"] = "failed"
+                result_record["errors"].append(f"bad_type:{type_err}")
+                result_record["severity"] = "P1"
                 results.append(result_record)
                 continue
 
             if isinstance(result, pd.Series):
-                result_record['details']['length'] = len(result)
-                result_record['details']['nan_ratio'] = round(float(result.isna().sum()) / max(len(result), 1), 4)
+                result_record["details"]["length"] = len(result)
+                result_record["details"]["nan_ratio"] = round(float(result.isna().sum()) / max(len(result), 1), 4)
                 non_nan = result.dropna()
                 if len(non_nan) > 0:
-                    result_record['details']['min'] = round(float(non_nan.min()), 6)
-                    result_record['details']['max'] = round(float(non_nan.max()), 6)
+                    result_record["details"]["min"] = round(float(non_nan.min()), 6)
+                    result_record["details"]["max"] = round(float(non_nan.max()), 6)
             elif isinstance(result, pd.DataFrame):
-                result_record['details']['shape'] = list(result.shape)
-                result_record['details']['columns'] = list(result.columns)
+                result_record["details"]["shape"] = list(result.shape)
+                result_record["details"]["columns"] = list(result.columns)
 
             num_ok, num_issues = check_numerical(result)
             if not num_ok:
-                result_record['warnings'].extend(num_issues)
+                result_record["warnings"].extend(num_issues)
 
             time_ok, time_err = check_time_alignment(result, day)
             if not time_ok:
-                result_record['warnings'].append(f'time_alignment:{time_err}')
+                result_record["warnings"].append(f"time_alignment:{time_err}")
 
             bound_ok, bound_msg = check_boundary_condition(factor_name, factor_obj, day)
             if not bound_ok:
-                result_record['warnings'].append(f'boundary:{bound_msg[:100]}')
+                result_record["warnings"].append(f"boundary:{bound_msg[:100]}")
 
-            has_errors = len(result_record['errors']) > 0
-            has_warnings = len(result_record['warnings']) > 0
+            has_errors = len(result_record["errors"]) > 0
+            has_warnings = len(result_record["warnings"]) > 0
 
             if has_errors:
-                result_record['status'] = 'failed'
-                for err in result_record['errors']:
-                    if err.startswith('exception:'):
-                        result_record['severity'] = 'P0'
-                    elif err.startswith('bad_type:'):
-                        result_record['severity'] = 'P1'
+                result_record["status"] = "failed"
+                for err in result_record["errors"]:
+                    if err.startswith("exception:"):
+                        result_record["severity"] = "P0"
+                    elif err.startswith("bad_type:"):
+                        result_record["severity"] = "P1"
             elif has_warnings:
-                result_record['status'] = 'warned'
-                for w in result_record['warnings']:
-                    if 'high_nan' in w and '0.95' in w:
-                        result_record['severity'] = 'P1'
+                result_record["status"] = "warned"
+                for w in result_record["warnings"]:
+                    if ("high_nan" in w and "0.95" in w) or "inf_values" in w:
+                        result_record["severity"] = "P1"
                         break
-                    elif 'inf_values' in w:
-                        result_record['severity'] = 'P1'
-                        break
-                if result_record['severity'] is None:
-                    result_record['severity'] = 'P2'
+                if result_record["severity"] is None:
+                    result_record["severity"] = "P2"
             else:
-                result_record['status'] = 'passed'
-                result_record['severity'] = 'none'
+                result_record["status"] = "passed"
+                result_record["severity"] = "none"
 
             results.append(result_record)
 
@@ -348,52 +344,52 @@ def run_validation():
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
 
     total = len(results)
-    passed = sum(1 for r in results if r['status'] == 'passed')
-    warned = sum(1 for r in results if r['status'] == 'warned')
-    failed = sum(1 for r in results if r['status'] == 'failed')
+    passed = sum(1 for r in results if r["status"] == "passed")
+    warned = sum(1 for r in results if r["status"] == "warned")
+    failed = sum(1 for r in results if r["status"] == "failed")
     pass_rate = (passed + warned) / total * 100 if total > 0 else 0
 
-    cat_stats = defaultdict(lambda: {'total': 0, 'pass': 0, 'warn': 0, 'fail': 0})
+    cat_stats = defaultdict(lambda: {"total": 0, "pass": 0, "warn": 0, "fail": 0})
     for r in results:
-        c = r['category']
-        cat_stats[c]['total'] += 1
-        if r['status'] == 'passed':
-            cat_stats[c]['pass'] += 1
-        elif r['status'] == 'warned':
-            cat_stats[c]['warn'] += 1
+        c = r["category"]
+        cat_stats[c]["total"] += 1
+        if r["status"] == "passed":
+            cat_stats[c]["pass"] += 1
+        elif r["status"] == "warned":
+            cat_stats[c]["warn"] += 1
         else:
-            cat_stats[c]['fail'] += 1
+            cat_stats[c]["fail"] += 1
 
     error_types = defaultdict(int)
     for r in results:
-        for err in r['errors']:
-            etype = err.split(':')[0] if ':' in err else err
+        for err in r["errors"]:
+            etype = err.split(":")[0] if ":" in err else err
             error_types[etype] += 1
-        for w in r['warnings']:
-            etype = w.split(':')[0] if ':' in w else w
+        for w in r["warnings"]:
+            etype = w.split(":")[0] if ":" in w else w
             error_types[etype] += 1
 
     sev_dist = defaultdict(int)
     for r in results:
-        if r['severity']:
-            sev_dist[r['severity']] += 1
+        if r["severity"]:
+            sev_dist[r["severity"]] += 1
 
-    failed_factors = [r for r in results if r['status'] == 'failed']
-    warned_factors = [r for r in results if r['status'] == 'warned']
+    failed_factors = [r for r in results if r["status"] == "failed"]
+    warned_factors = [r for r in results if r["status"] == "warned"]
 
     cat_fail_rates = {}
     for c, s in cat_stats.items():
-        rate = s['fail'] / s['total'] * 100 if s['total'] > 0 else 0
+        rate = s["fail"] / s["total"] * 100 if s["total"] > 0 else 0
         cat_fail_rates[c] = rate
     problematic_cats = [(c, r) for c, r in sorted(cat_fail_rates.items(), key=lambda x: -x[1]) if r > 50]
 
     error_patterns = defaultdict(list)
     for r in failed_factors:
-        for err in r['errors']:
-            pattern = err.split(':')[0] if ':' in err else err[:50]
-            error_patterns[pattern].append(r['factor'])
+        for err in r["errors"]:
+            pattern = err.split(":")[0] if ":" in err else err[:50]
+            error_patterns[pattern].append(r["factor"])
 
-    with open(report_path, 'w') as f:
+    with open(report_path, "w") as f:
         f.write("# Factor Random Sampling Validation Report\n\n")
         f.write(f"**Execution Time:** {now}\n")
         f.write(f"**Random Seed:** {RANDOM_SEED}\n")
@@ -401,65 +397,65 @@ def run_validation():
         f.write(f"**Sampling Plan:** {NUM_DAYS} trading days x {FACTORS_PER_DAY} factors/day = {NUM_DAYS * FACTORS_PER_DAY} total\n")
         f.write(f"**Test Symbol:** {SYMBOL}\n")
         f.write(f"**History Length:** {MIN_HISTORY} trading days\n")
-        f.write(f"\n---\n\n")
+        f.write("\n---\n\n")
 
         f.write("## 1. Sampling Statistics\n\n")
-        f.write(f"| Metric | Value |\n")
-        f.write(f"|--------|-------|\n")
+        f.write("| Metric | Value |\n")
+        f.write("|--------|-------|\n")
         f.write(f"| Total Samples | {total} |\n")
         f.write(f"| Passed | {passed} ({passed/total*100:.1f}%) |\n")
         f.write(f"| Warned | {warned} ({warned/total*100:.1f}%) |\n")
         f.write(f"| Failed | {failed} ({failed/total*100:.1f}%) |\n")
         f.write(f"| Pass Rate (incl. warnings) | {pass_rate:.1f}% |\n")
-        f.write(f"\n")
+        f.write("\n")
 
         f.write("### 1.1 Trading Day Distribution\n\n")
         for day in selected_days:
-            day_results = [r for r in results if r['date'] == day]
-            day_failed = sum(1 for r in day_results if r['status'] == 'failed')
+            day_results = [r for r in results if r["date"] == day]
+            day_failed = sum(1 for r in day_results if r["status"] == "failed")
             f.write(f"- **{day}**: {len(day_results)} factors, {day_failed} failed\n")
-        f.write(f"\n")
+        f.write("\n")
 
         f.write("### 1.2 Category Pass Rates\n\n")
         f.write("| Category | Total | Pass | Warn | Fail | Pass Rate |\n")
         f.write("|----------|-------|------|------|------|-----------|\n")
         for c in sorted(cat_stats.keys()):
             s = cat_stats[c]
-            rate = (s['pass'] + s['warn']) / s['total'] * 100 if s['total'] > 0 else 0
+            rate = (s["pass"] + s["warn"]) / s["total"] * 100 if s["total"] > 0 else 0
             f.write(f"| {c} | {s['total']} | {s['pass']} | {s['warn']} | {s['fail']} | {rate:.1f}% |\n")
-        f.write(f"\n")
+        f.write("\n")
 
         if error_types:
             f.write("### 1.3 Error/Warning Type Distribution\n\n")
             f.write("| Type | Count | Description |\n")
             f.write("|------|-------|-------------|\n")
             type_desc = {
-                'exception': 'Computation throws an exception',
-                'bad_type': 'Return value is not Series/DataFrame',
-                'high_nan': 'NaN ratio exceeds 90%',
-                'time_alignment': 'Result index does not match expected date',
-                'inf_values': 'Result contains infinity values',
-                'all_zeros': 'All non-NaN values are zero',
-                'boundary': 'Fails with insufficient input data',
+                "exception": "Computation throws an exception",
+                "bad_type": "Return value is not Series/DataFrame",
+                "high_nan": "NaN ratio exceeds 90%",
+                "time_alignment": "Result index does not match expected date",
+                "inf_values": "Result contains infinity values",
+                "all_zeros": "All non-NaN values are zero",
+                "boundary": "Fails with insufficient input data",
             }
             for etype, count in sorted(error_types.items(), key=lambda x: -x[1]):
                 desc = type_desc.get(etype, etype)
                 f.write(f"| {etype} | {count} | {desc} |\n")
-            f.write(f"\n")
+            f.write("\n")
 
         f.write("### 1.4 Severity Distribution\n\n")
         f.write("| Level | Count | Meaning |\n")
         f.write("|-------|-------|---------|\n")
-        for level in ['P0', 'P1', 'P2', 'none']:
+        for level in ["P0", "P1", "P2", "none"]:
             cnt = sev_dist.get(level, 0)
             meaning = {
-                'P0': 'Crash - computation throws exception',
-                'P1': 'Numerical error - wrong type, infinity, empty output',
-                'P2': 'Boundary not handled - high NaN ratio, time misalignment',
-                'none': 'No issues detected',
+                "P0": "Crash - computation throws exception",
+                "P1": "Numerical error - wrong type, infinity, empty output",
+                "P2": "Boundary not handled - high NaN ratio, time misalignment",
+                "none": "No issues detected",
             }.get(level, level)
             f.write(f"| {level} | {cnt} | {meaning} |\n")
-        f.write(f"\n")
+        f.write("\n")
 
         if failed_factors:
             f.write("---\n\n")
@@ -469,13 +465,13 @@ def run_validation():
                 f.write(f"### 2.{i} {r['factor']} ({r['category']})\n\n")
                 f.write(f"- **Date:** {r['date']}\n")
                 f.write(f"- **Severity:** {r['severity']}\n")
-                f.write(f"- **Errors:**\n")
-                for err in r['errors']:
+                f.write("- **Errors:**\n")
+                for err in r["errors"]:
                     f.write(f"  - `{err}`\n")
-                if r.get('details', {}).get('exception'):
-                    f.write(f"- **Exception Detail:**\n")
+                if r.get("details", {}).get("exception"):
+                    f.write("- **Exception Detail:**\n")
                     f.write(f"  ```\n  {r['details']['exception'][:300]}\n  ```\n")
-                f.write(f"\n")
+                f.write("\n")
 
         if warned_factors:
             f.write("---\n\n")
@@ -485,13 +481,13 @@ def run_validation():
                 f.write(f"### 3.{i} {r['factor']} ({r['category']})\n\n")
                 f.write(f"- **Date:** {r['date']}\n")
                 f.write(f"- **Severity:** {r['severity']}\n")
-                f.write(f"- **Warnings:**\n")
-                for w in r['warnings']:
+                f.write("- **Warnings:**\n")
+                for w in r["warnings"]:
                     f.write(f"  - `{w}`\n")
-                if r.get('details'):
-                    details_str = json.dumps({k: v for k, v in r['details'].items() if k != 'exception'}, default=str)
+                if r.get("details"):
+                    details_str = json.dumps({k: v for k, v in r["details"].items() if k != "exception"}, default=str)
                     f.write(f"- **Details:** {details_str}\n")
-                f.write(f"\n")
+                f.write("\n")
 
         f.write("---\n\n")
         f.write("## 4. Common Issues and Patterns\n\n")
@@ -501,52 +497,52 @@ def run_validation():
             for c, rate in problematic_cats:
                 f.write(f"- **{c}**: {rate:.0f}% failure rate "
                         f"({cat_stats[c]['fail']}/{cat_stats[c]['total']})\n")
-            f.write(f"\n")
+            f.write("\n")
 
         if error_patterns:
             f.write("### 4.2 Recurring Error Patterns\n\n")
             for pattern, factors in sorted(error_patterns.items(), key=lambda x: -len(x[1])):
                 f.write(f"- **{pattern}** ({len(factors)} factors): "
                         f"{', '.join(factors[:5])}{'...' if len(factors) > 5 else ''}\n")
-            f.write(f"\n")
+            f.write("\n")
 
         f.write("---\n\n")
         f.write("## 5. Fix Priority Recommendations\n\n")
 
-        p0_count = sev_dist.get('P0', 0)
-        p1_count = sev_dist.get('P1', 0)
-        p2_count = sev_dist.get('P2', 0)
+        p0_count = sev_dist.get("P0", 0)
+        p1_count = sev_dist.get("P1", 0)
+        p2_count = sev_dist.get("P2", 0)
 
-        f.write(f"| Priority | Count | Action |\n")
-        f.write(f"|----------|-------|--------|\n")
+        f.write("| Priority | Count | Action |\n")
+        f.write("|----------|-------|--------|\n")
         if p0_count > 0:
             f.write(f"| P0 (Critical) | {p0_count} | Fix immediately - crashes block all downstream usage |\n")
         if p1_count > 0:
             f.write(f"| P1 (High) | {p1_count} | Fix soon - numerical errors produce incorrect signals |\n")
         if p2_count > 0:
             f.write(f"| P2 (Medium) | {p2_count} | Plan fix - edge case handling improvements |\n")
-        f.write(f"\n")
+        f.write("\n")
 
         f.write("### 5.1 Specific Recommendations\n\n")
         rec_num = 1
         if problematic_cats:
-            cat_names = ', '.join(c for c, _ in problematic_cats)
+            cat_names = ", ".join(c for c, _ in problematic_cats)
             f.write(f"{rec_num}. **Review {cat_names} modules**: "
                     f"These categories show systematic failures that likely stem from shared "
                     f"implementation issues (missing data handling, incorrect talib calls, etc.)\n\n")
             rec_num += 1
 
-        if error_patterns.get('exception'):
+        if error_patterns.get("exception"):
             f.write(f"{rec_num}. **Add try/except guards**: Multiple factors throw unhandled exceptions "
                     f"when computing. Consider adding defensive error handling in the base compute path.\n\n")
             rec_num += 1
 
-        if error_patterns.get('high_nan'):
+        if error_patterns.get("high_nan"):
             f.write(f"{rec_num}. **Improve NaN handling**: High NaN ratios suggest lookback window "
                     f"misalignment or division-by-zero scenarios that should be handled gracefully.\n\n")
             rec_num += 1
 
-        if error_patterns.get('time_alignment'):
+        if error_patterns.get("time_alignment"):
             f.write(f"{rec_num}. **Fix date alignment**: Some factors return results with incorrect "
                     f"end dates, indicating data fetch count vs. computation index mismatch.\n\n")
             rec_num += 1
@@ -556,11 +552,11 @@ def run_validation():
             rec_num += 1
 
         f.write("---\n\n")
-        f.write(f"*Report generated automatically by factor validation script*\n")
+        f.write("*Report generated automatically by factor validation script*\n")
         f.write(f"*Random seed: {RANDOM_SEED} - results are reproducible*\n")
 
     print(f"\n{'='*60}")
-    print(f"Validation complete!")
+    print("Validation complete!")
     print(f"  Total: {total}, Passed: {passed}, Warned: {warned}, Failed: {failed}")
     print(f"  Pass rate: {pass_rate:.1f}%")
     print(f"  Report: {report_path}")

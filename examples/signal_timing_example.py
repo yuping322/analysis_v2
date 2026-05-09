@@ -8,11 +8,8 @@ Usage:
 import logging
 import sys
 from pathlib import Path
-from datetime import datetime, timedelta
-from typing import List, Dict, Any
 
 import pandas as pd
-import numpy as np
 
 # 添加项目根目录到路径
 PROJECT_ROOT = Path(__file__).parent.parent
@@ -37,7 +34,7 @@ def step1_list_signals():
     logger.info(f"总共有 {len(all_signals)} 个信号")
 
     # 按类型统计
-    categories: Dict[str, int] = {}
+    categories: dict[str, int] = {}
     for name in all_signals:
         signal = SignalRegistry.get(name)
         cat = getattr(signal, "signal_type", "unknown")
@@ -97,7 +94,7 @@ def step2_detect_single_signal():
 
 def step3_scan_multiple_signals():
     """步骤 3: 扫描多个信号"""
-    from analysis_v2.signals import SignalRegistry, SignalDetector
+    from analysis_v2.signals import SignalDetector
 
     logger.info("\n" + "=" * 60)
     logger.info("步骤 3: 扫描多个信号")
@@ -178,20 +175,18 @@ def step4_timing_engine_scan():
 
 def step5_voting_analysis():
     """步骤 5: 多信号投票机制分析"""
-    from analysis_v2.timing_engine import TimingEngine
-    from analysis_v2.timing_engine.voting import VotingAggregator
     from analysis_v2.timing_engine.config import SIGNAL_WEIGHTS, vote_thresholds
 
     logger.info("\n" + "=" * 60)
     logger.info("步骤 5: 多信号投票机制分析")
     logger.info("=" * 60)
 
-    print(f"\n预定义信号权重 (前 10):")
+    print("\n预定义信号权重 (前 10):")
     sorted_weights = sorted(SIGNAL_WEIGHTS.items(), key=lambda x: -x[1])
     for name, weight in sorted_weights[:10]:
         print(f"  {name:30s}: {weight:.2f}")
 
-    print(f"\n投票阈值配置:")
+    print("\n投票阈值配置:")
     print(f"  多头阈值倍数 (bullish_multiplier): {vote_thresholds.bullish_multiplier:.2f}")
     print(f"  空头阈值倍数 (bearish_multiplier): {vote_thresholds.bearish_multiplier:.2f}")
     print(f"  最小买入信号数 (min_buy_signals): {vote_thresholds.min_buy_signals}")

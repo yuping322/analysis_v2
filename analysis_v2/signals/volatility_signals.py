@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
-from ..indicators import atr, boll, ma, llv
+from ..indicators import atr, boll, llv, ma
 from .base import SignalBase
 
 
@@ -19,24 +17,24 @@ class VolatilityRegimeSignal(SignalBase):
         self.lookback = lookback
         self.window = window
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.lookback + self.window + 10
         )
         if df.empty or len(df) < self.window + 10:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close']
+        needed = ["close"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         returns = close.pct_change()
         short_vol = returns.rolling(window=self.window).std() * np.sqrt(252)
 
         if len(short_vol) < self.lookback:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         signals = []
         for i in range(self.lookback, len(short_vol)):
@@ -77,14 +75,14 @@ class VIXStyleSignal(SignalBase):
     def __init__(self, data_source=None):
         super().__init__(data_source)
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         spot = self.data_source.get_market_spot(end_date)
         if spot is None or spot.empty or "change_pct" not in spot.columns:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         total = len(spot)
         if total == 0:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         limit_down = int((spot["change_pct"] < -9.5).sum())
         limit_up = int((spot["change_pct"] > 9.5).sum())
@@ -124,17 +122,17 @@ class VolatilityTermSignal(SignalBase):
         self.short = short
         self.long = long
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.long * 3 + 10
         )
         if df.empty or len(df) < self.long + 5:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close']
+        needed = ["close"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         returns = close.pct_change()
@@ -184,17 +182,17 @@ class RVOLSignal(SignalBase):
         self.window = window
         self.mult = mult
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.window * 3 + 10
         )
         if df.empty or len(df) < self.window + 5:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         high = df["high"]
@@ -244,18 +242,18 @@ class VolatilityBreakoutSignal(SignalBase):
         self.squeeze_window = squeeze_window
         self.num_std = num_std
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         need = max(self.bb_window, self.squeeze_window) * 2 + 10
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need
         )
         if df.empty or len(df) < max(self.bb_window, self.squeeze_window) + 5:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         upper, mid, lower = boll(close, self.bb_window, self.num_std)
@@ -313,17 +311,17 @@ class TailRiskSignal(SignalBase):
         self.std_mult = std_mult
         self.reversal_lookback = reversal_lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=100
         )
         if df.empty or len(df) < 30:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         daily_returns = close.pct_change()
@@ -359,10 +357,10 @@ class TailRiskSignal(SignalBase):
 
 
 __all__ = [
-    "VolatilityRegimeSignal",
-    "VIXStyleSignal",
-    "VolatilityTermSignal",
     "RVOLSignal",
-    "VolatilityBreakoutSignal",
     "TailRiskSignal",
+    "VIXStyleSignal",
+    "VolatilityBreakoutSignal",
+    "VolatilityRegimeSignal",
+    "VolatilityTermSignal",
 ]

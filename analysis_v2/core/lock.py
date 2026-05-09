@@ -37,7 +37,7 @@ class FileLock:
                         self._lock_file.write(str(os.getpid()))
                         self._lock_file.flush()
                         return True
-                    except (OSError, IOError):
+                    except OSError:
                         if self._lock_file:
                             self._lock_file.close()
                         self._lock_file = None

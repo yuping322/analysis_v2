@@ -88,7 +88,7 @@ def compare_signal_days_ic(
     if signal_mask.shape[1] == 1:
         sig_col = signal_mask.columns[0]
         sig_bool = signal_mask.loc[common_idx, sig_col]
-        sm = pd.DataFrame({c: sig_bool for c in cols}, index=common_idx)
+        sm = pd.DataFrame(dict.fromkeys(cols, sig_bool), index=common_idx)
     else:
         common_cols = signal_mask.columns.intersection(cols)
         sm = signal_mask.loc[common_idx, common_cols]

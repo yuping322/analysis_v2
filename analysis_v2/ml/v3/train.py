@@ -20,14 +20,13 @@ import argparse
 import json
 import logging
 import pickle
-import sys
 import time
-import warnings
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.config import DEFAULT_BACKTEST_END, DEFAULT_EARLIEST_DATE
 from analysis_v2.core.ic_core import cross_sectional_ic_long
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -42,8 +41,8 @@ MODEL_DIR   = "data_cache/ml_models/v3"
 def parse_args():
     p = argparse.ArgumentParser(description="v3 天级 ML 模型训练脚本（纯训练，不含回测）")
     p.add_argument("--model",        default="ridge",  choices=["ridge", "gbm"], help="模型类型")
-    p.add_argument("--train-start",  default="2024-01-01", help="训练集起始日期")
-    p.add_argument("--train-end",    default="2025-12-31", help="训练集截止日期")
+    p.add_argument("--train-start",  default=DEFAULT_EARLIEST_DATE, help="训练集起始日期")
+    p.add_argument("--train-end",    default=DEFAULT_BACKTEST_END, help="训练集截止日期")
     p.add_argument("--n-estimators", type=int, default=100, help="GBM 树数量")
     p.add_argument("--n-splits",     type=int, default=4,   help="Walk-Forward 折数")
     return p.parse_args()
@@ -234,7 +233,7 @@ def main():
                 logger.info("预取反 %d 个 AI-Gen 已知负向因子", len(known_neg))
 
     # 预处理
-    print(f"\n[2/4] 预处理（截面 rank 标准化，过滤停牌/ST/涨跌停）...")
+    print("\n[2/4] 预处理（截面 rank 标准化，过滤停牌/ST/涨跌停）...")
     t0 = time.time()
     df = preprocess(panel, all_factors)
     available_factors = [c for c in all_factors if c in df.columns]
@@ -263,7 +262,7 @@ def main():
 
     if cv_results:
         ic_vals = [r["ic"] for r in cv_results]
-        print(f"\n    CV 结果：")
+        print("\n    CV 结果：")
         for r in cv_results:
             print(f"      Fold {r['fold']}: IC={r['ic']:+.4f}  "
                   f"train={r['train_days']}天  val={r['val_days']}天  "
@@ -285,13 +284,13 @@ def main():
     if hasattr(final_model, "feature_importances_"):
         importances = final_model.feature_importances_
         top_idx = np.argsort(importances)[::-1][:15]
-        print(f"\n    Top 15 特征重要性：")
+        print("\n    Top 15 特征重要性：")
         for i in top_idx:
             print(f"      {available_factors[i]:40s} {importances[i]:.4f}")
     elif hasattr(final_model, "coef_"):
         coefs = np.abs(final_model.coef_)
         top_idx = np.argsort(coefs)[::-1][:15]
-        print(f"\n    Top 15 特征系数（绝对值）：")
+        print("\n    Top 15 特征系数（绝对值）：")
         for i in top_idx:
             print(f"      {available_factors[i]:40s} {final_model.coef_[i]:+.4f}")
 
@@ -320,7 +319,7 @@ def main():
 
     print(f"\n    模型已保存：{model_path}")
     print(f"    摘要已保存：{model_path.with_suffix('.json')}")
-    print(f"    ✓ .json sidecar 包含 train_end 字段（OOS 模型选择依赖此字段）")
+    print("    ✓ .json sidecar 包含 train_end 字段（OOS 模型选择依赖此字段）")
     return str(model_path)
 
 

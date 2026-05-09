@@ -6,16 +6,14 @@
 """
 from __future__ import annotations
 
-
 import math
 import re
-from typing import List, Tuple, Set, Dict
+
 import pandas as pd
-import numpy as np
 
 # ── 正面情感词典（金融领域，含复合词）────────────────────────────
 
-POSITIVE_WORDS: Set[str] = {
+POSITIVE_WORDS: set[str] = {
     "增长", "上涨", "大涨", "暴涨", "飙升", "攀升", "走高", "走强", "回升", "反弹",
     "突破", "创新高", "新高", "涨停", "冲高", "上扬", "回暖", "复苏", "企稳", "走牛",
     "盈利", "净利润", "营收增长", "利润增长", "业绩增长", "高增长", "高速增长",
@@ -64,14 +62,14 @@ POSITIVE_WORDS: Set[str] = {
     "起色", "好转",
     "连涨", "持续上涨",
     "抢眼", "引人注目", "关注",
-    "活跃", "回暖", "升温",
+    "活跃", "升温",
     "里程碑", "标志性",
     "新高点",
 }
 
 # ── 负面情感词典（金融领域，含复合词）────────────────────────────
 
-NEGATIVE_WORDS: Set[str] = {
+NEGATIVE_WORDS: set[str] = {
     "下跌", "下降", "大跌", "暴跌", "重挫", "惨跌", "跳水", "下挫", "走低", "走弱",
     "回落", "下调", "阴跌", "连跌", "持续下跌", "破位", "失守", "探底",
     "亏损", "巨亏", "净亏损", "大幅亏损", "业绩亏损", "预亏", "亏损扩大",
@@ -161,16 +159,16 @@ NEGATIVE_WORDS: Set[str] = {
 
 # ── 否定词 ────────────────────────────────────────────────────────
 
-NEGATION_WORDS: Set[str] = {
+NEGATION_WORDS: set[str] = {
     "不", "不是", "不会", "不能", "没有", "无", "未", "并非", "毫不",
-    "并非", "绝不是", "并没有", "从未",
+    "绝不是", "并没有", "从未",
     "难以", "不易", "无法", "未能",
     "别", "不要", "不用", "不必",
 }
 
 # ── 程度副词（权重映射）───────────────────────────────────────────
 
-DEGREE_ADVERBS: Dict[str, float] = {
+DEGREE_ADVERBS: dict[str, float] = {
     "极度": 2.0, "极其": 2.0, "极": 2.0, "最为": 2.0,
     "绝": 2.0, "绝对": 2.0, "太": 1.8, "至": 1.8,
     "非常": 1.6, "十分": 1.6, "相当": 1.5, "格外": 1.6,
@@ -198,9 +196,9 @@ ALL_POSITIVE = POSITIVE_WORDS
 ALL_NEGATIVE = NEGATIVE_WORDS
 
 
-def _tokenize(text: str) -> List[str]:
+def _tokenize(text: str) -> list[str]:
     """简易中文分词：优先匹配复合词，再逐字扫描"""
-    tokens: List[str] = []
+    tokens: list[str] = []
     i = 0
     while i < len(text):
         matched = False
@@ -267,10 +265,9 @@ def score_sentiment(text: str) -> float:
             total_score += weighted
             word_count += 1
             degree_multiplier = 1.0
-        else:
-            if negation_active and (len(tok) >= 2 or re.match(
-                    r'[\u3000-\u303f\uff00-\uffef.,!?;:\s]', tok)):
-                negation_active = False
+        elif negation_active and (len(tok) >= 2 or re.match(
+                r"[\u3000-\u303f\uff00-\uffef.,!?;:\s]", tok)):
+            negation_active = False
 
     if word_count == 0:
         return 0.0
@@ -280,11 +277,11 @@ def score_sentiment(text: str) -> float:
     return round(normalized, 4)
 
 
-def _count_matched_words(text: str) -> Tuple[List[str], List[str]]:
+def _count_matched_words(text: str) -> tuple[list[str], list[str]]:
     """返回匹配到的正面和负面词汇列表"""
     tokens = _tokenize(text)
-    pos: List[str] = []
-    neg: List[str] = []
+    pos: list[str] = []
+    neg: list[str] = []
     for tok in tokens:
         if tok in ALL_POSITIVE:
             pos.append(tok)
@@ -372,7 +369,7 @@ def aggregate_daily_sentiment(
 # ── 测试/演示入口 ─────────────────────────────────────────────────
 
 
-def _print_scores(titles: List[str]):
+def _print_scores(titles: list[str]):
     """打印评分结果"""
     print(f"\n{'='*70}")
     print(f"{'中文金融情感评分测试':^68}")
@@ -436,7 +433,7 @@ def demo():
         ds = create_newsnow_data_source("https://newsnow.busiyi.world")
         if ds.is_available():
             source_ids = ["wallstreetcn-quick", "cls", "zhihu", "weibo", "36kr"]
-            all_titles: List[str] = []
+            all_titles: list[str] = []
             for sid in source_ids:
                 if len(all_titles) >= 10:
                     break

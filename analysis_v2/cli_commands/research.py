@@ -1,7 +1,6 @@
 """Research domain — mining, ML, weekly pipeline, reporting."""
 from __future__ import annotations
 
-
 import argparse
 import json
 import logging
@@ -10,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ._utils import _print_table
+from analysis_v2.core.config import DEFAULT_POOL_END, DEFAULT_POOL_START
 
 logger = logging.getLogger(__name__)
 
@@ -44,10 +43,10 @@ def _expr_is_safe(expr: str) -> bool:
         ast.Call, ast.Subscript, ast.Slice,
         ast.Tuple, ast.List,
     }
-    if hasattr(ast, 'Index'):
+    if hasattr(ast, "Index"):
         _ALLOWED_NODES.add(ast.Index)
     try:
-        tree = ast.parse(expr, mode='eval')
+        tree = ast.parse(expr, mode="eval")
     except SyntaxError:
         return False
     for node in ast.walk(tree):
@@ -121,9 +120,9 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
         analysis-v2 research champion-mine --start 2026-01-01 --end 2026-04-30 --symbols 500
     """
     try:
+        from analysis_v2.factors.base import FactorRegistry
         from analysis_v2.mining.factor_panel import build_factor_panel
         from analysis_v2.mining.orchestrator import run_mining_pipeline
-        from analysis_v2.factors.base import FactorRegistry
         try:
             from analysis_v2.factors.champion_factors import sync_champions_to_factors
         except ImportError:
@@ -181,11 +180,11 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
     # ── 3. 展示最佳因子 ──────────────────────────────────────────
     top = report.get("top_expressions", [])
     if top:
-        print(f"\n  Top expressions:")
+        print("\n  Top expressions:")
         for f in top[:args.top_k]:
             print(f"    [#{f['rank']}] fitness={f.get('fitness', '?'):<8}  {f['expression']}")
     else:
-        print(f"\n  No factors discovered. Try increasing --population or --generations.")
+        print("\n  No factors discovered. Try increasing --population or --generations.")
 
     # ── 4. 同步到 FactorRegistry ────────────────────────────────
     from pathlib import Path
@@ -217,12 +216,10 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
 
     当 champion_registry.json 被外部修改或新注册后, 用此命令同步。
     """
-    from analysis_v2.factors.champion_factors import unregister_champion_factors
     from analysis_v2.factors.base import FactorRegistry
 
     path = args.file
     if not path:
-        from pathlib import Path
         from analysis_v2.core.config import PROJECT_ROOT
         path = str(PROJECT_ROOT / "champions" / "champions_registry.json")
 
@@ -251,25 +248,39 @@ def _cmd_mine(args: argparse.Namespace) -> int:
         return 1
 
     try:
+        start = args.start or DEFAULT_POOL_START
+        end = args.end or DEFAULT_POOL_END
+        from analysis_v2.mining.factor_panel import build_factor_panel
+        logger.info("Building factor panel %s -> %s ...", start, end)
+        panel = build_factor_panel(start, end, max_symbols=300, winsorize=True, standardize=True)
+        base_factors = [c for c in panel.columns if c != "returns"]
+        logger.info("Panel built: %d columns, using %d base factors", len(panel.columns), len(base_factors))
+
         if args.pipeline:
             try:
-                from analysis_v2.mining.pipeline import run_mining_pipeline
-                result = run_mining_pipeline(
-                    population_size=args.population, generations=args.generations,
-                    top_n=args.top, start_date=args.start, end_date=args.end,
+                from analysis_v2.mining.pipeline import mine_and_evaluate
+                result = mine_and_evaluate(
+                    base_factors=base_factors, data=panel,
+                    population_size=args.population, n_generations=args.generations,
                 )
             except ImportError:
                 print("Warning: mining pipeline not available, falling back to simple miner")
                 from analysis_v2.mining import GeneticMiner
-                result = GeneticMiner(population_size=args.population, n_generations=args.generations).run()
+                result = GeneticMiner(
+                    base_factors=base_factors, data=panel,
+                    population_size=args.population, n_generations=args.generations,
+                ).run()
         else:
             from analysis_v2.mining import GeneticMiner
-            result = GeneticMiner(population_size=args.population, n_generations=args.generations).run()
+            result = GeneticMiner(
+                base_factors=base_factors, data=panel,
+                population_size=args.population, n_generations=args.generations,
+            ).run()
 
         if args.json:
             print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))
         else:
-            print(f"\n=== Mining Result ===")
+            print("\n=== Mining Result ===")
             if hasattr(result, "factors"):
                 print(f"  Factors found: {len(result.factors)}")
                 for f in result.factors[:10]: print(f"    - {f}")
@@ -353,17 +364,32 @@ def _dedup_quick(args: argparse.Namespace, champions) -> int:
     for c in champions:
         m = c.metrics if hasattr(c, "metrics") else {}
         vec = np.array([float(m.get(k, 0)) for k in metrics])
-        vec /= (np.linalg.norm(vec) + 1e-10)
         vecs[c.name] = vec
 
     names = [c.name for c in champions]
     cmat = np.zeros((len(names), len(names)))
-    for i, n1 in enumerate(names):
-        for j, n2 in enumerate(names):
-            if i == j:
-                cmat[i][j] = 1.0
-            else:
-                cmat[i][j] = float(np.dot(vecs[n1], vecs[n2]))
+    if len(metrics) == 1:
+        all_vals = np.array([vecs[n][0] for n in names])
+        val_range = all_vals.max() - all_vals.min()
+        if val_range < 1e-10:
+            val_range = 1.0
+        for i, n1 in enumerate(names):
+            for j, n2 in enumerate(names):
+                if i == j:
+                    cmat[i][j] = 1.0
+                else:
+                    cmat[i][j] = 1.0 - abs(vecs[n1][0] - vecs[n2][0]) / val_range
+    else:
+        for n in names:
+            v = vecs[n]
+            v = v / (np.linalg.norm(v) + 1e-10)
+            vecs[n] = v
+        for i, n1 in enumerate(names):
+            for j, n2 in enumerate(names):
+                if i == j:
+                    cmat[i][j] = 1.0
+                else:
+                    cmat[i][j] = float(np.dot(vecs[n1], vecs[n2]))
 
     kept_indices = []
     removed = []
@@ -391,7 +417,8 @@ def _dedup_quick(args: argparse.Namespace, champions) -> int:
 
 def _dedup_full(args: argparse.Namespace, champions) -> int:
     """Full dedup: compute IC series from factor panel and run dedup_by_correlation."""
-    from datetime import datetime, timedelta
+    from datetime import datetime
+
     from analysis_v2.mining.discovery import dedup_by_correlation
 
     end = args.date or datetime.now().strftime("%Y-%m-%d")
@@ -524,8 +551,9 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
 
 
 def _cmd_report_markdown(args: argparse.Namespace) -> int:
-    from analysis_v2.visualization import MarkdownReportGenerator
     from pathlib import Path
+
+    from analysis_v2.visualization import MarkdownReportGenerator
 
     input_path = Path(args.input)
     if not input_path.exists():
@@ -688,11 +716,11 @@ def _cmd_full_run(args: argparse.Namespace) -> int:
             results[action] = rc
             if rc != 0 and not args.ignore_errors:
                 print(f"\n  Stage '{action}' failed (exit code: {rc}). Stopping.")
-                print(f"  Use --ignore-errors to continue despite failures.")
+                print("  Use --ignore-errors to continue despite failures.")
                 return rc
 
         print(f"\n{'=' * 60}")
-        print(f"  Full Pipeline Complete")
+        print("  Full Pipeline Complete")
         print(f"{'=' * 60}")
         for stage, rc in results.items():
             status = "OK" if rc == 0 else f"FAIL({rc})"
@@ -721,8 +749,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # weekly
     pw = sub.add_parser("weekly", parents=[_base], help="周度因子研究管道 (pool->composite->报告)")
     pw.add_argument("--cache-dir", default="data_cache")
-    pw.add_argument("--start", default="2025-05-01")
-    pw.add_argument("--end", default="2026-04-30")
+    pw.add_argument("--start", default=DEFAULT_POOL_START)
+    pw.add_argument("--end", default=DEFAULT_POOL_END)
     pw.set_defaults(handler=_cmd_weekly)
 
     # champion-mine (NEW): 全自动闭环
@@ -734,8 +762,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pcm.add_argument("--top-k", type=int, default=5, dest="top_k", help="保留Top-K因子 (默认5)")
     pcm.add_argument("--horizon", type=int, default=1, help="预测周期 T+N (默认1)")
     pcm.add_argument("--corr-threshold", type=float, default=0.7, help="相关性去重阈值 (默认0.7)")
-    pcm.add_argument("--start", default="2025-12-01", help="起始日期")
-    pcm.add_argument("--end", default="2026-04-30", help="结束日期")
+    pcm.add_argument("--start", default=DEFAULT_POOL_START, help="起始日期")
+    pcm.add_argument("--end", default=DEFAULT_POOL_END, help="结束日期")
     pcm.add_argument("--output", default="/tmp/champion_mine", help="输出目录 (默认/tmp/champion_mine)")
     pcm.set_defaults(handler=_cmd_champion_mine)
 
@@ -815,8 +843,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # full-run (new)
     pfull = sub.add_parser("full-run", parents=[_base], help="完整研究管道: weekly->explore->validate->ensemble->ml->report")
     pfull.add_argument("--cache-dir", default="data_cache")
-    pfull.add_argument("--start", default="2025-05-01")
-    pfull.add_argument("--end", default="2026-04-30")
+    pfull.add_argument("--start", default=DEFAULT_POOL_START)
+    pfull.add_argument("--end", default=DEFAULT_POOL_END)
     pfull.add_argument("--train-end", type=str)
     pfull.add_argument("--test-end", type=str)
     pfull.add_argument("--n-estimators", type=int, default=200)

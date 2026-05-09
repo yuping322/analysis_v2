@@ -15,7 +15,10 @@
   - seed 是因子组合的"原料", 不是随机种子
   - 新发现因子注册后可像其他 1000+ 因子一样使用
 """
-import sys, json, warnings, logging
+import json
+import logging
+import sys
+import warnings
 from pathlib import Path
 
 warnings.filterwarnings("ignore")
@@ -24,7 +27,6 @@ logging.basicConfig(level=logging.WARNING)
 
 import numpy as np
 import pandas as pd
-
 
 # ── 典型 seed 因子 （用户可按需调整）─────────────────────────────
 SEED_FACTORS = [
@@ -54,8 +56,6 @@ def step1_build_panel():
       base_factors（即 seed）中选变量做组合, 其余列完全不参与生成。
       但全部列会被注入 eval context → 浪费内存和 IO。
     """
-    from analysis_v2.data.abstract_data_source import DataSourceContext
-    from analysis_v2.data.storage import StorageDataSource
     from analysis_v2.factors.base import FactorRegistry
 
     # 检查哪些 seed 因子在 FactorRegistry 中已注册
@@ -129,7 +129,7 @@ def step3_evaluate(panel, seed, expressions):
       - 辅助函数: log, sqrt, abs, rank (匹配 GA 的 _safe_* 版本)
       - 注意: 表达式中的变量名必须出现在 seed 中 (或 eval 上下文中)
     """
-    from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean, ic_ir
+    from analysis_v2.core.ic_core import cross_sectional_ic, ic_ir, ic_mean
 
     # returns 面板: MultiIndex (date, symbol) → date × symbol
     ret = panel["returns"].groupby(level=["date", "symbol"]).first().unstack(level="symbol")
@@ -216,7 +216,10 @@ def step4_register(candidates):
       - 可被 FactorAPI 查询
     """
     from analysis_v2.factors.base import FactorRegistry
-    from analysis_v2.factors.compound import CompoundExpressionFactor, resolve_dependencies
+    from analysis_v2.factors.compound import (
+        CompoundExpressionFactor,
+        resolve_dependencies,
+    )
 
     if not candidates:
         print("[4/5] 无有效候选")
@@ -259,7 +262,7 @@ def step4_register(candidates):
 def step5_verify(names):
     from analysis_v2.factors.base import FactorRegistry
 
-    print(f"\n[5/5] 验证:")
+    print("\n[5/5] 验证:")
 
     # 5a. 列注册表
     all_champs = FactorRegistry.list_factors(category="champion")

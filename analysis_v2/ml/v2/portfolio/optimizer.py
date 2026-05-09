@@ -172,12 +172,11 @@ class TopNEqualWeightOptimizer:
                 for s in remaining_stocks:
                     w[s] = equal_w
                 break
-            else:
-                # infeasible to satisfy cap with available names:
-                # fall back to equal allocation across selected names.
-                for s in remaining_stocks:
-                    w[s] = equal_w
-                break
+            # infeasible to satisfy cap with available names:
+            # fall back to equal allocation across selected names.
+            for s in remaining_stocks:
+                w[s] = equal_w
+            break
 
         return w
 

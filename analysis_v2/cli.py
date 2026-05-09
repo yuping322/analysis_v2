@@ -7,13 +7,20 @@ analysis_v2 CLI - Main entry point
 7 domains organized by 4-layer architecture:
 
   data      Layer 0 · 数据管理
+    analysis-v2 data meta list-sources
+    analysis-v2 data meta list-providers
     analysis-v2 data fetch --type daily --symbols 000001.SZ
-    analysis-v2 data list-sources
+    analysis-v2 data fetch --type daily --symbols 000001.SZ --test
+    analysis-v2 data qa quality
+    analysis-v2 data qa validate
+    analysis-v2 data qa compare
+    analysis-v2 data qa spot-check
+    analysis-v2 data qa scan
 
   factor    Layer 1 · 因子计算与评估
-    analysis-v2 factor compute --date ...
-    analysis-v2 factor evaluate --quick
-    analysis-v2 factor expr compile "SMA(CLOSE,5)"
+    analysis-v2 factor compute run --date ...
+    analysis-v2 factor eval ic --quick
+    analysis-v2 factor compute expr compile "SMA(CLOSE,5)"
     analysis-v2 factor list
 
   signal    Layer 2 · 信号检测
@@ -44,8 +51,8 @@ import argparse
 import logging
 import sys
 
-from .core.config import LOG_FORMAT, LOG_LEVEL
 from .cli_commands import DOMAINS
+from .core.config import LOG_FORMAT, LOG_LEVEL
 
 
 def main() -> int:

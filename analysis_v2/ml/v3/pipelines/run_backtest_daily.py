@@ -22,16 +22,26 @@ from typing import Any
 import pandas as pd
 
 from analysis_v2.ml.v3.backtest.engine_daily import run_daily_backtest
-from analysis_v2.ml.v3.common.config import DailyConfig, DEFAULT_DAILY_CONFIG
+from analysis_v2.ml.v3.common.config import DEFAULT_DAILY_CONFIG, DailyConfig
 from analysis_v2.ml.v3.common.schema import validate_required_columns
-from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics, compute_ic_series
-from analysis_v2.ml.v3.evaluation.report_daily import generate_daily_report, print_report_summary
+from analysis_v2.ml.v3.evaluation.metrics_daily import (
+    compute_ic_series,
+)
+from analysis_v2.ml.v3.evaluation.report_daily import (
+    generate_daily_report,
+    print_report_summary,
+)
 from analysis_v2.ml.v3.ml.model_inference import score_cross_section
 from analysis_v2.ml.v3.portfolio.optimizer import build_long_only_portfolio
-from analysis_v2.ml.v3.portfolio.rebalance import apply_min_holding_period, generate_rebalance_plan
-from analysis_v2.ml.v3.rules.rule_diagnostics import build_rule_report, compute_rule_ic_impact
+from analysis_v2.ml.v3.rules.rule_diagnostics import (
+    build_rule_report,
+    compute_rule_ic_impact,
+)
 from analysis_v2.ml.v3.rules.rule_registry import apply_all_rules
-from analysis_v2.ml.v3.signals.signal_builder import smooth_signal_ema, apply_holding_decay
+from analysis_v2.ml.v3.signals.signal_builder import (
+    apply_holding_decay,
+    smooth_signal_ema,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +73,7 @@ def select_oos_model(model_dir: Path, backtest_start: str) -> Path:
     """
     start_dt = pd.Timestamp(backtest_start)
     candidates = []
-    
+
     # 扫描所有模型文件
     for pkl in sorted(model_dir.glob("model_*.pkl")):
         json_path = pkl.with_suffix(".json")
@@ -72,7 +82,7 @@ def select_oos_model(model_dir: Path, backtest_start: str) -> Path:
                 with open(json_path) as f:
                     meta = json.load(f)
                 train_end = pd.Timestamp(meta["train_end"])
-                
+
                 # 只选择 train_end 严格早于 backtest_start 的模型
                 if train_end < start_dt:
                     candidates.append((train_end, pkl))
@@ -87,7 +97,7 @@ def select_oos_model(model_dir: Path, backtest_start: str) -> Path:
             except (json.JSONDecodeError, KeyError) as e:
                 logger.warning(f"无法解析模型元数据 {json_path}: {e}")
                 continue
-    
+
     if not candidates:
         # 提供有用的错误信息和训练建议
         raise FileNotFoundError(
@@ -98,14 +108,14 @@ def select_oos_model(model_dir: Path, backtest_start: str) -> Path:
             f"例如：\n"
             f"  python3 v3/ml/train_daily_model.py --train-end {(start_dt - pd.Timedelta(days=1)).strftime('%Y-%m-%d')}"
         )
-    
+
     # 返回 train_end 最新的模型
     latest_train_end, latest_model = max(candidates, key=lambda x: x[0])
     logger.info(
         f"选择 OOS 模型: {latest_model.name}, train_end={latest_train_end.date()}, "
         f"backtest_start={start_dt.date()}"
     )
-    
+
     return latest_model
 
 
@@ -164,8 +174,8 @@ def run_backtest_daily(
 
     # ── Step 1.5: 信号平滑（EMA）──────────────────────────────────────────────
     score_df = smooth_signal_ema(
-        score_df, 
-        halflife=cfg.ema_halflife, 
+        score_df,
+        halflife=cfg.ema_halflife,
         score_col="ml_score"
     )
     smoothed_col = "ml_score_smoothed"
@@ -176,8 +186,11 @@ def run_backtest_daily(
     logger.info("规则过滤完成，shape=%s", rule_df.shape)
 
     # ── Step 2.5: 逐日循环，维护真实持仓状态 ───────────────────────────────────
-    from analysis_v2.ml.v3.portfolio.position_manager import PositionManager, apply_position_constraints
-    
+    from analysis_v2.ml.v3.portfolio.position_manager import (
+        PositionManager,
+        apply_position_constraints,
+    )
+
     position_manager = PositionManager()
     all_weights = []
 
@@ -218,7 +231,7 @@ def run_backtest_daily(
 
         # 2.5.4: 更新持仓状态
         position_manager.update_positions(date, constrained_weights)
-        
+
         # 2.5.5: 记录执行权重
         exec_weights = constrained_weights.copy()
         exec_weights["trade_date"] = date
@@ -227,7 +240,7 @@ def run_backtest_daily(
     # 拼接所有日期的权重
     weights = pd.concat(all_weights, ignore_index=True)
     logger.info("逐日循环完成，组合构建完成，shape=%s", weights.shape)
-    
+
     # 保存持仓状态（用于调试）
     if output_dir:
         output_dir_path = Path(output_dir)

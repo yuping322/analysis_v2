@@ -20,7 +20,6 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -61,8 +60,8 @@ def compute_significance_analysis(
         dict: sharpe_ci, ann_return_ci, t_stat, p_value
     """
     from analysis_v2.backtesting.statistical_tests import (
-        bootstrap_sharpe_ci,
         bootstrap_annual_return_ci,
+        bootstrap_sharpe_ci,
         t_test_against_benchmark,
     )
 
@@ -159,7 +158,7 @@ def compute_monte_carlo_var(
                 )
 
         var, cvar = monte_carlo_var(
-            weights=weights_dict if weights_dict else None,
+            weights=weights_dict or None,
             returns=returns if weights_dict else returns,
             n_simulations=n_simulations,
             confidence=confidence,
@@ -192,8 +191,8 @@ def compute_trade_analysis(
         return {"error": "无交易记录"}
 
     from analysis_v2.backtesting.trade_analyzer import (
-        rebuild_round_trips,
         analyze_trades,
+        rebuild_round_trips,
     )
     from analysis_v2.backtesting.types import TradeRecord
 
@@ -323,13 +322,13 @@ def export_v3_to_markdown(
         )
 
     md_lines = [
-        f"# V3 策略回测报告",
+        "# V3 策略回测报告",
         f"生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        f"",
-        f"## 基础指标",
-        f"",
-        f"| 指标 | 值 |",
-        f"|---|---|",
+        "",
+        "## 基础指标",
+        "",
+        "| 指标 | 值 |",
+        "|---|---|",
     ]
 
     # 基础指标
@@ -343,9 +342,9 @@ def export_v3_to_markdown(
     if "sharpe_ci" in sig:
         ci = sig["sharpe_ci"]
         md_lines += [
-            f"",
-            f"## 统计显著性",
-            f"",
+            "",
+            "## 统计显著性",
+            "",
             f"- Sharpe 95% CI: [{ci['lower']:.4f}, {ci['upper']:.4f}]",
         ]
     if "t_test" in sig:
@@ -355,9 +354,9 @@ def export_v3_to_markdown(
     var = advanced_analytics.get("monte_carlo_var", {})
     if "VaR" in var:
         md_lines += [
-            f"",
-            f"## 风险分析",
-            f"",
+            "",
+            "## 风险分析",
+            "",
             f"- Monte Carlo VaR(95%): {var['VaR']:.4f}",
             f"- CVaR(95%): {var['CVaR']:.4f}",
         ]
@@ -366,9 +365,9 @@ def export_v3_to_markdown(
     ic_impact = rule_report.get("ic_impact", {})
     if ic_impact:
         md_lines += [
-            f"",
-            f"## 规则诊断",
-            f"",
+            "",
+            "## 规则诊断",
+            "",
             f"- ML-only IC: {ic_impact.get('ic_ml_only', 'N/A'):.4f}",
             f"- ML+Rule IC: {ic_impact.get('ic_ml_rule', 'N/A'):.4f}",
             f"- IC 变化: {ic_impact.get('ic_diff', 'N/A'):.4f}",

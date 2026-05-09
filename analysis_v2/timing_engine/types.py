@@ -5,7 +5,6 @@ Now delegates to the canonical definition to eliminate duplication.
 """
 from __future__ import annotations
 
-
 from ..core.types import BarEvent, TickEvent
 
-__all__ = ["TickEvent", "BarEvent"]
+__all__ = ["BarEvent", "TickEvent"]

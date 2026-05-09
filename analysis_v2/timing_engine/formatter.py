@@ -1,10 +1,9 @@
 """OutputFormatter - 输出格式化 for real-time market timing engine."""
 from __future__ import annotations
 
-
-from typing import Dict, List, Optional, Any, Tuple
 import json
 import logging
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +21,7 @@ class OutputFormatter:
         if volume >= 1e8:
             vol_str = f"{volume / 1e8:.1f}亿"
 
-        lines: List[str] = []
+        lines: list[str] = []
         lines.append(f"  {symbol:10s} {name:10s}  {price_str:>8s}  {change_sign} {change_pct:+.2f}%")
         if open_p or high or low:
             lines.append(f"  {'':10s} {'':10s}  开 {open_p:.2f}  高 {high:.2f}  低 {low:.2f}  量 {vol_str}")
@@ -40,7 +39,7 @@ class OutputFormatter:
 
     @staticmethod
     def format_decision(vote_summary: Any, decision: Any) -> str:
-        lines: List[str] = []
+        lines: list[str] = []
         lines.append("=" * 54)
         lines.append(f"  {vote_summary.symbol}")
         lines.append("=" * 54)
@@ -63,11 +62,11 @@ class OutputFormatter:
 
         lines.append("")
         if decision.top_buy:
-            lines.append(f"  Top BUY signals:")
+            lines.append("  Top BUY signals:")
             for s in decision.top_buy:
                 lines.append(f"    \U00002705 {s['signal_name']:20s} strength={s.get('strength',0):.2f}  weighted={s.get('weight',0):.2f}")
         if decision.top_sell:
-            lines.append(f"  Top SELL signals:")
+            lines.append("  Top SELL signals:")
             for s in decision.top_sell:
                 lines.append(f"    \U0001F534 {s['signal_name']:20s} strength={s.get('strength',0):.2f}  weighted={s.get('weight',0):.2f}")
 
@@ -80,7 +79,7 @@ class OutputFormatter:
         dir_emoji = {"bullish": "\U0001F7E2", "bearish": "\U0001F534", "neutral": "\U0001F7E1"}
         emoji = dir_emoji.get(sr.direction, "\u26AA")
 
-        lines: List[str] = []
+        lines: list[str] = []
         lines.append(f"  {emoji} {sr.symbol:10s}  {sr.direction.upper():8s}  confidence={sr.confidence:.1%}")
 
         if sr.daily_decision and sr.daily_summary:
@@ -101,8 +100,8 @@ class OutputFormatter:
         return "\n".join(lines)
 
     @staticmethod
-    def format_market_summary(decisions: Dict[str, Any], vote_summaries: Dict[str, Any]) -> str:
-        lines: List[str] = []
+    def format_market_summary(decisions: dict[str, Any], vote_summaries: dict[str, Any]) -> str:
+        lines: list[str] = []
         bullish = sum(1 for d in decisions.values() if d.direction == "bullish")
         bearish = sum(1 for d in decisions.values() if d.direction == "bearish")
         neutral = sum(1 for d in decisions.values() if d.direction == "neutral")

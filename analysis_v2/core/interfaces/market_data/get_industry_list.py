@@ -1,11 +1,12 @@
 """get_industry_list interface."""
 from __future__ import annotations
 
-
 from typing import Any
 
 from analysis_v2.core.interfaces.exceptions import (
-    IndustryListValidationError, LevelError, ReturnTypeError, EmptyDataError,
+    EmptyDataError,
+    LevelError,
+    ReturnTypeError,
 )
 
 VALID_LEVELS = ("sw_l1", "sw_l2", "sw_l3")

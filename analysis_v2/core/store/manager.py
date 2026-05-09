@@ -10,11 +10,11 @@ from typing import Any
 
 import pandas as pd
 
-from .parquet import PartitionManager, AtomicWriter
-from .duckdb import DuckDBEngine
 from ..cache.memory import DataCache
 from ..config import FILE_LOCK_TIMEOUT
 from ..lock import FileLock
+from .duckdb import DuckDBEngine
+from .parquet import AtomicWriter, PartitionManager
 
 logger = logging.getLogger(__name__)
 

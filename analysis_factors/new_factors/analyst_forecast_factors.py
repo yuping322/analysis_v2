@@ -13,19 +13,18 @@ long_term_predicted_earnings_growth
 不包含多年期预测数据。long_term_predicted_* 暂时返回空。
 """
 from __future__ import annotations
-from typing import Optional
+
 import logging
 
 import pandas as pd
-import numpy as np
 
-from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.core.utils import safe_divide
+from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
 
-def _col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
+def _col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
     if df is None or df.empty:
         return None
     for col in candidates:
@@ -46,7 +45,7 @@ class PredictedEarningsToPriceFactor(FactorBase):
     category = "valuation"
     description = "分析师预测EPS / 收盘价"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         forecast = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
         if forecast is None or forecast.empty:
             return pd.Series(dtype=float)
@@ -96,7 +95,7 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
     category = "growth"
     description = "(当年预测EPS - 上年EPS) / |上年EPS|"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         forecast = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
         if forecast is None or forecast.empty:
             return pd.Series(dtype=float)
@@ -150,7 +149,7 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
     category = "growth"
     description = "(下年预测EPS - 当年预测EPS) / |当年预测EPS| — 需多年期分析预测，暂无数据"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         logger.warning(
             "long_term_predicted_earnings_growth not available for %s: "
             "requires multi-year analyst EPS forecast (year+1, year+2). "

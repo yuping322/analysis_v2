@@ -1,16 +1,17 @@
 """get_market_spot interface."""
 from __future__ import annotations
 
-
 from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.interfaces._shared import (
-    validate_date, validate_return_type, validate_required_columns,
-    validate_not_all_nan, EmptyDataError,
+    EmptyDataError,
+    validate_date,
+    validate_not_all_nan,
+    validate_required_columns,
+    validate_return_type,
 )
-from analysis_v2.core.interfaces.exceptions import MarketSpotValidationError
 
 REQUIRED_COLUMNS = frozenset({"name", "close", "change_pct", "volume", "amount"})
 

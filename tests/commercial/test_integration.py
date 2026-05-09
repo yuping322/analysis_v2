@@ -7,18 +7,19 @@ BATCH_ALIAS_MAP consistency, and full mock pipeline.
 """
 import os
 import sys
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-import pytest
-import pandas as pd
+
 import numpy as np
-from unittest.mock import patch
+import pandas as pd
+import pytest
 
 from analysis_factors.new_factors.batch_extension import (
-    compute_mac_ratios,
-    compute_atr_raw_batch,
-    apply_alias_mapping,
     BATCH_ALIAS_MAP,
+    apply_alias_mapping,
+    compute_atr_raw_batch,
+    compute_mac_ratios,
 )
 
 

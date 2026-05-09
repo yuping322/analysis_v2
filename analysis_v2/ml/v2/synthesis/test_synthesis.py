@@ -7,18 +7,16 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-
+from v2.synthesis.cross_family import (
+    CrossFamilyModel,
+    predict_alpha_linear,
+)
 from v2.synthesis.intra_family import (
     equal_rank_score,
     pc1_score_with_sign_anchor,
     ridge_family_score,
     stack_family_scores_oof,
 )
-from v2.synthesis.cross_family import (
-    CrossFamilyModel,
-    predict_alpha_linear,
-)
-
 
 # ---------------------------------------------------------------------------
 # Helpers

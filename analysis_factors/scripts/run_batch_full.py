@@ -3,18 +3,26 @@
 Usage:
     python3 analysis_factors/scripts/run_batch_full.py
 """
-import sys, glob, logging, time
+import glob
+import logging
+import sys
+import time
 from pathlib import Path
+
 _proj = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_proj))
-logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
 import numpy as np
 import pandas as pd
-from analysis_v2.core.config import CACHE_DIR
+
 from analysis_v2.core.cache import FactorStore
+from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.data.abstract_data_source import DataSourceContext
-from analysis_v2.factor_compute.computer import FactorComputer, _BATCH_COMPUTABLE_FACTORS
+from analysis_v2.factor_compute.computer import (
+    _BATCH_COMPUTABLE_FACTORS,
+    FactorComputer,
+)
 from analysis_v2.factor_compute.config import POSTPROCESS
 from analysis_v2.factor_compute.runner import get_commercial_symbols
 
@@ -82,7 +90,7 @@ for i in range(0, len(all_symbols), CHUNK_SIZE):
     )
 
     if result_df is not None and not result_df.empty:
-        batch_ok = sum(1 for c in _BATCH_COMPUTABLE_FACTORS 
+        batch_ok = sum(1 for c in _BATCH_COMPUTABLE_FACTORS
                        if c in result_df.columns and not result_df[c].isna().all())
         total_batch_ok += batch_ok
         meta = {"note": f"chunk_{i}", "chunk": i // CHUNK_SIZE}

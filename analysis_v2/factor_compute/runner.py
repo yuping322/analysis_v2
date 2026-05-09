@@ -7,92 +7,50 @@ Usage:
 """
 from __future__ import annotations
 
-
 import argparse
 import logging
 import os
 import sys
 import time
 from pathlib import Path
-from typing import List
 
 import duckdb
 import pandas as pd
 
-from ..core.config import FACTOR_CACHE_DIR, LOOKBACK_DAYS, CACHE_DIR, ALL_SYMBOLS_FILE
 from ..core.cache import FactorStore
 from ..core.cache.store import _escape_sql_str
+from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, LOOKBACK_DAYS
+from ..core.symbols import get_commercial_symbols, resolve_symbol_scope
 from ..data.abstract_data_source import DataSourceContext
+from ..data.session_cache import SessionDataSource
 from ..data.storage import StorageDataSource
 from .computer import FactorComputer
-from .config import DEFAULT_SYMBOLS, POSTPROCESS
 from .data import init_data_source
 from .raw_formatter import format_raw_data
-from ..data.session_cache import SessionDataSource
 
 logger = logging.getLogger(__name__)
 
 
-def get_commercial_symbols() -> List[str]:
-    """Get stock symbols from the central all_symbols.txt list.
-
-    Reads from analysis_v2/core/all_symbols.txt,
-    one symbol per line in the format 000001.SZ / 600000.SH.
-    """
-    sym_file = ALL_SYMBOLS_FILE
-    if not sym_file.exists():
-        logger.warning("all_symbols.txt not found, falling back to market data")
-        return [s["symbol"] for s in _get_symbols_with_data(
-            str(CACHE_DIR / "market_data"), min_days=60
-        )]
-
-    with open(sym_file) as f:
-        syms = sorted(line.strip() for line in f if line.strip() and not line.startswith("#"))
-    logger.info("Symbol count: %d", len(syms))
-    return syms
-
-
-def _get_symbols_with_data(data_dir: str, min_days: int = LOOKBACK_DAYS) -> List[dict]:
-    base = str(Path(data_dir) / "daily" / "stock_daily")
-    if not Path(base).exists():
-        logger.warning("stock_daily directory not found: %s", base)
-        return []
-    con = duckdb.connect()
-    safe_base = _escape_sql_str(base)
-    query = f"""
-        SELECT symbol, MIN(date) as first_date, MAX(date) as last_date,
-               COUNT(DISTINCT date) as num_dates
-        FROM '{safe_base}/**/*.parquet'
-        GROUP BY symbol
-        HAVING num_dates >= {min_days}
-        ORDER BY num_dates DESC
-    """
-    rows = con.execute(query).fetchall()
-    con.close()
-    return [
-        {"symbol": r[0], "first_date": str(r[1]), "last_date": str(r[2]), "num_dates": r[3]}
-        for r in rows
-    ]
-
-
-def _get_available_dates(data_dir: str, symbols: List[str]) -> List[str]:
+def _get_available_dates(data_dir: str, symbols: list[str]) -> list[str]:
     base = str(Path(data_dir) / "daily" / "stock_daily")
     if not Path(base).exists():
         return []
     con = duckdb.connect()
-    sym_list = ", ".join(f"'{_escape_sql_str(s)}'" for s in symbols)
-    query = f"""
-        SELECT DISTINCT date::VARCHAR as date_str
-        FROM '{_escape_sql_str(base)}/**/*.parquet'
-        WHERE symbol IN ({sym_list})
-        ORDER BY date_str
-    """
-    rows = con.execute(query).fetchall()
-    con.close()
-    return [r[0] for r in rows]
+    try:
+        sym_list = ", ".join(f"'{_escape_sql_str(s)}'" for s in symbols)
+        query = f"""
+            SELECT DISTINCT date::VARCHAR as date_str
+            FROM '{_escape_sql_str(base)}/**/*.parquet'
+            WHERE symbol IN ({sym_list})
+            ORDER BY date_str
+        """
+        rows = con.execute(query).fetchall()
+        return [r[0] for r in rows]
+    finally:
+        con.close()
 
 
-def _generate_date_range(start: str, end: str) -> List[str]:
+def _generate_date_range(start: str, end: str) -> list[str]:
     return pd.date_range(start=start, end=end, freq="D").strftime("%Y-%m-%d").tolist()
 
 
@@ -111,41 +69,7 @@ def _check_date_has_data(data_dir: str, date: str) -> bool:
         con.close()
 
 
-def resolve_symbol_scope(scope: str) -> List[str]:
-    """Resolve a predefined symbol scope to a list of symbols.
-
-    Supported scopes:
-      - '900': 900 stocks from factors_20240102.csv
-      - 'commercial': commercial symbols list (default)
-      - 'all': all symbols with market data
-    """
-    if scope == "commercial":
-        return get_commercial_symbols()
-
-    if scope == "900":
-        sym_file = CACHE_DIR / "ml_data" / "factors" / "2024" / "factors_20240102.csv"
-        if not sym_file.exists():
-            logger.warning("900 symbols file not found: %s, falling back to commercial", sym_file)
-            return get_commercial_symbols()
-        symbols = []
-        with open(sym_file) as f:
-            next(f)  # skip header
-            for line in f:
-                sym = line.split(",")[0].strip().replace(".XSHE", ".SZ").replace(".XSHG", ".SH")
-                symbols.append(sym)
-        logger.info("Scope '900': %d symbols", len(symbols))
-        return symbols
-
-    if scope == "all":
-        return [s["symbol"] for s in _get_symbols_with_data(
-            str(CACHE_DIR / "market_data"), min_days=60
-        )]
-
-    logger.warning("Unknown scope '%s', falling back to commercial", scope)
-    return get_commercial_symbols()
-
-
-def compute_isolated(dates: List[str], symbols: List[str], *,
+def compute_isolated(dates: list[str], symbols: list[str], *,
                      force: bool = False, data_dir: str | None = None,
                      hot_update: bool = False) -> dict:
     """Process-isolated computation: spawns a subprocess per date.
@@ -178,8 +102,7 @@ def compute_isolated(dates: List[str], symbols: List[str], *,
 
     sym_file = str(Path(data_dir).parent / "_isolated_syms.txt")
     with open(sym_file, "w") as f:
-        for s in symbols:
-            f.write(s + "\n")
+        f.writelines(s + "\n" for s in symbols)
 
     import tempfile
     with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, prefix="compute_isolated_") as f:
@@ -231,15 +154,14 @@ def compute_isolated(dates: List[str], symbols: List[str], *,
     return {"status": "success" if success > 0 else "error", "success": success, "total": total, "errors": errors}
 
 
-def compute_batch_fast(dates: List[str], symbols: List[str]) -> dict:
+def compute_batch_fast(dates: list[str], symbols: list[str]) -> dict:
     """Fast batch computation using FR.compute_factors_batch.
 
     Skips individual factor compute, uses the vectorized batch path directly.
     Suitable for technical/volume/momentum factor categories.
     """
-    from ..factors.base import FactorRegistry as FR
     from ..data.session_cache import SessionDataSource
-    from ..data.storage import StorageDataSource
+    from ..factors.base import FactorRegistry as FR
 
     data_dir = str(CACHE_DIR / "market_data")
 
@@ -277,7 +199,7 @@ def compute_batch_fast(dates: List[str], symbols: List[str]) -> dict:
     return {"status": "success" if success > 0 else "error", "success": success, "total": total, "errors": errors}
 
 
-def compute_factors(date: str, symbols: List[str], force: bool = False,
+def compute_factors(date: str, symbols: list[str], force: bool = False,
                     data_dir: str | None = None, hot_update: bool = False) -> dict:
     if data_dir is None:
         data_dir = str(CACHE_DIR / "market_data")

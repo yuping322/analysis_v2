@@ -5,18 +5,17 @@ Tests cover edge cases, boundary conditions, error handling, and incorrect behav
 Each test is designed to catch real implementation bugs.
 """
 
-import sys
 import os
+import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pandas as pd
 import pytest
 
-from analysis_v2.signals.base import SignalBase, SignalDetector
-from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
+from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
-
+from analysis_v2.signals.base import SignalBase, SignalDetector
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -176,11 +175,10 @@ class TestSignalBaseDataSource:
 
     def test_data_source_default_when_not_set(self):
         """Should return default AutoDataSource when none explicitly set."""
-        from analysis_v2.data import DataSourceContext
         signal = ConcreteSignal(data_source=None)
         ds = signal.data_source
         assert ds is not None
-        assert hasattr(ds, 'get_stock_daily')
+        assert hasattr(ds, "get_stock_daily")
 
     def test_injected_source_takes_priority_over_context(self):
         """Injected data_source should take priority over global context."""

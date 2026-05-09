@@ -11,7 +11,7 @@ import logging
 
 import pandas as pd
 
-from .schemas import get_table_schema
+from ..core.schemas import get_table_schema
 
 logger = logging.getLogger(__name__)
 
@@ -95,11 +95,10 @@ class DataNormalizer:
             "1Y": "yield_1y", "5Y": "yield_5y", "10Y": "yield_10y", "30Y": "yield_30y",
             # index_daily 指数日线
             "开盘价": "open", "最高价": "high", "最低价": "low", "收盘价": "close",
-            "指数代码": "index_code", "涨跌额": "change", "涨跌幅": "change_pct",
+            "指数代码": "index_code", "涨跌额": "change",
             "成交股数": "volume", "成交金额": "amount",
             # stock_daily 股票日线
             "开盘点位": "open", "最高点位": "high", "最低点位": "low", "收盘点位": "close",
-            "股票名称": "name",
             # 龙虎榜统计/明细
             "营业部": "broker", "类型": "type", "买方": "buy", "卖方": "sell",
             "买方机构次数": "buy_institution_count", "卖方机构次数": "sell_institution_count",
@@ -147,10 +146,8 @@ class DataNormalizer:
             # 机构调研
             "调研机构数量": "org_count", "参会方式": "meet_type",
             "接待人员": "staff", "接待地点": "location",
-            "最新公告日期": "announce_date", "公告日期": "announce_date",
+            "公告日期": "announce_date",
             "解禁时间": "release_date", "解禁前一交易日收盘价": "release_price",
-            "实际解禁数量": "release_shares",
-            "解禁数量": "release_shares",
             "实际解禁市值": "release_market_value",
             "占解禁前流通市值比例": "release_ratio",
             "限售股类型": "share_type",
@@ -166,19 +163,14 @@ class DataNormalizer:
             "实施进度": "status",
             "接待机构数量": "org_count",
             "接待方式": "meet_type",
-            "接待人员": "staff",
-            "接待地点": "location",
             "接待日期": "date",
             "股票价格": "price",
             "最新价": "price",
             "出质人": "pledgor",
             "质权人": "pledgee",
-            "质押数量": "pledge_shares",
-            "质押比例": "pledge_ratio",
             "总质押比例": "total_pledge_ratio",
             "回购价格下限": "price_low",
             "回购价格上限": "price_high",
-            "公告日期": "announce_date",
             "报告期": "period",
             "业绩预告类型": "forecast_type",
             "预测类型": "forecast_type",
@@ -190,23 +182,16 @@ class DataNormalizer:
             "净利润变动上限": "change_ratio_upper",
             "变动比例下限": "change_ratio_lower",
             "变动比例上限": "change_ratio_upper",
-            "营业收入": "operating_revenue",
             "营业总收入": "operating_revenue",
-            "每股收益": "eps",
-            "净资产收益率": "roe",
             "接待机构": "institution",
             "调研机构": "institution",
             "机构名称": "institution",
             "参会数量": "num_participants",
             "参与人数": "num_participants",
-            "接待机构数量": "num_participants",
             "调研日期": "survey_date",
             "调查日期": "survey_date",
-            "接待日期": "survey_date",
             "调研内容": "summary",
             "调研摘要": "summary",
-            "接待人员": "institution",
-            "接待地点": "summary",
             "股东名称": "shareholder",
             "变动股东": "shareholder",
             "变动数量": "change_shares",

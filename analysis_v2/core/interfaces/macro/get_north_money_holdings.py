@@ -1,6 +1,7 @@
 """get_north_money_holdings interface."""
 from __future__ import annotations
 
+import pandas as pd
 
 from analysis_v2.core.interfaces._shared import InterfaceBuilder
 from analysis_v2.core.interfaces.exceptions import NorthMoneyHoldingsValidationError
@@ -25,7 +26,7 @@ def validate_params(params: dict) -> dict:
     )
 
 
-def validate_result(result) -> "pd.DataFrame":
+def validate_result(result) -> pd.DataFrame:
     return validate_get_north_money_holdings_result(result)
 
 

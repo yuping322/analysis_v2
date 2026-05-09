@@ -5,14 +5,15 @@
 """
 from __future__ import annotations
 
-import pandas as pd
-import numpy as np
 import logging
+
+import pandas as pd
+
 from .preprocess import (
     cross_sectional_rank,
-    winsorize_cross_section,
-    standardize_cross_section,
     neutralize_cross_section,
+    standardize_cross_section,
+    winsorize_cross_section,
 )
 
 logger = logging.getLogger(__name__)

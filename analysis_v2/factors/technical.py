@@ -6,17 +6,16 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+from ..core.utils import safe_divide
+from ..core.utils import trim_result as _trim_result
+from ..indicators import atr, boll, boll_width, ema, kdj, ma, macd, momentum, roc, rsi
 from .base import FactorBase, FactorRegistry
-from ..core.utils import trim_result as _trim_result, safe_divide
-from ..indicators import (
-    ma, ema, macd, rsi, kdj, boll, boll_width, atr, roc, momentum
-)
 
 
 def _plrc_slope(close_series, window):
@@ -45,14 +44,14 @@ class MA5Factor(FactorBase):
         "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
         "注：本实现调用 indicators.ma(df['close'], 5)"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['close'], 5)
+        result = ma(df["close"], 5)
         return _trim_result(result, count)
 
 
@@ -71,13 +70,13 @@ class MA10Factor(FactorBase):
         "注：本实现调用 indicators.ma(df['close'], 10)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['close'], 10)
+        result = ma(df["close"], 10)
         return _trim_result(result, count)
 
 
@@ -96,13 +95,13 @@ class MA20Factor(FactorBase):
         "注：本实现调用 indicators.ma(df['close'], 20)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['close'], 20)
+        result = ma(df["close"], 20)
         return _trim_result(result, count)
 
 
@@ -121,13 +120,13 @@ class MA60Factor(FactorBase):
         "注：本实现调用 indicators.ma(df['close'], 60)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['close'], 60)
+        result = ma(df["close"], 60)
         return _trim_result(result, count)
 
 
@@ -146,13 +145,13 @@ class MA120Factor(FactorBase):
         "注：本实现调用 indicators.ma(df['close'], 120)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ma(df['close'], 120)
+        result = ma(df["close"], 120)
         return _trim_result(result, count)
 
 
@@ -171,13 +170,13 @@ class EMA5Factor(FactorBase):
         "注：本实现调用 indicators.ema(df['close'], 5)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ema(df['close'], 5)
+        result = ema(df["close"], 5)
         return _trim_result(result, count)
 
 
@@ -196,13 +195,13 @@ class EMA12Factor(FactorBase):
         "注：本实现调用 indicators.ema(df['close'], 12)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ema(df['close'], 12)
+        result = ema(df["close"], 12)
         return _trim_result(result, count)
 
 
@@ -221,13 +220,13 @@ class EMA10Factor(FactorBase):
         "注：本实现调用 indicators.ema(df['close'], 10)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ema(df['close'], 10)
+        result = ema(df["close"], 10)
         return _trim_result(result, count)
 
 
@@ -246,13 +245,13 @@ class EMA20Factor(FactorBase):
         "注：本实现调用 indicators.ema(df['close'], 20)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ema(df['close'], 20)
+        result = ema(df["close"], 20)
         return _trim_result(result, count)
 
 
@@ -271,13 +270,13 @@ class EMA26Factor(FactorBase):
         "注：本实现调用 indicators.ema(df['close'], 26)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = ema(df['close'], 26)
+        result = ema(df["close"], 26)
         return _trim_result(result, count)
 
 
@@ -300,19 +299,19 @@ class MACDFactor(FactorBase):
         "- MACD = 2 × (DIF - DEA)\n"
         "注：本实现调用 indicators.macd(df['close'])"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.DataFrame:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.DataFrame()
 
-        dif, dea, hist = macd(df['close'])
+        dif, dea, hist = macd(df["close"])
         result = pd.DataFrame({
-            'macd_dif': dif,
-            'macd_dea': dea,
-            'macd_hist': hist
+            "macd_dif": dif,
+            "macd_dea": dea,
+            "macd_hist": hist
         })
         return _trim_result(result, count)
 
@@ -335,13 +334,13 @@ class RSI6Factor(FactorBase):
         "注：本实现调用 indicators.rsi(df['close'], 6)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = rsi(df['close'], 6)
+        result = rsi(df["close"], 6)
         return _trim_result(result, count)
 
 
@@ -363,13 +362,13 @@ class RSI14Factor(FactorBase):
         "注：本实现调用 indicators.rsi(df['close'], 14)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = rsi(df['close'], 14)
+        result = rsi(df["close"], 14)
         return _trim_result(result, count)
 
 
@@ -394,18 +393,18 @@ class KDJFactor(FactorBase):
         "注：本实现调用 indicators.kdj(df['high'], df['low'], df['close'])"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.DataFrame:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.DataFrame()
 
-        k, d, j = kdj(df['high'], df['low'], df['close'])
+        k, d, j = kdj(df["high"], df["low"], df["close"])
         result = pd.DataFrame({
-            'kdj_k': k,
-            'kdj_d': d,
-            'kdj_j': j
+            "kdj_k": k,
+            "kdj_d": d,
+            "kdj_j": j
         })
         return _trim_result(result, count)
 
@@ -430,18 +429,18 @@ class BollFactor(FactorBase):
         "注：本实现调用 indicators.boll(df['close'])"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.DataFrame:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.DataFrame()
 
-        upper, mid, lower = boll(df['close'])
+        upper, mid, lower = boll(df["close"])
         result = pd.DataFrame({
-            'boll_upper': upper,
-            'boll_mid': mid,
-            'boll_lower': lower
+            "boll_upper": upper,
+            "boll_mid": mid,
+            "boll_lower": lower
         })
         return _trim_result(result, count)
 
@@ -463,13 +462,13 @@ class ATR14Factor(FactorBase):
         "注：本实现调用 indicators.atr(df['high'], df['low'], df['close'], 14)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = atr(df['high'], df['low'], df['close'], 14)
+        result = atr(df["high"], df["low"], df["close"], 14)
         return _trim_result(result, count)
 
 
@@ -490,14 +489,14 @@ class AroonDownFactor(FactorBase):
         "注：本实现 rolling_low.apply(lambda x: (window - 1) - np.argmin(x), raw=True)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 25
-        rolling_low = df['low'].rolling(window=window)
+        rolling_low = df["low"].rolling(window=window)
         result = (window - rolling_low.apply(lambda x: (window - 1) - np.argmin(x), raw=True)) / window * 100
         return _trim_result(result, count)
 
@@ -528,14 +527,14 @@ class MAC5Factor(FactorBase):
         "注：本实现 df['close'].rolling(5, min_periods=5).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma5 = df['close'].rolling(5, min_periods=5).mean()
-        result = safe_divide(ma5, df['close'])
+        ma5 = df["close"].rolling(5, min_periods=5).mean()
+        result = safe_divide(ma5, df["close"])
         return _trim_result(result, count)
 
 
@@ -553,14 +552,14 @@ class MAC10Factor(FactorBase):
         "注：本实现 df['close'].rolling(10, min_periods=10).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma10 = df['close'].rolling(10, min_periods=10).mean()
-        result = safe_divide(ma10, df['close'])
+        ma10 = df["close"].rolling(10, min_periods=10).mean()
+        result = safe_divide(ma10, df["close"])
         return _trim_result(result, count)
 
 
@@ -578,14 +577,14 @@ class MAC20Factor(FactorBase):
         "注：本实现 df['close'].rolling(20, min_periods=20).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma20 = df['close'].rolling(20, min_periods=20).mean()
-        result = safe_divide(ma20, df['close'])
+        ma20 = df["close"].rolling(20, min_periods=20).mean()
+        result = safe_divide(ma20, df["close"])
         return _trim_result(result, count)
 
 
@@ -603,14 +602,14 @@ class MAC60Factor(FactorBase):
         "注：本实现 df['close'].rolling(60, min_periods=60).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma60 = df['close'].rolling(60, min_periods=60).mean()
-        result = safe_divide(ma60, df['close'])
+        ma60 = df["close"].rolling(60, min_periods=60).mean()
+        result = safe_divide(ma60, df["close"])
         return _trim_result(result, count)
 
 
@@ -628,14 +627,14 @@ class MAC120Factor(FactorBase):
         "注：本实现 df['close'].rolling(120, min_periods=120).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma120 = df['close'].rolling(120, min_periods=120).mean()
-        result = safe_divide(ma120, df['close'])
+        ma120 = df["close"].rolling(120, min_periods=120).mean()
+        result = safe_divide(ma120, df["close"])
         return _trim_result(result, count)
 
 
@@ -645,7 +644,7 @@ class MAC120Factor(FactorBase):
 #     name = "mac_10"
 #     category = "technical"
 #     description = "10日移动平均线"
-# 
+#
 #     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
 #         count = kwargs.get("count")
 #         fetch_count = max(count + 50, 250) if count else 250
@@ -662,7 +661,7 @@ class MAC120Factor(FactorBase):
 #     name = "mac_20"
 #     category = "technical"
 #     description = "20日移动平均线"
-# 
+#
 #     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
 #         count = kwargs.get("count")
 #         fetch_count = max(count + 50, 250) if count else 250
@@ -679,7 +678,7 @@ class MAC120Factor(FactorBase):
 #     name = "mac_60"
 #     category = "technical"
 #     description = "60日长周期均线"
-# 
+#
 #     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
 #         count = kwargs.get("count")
 #         fetch_count = max(count + 50, 250) if count else 250
@@ -696,7 +695,7 @@ class MAC120Factor(FactorBase):
 #     name = "mac_120"
 #     category = "technical"
 #     description = "120日长周期均线"
-# 
+#
 #     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
 #         count = kwargs.get("count")
 #         fetch_count = max(count + 50, 250) if count else 250
@@ -721,16 +720,16 @@ class AverageShareTurnoverAnnualFactor(FactorBase):
         "注：本实现 df['turnover_rate'].rolling(window=240).mean()"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         # 需要额外获取240天数据用于warmup
         fetch_count = max(count + 240, 490) if count else 490
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        if 'turnover_rate' not in df.columns:
+        if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
-        result = df['turnover_rate'].rolling(window=240).mean()
+        result = df["turnover_rate"].rolling(window=240).mean()
         return _trim_result(result, count)
 
 
@@ -748,15 +747,15 @@ class ShareTurnoverMonthlyFactor(FactorBase):
         "注：本实现 df['turnover_rate'].rolling(window=20).mean()"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        if 'turnover_rate' not in df.columns:
+        if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
-        result = df['turnover_rate'].rolling(window=20).mean()
+        result = df["turnover_rate"].rolling(window=20).mean()
         return _trim_result(result, count)
 
 
@@ -775,7 +774,7 @@ class BollUpFactor(FactorBase):
         "注：本实现直接引用 boll 因子的 boll_upper 列"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
             boll_factor = FactorRegistry.get("boll")
         except ValueError:
@@ -785,7 +784,7 @@ class BollUpFactor(FactorBase):
         result_df = boll_factor.compute(symbol, end_date=end_date, **kwargs)
         if result_df.empty:
             return pd.Series(dtype=float)
-        return result_df['boll_upper']
+        return result_df["boll_upper"]
 
 
 @FactorRegistry.register("boll_down", aliases=["BOLL_DOWN"])
@@ -803,7 +802,7 @@ class BollDownFactor(FactorBase):
         "注：本实现直接引用 boll 因子的 boll_lower 列"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
             boll_factor = FactorRegistry.get("boll")
         except ValueError:
@@ -813,7 +812,7 @@ class BollDownFactor(FactorBase):
         result_df = boll_factor.compute(symbol, end_date=end_date, **kwargs)
         if result_df.empty:
             return pd.Series(dtype=float)
-        return result_df['boll_lower']
+        return result_df["boll_lower"]
 
 
 @FactorRegistry.register("atr_6", aliases=["ATR6", "atr6"])
@@ -832,13 +831,13 @@ class ATR6Factor(FactorBase):
         "注：本实现调用 indicators.atr(df['high'], df['low'], df['close'], 6)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = atr(df['high'], df['low'], df['close'], 6)
+        result = atr(df["high"], df["low"], df["close"], 6)
         return _trim_result(result, count)
 
 
@@ -858,13 +857,13 @@ class BollWidthFactor(FactorBase):
         "注：本实现调用 indicators.boll_width(df['close'], window=20, num_std=2.0, relative=False)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = boll_width(df['close'], window=20, num_std=2.0, relative=False)
+        result = boll_width(df["close"], window=20, num_std=2.0, relative=False)
         return _trim_result(result, count)
 
 
@@ -882,15 +881,15 @@ class VolRatioFactor(FactorBase):
         "注：本实现 df['volume'] / df['volume'].rolling(window=5).mean()"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 5
-        vol_ma = df['volume'].rolling(window=window).mean()
-        result = safe_divide(df['volume'], vol_ma)
+        vol_ma = df["volume"].rolling(window=window).mean()
+        result = safe_divide(df["volume"], vol_ma)
         return _trim_result(result, count)
 
 
@@ -910,15 +909,15 @@ class VWAPFactor(FactorBase):
         "注：本实现 (df['close'] * df['volume']).rolling(window=20).sum() / df['volume'].rolling(window=20).sum()"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 20
-        cv = df['close'] * df['volume']
-        vol_sum = df['volume'].rolling(window=window).sum()
+        cv = df["close"] * df["volume"]
+        vol_sum = df["volume"].rolling(window=window).sum()
         result = safe_divide(cv.rolling(window=window).sum(), vol_sum)
         return _trim_result(result, count)
 
@@ -941,7 +940,7 @@ class AmountRatioFactor(FactorBase):
         "注：本实现若 amount 存在则用 amount，否则降级为 volume"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
@@ -951,11 +950,11 @@ class AmountRatioFactor(FactorBase):
             logger.warning("amount_ratio: 'amount' column missing, fallback to volume. symbol=%s", symbol)
             if "volume" not in df.columns:
                 return pd.Series(dtype=float)
-            vol_ma = df['volume'].rolling(window=5).mean()
-            result = safe_divide(df['volume'], vol_ma)
+            vol_ma = df["volume"].rolling(window=5).mean()
+            result = safe_divide(df["volume"], vol_ma)
         else:
-            amount_ma = df['amount'].rolling(window=5).mean()
-            result = safe_divide(df['amount'], amount_ma)
+            amount_ma = df["amount"].rolling(window=5).mean()
+            result = safe_divide(df["amount"], amount_ma)
         return _trim_result(result, count)
 
 
@@ -977,13 +976,13 @@ class ROC6Factor(FactorBase):
         "注：本实现调用 indicators.roc(df['close'], 6)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = roc(df['close'], 6)
+        result = roc(df["close"], 6)
         return _trim_result(result, count)
 
 
@@ -1001,13 +1000,13 @@ class ROC10Factor(FactorBase):
         "注：本实现调用 indicators.roc(df['close'], 10)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = roc(df['close'], 10)
+        result = roc(df["close"], 10)
         return _trim_result(result, count)
 
 
@@ -1025,13 +1024,13 @@ class ROC12Factor(FactorBase):
         "注：本实现调用 indicators.roc(df['close'], 12)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = roc(df['close'], 12)
+        result = roc(df["close"], 12)
         return _trim_result(result, count)
 
 
@@ -1049,13 +1048,13 @@ class ROC20Factor(FactorBase):
         "注：本实现调用 indicators.roc(df['close'], 20)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = roc(df['close'], 20)
+        result = roc(df["close"], 20)
         return _trim_result(result, count)
 
 
@@ -1073,13 +1072,13 @@ class ROC60Factor(FactorBase):
         "注：本实现调用 indicators.roc(df['close'], 60)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = roc(df['close'], 60)
+        result = roc(df["close"], 60)
         return _trim_result(result, count)
 
 
@@ -1097,13 +1096,13 @@ class ROC120Factor(FactorBase):
         "注：本实现调用 indicators.roc(df['close'], 120)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = roc(df['close'], 120)
+        result = roc(df["close"], 120)
         return _trim_result(result, count)
 
 
@@ -1125,14 +1124,14 @@ class BIAS5Factor(FactorBase):
         "注：本实现 (df['close'] - ma(df['close'], 5)) / ma(df['close'], 5) * 100"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma_val = ma(df['close'], 5)
-        result = safe_divide(df['close'] - ma_val, ma_val) * 100
+        ma_val = ma(df["close"], 5)
+        result = safe_divide(df["close"] - ma_val, ma_val) * 100
         return _trim_result(result, count)
 
 
@@ -1150,14 +1149,14 @@ class BIAS10Factor(FactorBase):
         "注：本实现 (df['close'] - ma(df['close'], 10)) / ma(df['close'], 10) * 100"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma_val = ma(df['close'], 10)
-        result = safe_divide(df['close'] - ma_val, ma_val) * 100
+        ma_val = ma(df["close"], 10)
+        result = safe_divide(df["close"] - ma_val, ma_val) * 100
         return _trim_result(result, count)
 
 
@@ -1175,14 +1174,14 @@ class BIAS20Factor(FactorBase):
         "注：本实现 (df['close'] - ma(df['close'], 20)) / ma(df['close'], 20) * 100"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma_val = ma(df['close'], 20)
-        result = safe_divide(df['close'] - ma_val, ma_val) * 100
+        ma_val = ma(df["close"], 20)
+        result = safe_divide(df["close"] - ma_val, ma_val) * 100
         return _trim_result(result, count)
 
 
@@ -1200,14 +1199,14 @@ class BIAS60Factor(FactorBase):
         "注：本实现 (df['close'] - ma(df['close'], 60)) / ma(df['close'], 60) * 100"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma_val = ma(df['close'], 60)
-        result = safe_divide(df['close'] - ma_val, ma_val) * 100
+        ma_val = ma(df["close"], 60)
+        result = safe_divide(df["close"] - ma_val, ma_val) * 100
         return _trim_result(result, count)
 
 
@@ -1225,14 +1224,14 @@ class BIAS6Factor(FactorBase):
         "注：本实现 (df['close'] - ma(df['close'], 6)) / ma(df['close'], 6) * 100"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma_val = ma(df['close'], 6)
-        result = safe_divide(df['close'] - ma_val, ma_val) * 100
+        ma_val = ma(df["close"], 6)
+        result = safe_divide(df["close"] - ma_val, ma_val) * 100
         return _trim_result(result, count)
 
 
@@ -1250,14 +1249,14 @@ class BIAS12Factor(FactorBase):
         "注：本实现 (df['close'] - ma(df['close'], 12)) / ma(df['close'], 12) * 100"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma_val = ma(df['close'], 12)
-        result = safe_divide(df['close'] - ma_val, ma_val) * 100
+        ma_val = ma(df["close"], 12)
+        result = safe_divide(df["close"] - ma_val, ma_val) * 100
         return _trim_result(result, count)
 
 
@@ -1275,14 +1274,14 @@ class BIAS24Factor(FactorBase):
         "注：本实现 (df['close'] - ma(df['close'], 24)) / ma(df['close'], 24) * 100"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ma_val = ma(df['close'], 24)
-        result = safe_divide(df['close'] - ma_val, ma_val) * 100
+        ma_val = ma(df["close"], 24)
+        result = safe_divide(df["close"] - ma_val, ma_val) * 100
         return _trim_result(result, count)
 
 
@@ -1304,13 +1303,13 @@ class Momentum10Factor(FactorBase):
         "注：本实现调用 indicators.momentum(df['close'], 10)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = momentum(df['close'], 10)
+        result = momentum(df["close"], 10)
         return _trim_result(result, count)
 
 
@@ -1332,14 +1331,14 @@ class EMAC5Factor(FactorBase):
         "注：本实现 df['close'].ewm(span=5, adjust=False).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ema5 = df['close'].ewm(span=5, adjust=False).mean()
-        result = safe_divide(ema5, df['close'])
+        ema5 = df["close"].ewm(span=5, adjust=False).mean()
+        result = safe_divide(ema5, df["close"])
         return _trim_result(result, count)
 
 
@@ -1357,14 +1356,14 @@ class EMAC10Factor(FactorBase):
         "注：本实现 df['close'].ewm(span=10, adjust=False).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ema10 = df['close'].ewm(span=10, adjust=False).mean()
-        result = safe_divide(ema10, df['close'])
+        ema10 = df["close"].ewm(span=10, adjust=False).mean()
+        result = safe_divide(ema10, df["close"])
         return _trim_result(result, count)
 
 
@@ -1382,14 +1381,14 @@ class EMAC12Factor(FactorBase):
         "注：本实现 df['close'].ewm(span=12, adjust=False).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ema12 = df['close'].ewm(span=12, adjust=False).mean()
-        result = safe_divide(ema12, df['close'])
+        ema12 = df["close"].ewm(span=12, adjust=False).mean()
+        result = safe_divide(ema12, df["close"])
         return _trim_result(result, count)
 
 
@@ -1407,14 +1406,14 @@ class EMAC20Factor(FactorBase):
         "注：本实现 df['close'].ewm(span=20, adjust=False).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ema20 = df['close'].ewm(span=20, adjust=False).mean()
-        result = safe_divide(ema20, df['close'])
+        ema20 = df["close"].ewm(span=20, adjust=False).mean()
+        result = safe_divide(ema20, df["close"])
         return _trim_result(result, count)
 
 
@@ -1432,14 +1431,14 @@ class EMAC26Factor(FactorBase):
         "注：本实现 df['close'].ewm(span=26, adjust=False).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ema26 = df['close'].ewm(span=26, adjust=False).mean()
-        result = safe_divide(ema26, df['close'])
+        ema26 = df["close"].ewm(span=26, adjust=False).mean()
+        result = safe_divide(ema26, df["close"])
         return _trim_result(result, count)
 
 
@@ -1457,14 +1456,14 @@ class EMAC120Factor(FactorBase):
         "注：本实现 df['close'].ewm(span=120, adjust=False).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ema120 = df['close'].ewm(span=120, adjust=False).mean()
-        result = safe_divide(ema120, df['close'])
+        ema120 = df["close"].ewm(span=120, adjust=False).mean()
+        result = safe_divide(ema120, df["close"])
         return _trim_result(result, count)
 
 
@@ -1482,14 +1481,14 @@ class EMAC60Factor(FactorBase):
         "注：本实现 df['close'].ewm(span=60, adjust=False).mean() / df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        ema60 = df['close'].ewm(span=60, adjust=False).mean()
-        result = safe_divide(ema60, df['close'])
+        ema60 = df["close"].ewm(span=60, adjust=False).mean()
+        result = safe_divide(ema60, df["close"])
         return _trim_result(result, count)
 
 
@@ -1515,12 +1514,12 @@ class MACDCFactor(FactorBase):
         "注：本实现 macd(df['close'])后取hist列除以df['close']"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        dif, dea, hist = macd(df['close'])
-        result = safe_divide(hist, df['close'])
+        dif, dea, hist = macd(df["close"])
+        result = safe_divide(hist, df["close"])
         return _trim_result(result, count)

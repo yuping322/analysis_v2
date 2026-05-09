@@ -3,11 +3,11 @@
 用法:
     python3 analysis_factors/compute_missing.py 2024-06-04
 """
+import logging
 import sys
-import pandas as pd
-import numpy as np
-from collections import defaultdict
 from pathlib import Path
+
+import pandas as pd
 
 
 def load_commercial(date_str: str):
@@ -15,7 +15,7 @@ def load_commercial(date_str: str):
     year = date_str[:4]
     path = f"data_cache/ml_data/factors/{year}/factors_{date_file}.csv"
     df = pd.read_csv(path)
-    df['symbol'] = df['instrument'].str.replace('.XSHE', '.SZ').str.replace('.XSHG', '.SH')
+    df["symbol"] = df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
     return df
 
 
@@ -38,8 +38,8 @@ def main():
 
     # 2. Load registered factors + batch aliases
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from analysis_v2.factors import FactorRegistry
     from analysis_v2.factor_compute.computer import _BATCH_COMPUTABLE_FACTORS
+    from analysis_v2.factors import FactorRegistry
 
     # Check FactorRegistry for canonical names AND aliases
     registered = set(FactorRegistry.list_factors())
@@ -47,23 +47,25 @@ def main():
 
     # Check batch alias map (our_name → comm_name)
     try:
-        from analysis_v2.factor_compute.computer import _compute_batch_factors
         # Extract ALIAS_MAP from the method
         import inspect
+
+        from analysis_v2.factor_compute.computer import _compute_batch_factors
         src = inspect.getsource(_compute_batch_factors)
         # Find _ALIAS_MAP dict entries
         alias_comm_names = set()
-        for line in src.split('\n'):
+        for line in src.split("\n"):
             line = line.strip()
             if ':"' in line and line.endswith('",'):
                 parts = line.split('"')
                 if len(parts) >= 3:
                     alias_comm_names.add(parts[3])  # commercial name
-    except Exception:
+    except Exception as e:
+        logging.warning("Failed to load alias file: %s", e)
         alias_comm_names = set()
 
-    comm_cols = set(comm.columns) - {'instrument', 'trade_date', 'symbol', 'is_suspended', 'is_st', 'risk_flag', 'future_return_1d', 'label'}
-    our_cols = set(our.columns) - {'date', 'symbol'}
+    comm_cols = set(comm.columns) - {"instrument", "trade_date", "symbol", "is_suspended", "is_st", "risk_flag", "future_return_1d", "label"}
+    our_cols = set(our.columns) - {"date", "symbol"}
 
     # 3. Find commercial factors not in our output
     missing = sorted(comm_cols - our_cols)
@@ -128,11 +130,11 @@ def main():
         nan_only = [c for c in nan_cols if c not in comm_cols]
         print(f"\n--- Columns in our parquet but all NaN ({len(nan_cols)}) ---")
         if nan_comm:
-            print(f"  (also in commercial — these need fixing):")
+            print("  (also in commercial — these need fixing):")
             for c in nan_comm:
                 print(f"    {c}")
         if nan_only:
-            print(f"  (our only — may be for other purposes):")
+            print("  (our only — may be for other purposes):")
             for c in nan_only:
                 print(f"    {c}")
 

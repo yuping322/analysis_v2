@@ -1,17 +1,20 @@
 """get_index_daily interface."""
 from __future__ import annotations
 
-
-from typing import Any, Optional
+from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.config import MAX_FETCH_COUNT
 from analysis_v2.core.interfaces._shared import (
-    validate_index_code, validate_date, validate_date_range,
-    validate_return_type, validate_required_columns,
-    validate_not_all_nan, validate_index_is_datetime,
-    ReturnTypeError, RequiredColumnsError, EmptyDataError,
+    EmptyDataError,
+    validate_date,
+    validate_date_range,
+    validate_index_code,
+    validate_index_is_datetime,
+    validate_not_all_nan,
+    validate_required_columns,
+    validate_return_type,
 )
 from analysis_v2.core.interfaces.exceptions import IndexDailyValidationError
 
@@ -22,7 +25,7 @@ class CountValueError(IndexDailyValidationError):
     pass
 
 
-def validate_count(count: Any) -> Optional[int]:
+def validate_count(count: Any) -> int | None:
     if count is None:
         return None
     if not isinstance(count, int):

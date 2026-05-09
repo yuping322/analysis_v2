@@ -24,6 +24,7 @@ def compare_strategies(
     initial_capital: float = 1_000_000,
     commission: float = 0.0003,
     slippage: float = 0.0,
+    **kwargs,
 ) -> dict[str, BacktestResult]:
     """Run multiple strategy backtests and return comparison results.
 
@@ -35,6 +36,7 @@ def compare_strategies(
         initial_capital: Starting capital
         commission: Commission rate
         slippage: Slippage rate
+        **kwargs: Passed through to multi_factor_backtest and single_factor_backtest
 
     Returns:
         Dict of strategy_name -> BacktestResult
@@ -51,6 +53,7 @@ def compare_strategies(
             weight_scheme=config.get("weight_scheme", "equal"),
             direction=config.get("direction", "long"),
             benchmark=config.get("benchmark"),
+            **kwargs,
         )
         results[name] = result
     return results
@@ -190,7 +193,6 @@ def _prediction_to_signal(
     ohlcv: pd.DataFrame,
 ) -> pd.Series | None:
     """Convert a prediction DataFrame (date, code, weight) into a factor-like signal."""
-    import numpy as np
 
     if pred_df.empty or "date" not in pred_df.columns or "code" not in pred_df.columns:
         return None

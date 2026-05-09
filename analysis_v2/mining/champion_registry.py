@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -239,7 +239,7 @@ class ChampionRegistry:
             logger.info("Loaded %d champions from registry", len(self._champions))
         except Exception as exc:
             logger.error("Failed to load champion registry: %s", exc)
-    
+
     def list_top(self, top_k: int = 20, sort_by: str = "IC_IR") -> list[ChampionFactor]:
         """List top K champions sorted by specified metric."""
         return self.get_leaderboard(sort_by=sort_by)[:top_k]

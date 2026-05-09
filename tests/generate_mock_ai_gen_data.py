@@ -21,7 +21,6 @@
 import argparse
 import json
 import random
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +44,7 @@ def make_symbols(n: int, rng: random.Random) -> list[str]:
     seen = set()
     symbols = []
     exchanges = ["SZ", "SH"]
-    prefixes = list(range(0, 1000))
+    prefixes = list(range(1000))
     rng.shuffle(prefixes)
     for p in prefixes:
         if len(symbols) >= n:

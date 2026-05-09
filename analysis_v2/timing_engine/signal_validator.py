@@ -11,12 +11,9 @@ import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
-
-
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +47,7 @@ class SignalForwardStats:
     sharpe_1: float
     sharpe_3: float
     sharpe_5: float
-    details: List[dict] = field(default_factory=list)
+    details: list[dict] = field(default_factory=list)
 
     @property
     def avg_strength(self) -> float:
@@ -65,18 +62,18 @@ class ValidationReport:
     overall_hit_rate_5: float
     overall_sharpe_1: float
     overall_sharpe_5: float
-    per_signal: Dict[str, SignalForwardStats]
+    per_signal: dict[str, SignalForwardStats]
     strong_signals: int
     weak_signals: int
     noisy_signals: int
 
     @property
-    def strong_list(self) -> List[str]:
+    def strong_list(self) -> list[str]:
         return [n for n, s in self.per_signal.items()
                 if s.directional >= 10 and s.hit_rate_1 >= 0.55]
 
     @property
-    def weak_list(self) -> List[str]:
+    def weak_list(self) -> list[str]:
         return [n for n, s in self.per_signal.items()
                 if s.directional >= 10 and s.hit_rate_1 < 0.45]
 
@@ -89,11 +86,11 @@ def _to_dt(v):
         return v.to_pydatetime()
     return v
 
-def _precompute_bar_times(bars: List[dict]) -> List[datetime]:
+def _precompute_bar_times(bars: list[dict]) -> list[datetime]:
     return [_to_dt(b["time"]) for b in bars]
 
 
-def _find_bar_index(bars: List[dict], target_time, bar_times: List[datetime] = None) -> Optional[int]:
+def _find_bar_index(bars: list[dict], target_time, bar_times: list[datetime] = None) -> int | None:
     """Binary search for first bar index where bar['time'] >= target_time."""
     if bar_times is not None:
         times = bar_times
@@ -105,15 +102,15 @@ def _find_bar_index(bars: List[dict], target_time, bar_times: List[datetime] = N
 
 
 def compute_forward_returns(
-    bars: List[dict],
+    bars: list[dict],
     signal: SignalEvent,
-    lookaheads: List[int] = (1, 3, 5),
-    bar_times: List[datetime] = None,
+    lookaheads: list[int] = (1, 3, 5),
+    bar_times: list[datetime] = None,
 ) -> dict:
     result = {}
     trigger_idx = _find_bar_index(bars, signal.bar_time, bar_times)
     if trigger_idx is None:
-        return {la: np.nan for la in lookaheads}
+        return dict.fromkeys(lookaheads, np.nan)
 
     trigger_close = bars[trigger_idx]["close"]
 
@@ -137,7 +134,7 @@ class CalibrationEntry:
     n_events: int
     sharp_1: float
     overall_avg_ret_1: float
-    percentile_results: Dict[str, dict] = field(default_factory=dict)
+    percentile_results: dict[str, dict] = field(default_factory=dict)
 
     @property
     def is_predictive(self) -> bool:
@@ -161,7 +158,7 @@ class SignalValidator:
     """
 
     def __init__(self):
-        self._events: List[SignalEvent] = []
+        self._events: list[SignalEvent] = []
 
     def add_signal(self, event: SignalEvent) -> None:
         self._events.append(event)
@@ -175,7 +172,7 @@ class SignalValidator:
             bar_close=bar_close,
         ))
 
-    def _dedup_by_bar(self, entries: List[dict]) -> List[dict]:
+    def _dedup_by_bar(self, entries: list[dict]) -> list[dict]:
         """Per-bar dedup: same (bar_idx, direction) → keep max strength."""
         deduped = {}
         for e in entries:
@@ -184,7 +181,7 @@ class SignalValidator:
                 deduped[key] = e
         return list(deduped.values())
 
-    def _filter_top_percentile(self, entries: List[dict], pct: float) -> List[dict]:
+    def _filter_top_percentile(self, entries: list[dict], pct: float) -> list[dict]:
         """Keep only entries with strength >= given percentile."""
         if not entries or pct >= 1.0:
             return entries
@@ -194,16 +191,16 @@ class SignalValidator:
 
     def validate(
         self,
-        bars: List[dict],
-        lookaheads: List[int] = (1, 3, 5),
+        bars: list[dict],
+        lookaheads: list[int] = (1, 3, 5),
         min_directional: int = 10,
         dedup_per_bar: bool = True,
         strength_percentile: float = 0.0,
         include_hold: bool = False,
         hold_flat_threshold: float = 0.005,
-        bar_times: List[datetime] = None,
+        bar_times: list[datetime] = None,
     ) -> ValidationReport:
-        grouped: Dict[str, List[dict]] = defaultdict(list)
+        grouped: dict[str, list[dict]] = defaultdict(list)
         bar_count = len(bars)
         directional_total = 0
         bar_times = bar_times if bar_times is not None else _precompute_bar_times(bars)
@@ -229,7 +226,7 @@ class SignalValidator:
             }
             grouped[ev.signal_name].append(entry)
 
-        per_signal: Dict[str, SignalForwardStats] = {}
+        per_signal: dict[str, SignalForwardStats] = {}
         all_ret_1 = []
         all_ret_3 = []
         all_ret_5 = []
@@ -351,7 +348,7 @@ class SignalValidator:
     def print_report(report: ValidationReport):
         lines = []
         lines.append(f"\n{'='*80}")
-        lines.append(f"  信号回测验证报告 — Forward-Return Analysis")
+        lines.append("  信号回测验证报告 — Forward-Return Analysis")
         lines.append(f"{'='*80}")
         lines.append(f"  总信号事件: {report.total_signals}")
         lines.append(f"  方向性信号: {report.directional_signals}")
@@ -360,7 +357,7 @@ class SignalValidator:
         lines.append(f"  Overall Sharpe(1bar):  {report.overall_sharpe_1:.3f}")
         lines.append(f"  Overall Sharpe(5bar):  {report.overall_sharpe_5:.3f}")
         lines.append("")
-        lines.append(f"  信号质量分布 (≥10次触发):")
+        lines.append("  信号质量分布 (≥10次触发):")
         lines.append(f"    ✅ 强信号 (命中率≥55%): {report.strong_signals}")
         if report.strong_signals:
             lines.append(f"       {', '.join(report.strong_list)}")
@@ -390,10 +387,10 @@ class SignalValidator:
         print("\n".join(lines))
 
     @staticmethod
-    def print_calibration(results: Dict[str, CalibrationEntry]):
+    def print_calibration(results: dict[str, CalibrationEntry]):
         lines = []
         lines.append(f"\n{'='*80}")
-        lines.append(f"  信号参数校准结果")
+        lines.append("  信号参数校准结果")
         lines.append(f"{'='*80}")
         lines.append(f"  {'信号名':<28s} {'最佳pct':>8s} {'命中率':>8s} {'事件数':>8s} {'Sharpe':>8s} {'评估':>10s}")
         lines.append(f"  {'-'*26:<28s} {'-'*6:>8s} {'-'*6:>8s} {'-'*6:>8s} {'-'*6:>8s} {'-'*8:>10s}")
@@ -414,18 +411,18 @@ class SignalValidator:
 
     def calibrate(
         self,
-        bars: List[dict],
-        lookaheads: List[int] = (1, 3, 5),
+        bars: list[dict],
+        lookaheads: list[int] = (1, 3, 5),
         min_events: int = 3,
-        percentiles: List[float] = None,
+        percentiles: list[float] = None,
         include_hold: bool = False,
-    ) -> Dict[str, CalibrationEntry]:
+    ) -> dict[str, CalibrationEntry]:
         if percentiles is None:
             percentiles = [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95]
 
         bar_times = _precompute_bar_times(bars)
         signal_names = sorted(set(e.signal_name for e in self._events if e.is_directional))
-        results: Dict[str, CalibrationEntry] = {}
+        results: dict[str, CalibrationEntry] = {}
 
         for name in signal_names:
             events = [e for e in self._events if e.signal_name == name and e.is_directional]
@@ -476,7 +473,7 @@ class SignalValidator:
         return results
 
     @staticmethod
-    def _compute_stats(entries: List[dict], lookaheads: List[int]) -> dict:
+    def _compute_stats(entries: list[dict], lookaheads: list[int]) -> dict:
         if not entries:
             return {"hit_rate_1": 0.0, "hit_rate_5": 0.0, "n": 0,
                     "sharpe_1": 0.0, "avg_ret_1": 0.0}

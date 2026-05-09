@@ -1,21 +1,36 @@
 """统一表达式函数实现 — 所有表达式引擎共享的单一函数库。"""
 from __future__ import annotations
 
-
-from typing import Any, Tuple, Union
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from ...indicators import (
     adx as _ind_adx,
+)
+from ...indicators import (
     atr as _ind_atr,
+)
+from ...indicators import (
     boll as _ind_boll,
+)
+from ...indicators import (
     cci as _ind_cci,
+)
+from ...indicators import (
     kdj as _ind_kdj,
+)
+from ...indicators import (
     macd as _ind_macd,
+)
+from ...indicators import (
     obv as _ind_obv,
+)
+from ...indicators import (
     rsi as _ind_rsi,
+)
+from ...indicators import (
     wr as _ind_wr,
 )
 
@@ -50,7 +65,7 @@ def EMA(series: pd.Series, span: int = 30) -> pd.Series:
     return series.ewm(span=span, adjust=False).mean()
 
 
-def DMA(series: pd.Series, alpha: Union[float, pd.Series]) -> pd.Series:
+def DMA(series: pd.Series, alpha: float | pd.Series) -> pd.Series:
     if isinstance(alpha, (int, float)):
         return series.ewm(alpha=alpha, adjust=False).mean()
     alpha_array = np.array(alpha)
@@ -235,7 +250,7 @@ def MACD(
     fastperiod: int = 12,
     slowperiod: int = 26,
     signalperiod: int = 9,
-) -> Tuple[pd.Series, pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series, pd.Series]:
     fastperiod = int(_to_scalar(fastperiod))
     slowperiod = int(_to_scalar(slowperiod))
     signalperiod = int(_to_scalar(signalperiod))
@@ -258,7 +273,7 @@ def BBANDS(
     timeperiod: int = 20,
     nbdevup: float = 2,
     nbdevdn: float = 2,
-) -> Tuple[pd.Series, pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series, pd.Series]:
     timeperiod = int(_to_scalar(timeperiod))
     nbdevup = float(_to_scalar(nbdevup))
     return _ind_boll(series, window=timeperiod, num_std=nbdevup)
@@ -285,7 +300,7 @@ def KDJ(
     n: int = 9,
     m1: int = 3,
     m2: int = 3,
-) -> Tuple[pd.Series, pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series, pd.Series]:
     n = int(_to_scalar(n))
     m1 = int(_to_scalar(m1))
     m2 = int(_to_scalar(m2))

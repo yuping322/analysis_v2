@@ -9,10 +9,10 @@ from analysis_v2.evaluation.cli.loader import DataLoader
 from analysis_v2.evaluation.cli.reporter import ReportGenerator
 
 __all__ = [
-    "cmd_evaluate",
+    "DataLoader",
     "EvaluationConfig",
     "EvaluationEngine",
     "FactorDiscovery",
-    "DataLoader",
     "ReportGenerator",
+    "cmd_evaluate",
 ]

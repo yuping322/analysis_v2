@@ -1,12 +1,12 @@
 """get_stock_info interface."""
 from __future__ import annotations
 
-
 from typing import Any
 
 from analysis_v2.core.interfaces._shared import validate_symbol
 from analysis_v2.core.interfaces.exceptions import (
-    StockInfoValidationError, MissingKeyError, ReturnTypeError,
+    MissingKeyError,
+    ReturnTypeError,
 )
 
 REQUIRED_KEYS = {"name", "industry", "list_date"}

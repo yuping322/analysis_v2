@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 
 from .risk_volatility import compute_volatility_summary
@@ -35,7 +33,7 @@ def risk_parity_position(
 
     valid_vols = {k: v for k, v in volatilities.items() if v > 0}
     if not valid_vols:
-        return {k: 0.0 for k in volatilities}
+        return dict.fromkeys(volatilities, 0.0)
 
     inv_vols = {k: 1 / v for k, v in valid_vols.items()}
     total_inv_vol = sum(inv_vols.values())
@@ -52,9 +50,8 @@ def volatility_target_position(
     symbol: str,
     target_volatility: float = 0.15,
     window: int = 20,
-    end_date: Optional[str] = None,
+    end_date: str | None = None,
 ) -> float:
-    from .risk_volatility import compute_volatility_summary
 
     vol_data = compute_volatility_summary(symbol, window=window, end_date=end_date)
     current_vol = vol_data["volatility"]
@@ -71,10 +68,10 @@ def atr_position_size(
     total_capital: float,
     risk_per_trade: float = 0.02,
     atr_multiplier: float = 2.0,
-    end_date: Optional[str] = None,
+    end_date: str | None = None,
 ) -> dict:
-    from .risk_volatility import compute_atr_stop_loss
     from ..data import get_stock_daily
+    from .risk_volatility import compute_atr_stop_loss
 
     df = get_stock_daily(symbol, end_date=end_date, count=30)
 

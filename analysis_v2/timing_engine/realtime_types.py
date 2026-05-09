@@ -4,6 +4,6 @@ Re-exports from core.types for backward compatibility.
 """
 from __future__ import annotations
 
-from ..core.types import TickEvent, BarEvent, QuoteEvent
+from ..core.types import BarEvent, QuoteEvent, TickEvent
 
-__all__ = ["TickEvent", "BarEvent", "QuoteEvent"]
+__all__ = ["BarEvent", "QuoteEvent", "TickEvent"]

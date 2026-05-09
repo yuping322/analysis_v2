@@ -10,12 +10,18 @@ logger = logging.getLogger(__name__)
 
 def register_all():
     """注册所有新增因子"""
-    from analysis_v2.factors.base import FactorRegistry
     from analysis_v2.core.utils import safe_divide
-    
+    from analysis_v2.factors.base import FactorRegistry
+
     # ─── 1. MAC 比值因子 ──────────────────────────
-    from .mac_ratio import compute_MAC5, compute_MAC10, compute_MAC20, compute_MAC60, compute_MAC120
-    
+    from .mac_ratio import (
+        compute_MAC5,
+        compute_MAC10,
+        compute_MAC20,
+        compute_MAC60,
+        compute_MAC120,
+    )
+
     FactorRegistry.register(
         "MAC5", compute_MAC5,
         inputs=["close"],
@@ -46,10 +52,10 @@ def register_all():
         category="technical",
         description="SMA(close,120)/close"
     )
-    
+
     # ─── 2. ATR 原始值因子 ─────────────────────────
     from .atr_raw import compute_ATR6_raw, compute_ATR14_raw
-    
+
     FactorRegistry.register(
         "ATR6_raw", compute_ATR6_raw,
         inputs=["high", "low", "close"],
@@ -62,68 +68,67 @@ def register_all():
         category="technical",
         description="ATR原始值(14日): EMA(TR,14)"
     )
-    
+
     # ─── 3. 财报比率因子 ───────────────────────────
-    from .financial_ratios import (
-        OperatingProfitToOperatingRevenueFactor,
-        OperatingProfitToTotalProfitFactor,
-        TotalOperatingRevenuePerShareFactor,
-        TotalOperatingRevenuePerShareTTMFactor,
-        TotalOperatingCostTTMFactor,
-        OperatingCostToOperatingRevenueRatioFactor,
-        NetProfitToTotalOperateRevenueTTMFactor,
-        TotalProfitToCostRatioFactor,
-        SalesToPriceRatioFactor,
-        TotalAssetGrowthRateFactor,
-        OperatingProfitGrowthRateFactor,
-        SalesGrowthFactor,
-        NonCurrentAssetRatioFactor,
-        SaleExpenseToOperatingRevenueFactor,
-        AverageShareTurnoverQuarterlyFactor,
-    )
-    
-    # ─── 4. 财报比率因子 ──────────────────────────
-    from .financial_ratios_extra import (
-        LongDebtToAssetRatioFactor,
-        LongDebtToWorkingCapitalRatioFactor,
-        SuperQuickRatioFactor,
-        CashEarningsToPriceRatioFactor,
-        NetOperateCashFlowToTotalLiabilityFactor,
-        NetOperateCashFlowToTotalCurrentLiabilityFactor,
-        NetOperateCashFlowToNetDebtFactor,
-        NetOperatingCashFlowCoverageFactor,
-        InventoryTurnoverRateFactor,
-        AssetTurnoverTTMFactor,
-        CurrentRatioFactor,
-        QuickRatioFactor,
-        RoeTTMFactor,
-        RoaTTMFactor,
-        RoicTTMFactor,
-    )
-    
-    # ─── 5. 风险/动量补充因子 ─────────────────────
-    from .risk_extra import (
-        RawBetaFactor,
-        RelativeStrengthFactor,
-        MaximumMarginFactor,
-    )
-    
-    # ─── 6. 长期财务比率因子 (DEGM_8y, roe_ttm_8y, roa_ttm_8y, margin_stability) ──
-    from .financial_ratios_3 import (
-        DEGMFactor,
-        DEGM8YFactor,
-        RoeTTM8YFactor,
-        RoaTTM8YFactor,
-        MarginStabilityFactor,
-    )
-    
     # ─── 7. 分析师预测因子 (predicted_earnings_*, long_term_predicted_*) ──
     from .analyst_forecast_factors import (
+        LongTermPredictedEarningsGrowthFactor,
         PredictedEarningsToPriceFactor,
         ShortTermPredictedEarningsGrowthFactor,
-        LongTermPredictedEarningsGrowthFactor,
     )
-    
+    from .financial_ratios import (
+        AverageShareTurnoverQuarterlyFactor,
+        NetProfitToTotalOperateRevenueTTMFactor,
+        NonCurrentAssetRatioFactor,
+        OperatingCostToOperatingRevenueRatioFactor,
+        OperatingProfitGrowthRateFactor,
+        OperatingProfitToOperatingRevenueFactor,
+        OperatingProfitToTotalProfitFactor,
+        SaleExpenseToOperatingRevenueFactor,
+        SalesGrowthFactor,
+        SalesToPriceRatioFactor,
+        TotalAssetGrowthRateFactor,
+        TotalOperatingCostTTMFactor,
+        TotalOperatingRevenuePerShareFactor,
+        TotalOperatingRevenuePerShareTTMFactor,
+        TotalProfitToCostRatioFactor,
+    )
+
+    # ─── 6. 长期财务比率因子 (DEGM_8y, roe_ttm_8y, roa_ttm_8y, margin_stability) ──
+    from .financial_ratios_3 import (
+        DEGM8YFactor,
+        DEGMFactor,
+        MarginStabilityFactor,
+        RoaTTM8YFactor,
+        RoeTTM8YFactor,
+    )
+
+    # ─── 4. 财报比率因子 ──────────────────────────
+    from .financial_ratios_extra import (
+        AssetTurnoverTTMFactor,
+        CashEarningsToPriceRatioFactor,
+        CurrentRatioFactor,
+        InventoryTurnoverRateFactor,
+        LongDebtToAssetRatioFactor,
+        LongDebtToWorkingCapitalRatioFactor,
+        NetOperateCashFlowToNetDebtFactor,
+        NetOperateCashFlowToTotalCurrentLiabilityFactor,
+        NetOperateCashFlowToTotalLiabilityFactor,
+        NetOperatingCashFlowCoverageFactor,
+        QuickRatioFactor,
+        RoaTTMFactor,
+        RoeTTMFactor,
+        RoicTTMFactor,
+        SuperQuickRatioFactor,
+    )
+
+    # ─── 5. 风险/动量补充因子 ─────────────────────
+    from .risk_extra import (
+        MaximumMarginFactor,
+        RawBetaFactor,
+        RelativeStrengthFactor,
+    )
+
     logger.info("All new factors registered successfully")
 
 

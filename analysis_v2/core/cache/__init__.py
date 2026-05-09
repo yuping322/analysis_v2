@@ -23,7 +23,7 @@
 """
 from __future__ import annotations
 
-
+from .manager import FactorCacheManager
 from .memory import (
     DataCache,
     cached_fetch,
@@ -31,14 +31,13 @@ from .memory import (
     make_cache_key,
 )
 from .store import FactorStore, FileLock
-from .manager import FactorCacheManager
 
 __all__ = [
     "DataCache",
+    "FactorCacheManager",
+    "FactorStore",
+    "FileLock",
     "cached_fetch",
     "get_data_cache",
     "make_cache_key",
-    "FactorStore",
-    "FileLock",
-    "FactorCacheManager",
 ]

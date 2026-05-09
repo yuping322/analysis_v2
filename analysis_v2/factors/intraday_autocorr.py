@@ -8,10 +8,8 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from .base import FactorBase, FactorRegistry
 from .intraday_utils import ensure_numeric
@@ -46,7 +44,7 @@ class ReturnAutocorrFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -95,7 +93,7 @@ class AbsReturnAutocorrFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -145,7 +143,7 @@ class VolatilityClusteringFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -197,7 +195,7 @@ class HalfLifeFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -262,7 +260,7 @@ class HighLowRatioFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -313,7 +311,7 @@ class OpenToHighLowFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")

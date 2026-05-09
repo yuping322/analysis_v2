@@ -60,22 +60,22 @@ def print_step(step: int, text: str):
 def check_dependencies(local: bool = False) -> bool:
     """检查依赖和配置文件"""
     print_step(1, "检查依赖")
-    
+
     if not local:
         # DuckDB 模式：检查 DuckDB 文件
         if not DUCKDB_PATH.exists():
             logger.error(f"✗ DuckDB 文件不存在: {DUCKDB_PATH}")
             logger.info("  请先确保 DuckDB 数据库已准备好，或使用 --local 模式")
             return False
-        
+
         size_mb = DUCKDB_PATH.stat().st_size / (1024 * 1024)
         logger.info(f"✓ DuckDB 文件存在: {size_mb:.1f} MB")
-        
+
         if not DUCKDB_UPDATE_SCRIPT.exists():
             logger.warning(f"⚠ DuckDB 更新脚本不存在: {DUCKDB_UPDATE_SCRIPT}")
             logger.info("  将跳过 DuckDB 更新步骤")
         else:
-            logger.info(f"✓ DuckDB 更新脚本存在")
+            logger.info("✓ DuckDB 更新脚本存在")
     else:
         # 本地模式：检查本地行情目录
         market_dir = Path("data_cache/market_data/daily/stock_daily")
@@ -84,11 +84,11 @@ def check_dependencies(local: bool = False) -> bool:
             return False
         n_dates = len(list(market_dir.glob("date=*")))
         logger.info(f"✓ 本地行情目录存在: {n_dates} 个交易日")
-    
+
     # 检查 Python 依赖
     try:
-        import pandas
         import numpy
+        import pandas
         if not local:
             import duckdb
             logger.info("✓ Python 依赖完整 (pandas, numpy, duckdb)")
@@ -98,13 +98,13 @@ def check_dependencies(local: bool = False) -> bool:
         logger.error(f"✗ Python 依赖缺失: {e}")
         logger.info("  请运行: pip install pandas numpy duckdb")
         return False
-    
+
     # 检查配置文件
     if not SNAPSHOT_PATH.exists():
         logger.error(f"✗ 配置文件不存在: {SNAPSHOT_PATH}")
         return False
     logger.info("✓ 配置文件存在")
-    
+
     return True
 
 
@@ -113,7 +113,7 @@ def find_latest_data_date() -> str:
     files = sorted(DATA_DIR.glob("factors_*_all.csv"))
     if not files:
         raise FileNotFoundError(f"未找到任何 weekly factors 文件: {DATA_DIR}")
-    
+
     latest_file = files[-1]
     # 从文件名提取日期: factors_20260420_all.csv -> 20260420
     date_str = latest_file.stem.replace("factors_", "").replace("_all", "")
@@ -133,32 +133,32 @@ def calculate_date_range(latest_date_str: str, start_date: str = None) -> tuple[
     """
     # 转换最新日期为 datetime
     latest_dt = datetime.strptime(latest_date_str, "%Y%m%d")
-    
+
     # 计算开始日期
     if start_date:
         start_dt = datetime.strptime(start_date, "%Y-%m-%d")
     else:
         # 自动计算：最新日期 + 7天（下一个周一）
         start_dt = latest_dt + timedelta(days=7)
-    
+
     # 结束日期：今天
     end_dt = datetime.now()
-    
+
     return start_dt.strftime("%Y-%m-%d"), end_dt.strftime("%Y-%m-%d")
 
 
 def update_duckdb() -> bool:
     """更新 DuckDB 行情数据"""
     print_step(2, "更新 DuckDB 行情数据")
-    
+
     if not DUCKDB_UPDATE_SCRIPT.exists():
         logger.warning("✗ DuckDB 更新脚本不存在，跳过此步骤")
         return True
-    
+
     logger.info(f"脚本路径: {DUCKDB_UPDATE_SCRIPT}")
     logger.info("开始更新 DuckDB（这可能需要几分钟...）")
     print()
-    
+
     try:
         # 运行 DuckDB 更新脚本
         result = subprocess.run(
@@ -167,24 +167,24 @@ def update_duckdb() -> bool:
             check=True,
             capture_output=False,  # 显示实时输出
         )
-        
+
         print()
         logger.info("✓ DuckDB 更新完成")
-        
+
         # 查询更新后的最新日期
         try:
             import duckdb
             conn = duckdb.connect(str(DUCKDB_PATH), read_only=True)
-            result = conn.execute('SELECT MAX(date) FROM daily_data').fetchone()
+            result = conn.execute("SELECT MAX(date) FROM daily_data").fetchone()
             latest_date = result[0]
             conn.close()
             logger.info(f"  最新数据日期: {latest_date}")
         except Exception as e:
             logger.warning(f"  无法查询最新日期: {e}")
-        
+
         return True
-        
-    except subprocess.CalledProcessError as e:
+
+    except subprocess.CalledProcessError:
         print()
         logger.error("✗ DuckDB 更新失败")
         logger.info("可能的原因:")
@@ -225,11 +225,11 @@ def download_weekly_data(start_date: str, end_date: str) -> bool:
         是否成功
     """
     print_step(4, "下载新的周因子数据")
-    
+
     logger.info(f"日期范围: {start_date} 到 {end_date}")
     logger.info("命令: python -m v2.data_download.download_factors_with_price weekly ...")
     print()
-    
+
     try:
         # 运行下载脚本
         result = subprocess.run(
@@ -245,12 +245,12 @@ def download_weekly_data(start_date: str, end_date: str) -> bool:
             check=True,
             capture_output=False,  # 显示实时输出
         )
-        
+
         print()
         logger.info("✓ 数据下载完成")
         return True
-        
-    except subprocess.CalledProcessError as e:
+
+    except subprocess.CalledProcessError:
         print()
         logger.error("✗ 数据下载失败")
         logger.info("可能的原因:")
@@ -263,10 +263,10 @@ def download_weekly_data(start_date: str, end_date: str) -> bool:
 def run_predictor() -> bool:
     """运行 predictor 生成选股结果"""
     print_step(5, "运行 predictor 生成选股结果")
-    
+
     logger.info("命令: python -m v2.live.predictor")
     print()
-    
+
     try:
         result = subprocess.run(
             [sys.executable, "-m", "v2.live.predictor"],
@@ -274,11 +274,11 @@ def run_predictor() -> bool:
             check=True,
             capture_output=False,
         )
-        
+
         print()
         logger.info("✓ 选股完成")
         return True
-        
+
     except subprocess.CalledProcessError:
         print()
         logger.error("✗ 选股失败")
@@ -313,39 +313,38 @@ def main():
         help="使用本地行情（data_cache）替代 DuckDB",
     )
     args = parser.parse_args()
-    
+
     print_header("Live Prediction 完整流程")
-    
+
     # 步骤1: 检查依赖
     if not check_dependencies(local=args.local):
         sys.exit(1)
-    
+
     # 步骤2: 更新 DuckDB
     if args.local or args.skip_all or args.skip_duckdb:
         mode = "本地模式" if args.local else ""
         print_step(2, f"跳过 DuckDB 更新 {mode}".strip())
-    else:
-        if not update_duckdb():
-            logger.warning("⚠ DuckDB 更新失败，但继续执行后续步骤")
-    
+    elif not update_duckdb():
+        logger.warning("⚠ DuckDB 更新失败，但继续执行后续步骤")
+
     # 步骤3: 确定日期范围
     if not (args.skip_download or args.skip_all):
         print_step(3, "确定需要下载的日期范围")
-        
+
         try:
             latest_date = find_latest_data_date()
             latest_date_dash = f"{latest_date[:4]}-{latest_date[4:6]}-{latest_date[6:]}"
             logger.info(f"✓ 最新数据日期: {latest_date} ({latest_date_dash})")
-            
+
             start_date, end_date = calculate_date_range(latest_date, args.start)
-            
+
             if args.start:
                 logger.info(f"  使用指定的开始日期: {start_date}")
             else:
                 logger.info(f"  自动计算的开始日期: {start_date}")
-            
+
             logger.info(f"  结束日期: {end_date}")
-            
+
             # 检查是否需要下载
             if start_date > end_date:
                 logger.info("✓ 数据已是最新，无需下载")
@@ -353,7 +352,7 @@ def main():
             else:
                 logger.info(f"  需要下载: {start_date} 到 {end_date}")
                 skip_download = False
-            
+
         except Exception as e:
             logger.error(f"✗ 确定日期范围失败: {e}")
             sys.exit(1)
@@ -363,22 +362,21 @@ def main():
             logger.info("跳过所有更新（使用 --skip-all）")
         else:
             logger.info("跳过因子数据下载（使用 --skip-download）")
-    
+
     # 步骤4: 下载数据
     if not skip_download:
         if args.local:
             if not download_weekly_data_local(start_date, end_date):
                 sys.exit(1)
-        else:
-            if not download_weekly_data(start_date, end_date):
-                sys.exit(1)
+        elif not download_weekly_data(start_date, end_date):
+            sys.exit(1)
     else:
         print_step(4, "跳过因子数据下载")
-    
+
     # 步骤5: 运行预测
     if not run_predictor():
         sys.exit(1)
-    
+
     # 完成
     print_header("✓ 全部完成！")
     logger.info(f"输出文件位置: {OUTPUT_DIR}")

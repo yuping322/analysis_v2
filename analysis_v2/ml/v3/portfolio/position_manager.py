@@ -9,10 +9,9 @@
 """
 from __future__ import annotations
 
-import pandas as pd
-from typing import Dict, List, Optional, Set
 from dataclasses import dataclass
-from datetime import datetime
+
+import pandas as pd
 
 
 @dataclass
@@ -28,11 +27,11 @@ class PositionRecord:
 
 class PositionManager:
     """持仓状态管理器"""
-    
+
     def __init__(self):
-        self.positions: Dict[str, PositionRecord] = {}  # instrument -> PositionRecord
-        self.history: List[PositionRecord] = []  # 历史记录
-    
+        self.positions: dict[str, PositionRecord] = {}  # instrument -> PositionRecord
+        self.history: list[PositionRecord] = []  # 历史记录
+
     def update_positions(
         self,
         trade_date: pd.Timestamp,
@@ -50,7 +49,7 @@ class PositionManager:
         """
         # 转换execute_weights为字典
         new_weights = dict(zip(execute_weights["instrument"], execute_weights["weight"]))
-        
+
         # 更新现有持仓
         for instrument, record in list(self.positions.items()):
             if instrument in new_weights:
@@ -59,7 +58,7 @@ class PositionManager:
                 record.target_weight = new_weights[instrument]
                 record.execute_weight = new_weights[instrument]
                 record.trade_date = trade_date
-                
+
                 # 如果权重为0，移除持仓
                 if new_weights[instrument] == 0:
                     self.history.append(record)
@@ -70,12 +69,12 @@ class PositionManager:
                 record.target_weight = 0
                 record.execute_weight = 0
                 record.trade_date = trade_date
-                
+
                 # 如果权重为0，移除持仓
                 if record.execute_weight == 0:
                     self.history.append(record)
                     del self.positions[instrument]
-        
+
         # 添加新持仓
         for instrument, weight in new_weights.items():
             if weight > 0 and instrument not in self.positions:
@@ -88,7 +87,7 @@ class PositionManager:
                     trade_date=trade_date,
                 )
                 self.positions[instrument] = new_record
-    
+
     def get_current_weights(self) -> pd.DataFrame:
         """
         获取当前持仓权重
@@ -100,7 +99,7 @@ class PositionManager:
         """
         if not self.positions:
             return pd.DataFrame(columns=["instrument", "weight"])
-        
+
         records = []
         for instrument, record in self.positions.items():
             if record.execute_weight > 0:
@@ -108,9 +107,9 @@ class PositionManager:
                     "instrument": instrument,
                     "weight": record.execute_weight,
                 })
-        
+
         return pd.DataFrame(records)
-    
+
     def get_holding_history(self) -> pd.DataFrame:
         """
         获取持仓历史
@@ -122,10 +121,10 @@ class PositionManager:
         """
         if not self.history:
             return pd.DataFrame(columns=[
-                "instrument", "entry_date", "current_weight", 
+                "instrument", "entry_date", "current_weight",
                 "target_weight", "execute_weight", "trade_date"
             ])
-        
+
         return pd.DataFrame([{
             "instrument": record.instrument,
             "entry_date": record.entry_date,
@@ -134,7 +133,7 @@ class PositionManager:
             "execute_weight": record.execute_weight,
             "trade_date": record.trade_date,
         } for record in self.history])
-    
+
     def get_holding_days(self, instrument: str, current_date: pd.Timestamp) -> int:
         """
         计算持仓天数
@@ -153,10 +152,10 @@ class PositionManager:
         """
         if instrument not in self.positions:
             return 0
-        
+
         entry_date = self.positions[instrument].entry_date
         return (current_date - entry_date).days + 1
-    
+
     def save_state(self, path: str) -> None:
         """
         保存持仓状态到文件
@@ -190,13 +189,13 @@ class PositionManager:
                 for record in self.history
             ]
         }
-        
+
         import json
         with open(path, "w") as f:
             json.dump(state, f, indent=2, ensure_ascii=False)
-    
+
     @classmethod
-    def load_state(cls, path: str) -> "PositionManager":
+    def load_state(cls, path: str) -> PositionManager:
         """
         从文件加载持仓状态
         
@@ -213,9 +212,9 @@ class PositionManager:
         import json
         with open(path) as f:
             state = json.load(f)
-        
+
         manager = cls()
-        
+
         # 加载当前持仓
         for inst, data in state["positions"].items():
             record = PositionRecord(
@@ -227,7 +226,7 @@ class PositionManager:
                 trade_date=pd.Timestamp(data["trade_date"]),
             )
             manager.positions[inst] = record
-        
+
         # 加载历史记录
         for data in state["history"]:
             record = PositionRecord(
@@ -239,7 +238,7 @@ class PositionManager:
                 trade_date=pd.Timestamp(data["trade_date"]),
             )
             manager.history.append(record)
-        
+
         return manager
 
 
@@ -273,24 +272,24 @@ def apply_position_constraints(
     """
     # 获取当前持仓
     current_weights_df = position_manager.get_current_weights()
-    
+
     # 应用最小持有期约束
     constrained_weights = target_weights.copy()
-    
+
     for idx, row in constrained_weights.iterrows():
         instrument = row["instrument"]
         holding_days = position_manager.get_holding_days(instrument, trade_date)
-        
+
         # 如果持仓天数小于最小持有期，且目标权重为0（要卖出），则不允许卖出
         if holding_days > 0 and holding_days < min_holding_days and row["weight"] == 0:
             # 保持当前持仓
             current_weight = 0
             if not current_weights_df.empty and instrument in current_weights_df["instrument"].values:
                 current_weight = current_weights_df[current_weights_df["instrument"] == instrument]["weight"].iloc[0]
-            
+
             if current_weight > 0:
                 constrained_weights.loc[idx, "weight"] = current_weight
-    
+
     # 应用换手上限约束
     if not current_weights_df.empty and len(constrained_weights) > 0:
         # 计算换手率
@@ -300,25 +299,25 @@ def apply_position_constraints(
             on="instrument",
             how="outer"
         ).fillna(0)
-        
+
         # 计算绝对换手
         merged["turnover"] = abs(merged["target_weight"] - merged["current_weight"])
         total_turnover = merged["turnover"].sum() / 2  # 双边换手除以2
-        
+
         # 如果超过换手上限，按比例缩放
         if total_turnover > turnover_cap:
             scale_factor = turnover_cap / total_turnover
-            
+
             # 调整目标权重
             merged["adjusted_weight"] = merged["current_weight"] + (merged["target_weight"] - merged["current_weight"]) * scale_factor
-            
+
             # 确保权重和为1
             adjusted_sum = merged["adjusted_weight"].sum()
             if adjusted_sum > 0:
                 merged["adjusted_weight"] = merged["adjusted_weight"] / adjusted_sum
-            
+
             constrained_weights = merged[["instrument", "adjusted_weight"]].rename(columns={"adjusted_weight": "weight"})
         else:
             constrained_weights = constrained_weights.rename(columns={"weight": "weight"})
-    
+
     return constrained_weights

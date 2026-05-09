@@ -24,19 +24,18 @@ Qlib Alpha158/360 因子提取器
 """
 from __future__ import annotations
 
-
+import logging
 import os
 import shutil
 import sys
-import logging
 import tempfile
 import warnings
-from analysis_v2.core.config import TEMP_DIR
 from pathlib import Path
-from typing import List, Optional
 
 import numpy as np
 import pandas as pd
+
+from analysis_v2.core.config import TEMP_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -79,55 +78,55 @@ def _build_qlib_dataset(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     df = ohlcv.copy()
-    if 'vwap' not in df.columns:
-        df['vwap'] = (df['high'] + df['low'] + df['close']) / 3
+    if "vwap" not in df.columns:
+        df["vwap"] = (df["high"] + df["low"] + df["close"]) / 3
 
     for field in FIELDS:
         if field not in df.columns:
             df[field] = np.nan
 
-    if df['vwap'].isna().all():
-        df['vwap'] = np.where(
-            df[['high', 'low', 'close']].notna().all(axis=1),
-            (df['high'] + df['low'] + df['close']) / 3,
+    if df["vwap"].isna().all():
+        df["vwap"] = np.where(
+            df[["high", "low", "close"]].notna().all(axis=1),
+            (df["high"] + df["low"] + df["close"]) / 3,
             np.nan,
         )
 
-    if 'code' not in df.columns:
-        df['code'] = 'DEFAULT'
+    if "code" not in df.columns:
+        df["code"] = "DEFAULT"
 
-    df = df.dropna(subset=[col for col in df.columns if col != 'code'], how='all')
+    df = df.dropna(subset=[col for col in df.columns if col != "code"], how="all")
 
-    cal_dir = output_dir / 'calendars'
-    ins_dir = output_dir / 'instruments'
-    feat_root = output_dir / 'features'
+    cal_dir = output_dir / "calendars"
+    ins_dir = output_dir / "instruments"
+    feat_root = output_dir / "features"
     cal_dir.mkdir(exist_ok=True)
     ins_dir.mkdir(exist_ok=True)
     feat_root.mkdir(exist_ok=True)
 
     all_days = sorted(df.index.unique())
-    with (cal_dir / 'day.txt').open('w') as f:
+    with (cal_dir / "day.txt").open("w") as f:
         for d in all_days:
             f.write(f"{pd.Timestamp(d).date()}\n")
 
     lines = []
-    for sym, g in df.groupby('code'):
+    for sym, g in df.groupby("code"):
         lines.append(f"{sym}\t{g.index.min().date()}\t{g.index.max().date()}")
-    with (ins_dir / 'all.txt').open('w') as f:
+    with (ins_dir / "all.txt").open("w") as f:
         for line in lines:
-            f.write(line + '\n')
+            f.write(line + "\n")
 
-    for sym, g in df.groupby('code'):
+    for sym, g in df.groupby("code"):
         sym_dir = feat_root / sym.lower()
         sym_dir.mkdir(exist_ok=True)
         g = g.drop_duplicates().sort_index()
         for field in FIELDS:
-            arr = g[field].to_numpy(dtype='float32')
+            arr = g[field].to_numpy(dtype="float32")
             out = arr
-            with (sym_dir / f'{field}.day.bin').open('wb') as f:
+            with (sym_dir / f"{field}.day.bin").open("wb") as f:
                 out.tofile(f)
 
-    (output_dir / '.version').write_text('1')
+    (output_dir / ".version").write_text("1")
     return output_dir
 
 
@@ -153,39 +152,39 @@ def _extract_factors(
 
     warnings.filterwarnings("ignore", category=UserWarning, module="multiprocessing.resource_tracker")
 
-    qlib.init(provider_uri=str(qlib_data_dir), region='cn')
+    qlib.init(provider_uri=str(qlib_data_dir), region="cn")
 
     handler_conf = {
-        'class': factor_set,
-        'module_path': 'qlib.contrib.data.handler',
-        'kwargs': {
-            'start_time': start_date,
-            'end_time': end_date,
-            'fit_start_time': start_date,
-            'fit_end_time': end_date,
-            'instruments': 'all',
+        "class": factor_set,
+        "module_path": "qlib.contrib.data.handler",
+        "kwargs": {
+            "start_time": start_date,
+            "end_time": end_date,
+            "fit_start_time": start_date,
+            "fit_end_time": end_date,
+            "instruments": "all",
         },
     }
 
     dataset_conf = {
-        'class': 'DatasetH',
-        'module_path': 'qlib.data.dataset',
-        'kwargs': {
-            'handler': handler_conf,
-            'segments': {'train': [start_date, end_date]},
+        "class": "DatasetH",
+        "module_path": "qlib.data.dataset",
+        "kwargs": {
+            "handler": handler_conf,
+            "segments": {"train": [start_date, end_date]},
         },
     }
 
     try:
         dataset = init_instance_by_config(dataset_conf)
-        df = dataset.prepare('train', col_set="feature")
+        df = dataset.prepare("train", col_set="feature")
     except TypeError as exc:
         logger.error("Qlib 数据预处理失败: %s", exc)
         return pd.DataFrame()
 
     if isinstance(df.columns, pd.MultiIndex):
-        factor_names = [col[1] for col in df.columns if col[0] == 'feature']
-        factors_df = df.loc[:, ('feature', slice(None))].copy()
+        factor_names = [col[1] for col in df.columns if col[0] == "feature"]
+        factors_df = df.loc[:, ("feature", slice(None))].copy()
         factors_df.columns = factor_names
     else:
         factors_df = df.copy()
@@ -194,16 +193,16 @@ def _extract_factors(
     instruments = factors_df.index.get_level_values(1)
 
     codes_normalized = [
-        str(code).replace('.XSHG', '').replace('.XSHE', '').zfill(6)
+        str(code).replace(".XSHG", "").replace(".XSHE", "").zfill(6)
         for code in instruments
     ]
 
     factors_df.index = pd.MultiIndex.from_arrays(
-        [dates, codes_normalized], names=['date', 'code']
+        [dates, codes_normalized], names=["date", "code"]
     )
 
     try:
-        if hasattr(multiprocessing, '_resource_tracker'):
+        if hasattr(multiprocessing, "_resource_tracker"):
             multiprocessing._resource_tracker._stop()
     except Exception as e:
         logger.debug("Qlib resource tracker cleanup failed: %s", e)
@@ -230,10 +229,10 @@ class QlibFactorExtractor:
     """
 
     SUPPORTED_SETS = {
-        'Alpha158': 'qlib_alpha158_',
-        'Alpha360': 'qlib_alpha360_',
-        'Alpha158vwap': 'qlib_alpha158vwap_',
-        'Alpha360vwap': 'qlib_alpha360vwap_',
+        "Alpha158": "qlib_alpha158_",
+        "Alpha360": "qlib_alpha360_",
+        "Alpha158vwap": "qlib_alpha158vwap_",
+        "Alpha360vwap": "qlib_alpha360vwap_",
     }
 
     @classmethod
@@ -241,7 +240,7 @@ class QlibFactorExtractor:
         cls,
         ohlcv: pd.DataFrame,
         factor_name: str,
-        factor_set: str = 'Alpha158',
+        factor_set: str = "Alpha158",
     ) -> pd.Series:
         """
         从 OHLCV 数据提取单个 Qlib 因子
@@ -255,9 +254,9 @@ class QlibFactorExtractor:
         if factor_set not in cls.SUPPORTED_SETS:
             raise ValueError(f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}")
 
-        tmpdir = tempfile.mkdtemp(prefix='qlib_extract_', dir=TEMP_DIR)
+        tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=TEMP_DIR)
         try:
-            qlib_dir = Path(tmpdir) / 'qlib_data'
+            qlib_dir = Path(tmpdir) / "qlib_data"
             _build_qlib_dataset(ohlcv, qlib_dir)
 
             start_date = str(ohlcv.index.min().date())
@@ -270,11 +269,11 @@ class QlibFactorExtractor:
 
             prefix = cls.SUPPORTED_SETS[factor_set]
 
-            if 'code' in ohlcv.columns:
-                codes = ohlcv['code'].unique()
+            if "code" in ohlcv.columns:
+                codes = ohlcv["code"].unique()
                 if len(codes) == 1:
                     code = str(codes[0]).zfill(6)
-                    single_stock = factors_df.xs(code, level='code', drop_level=False)
+                    single_stock = factors_df.xs(code, level="code", drop_level=False)
                     if single_stock.empty:
                         return pd.Series(dtype=float)
                     col_name = f"{prefix}{factor_name}"
@@ -284,7 +283,7 @@ class QlibFactorExtractor:
 
             col_name = f"{prefix}{factor_name}"
             if col_name in factors_df.columns:
-                return factors_df[col_name].groupby(level='date').first()
+                return factors_df[col_name].groupby(level="date").first()
 
             return pd.Series(dtype=float)
 
@@ -296,7 +295,7 @@ class QlibFactorExtractor:
     def extract_all(
         cls,
         ohlcv: pd.DataFrame,
-        factor_set: str = 'Alpha158',
+        factor_set: str = "Alpha158",
     ) -> pd.DataFrame:
         """
         从 OHLCV 数据提取全部 Qlib 因子
@@ -314,16 +313,20 @@ class QlibFactorExtractor:
         if factor_set not in cls.SUPPORTED_SETS:
             raise ValueError(f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}")
 
-        tmpdir = tempfile.mkdtemp(prefix='qlib_extract_', dir=TEMP_DIR)
+        tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=TEMP_DIR)
         try:
-            qlib_dir = Path(tmpdir) / 'qlib_data'
+            qlib_dir = Path(tmpdir) / "qlib_data"
             _build_qlib_dataset(ohlcv, qlib_dir)
 
             start_date = str(ohlcv.index.min().date())
             end_date = str(ohlcv.index.max().date())
 
+            state = np.random.get_state()
             np.random.seed(42)
-            factors_df = _extract_factors(qlib_dir, factor_set, start_date, end_date)
+            try:
+                factors_df = _extract_factors(qlib_dir, factor_set, start_date, end_date)
+            finally:
+                np.random.set_state(state)
 
             if factors_df.empty:
                 return pd.DataFrame()
@@ -331,21 +334,21 @@ class QlibFactorExtractor:
             prefix = cls.SUPPORTED_SETS[factor_set]
             factors_df.columns = [f"{prefix}{col}" for col in factors_df.columns]
 
-            if 'code' in ohlcv.columns:
-                codes = ohlcv['code'].unique()
+            if "code" in ohlcv.columns:
+                codes = ohlcv["code"].unique()
                 if len(codes) == 1:
                     code = str(codes[0]).zfill(6)
-                    single_stock = factors_df.xs(code, level='code', drop_level=True)
+                    single_stock = factors_df.xs(code, level="code", drop_level=True)
                     return single_stock.sort_index()
 
-            return factors_df.sort_index(level='date').groupby(level='date').first()
+            return factors_df.sort_index(level="date").groupby(level="date").first()
 
         finally:
             if os.path.exists(tmpdir):
                 shutil.rmtree(tmpdir)
 
     @classmethod
-    def get_factor_names(cls, factor_set: str = 'Alpha158') -> List[str]:
+    def get_factor_names(cls, factor_set: str = "Alpha158") -> list[str]:
         """
         获取指定因子集的因子名称列表
 
@@ -360,14 +363,14 @@ class QlibFactorExtractor:
         if not QLIB_AVAILABLE:
             return []
 
-        prefix = cls.SUPPORTED_SETS.get(factor_set, '')
+        prefix = cls.SUPPORTED_SETS.get(factor_set, "")
 
         try:
             handler_conf = {
-                'class': factor_set,
-                'module_path': 'qlib.contrib.data.handler',
-                'kwargs': {
-                    'instruments': 'all',
+                "class": factor_set,
+                "module_path": "qlib.contrib.data.handler",
+                "kwargs": {
+                    "instruments": "all",
                 },
             }
             handler = init_instance_by_config(handler_conf)

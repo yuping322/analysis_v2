@@ -5,11 +5,11 @@ from __future__ import annotations
 轻量级因子验证 - 不执行实际计算，只分析代码结构
 """
 import os
-import sys
-import re
 import random
-from datetime import datetime
+import re
+import sys
 from collections import defaultdict
+from datetime import datetime
 
 # Add project root to path
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -18,16 +18,16 @@ sys.path.insert(0, project_root)
 # Constants
 RANDOM_SEED = 42
 NUM_SAMPLE_FACTORS = 20
-FACTORS_DIR = os.path.join(project_root, 'analysis_v2', 'factors')
+FACTORS_DIR = os.path.join(project_root, "analysis_v2", "factors")
 
 def list_factor_files():
     """List all factor module files."""
     factor_files = []
     for filename in os.listdir(FACTORS_DIR):
-        if filename.endswith('.py') and filename not in (
-            '__init__.py', 'base.py', 'factory.py', 'run_validation.py',
-            'run_validation_fixed.py', 'run_scheduled_validation.py',
-            'run_validation_v2.py', 'run_lightweight_validation.py'
+        if filename.endswith(".py") and filename not in (
+            "__init__.py", "base.py", "factory.py", "run_validation.py",
+            "run_validation_fixed.py", "run_scheduled_validation.py",
+            "run_validation_v2.py", "run_lightweight_validation.py"
         ):
             factor_files.append(filename)
     return sorted(factor_files)
@@ -35,11 +35,11 @@ def list_factor_files():
 def analyze_factor_file(filename):
     """Analyze a factor module file to find factors."""
     filepath = os.path.join(FACTORS_DIR, filename)
-    with open(filepath, 'r', encoding='utf-8') as f:
+    with open(filepath, encoding="utf-8") as f:
         content = f.read()
 
     factors = []
-    category = filename.replace('.py', '')
+    category = filename.replace(".py", "")
 
     # Look for @FactorRegistry.register decorator
     register_patterns = [
@@ -54,18 +54,18 @@ def analyze_factor_file(filename):
                 factors.append(match)
 
     # Look for QLIB alpha factors
-    if 'qlib_alpha' in filename:
-        alpha_pattern = r'class\s+(Alpha\w+)\s*\('
+    if "qlib_alpha" in filename:
+        alpha_pattern = r"class\s+(Alpha\w+)\s*\("
         matches = re.findall(alpha_pattern, content)
         for match in matches:
-            factors.append(f'qlib_alpha_{match}')
+            factors.append(f"qlib_alpha_{match}")
 
     return {
-        'file': filename,
-        'category': category,
-        'factors': factors,
-        'factor_count': len(factors),
-        'lines_of_code': len(content.split('\n'))
+        "file": filename,
+        "category": category,
+        "factors": factors,
+        "factor_count": len(factors),
+        "lines_of_code": len(content.split("\n"))
     }
 
 def main():
@@ -86,8 +86,8 @@ def main():
     for filename in factor_files:
         result = analyze_factor_file(filename)
         all_results.append(result)
-        all_factors.extend([(f, result['category']) for f in result['factors']])
-        category_counts[result['category']] += result['factor_count']
+        all_factors.extend([(f, result["category"]) for f in result["factors"]])
+        category_counts[result["category"]] += result["factor_count"]
         print(f"  {filename}: {result['factor_count']} factors, {result['lines_of_code']} LOC")
 
     total_factors = len(all_factors)
@@ -102,11 +102,11 @@ def main():
         sampled = all_factors
 
     # Generate report
-    timestamp = datetime.now().strftime('%Y-%m-%d-%H%M')
-    report_path = os.path.join(project_root, 'data_cache', 'temp', 'validation', f'factor-validation-{timestamp}.md')
+    timestamp = datetime.now().strftime("%Y-%m-%d-%H%M")
+    report_path = os.path.join(project_root, "data_cache", "temp", "validation", f"factor-validation-{timestamp}.md")
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
 
-    with open(report_path, 'w', encoding='utf-8') as f:
+    with open(report_path, "w", encoding="utf-8") as f:
         f.write("# 因子随机抽样验证报告\n\n")
         f.write(f"- **执行时间:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
         f.write(f"- **随机种子:** {RANDOM_SEED}\n")
@@ -116,26 +116,24 @@ def main():
         f.write("## 按分类统计\n\n")
         f.write("| 分类 | 因子数量 |\n")
         f.write("|------|----------|\n")
-        for cat, count in sorted(category_counts.items(), key=lambda x: -x[1]):
-            f.write(f"| {cat} | {count} |\n")
+        f.writelines(f"| {cat} | {count} |\n" for cat, count in sorted(category_counts.items(), key=lambda x: -x[1]))
         f.write("\n")
 
         f.write("## 抽样因子列表\n\n")
         f.write("| 因子名称 | 分类 |\n")
         f.write("|----------|------|\n")
-        for factor_name, category in sorted(sampled):
-            f.write(f"| {factor_name} | {category} |\n")
+        f.writelines(f"| {factor_name} | {category} |\n" for factor_name, category in sorted(sampled))
         f.write("\n")
 
         f.write("## 模块详情\n\n")
-        for result in sorted(all_results, key=lambda x: -x['factor_count']):
+        for result in sorted(all_results, key=lambda x: -x["factor_count"]):
             f.write(f"### {result['file']}\n\n")
             f.write(f"- **分类:** {result['category']}\n")
             f.write(f"- **因子数量:** {result['factor_count']}\n")
             f.write(f"- **代码行数:** {result['lines_of_code']}\n")
-            if result['factors']:
+            if result["factors"]:
                 f.write(f"- **因子示例:** {', '.join(result['factors'][:5])}\n")
-                if len(result['factors']) > 5:
+                if len(result["factors"]) > 5:
                     f.write(f"  (和其他 {len(result['factors'])-5} 个因子)\n")
             f.write("\n")
 
@@ -147,6 +145,6 @@ def main():
 
     return 0
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())
 

@@ -8,25 +8,31 @@ Covers ALL 256 commercial factors from factor_mapping via:
 Usage:
     python3 analysis_factors/scripts/run_commercial_full.py
 """
-import glob, logging, sys, time, re
+import glob
+import logging
+import sys
+import time
 from pathlib import Path
 
 _proj = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_proj))
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
-logger = logging.getLogger('commercial_full')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("commercial_full")
 logger.setLevel(logging.INFO)
 
 import numpy as np
 import pandas as pd
 
-from analysis_factors.new_factors.full_data_source import FullDataSource
-from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.core.cache import FactorStore
-from analysis_v2.data.abstract_data_source import DataSourceContext
-from analysis_v2.factor_compute.computer import FactorComputer, _BATCH_COMPUTABLE_FACTORS
 from analysis_factors.new_factors.batch_extension import BATCH_ALIAS_MAP
+from analysis_factors.new_factors.full_data_source import FullDataSource
+from analysis_v2.core.cache import FactorStore
+from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.factor_compute.computer import (
+    _BATCH_COMPUTABLE_FACTORS,
+    FactorComputer,
+)
 
 DATE = "2026-04-30"
 YEAR = DATE[:4]
@@ -185,7 +191,7 @@ def compute_all_financial_factors(ds: FullDataSource, symbols: list, date: str,
 
     # ── E. total_shares (balance data has actual values, income is NaN) ──
     total_shares_s = bal_cols.get("total_shares", inc_cols.get("total_shares"))
-    
+
     # ── F. Derive market_cap (close * total_shares) ────────
     mc = None
     if total_shares_s is not None and close_s is not None:
@@ -500,7 +506,7 @@ def compute_all_financial_factors(ds: FullDataSource, symbols: list, date: str,
         R["operating_assets"] = bal_cols["total_assets"] - bal_cols["cash_equivalents"]
         R["operating_liability"] = bal_cols.get("current_liabilities", 0)  # proxy
 
-    nca = bal_cols.get("non_current_assets", None)
+    nca = bal_cols.get("non_current_assets")
     if nca is None and "total_assets" in bal_cols and "current_assets" in bal_cols:
         nca = bal_cols["total_assets"] - bal_cols["current_assets"]
     if nca is not None and "total_assets" in bal_cols:
@@ -867,7 +873,6 @@ def apply_commercial_alias_mapping(result: pd.DataFrame) -> pd.DataFrame:
         "VSTD6": "vstd_6",
         "long_term_debt_to_asset_ratio": "long_debt_to_asset_ratio",
         "net_non_operating_income_to_total_profit": "non_operating_net_profit_ttm",
-        "market_leverage": "MLEV",
     }
     for comm_name, our_name in semantic_map.items():
         if our_name in result.columns and comm_name not in result.columns:
@@ -976,7 +981,7 @@ def main():
     print(f"  日期:               {DATE}")
     print(f"  商业CSV:            {Path(closest_file).name}")
     print(f"  商业因子总数:       {len(comm_derived)}")
-    print(f"  ────────────────────────────────────────")
+    print("  ────────────────────────────────────────")
     print(f"  ✅ 我方有值:         {len(our_ok)}")
     print(f"  ⚠️  我方NaN (需数据): {len(our_nan)}")
     print(f"  ❌ 仍缺失:           {len(missing)}")

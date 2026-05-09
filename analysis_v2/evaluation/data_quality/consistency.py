@@ -3,23 +3,22 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pandas as pd
 
+from .comparator import ALL_CONFIGS, _find_date_col, align_dataframes, compare_sources
 from .sources import fetch_from_sources
-from .comparator import ALL_CONFIGS, compare_sources, _find_date_col, align_dataframes
-
 
 ANCHOR_DATES = ["2018-01-02", "2020-01-02", "2022-01-04", "2024-01-02"]
 
 
 def check_historical_consistency(
-    symbols: List[str],
-    sources: List[str],
+    symbols: list[str],
+    sources: list[str],
     method: str = "get_stock_daily",
-    anchor_dates: Optional[List[str]] = None,
-) -> Dict[str, Any]:
+    anchor_dates: list[str] | None = None,
+) -> dict[str, Any]:
     config_ctor = ALL_CONFIGS.get(method)
     if config_ctor is None:
         return {"error": f"Unknown method '{method}'", "results": {}}
@@ -27,7 +26,7 @@ def check_historical_consistency(
     dates = anchor_dates or ANCHOR_DATES
     lookback = 5
 
-    results: Dict[str, List[dict]] = {}
+    results: dict[str, list[dict]] = {}
     for sym in symbols:
         sym_results = []
         for ad in dates:
@@ -61,11 +60,11 @@ def check_historical_consistency(
 
 def check_timeseries_correlation(
     symbol: str,
-    sources: List[str],
+    sources: list[str],
     method: str = "get_stock_daily",
-    end_date: Optional[str] = None,
+    end_date: str | None = None,
     count: int = 60,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     fr = fetch_from_sources(sources, method, symbol,
                             end_date=end_date, count=count)
     aligned = align_dataframes(fr)

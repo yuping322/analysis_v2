@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError
-from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
+from typing import Any
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
 
-def _list_available_adapters() -> Dict[str, Callable[[], Any]]:
-    registry: Dict[str, Callable[[], Any]] = {}
+def _list_available_adapters() -> dict[str, Callable[[], Any]]:
+    registry: dict[str, Callable[[], Any]] = {}
 
     try:
         from analysis_v2.data.akshare_adapter import AKShareDataSource
@@ -55,10 +55,10 @@ def _list_available_adapters() -> Dict[str, Callable[[], Any]]:
     return registry
 
 
-_ADAPTER_CACHE: Optional[Dict[str, Callable[[], Any]]] = None
+_ADAPTER_CACHE: dict[str, Callable[[], Any]] | None = None
 
 
-def available_sources() -> List[str]:
+def available_sources() -> list[str]:
     global _ADAPTER_CACHE
     if _ADAPTER_CACHE is None:
         _ADAPTER_CACHE = _list_available_adapters()
@@ -79,10 +79,10 @@ def create_source(name: str):
 
 class FetchResult:
     """Result from a single source fetch attempt."""
-    __slots__ = ("source", "data", "error", "elapsed")
+    __slots__ = ("data", "elapsed", "error", "source")
 
-    def __init__(self, source: str, data: Optional[pd.DataFrame],
-                 error: Optional[str] = None, elapsed: float = 0.0):
+    def __init__(self, source: str, data: pd.DataFrame | None,
+                 error: str | None = None, elapsed: float = 0.0):
         self.source = source
         self.data = data
         self.error = error
@@ -90,20 +90,21 @@ class FetchResult:
 
 
 def fetch_from_sources(
-    sources: List[str],
+    sources: list[str],
     method: str,
     *args,
     timeout: int = 60,
     per_source_timeout: int = 25,
     **kwargs,
-) -> Dict[str, FetchResult]:
+) -> dict[str, FetchResult]:
     """Fetch data from multiple sources in parallel."""
-    results: Dict[str, FetchResult] = {}
+    results: dict[str, FetchResult] = {}
 
-    def _fetch_one(src_name: str) -> Tuple[str, FetchResult]:
+    def _fetch_one(src_name: str) -> tuple[str, FetchResult]:
         t0 = time.monotonic()
         try:
-            from concurrent.futures import ThreadPoolExecutor as InnerPool, TimeoutError as InnerTimeout
+            from concurrent.futures import ThreadPoolExecutor as InnerPool
+            from concurrent.futures import TimeoutError as InnerTimeout
 
             def _init_and_call():
                 try:
@@ -166,7 +167,6 @@ def fetch_from_sources(
             for fut in fut_map:
                 if not fut.done():
                     fut.cancel()
-            pass
 
     for s in sources:
         if s not in results:

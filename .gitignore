@@ -196,3 +196,14 @@ nohup*.out
 /evaluation_results/
 evaluation_output/
 analysis_v2/ml/test_data_small.csv
+
+# Ad-hoc scripts and artifacts
+_timeout_wrapper.py
+compute_financial_factors.py
+compute_last3m.py
+run_financial_ratios.py
+dates_to_fix.txt
+ruff_errors.txt
+issues_report.md
+*.bak
+backtest_results/

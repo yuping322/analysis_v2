@@ -7,16 +7,47 @@ import ast
 import logging
 import threading
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
 
-
 logger = logging.getLogger(__name__)
+
+# eval 模式下不应出现的 AST 节点（防止注入语句、闭包、海象运算符等）
+_AST_FORBIDDEN: tuple[type, ...] = (
+    ast.Import,
+    ast.ImportFrom,
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+    ast.Lambda,
+    ast.Assign,
+    ast.AnnAssign,
+    ast.AugAssign,
+    ast.Delete,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.If,
+    ast.With,
+    ast.AsyncWith,
+    ast.Try,
+    ast.Raise,
+    ast.Assert,
+    ast.Global,
+    ast.Nonlocal,
+    ast.Await,
+    ast.NamedExpr,
+)
+try:  # Python 3.10+
+    _AST_FORBIDDEN = _AST_FORBIDDEN + (ast.Match,)  # type: ignore[assignment]
+except AttributeError:
+    pass
 
 
 class _SafeNumpyNamespace:
@@ -71,15 +102,15 @@ class FactorBase(ABC):
     description: str = ""
     # 详细说明：经济含义、数据口径、符号约定、缺失与局限等（用于展示/文档化；description 保持简短不变）
     detail: str = ""
-    aliases: Optional[List[str]] = None
+    aliases: list[str] | None = None
 
     # 统一错误处理策略: "strict" 严格模式, "tolerant" 容错模式(默认)
     error_policy: str = "strict"
 
     @abstractmethod
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
-    ) -> Union[pd.Series, pd.DataFrame]:
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series | pd.DataFrame:
         """
         计算因子值 — 时序计算，只负责单股/单时间序列
 
@@ -99,7 +130,7 @@ class FactorBase(ABC):
         """
 
     def compute_batch(
-        self, symbols: List[str], end_date: Optional[str] = None, **kwargs
+        self, symbols: list[str], end_date: str | None = None, **kwargs
     ) -> pd.DataFrame:
         """
         批量计算因子值（默认实现为循环调用 compute）
@@ -118,8 +149,9 @@ class FactorBase(ABC):
             因子值矩阵 (index=Date, columns=Symbols)
             如果因子返回 DataFrame（如 macd, kdj, boll, adx），会展开为多列
         """
-        if "start_date" in kwargs and "count" not in kwargs:
-            start = pd.Timestamp(kwargs["start_date"])
+        start_date_str = kwargs.get("start_date")
+        if start_date_str and "count" not in kwargs:
+            start = pd.Timestamp(start_date_str)
             end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
             estimated_trading_days = max(int((end - start).days * 0.7), 252)
             kwargs = dict(kwargs)
@@ -167,22 +199,21 @@ class FactorBase(ABC):
                     if col not in results:
                         results[col] = {}
                     results[col][symbol] = result[col]
-            else:
-                if isinstance(result, pd.Series):
-                    results[symbol] = result
-                elif isinstance(result, pd.DataFrame):
-                    if result.empty:
-                        results[symbol] = pd.Series(dtype=float)
-                    elif len(result.columns) == 1:
-                        results[symbol] = result.iloc[:, 0]
-                    else:
-                        results[symbol] = pd.Series(
-                            result.iloc[:, 0].values, index=result.index
-                        )
-                elif hasattr(result, "values"):
-                    results[symbol] = pd.Series(result.values)
+            elif isinstance(result, pd.Series):
+                results[symbol] = result
+            elif isinstance(result, pd.DataFrame):
+                if result.empty:
+                    results[symbol] = pd.Series(dtype=float)
+                elif len(result.columns) == 1:
+                    results[symbol] = result.iloc[:, 0]
                 else:
-                    results[symbol] = pd.Series(result)
+                    results[symbol] = pd.Series(
+                        result.iloc[:, 0].values, index=result.index
+                    )
+            elif hasattr(result, "values"):
+                results[symbol] = pd.Series(result.values)
+            else:
+                results[symbol] = pd.Series(result)
 
         if errors and self.error_policy == "tolerant":
             error_count = len(errors)
@@ -202,6 +233,17 @@ class FactorBase(ABC):
                     errors,
                 )
 
+        def _filter_by_start(df: pd.DataFrame) -> pd.DataFrame:
+            if start_date_str and not df.empty:
+                try:
+                    if df.index.inferred_type != "datetime64":
+                        df.index = pd.to_datetime(df.index, errors="coerce")
+                    start_ts = pd.Timestamp(start_date_str)
+                    df = df.loc[df.index >= start_ts]
+                except Exception:
+                    pass
+            return df
+
         if is_multi_col:
             frames = []
             for col_name, symbol_dict in results.items():
@@ -212,40 +254,39 @@ class FactorBase(ABC):
                     df = df.loc[~dups]
                 df.columns = [f"{col_name}_{c}" for c in df.columns]
                 frames.append(df)
-            return pd.concat(frames, axis=1)
-        else:
-            # 使用 concat 而不是 DataFrame 构造函数，避免长度不匹配问题
-            if not results:
-                return pd.DataFrame()
+            result = pd.concat(frames, axis=1)
+            return _filter_by_start(result)
+        if not results:
+            return pd.DataFrame()
 
-            # 将所有 Series 转换为 DataFrame 列
-            series_list = []
-            for symbol, series in results.items():
-                if isinstance(series, pd.Series):
-                    s = series.rename(symbol)
-                else:
-                    s = pd.Series(series, name=symbol)
-                dups = s.index.duplicated(keep="last")
-                if dups.any():
-                    logger.warning("Factor '%s' symbol '%s': dropping %d duplicate index entries", self.name, symbol, dups.sum())
-                    s = s[~dups]
-                series_list.append(s)
-
-            if not series_list:
-                return pd.DataFrame()
-
-            concatenated = pd.concat(series_list, axis=1, sort=False)
-            dups = concatenated.index.duplicated(keep="last")
+        series_list = []
+        for symbol, series in results.items():
+            if isinstance(series, pd.Series):
+                s = series.rename(symbol)
+            else:
+                s = pd.Series(series, name=symbol)
+            dups = s.index.duplicated(keep="last")
             if dups.any():
-                logger.warning("Factor '%s': dropping %d duplicate index entries from concatenated result", self.name, dups.sum())
-                concatenated = concatenated.loc[~dups]
-            try:
-                return concatenated.sort_index()
-            except TypeError:
-                return concatenated
+                logger.warning("Factor '%s' symbol '%s': dropping %d duplicate index entries", self.name, symbol, dups.sum())
+                s = s[~dups]
+            series_list.append(s)
+
+        if not series_list:
+            return pd.DataFrame()
+
+        concatenated = pd.concat(series_list, axis=1, sort=False)
+        dups = concatenated.index.duplicated(keep="last")
+        if dups.any():
+            logger.warning("Factor '%s': dropping %d duplicate index entries from concatenated result", self.name, dups.sum())
+            concatenated = concatenated.loc[~dups]
+        try:
+            concatenated = concatenated.sort_index()
+        except TypeError:
+            pass
+        return _filter_by_start(concatenated)
 
     @property
-    def params(self) -> Dict[str, Any]:
+    def params(self) -> dict[str, Any]:
         """返回因子可调参数（子类可重写）"""
         return {}
 
@@ -280,7 +321,7 @@ class ExpressionFactor(FactorBase):
         result = factor.compute("000001.SZ")
     """
 
-    _expression_funcs: Dict[str, Callable] = {}
+    _expression_funcs: dict[str, Callable] = {}
     _expression_funcs_lock = threading.Lock()
 
     def __init__(
@@ -289,7 +330,7 @@ class ExpressionFactor(FactorBase):
         expression: str,
         description: str = "",
         category: str = "expression",
-        dependencies: Optional[List[str]] = None,
+        dependencies: list[str] | None = None,
         detail: str = "",
     ):
         self.name = name
@@ -297,16 +338,16 @@ class ExpressionFactor(FactorBase):
         self.description = description
         self.category = category
         self.dependencies = dependencies or []
-        self.detail = detail if detail else getattr(type(self), 'detail', '')
-        self._compiled_code: Optional[str] = None
+        self.detail = detail or getattr(type(self), "detail", "")
+        self._compiled_code: str | None = None
 
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         count: int = DEFAULT_COUNT,
         **kwargs,
-    ) -> Union[pd.Series, pd.DataFrame]:
+    ) -> pd.Series | pd.DataFrame:
         """
         计算表达式因子
 
@@ -356,7 +397,7 @@ class ExpressionFactor(FactorBase):
         self._validate_ast(tree)
 
         try:
-            with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
                 result = self._safe_eval(tree, local_vars)
 
             if isinstance(result, pd.DataFrame):
@@ -385,21 +426,15 @@ class ExpressionFactor(FactorBase):
         允许的操作：属性访问、调用、二元/一元运算、比较、常量、名称、索引、切片等。
         禁止的操作：import、文件操作、系统调用等。
         """
-        forbidden_nodes = (
-            ast.Import,
-            ast.ImportFrom,
-            ast.Await,
-        )
-
         for node in ast.walk(tree):
-            if isinstance(node, forbidden_nodes):
+            if isinstance(node, _AST_FORBIDDEN):
                 raise ValueError(f"表达式包含禁止的操作: {type(node).__name__}")
 
             if isinstance(node, ast.Attribute):
                 if node.attr.startswith("_"):
-                    raise ValueError(f"表达式访问私有属性: {node.attr}")
+                    raise ValueError(f"表达式访问私有/保留属性: {node.attr}")
 
-    def _safe_eval(self, tree: ast.Expression, context: Dict[str, Any]) -> Any:
+    def _safe_eval(self, tree: ast.Expression, context: dict[str, Any]) -> Any:
         """
         在受限环境中执行 AST 表达式。
 
@@ -411,7 +446,7 @@ class ExpressionFactor(FactorBase):
         result = eval(code, restricted_globals, context)
         return result
 
-    def _build_context(self, df: pd.DataFrame) -> Dict[str, Any]:
+    def _build_context(self, df: pd.DataFrame) -> dict[str, Any]:
         """
         构建表达式求值的上下文环境
 
@@ -459,8 +494,6 @@ class ExpressionFactor(FactorBase):
             "str": str,
             "list": list,
             "tuple": tuple,
-            "dict": dict,
-            "set": set,
             "len": len,
             "range": range,
             "abs": abs,
@@ -525,8 +558,8 @@ class FactorRegistry:
         factors = FactorRegistry.list_factors()
     """
 
-    __factors: Dict[str, FactorBase] = {}
-    __aliases: Dict[str, str] = {}
+    __factors: dict[str, FactorBase] = {}
+    __aliases: dict[str, str] = {}
     _lock = threading.RLock()
 
     @classmethod
@@ -534,7 +567,7 @@ class FactorRegistry:
         cls,
         name: str,
         factor_or_cls=None,
-        aliases: Optional[List[str]] = None,
+        aliases: list[str] | None = None,
         **kwargs,
     ):
         """
@@ -570,7 +603,7 @@ class FactorRegistry:
         cls.__aliases[alias_lower] = canonical
 
     @classmethod
-    def _register_decorator(cls, name: str, aliases: Optional[List[str]] = None):
+    def _register_decorator(cls, name: str, aliases: list[str] | None = None):
         """装饰器模式：注册因子类"""
 
         def decorator(factor_class: type) -> type:
@@ -593,7 +626,7 @@ class FactorRegistry:
 
     @classmethod
     def _register_direct(
-        cls, name: str, factor_or_cls, aliases: Optional[List[str]] = None, **kwargs
+        cls, name: str, factor_or_cls, aliases: list[str] | None = None, **kwargs
     ):
         """直接调用模式：根据类型自动分发"""
         if isinstance(factor_or_cls, type) and issubclass(factor_or_cls, FactorBase):
@@ -638,9 +671,9 @@ class FactorRegistry:
         expression: str,
         description: str = "",
         category: str = "expression",
-        aliases: Optional[List[str]] = None,
+        aliases: list[str] | None = None,
         detail: str = "",
-    ) -> "ExpressionFactor":
+    ) -> ExpressionFactor:
         """
         注册表达式因子
 
@@ -718,7 +751,7 @@ class FactorRegistry:
         ExpressionFactor.register_func(name, func)
 
     @classmethod
-    def get(cls, name: str) -> Optional[FactorBase]:
+    def get(cls, name: str) -> FactorBase | None:
         """
         获取因子
 
@@ -741,7 +774,7 @@ class FactorRegistry:
 
     @classmethod
     def compute_batch(
-        cls, name: str, symbols: List[str], end_date: Optional[str] = None, **kwargs
+        cls, name: str, symbols: list[str], end_date: str | None = None, **kwargs
     ) -> pd.DataFrame:
         """
         批量计算指定因子
@@ -754,12 +787,12 @@ class FactorRegistry:
     @classmethod
     def compute_factors_batch(
         cls,
-        names: List[str],
-        symbols: List[str],
-        end_date: Optional[str] = None,
+        names: list[str],
+        symbols: list[str],
+        end_date: str | None = None,
         collect_errors: bool = False,
         **kwargs,
-    ) -> Dict[str, pd.DataFrame]:
+    ) -> dict[str, pd.DataFrame]:
         """
         批量计算多个因子
 
@@ -808,7 +841,7 @@ class FactorRegistry:
         return results
 
     @classmethod
-    def list_factors(cls, category: Optional[str] = None) -> List[str]:
+    def list_factors(cls, category: str | None = None) -> list[str]:
         """
         列出所有因子
 
@@ -825,7 +858,7 @@ class FactorRegistry:
             return factors
 
     @classmethod
-    def list_categories(cls) -> List[str]:
+    def list_categories(cls) -> list[str]:
         """列出所有类别"""
         with cls._lock:
             categories = set()
@@ -843,7 +876,7 @@ class FactorRegistry:
 
 
 def compute_factor(
-    factor_name: str, symbol: str, end_date: Optional[str] = None, **kwargs
+    factor_name: str, symbol: str, end_date: str | None = None, **kwargs
 ) -> pd.Series:
     """
     计算单个因子
@@ -868,7 +901,7 @@ def compute_factor(
 
 
 def compute_factors(
-    factor_names: List[str], symbol: str, end_date: Optional[str] = None
+    factor_names: list[str], symbol: str, end_date: str | None = None
 ) -> pd.DataFrame:
     """
     计算多个因子

@@ -13,9 +13,8 @@ Main functions:
 """
 from __future__ import annotations
 
-
 import logging
-from typing import Dict, List, Literal, Optional, Union
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -50,8 +49,8 @@ INDEX_MAP = {
 def get_factor_cov(
     factor_returns: pd.DataFrame,
     method: Literal["sample", "shrinkage", "ewma"] = "sample",
-    shrinkage: Optional[float] = None,
-    halflife: Optional[int] = None,
+    shrinkage: float | None = None,
+    halflife: int | None = None,
 ) -> pd.DataFrame:
     """Compute factor covariance matrix.
 
@@ -90,7 +89,7 @@ def get_factor_cov(
 
 def _shrinkage_cov(
     returns: pd.DataFrame,
-    shrinkage: Optional[float] = None,
+    shrinkage: float | None = None,
 ) -> pd.DataFrame:
     """Ledoit-Wolf shrinkage covariance estimator.
 
@@ -157,7 +156,7 @@ def _ledoit_wolf_shrinkage(
 
 def _ewma_cov(
     returns: pd.DataFrame,
-    halflife: Optional[int] = None,
+    halflife: int | None = None,
 ) -> pd.DataFrame:
     """Exponentially weighted moving average covariance.
 
@@ -234,9 +233,9 @@ def get_factor_correlation(
 
 def factor_risk_analysis(
     factor_returns: pd.DataFrame,
-    portfolio_weights: Optional[np.ndarray] = None,
+    portfolio_weights: np.ndarray | None = None,
     annualize: bool = True,
-) -> Dict:
+) -> dict:
     """Decompose portfolio risk into factor contributions.
 
     Args:
@@ -250,7 +249,7 @@ def factor_risk_analysis(
     variance = get_factor_variance(factor_returns, annualize=annualize)
     std = np.sqrt(variance)
 
-    result: Dict = {
+    result: dict = {
         "variance": variance,
         "std": std,
     }
@@ -290,12 +289,12 @@ def compute_factor_covariance(
 
 
 def compute_style_factor_returns_real(
-    factors: Optional[List[str]] = None,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    factors: list[str] | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
     universe: str = "hs300",
     industry: str = "sw_l1",
-    data_source: Optional[AbstractDataSource] = None,
+    data_source: AbstractDataSource | None = None,
 ) -> pd.DataFrame:
     """Compute style factor returns using real data (Fama-MacBeth method).
 
@@ -440,10 +439,10 @@ def compute_style_factor_returns_real(
 
 
 def _calculate_factor_exposures(
-    stocks: List[str],
-    date: Union[str, pd.Timestamp],
-    factors: List[str],
-    data_source: Optional[AbstractDataSource] = None,
+    stocks: list[str],
+    date: str | pd.Timestamp,
+    factors: list[str],
+    data_source: AbstractDataSource | None = None,
 ) -> pd.DataFrame:
     """Compute stock exposures on style factors.
 
@@ -482,7 +481,7 @@ def _calculate_factor_exposures(
 
 
 def _calculate_beta(
-    stocks: List[str],
+    stocks: list[str],
     date_str: str,
     data_source: AbstractDataSource,
     window: int = 252,
@@ -566,7 +565,7 @@ def _calculate_beta(
 
 
 def _calculate_momentum(
-    stocks: List[str],
+    stocks: list[str],
     date_str: str,
     data_source: AbstractDataSource,
     skip_months: int = 1,
@@ -635,7 +634,7 @@ def _calculate_momentum(
 
 
 def _calculate_volatility(
-    stocks: List[str],
+    stocks: list[str],
     date_str: str,
     data_source: AbstractDataSource,
     window: int = 252,
@@ -689,7 +688,7 @@ def _calculate_volatility(
 
 
 def _calculate_liquidity(
-    stocks: List[str],
+    stocks: list[str],
     date_str: str,
     data_source: AbstractDataSource,
     window: int = 20,
@@ -745,8 +744,8 @@ def _calculate_liquidity(
 def portfolio_factor_risk(
     factor_exposure: np.ndarray,
     factor_cov: pd.DataFrame,
-    idiosyncratic_var: Optional[float] = None,
-) -> Dict[str, float]:
+    idiosyncratic_var: float | None = None,
+) -> dict[str, float]:
     """Compute portfolio factor risk.
 
     Args:
@@ -806,8 +805,8 @@ def rolling_factor_cov(
 
 def eigenvalue_decomposition(
     cov_matrix: pd.DataFrame,
-    top_n: Optional[int] = None,
-) -> Dict[str, Union[np.ndarray, pd.DataFrame]]:
+    top_n: int | None = None,
+) -> dict[str, np.ndarray | pd.DataFrame]:
     """Eigenvalue decomposition for PCA.
 
     Args:
@@ -874,7 +873,7 @@ class SharpeRatio20RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -913,7 +912,7 @@ class SharpeRatio60RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -952,7 +951,7 @@ class SharpeRatio120RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -994,7 +993,7 @@ class Variance20RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -1027,7 +1026,7 @@ class Variance60RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -1060,7 +1059,7 @@ class Variance120RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -1095,7 +1094,7 @@ class Skewness20RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -1127,7 +1126,7 @@ class Skewness60RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -1159,7 +1158,7 @@ class Skewness120RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -1194,7 +1193,7 @@ class Kurtosis20RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -1226,7 +1225,7 @@ class Kurtosis60RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -1258,7 +1257,7 @@ class Kurtosis120RiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -1273,25 +1272,25 @@ class Kurtosis120RiskFactor(FactorBase):
 
 
 __all__ = [
-    "get_factor_cov",
-    "get_factor_variance",
-    "get_factor_correlation",
-    "factor_risk_analysis",
-    "portfolio_factor_risk",
-    "rolling_factor_cov",
-    "eigenvalue_decomposition",
-    "compute_factor_covariance",
-    "compute_style_factor_returns_real",
-    "SharpeRatio20RiskFactor",
-    "SharpeRatio60RiskFactor",
-    "SharpeRatio120RiskFactor",
-    "Variance20RiskFactor",
-    "Variance60RiskFactor",
-    "Variance120RiskFactor",
-    "Skewness20RiskFactor",
-    "Skewness60RiskFactor",
-    "Skewness120RiskFactor",
     "Kurtosis20RiskFactor",
     "Kurtosis60RiskFactor",
     "Kurtosis120RiskFactor",
+    "SharpeRatio20RiskFactor",
+    "SharpeRatio60RiskFactor",
+    "SharpeRatio120RiskFactor",
+    "Skewness20RiskFactor",
+    "Skewness60RiskFactor",
+    "Skewness120RiskFactor",
+    "Variance20RiskFactor",
+    "Variance60RiskFactor",
+    "Variance120RiskFactor",
+    "compute_factor_covariance",
+    "compute_style_factor_returns_real",
+    "eigenvalue_decomposition",
+    "factor_risk_analysis",
+    "get_factor_correlation",
+    "get_factor_cov",
+    "get_factor_variance",
+    "portfolio_factor_risk",
+    "rolling_factor_cov",
 ]

@@ -1,9 +1,10 @@
 """Tests for champion registry."""
 import tempfile
-from pathlib import Path
 
 from analysis_v2.mining.champion_registry import (
-    ChampionFactor, ChampionRegistrySnapshot, ChampionRegistry,
+    ChampionFactor,
+    ChampionRegistry,
+    ChampionRegistrySnapshot,
 )
 
 

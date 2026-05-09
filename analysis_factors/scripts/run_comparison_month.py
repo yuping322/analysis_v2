@@ -52,7 +52,7 @@ def load_data(date_str):
 
     our = pd.read_parquet(our_path)
     comm = pd.read_csv(comm_path)
-    comm['symbol'] = comm['instrument'].str.replace('.XSHE', '.SZ').str.replace('.XSHG', '.SH')
+    comm["symbol"] = comm["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
 
     return our, comm
 
@@ -74,34 +74,37 @@ def compute_factor_stats(our_val, comm_val):
     match_5pct = (rel_diff <= 0.05).sum()
 
     return {
-        'n': n_valid,
-        'match_1pct': match_1pct / n_valid,
-        'match_5pct': match_5pct / n_valid,
-        'mean_rel_diff': float(np.mean(rel_diff)),
-        'median_rel_diff': float(np.median(rel_diff)),
-        'our_mean': float(np.mean(o)),
-        'comm_mean': float(np.mean(c)),
-        'mean_abs_diff': float(np.mean(abs_diff)),
+        "n": n_valid,
+        "match_1pct": match_1pct / n_valid,
+        "match_5pct": match_5pct / n_valid,
+        "mean_rel_diff": float(np.mean(rel_diff)),
+        "median_rel_diff": float(np.median(rel_diff)),
+        "our_mean": float(np.mean(o)),
+        "comm_mean": float(np.mean(c)),
+        "mean_abs_diff": float(np.mean(abs_diff)),
     }
 
 
 def _build_alias_resolver():
     aliases = {}
     try:
-        from analysis_v2.factor_compute.computer import FactorComputer, _BATCH_COMPUTABLE_FACTORS
         import inspect
+
+        from analysis_v2.factor_compute.computer import (
+            FactorComputer,
+        )
         source = inspect.getsource(FactorComputer._compute_batch_factors)
         in_map = False
-        for line in source.split('\n'):
+        for line in source.split("\n"):
             line = line.strip()
-            if '_ALIAS_MAP' in line:
+            if "_ALIAS_MAP" in line:
                 in_map = True
                 continue
             if in_map:
-                if line == '}':
+                if line == "}":
                     break
-                if ':"' in line and ':' in line:
-                    parts = line.replace('"', '').replace(',', '').strip().split(':')
+                if ':"' in line and ":" in line:
+                    parts = line.replace('"', "").replace(",", "").strip().split(":")
                     if len(parts) == 2:
                         our_name = parts[0].strip()
                         comm_name = parts[1].strip()
@@ -140,19 +143,19 @@ def _resolve_column(col_name, our_cols, comm_cols, aliases, reverse_aliases):
 
     # Direct match
     if col_name in our_cols and col_name in comm_cols:
-        results.append(('direct', col_name, col_name))
+        results.append(("direct", col_name, col_name))
 
     # Our name matches (col is commercial name, resolve to our name)
     our_equiv = aliases.get(col_name, None)
     if our_equiv and our_equiv in our_cols and col_name in comm_cols:
-        results.append(('alias_to_our', our_equiv, col_name))
+        results.append(("alias_to_our", our_equiv, col_name))
 
     # Reverse: our name matches commercial (col is our name)
     comm_equiv = reverse_aliases.get(col_name, col_name)
     if col_name in our_cols and comm_equiv in comm_cols:
-        results.append(('alias_to_comm', col_name, comm_equiv))
+        results.append(("alias_to_comm", col_name, comm_equiv))
 
-    return results if results else None
+    return results or None
 
 
 def main():
@@ -173,16 +176,16 @@ def main():
             continue
 
         # Track all commercial columns
-        comm_cols = set(comm.columns) - {'instrument', 'trade_date', 'symbol', 'is_suspended', 'is_st', 'risk_flag', 'future_return_1d', 'label'}
+        comm_cols = set(comm.columns) - {"instrument", "trade_date", "symbol", "is_suspended", "is_st", "risk_flag", "future_return_1d", "label"}
         comm_cols_all |= comm_cols
 
-        our_cols = set(our.columns) - {'date', 'symbol'}
+        our_cols = set(our.columns) - {"date", "symbol"}
 
         # Find overlapping columns
         overlap_cols = sorted(comm_cols & our_cols)
 
-        our_idx = our.set_index('symbol')
-        comm_idx = comm.set_index('symbol')
+        our_idx = our.set_index("symbol")
+        comm_idx = comm.set_index("symbol")
         common_symbols = set(our_idx.index) & set(comm_idx.index)
         our_idx = our_idx.loc[list(common_symbols)]
         comm_idx = comm_idx.loc[list(common_symbols)]
@@ -190,7 +193,7 @@ def main():
         for col in overlap_cols:
             stats = compute_factor_stats(our_idx[col], comm_idx[col])
             if stats:
-                stats['date'] = date_str
+                stats["date"] = date_str
                 factor_dates[col].append(stats)
 
         if len(overlap_dates) <= 5 or overlap_dates.index(date_str) % 5 == 0:
@@ -204,19 +207,19 @@ def main():
         if not stats_list:
             continue
 
-        match_1pct_vals = [s['match_1pct'] for s in stats_list]
-        match_5pct_vals = [s['match_5pct'] for s in stats_list]
-        rel_diff_vals = [s['mean_rel_diff'] for s in stats_list]
+        match_1pct_vals = [s["match_1pct"] for s in stats_list]
+        match_5pct_vals = [s["match_5pct"] for s in stats_list]
+        rel_diff_vals = [s["mean_rel_diff"] for s in stats_list]
 
         factor_summary[factor] = {
-            'n_dates': len(stats_list),
-            'avg_match_1pct': float(np.mean(match_1pct_vals)),
-            'avg_match_5pct': float(np.mean(match_5pct_vals)),
-            'avg_rel_diff': float(np.mean(rel_diff_vals)),
-            'best_match_1pct': float(np.max(match_1pct_vals)),
-            'worst_match_1pct': float(np.min(match_1pct_vals)),
-            'our_mean': float(np.mean([s['our_mean'] for s in stats_list])),
-            'comm_mean': float(np.mean([s['comm_mean'] for s in stats_list])),
+            "n_dates": len(stats_list),
+            "avg_match_1pct": float(np.mean(match_1pct_vals)),
+            "avg_match_5pct": float(np.mean(match_5pct_vals)),
+            "avg_rel_diff": float(np.mean(rel_diff_vals)),
+            "best_match_1pct": float(np.max(match_1pct_vals)),
+            "worst_match_1pct": float(np.min(match_1pct_vals)),
+            "our_mean": float(np.mean([s["our_mean"] for s in stats_list])),
+            "comm_mean": float(np.mean([s["comm_mean"] for s in stats_list])),
         }
 
     # Now load a single date to get NaN/missing info
@@ -230,8 +233,8 @@ def main():
         ref_date = overlap_dates[-1]
         our_ref, comm_ref = load_data(ref_date)
 
-    our_ref_cols = set(our_ref.columns) - {'date', 'symbol'} if our_ref is not None else set()
-    comm_ref_cols = set(comm_ref.columns) - {'instrument', 'trade_date', 'symbol', 'is_suspended', 'is_st', 'risk_flag', 'future_return_1d', 'label'} if comm_ref is not None else set()
+    our_ref_cols = set(our_ref.columns) - {"date", "symbol"} if our_ref is not None else set()
+    comm_ref_cols = set(comm_ref.columns) - {"instrument", "trade_date", "symbol", "is_suspended", "is_st", "risk_flag", "future_return_1d", "label"} if comm_ref is not None else set()
 
     # Classification
     matched = {}
@@ -242,7 +245,7 @@ def main():
     for col in sorted(comm_ref_cols):
         if col in factor_summary:
             fs = factor_summary[col]
-            if fs['avg_match_1pct'] >= 0.9:
+            if fs["avg_match_1pct"] >= 0.9:
                 matched[col] = fs
             else:
                 bad[col] = fs
@@ -260,10 +263,10 @@ def main():
     # NaN: exists in our parquet but all NaN
     # Missing: column doesn't exist in our parquet
     nan_list = [c for c in sorted(na_in_our.keys())]
-    bad_list = sorted(bad.keys(), key=lambda x: -bad[x]['avg_rel_diff'])
+    bad_list = sorted(bad.keys(), key=lambda x: -bad[x]["avg_rel_diff"])
 
     print(f"\n{'='*70}")
-    print(f"  APRIL 2026 FACTOR COMPARISON REPORT")
+    print("  APRIL 2026 FACTOR COMPARISON REPORT")
     print(f"  {len(overlap_dates)} trading days analyzed")
     print(f"{'='*70}")
 
@@ -277,7 +280,7 @@ def main():
         print(f"\n{'─'*70}")
         print(f"  MATCHED FACTORS ({len(matched)})")
         print(f"{'─'*70}")
-        for f, s in sorted(matched.items(), key=lambda x: -x[1]['avg_match_1pct']):
+        for f, s in sorted(matched.items(), key=lambda x: -x[1]["avg_match_1pct"]):
             print(f"  ✅ {f:<40s} match={s['avg_match_1pct']:.1%}  rel_diff={s['avg_rel_diff']:.4f}")
 
     if bad:
@@ -321,8 +324,8 @@ def write_report(dates, matched, bad, nan_list, truly_missing, bad_list, factor_
 
     lines.append("## Executive Summary")
     lines.append("")
-    lines.append(f"| Category | Count |")
-    lines.append(f"|----------|------:|")
+    lines.append("| Category | Count |")
+    lines.append("|----------|------:|")
     lines.append(f"| Total commercial factors compared | {len(matched) + len(bad) + len(nan_list) + len(truly_missing)} |")
     lines.append(f"| ✅ Matched (≥90% within 1%) | {len(matched)} |")
     lines.append(f"| ❌ Bad (exist in both but differ) | {len(bad)} |")
@@ -335,7 +338,7 @@ def write_report(dates, matched, bad, nan_list, truly_missing, bad_list, factor_
         lines.append("")
         lines.append("| Factor | Avg Match% | Avg RelDiff | Our Mean | Comm Mean |")
         lines.append("|--------|----------:|----------:|--------:|----------:|")
-        for f, s in sorted(matched.items(), key=lambda x: -x[1]['avg_match_1pct']):
+        for f, s in sorted(matched.items(), key=lambda x: -x[1]["avg_match_1pct"]):
             lines.append(f"| {f} | {s['avg_match_1pct']:.1%} | {s['avg_rel_diff']:.4f} | {s['our_mean']:.4f} | {s['comm_mean']:.4f} |")
         lines.append("")
 

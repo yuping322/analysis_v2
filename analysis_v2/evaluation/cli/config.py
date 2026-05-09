@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-
 from pydantic import BaseModel, Field
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -105,7 +104,7 @@ class EvaluationConfig(BaseModel):
         path = Path(path)
         if not path.exists():
             raise FileNotFoundError(f"Config file not found: {path}")
-        with open(path, "r") as f:
+        with open(path) as f:
             raw: dict[str, Any] = yaml.safe_load(f) or {}
         return cls(**raw)
 

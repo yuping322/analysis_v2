@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -92,7 +92,7 @@ def compute_dynamic_weights(
     n = len(ic_ewmas)
     if n > 0:
         equal = 1.0 / n
-        return {k: equal for k in ic_ewmas}
+        return dict.fromkeys(ic_ewmas, equal)
     return {}
 
 
@@ -141,7 +141,7 @@ def compute_temporal_score(
         weights_dict = compute_dynamic_weights(ic_history, config.decay_half_life)
     else:
         n = len(factor_values)
-        weights_dict = {k: 1.0 / n for k in factor_values} if n > 0 else {}
+        weights_dict = dict.fromkeys(factor_values, 1.0 / n) if n > 0 else {}
 
     composite = pd.DataFrame(all_scores)
 

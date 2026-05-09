@@ -12,7 +12,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .validator import SchemaValidator, SchemaValidationError
+from .validator import SchemaValidationError, SchemaValidator
 
 logger = logging.getLogger(__name__)
 
@@ -261,8 +261,8 @@ class AtomicWriter:
         except OSError as e:
             if tmp_path.exists():
                 tmp_path.unlink(missing_ok=True)
-            raise IOError(f"Failed to write parquet file '{target_path}': {e}") from e
+            raise OSError(f"Failed to write parquet file '{target_path}': {e}") from e
         return target_path
 
 
-__all__ = ["PartitionManager", "AtomicWriter"]
+__all__ = ["AtomicWriter", "PartitionManager"]

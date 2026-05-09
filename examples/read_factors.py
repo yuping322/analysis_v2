@@ -28,16 +28,23 @@ Usage:
     )
 """
 
+from __future__ import annotations
+
 import argparse
 import logging
 import sys
-from datetime import datetime
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from analysis_v2.core.config import LOG_LEVEL, LOG_FORMAT, PROJECT_ROOT, FACTOR_CACHE_DIR
+if TYPE_CHECKING:
+    from analysis_v2.factors.api.result import FactorResult
+
+from analysis_v2.core.config import (
+    FACTOR_CACHE_DIR,
+    LOG_FORMAT,
+    LOG_LEVEL,
+)
 
 logging.basicConfig(
     level=logging.DEBUG if LOG_LEVEL == "DEBUG" else logging.INFO,
@@ -58,7 +65,7 @@ def _init() -> None:
         logger.warning("FactorAPI real-time queries may fail")
 
 
-def list_available_factors(category: Optional[str] = None) -> pd.DataFrame:
+def list_available_factors(category: str | None = None) -> pd.DataFrame:
     """列出所有可用因子及其信息
 
     Args:
@@ -79,7 +86,7 @@ def list_available_factors(category: Optional[str] = None) -> pd.DataFrame:
     return df
 
 
-def list_categories() -> List[str]:
+def list_categories() -> list[str]:
     """列出所有因子类别"""
     from analysis_v2.factors import FactorRegistry
 
@@ -88,8 +95,8 @@ def list_categories() -> List[str]:
 
 def read_cached_factors(
     date: str,
-    symbols: Optional[List[str]] = None,
-    factors: Optional[List[str]] = None,
+    symbols: list[str] | None = None,
+    factors: list[str] | None = None,
 ) -> pd.DataFrame:
     """从缓存读取指定日期的因子数据
 
@@ -123,7 +130,7 @@ def read_cached_factors(
 def read_cached_range(
     start: str,
     end: str,
-    symbols: Optional[List[str]] = None,
+    symbols: list[str] | None = None,
 ) -> pd.DataFrame:
     """从缓存读取日期范围内的因子数据
 
@@ -158,7 +165,7 @@ def read_cached_range(
 def read_single_factor(
     factor_name: str,
     symbol: str,
-    end_date: Optional[str] = None,
+    end_date: str | None = None,
     count: int = 100,
 ) -> pd.DataFrame:
     """读取单个因子的历史时序数据
@@ -209,11 +216,11 @@ def read_single_factor(
 
 
 def read_factors_by_api(
-    securities: List[str],
-    factors: List[str],
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    count: Optional[int] = None,
+    securities: list[str],
+    factors: list[str],
+    start_date: str | None = None,
+    end_date: str | None = None,
+    count: int | None = None,
     winsorize: bool = False,
     standardize: bool = False,
 ) -> "FactorResult":

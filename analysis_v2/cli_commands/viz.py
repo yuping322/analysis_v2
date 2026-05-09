@@ -1,7 +1,6 @@
 """Viz domain — charts only. Report/tear-sheet moved to research domain."""
 from __future__ import annotations
 
-
 import argparse
 import logging
 
@@ -10,8 +9,13 @@ logger = logging.getLogger(__name__)
 
 def _cmd_chart(args: argparse.Namespace) -> int:
     from analysis_v2.visualization.charts import (
-        plot_equity_curve, plot_ic_timeseries, plot_ic_distribution,
-        plot_factor_radar, plot_correlation_heatmap, plot_group_returns, plot_rolling_metrics,
+        plot_correlation_heatmap,
+        plot_equity_curve,
+        plot_factor_radar,
+        plot_group_returns,
+        plot_ic_distribution,
+        plot_ic_timeseries,
+        plot_rolling_metrics,
     )
 
     chart_map = {
@@ -27,8 +31,9 @@ def _cmd_chart(args: argparse.Namespace) -> int:
 
     try:
         import json as _json
-        import pandas as pd
+
         import matplotlib
+        import pandas as pd
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
@@ -63,8 +68,8 @@ def _cmd_chart(args: argparse.Namespace) -> int:
         if args.output:
             output = args.output
         else:
-            from pathlib import Path
             import os
+            from pathlib import Path
             proj_root = Path(__file__).parent.parent.parent
             cache_dir = proj_root / "data_cache" / "temp" / "reports"
             os.makedirs(cache_dir, exist_ok=True)

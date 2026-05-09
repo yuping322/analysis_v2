@@ -1,10 +1,9 @@
 """统一表达式求值器 — 支持 Python 语法和 MyLanguage 语法两种前端。"""
 from __future__ import annotations
 
-
 import ast
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -39,7 +38,7 @@ class _SafeNumpyNamespace:
 _safe_np = _SafeNumpyNamespace()
 
 
-def build_context(df: pd.DataFrame, extra_funcs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def build_context(df: pd.DataFrame, extra_funcs: dict[str, Any] | None = None) -> dict[str, Any]:
     """构建表达式求值的上下文环境。
 
     Args:
@@ -49,7 +48,7 @@ def build_context(df: pd.DataFrame, extra_funcs: Optional[Dict[str, Any]] = None
     Returns:
         上下文字典
     """
-    context: Dict[str, Any] = {
+    context: dict[str, Any] = {
         "df": df,
         "open": df["open"],
         "high": df["high"],
@@ -133,7 +132,7 @@ def _validate_ast(tree: ast.AST) -> None:
 def evaluate_expression(
     expression: str,
     df: pd.DataFrame,
-    extra_funcs: Optional[Dict[str, Any]] = None,
+    extra_funcs: dict[str, Any] | None = None,
 ) -> pd.Series:
     """计算 Python 表达式因子。
 
@@ -159,7 +158,7 @@ def evaluate_expression(
         restricted_globals = {"__builtins__": {}}
         restricted_globals.update(local_vars)
 
-        with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             result = eval(code, restricted_globals, local_vars)
 
         if isinstance(result, tuple):
@@ -187,7 +186,7 @@ def evaluate_expression(
 def evaluate_formula(
     formula: str,
     df: pd.DataFrame,
-    extra_funcs: Optional[Dict[str, Any]] = None,
+    extra_funcs: dict[str, Any] | None = None,
 ) -> pd.Series:
     """计算 MyLanguage 公式因子。
 

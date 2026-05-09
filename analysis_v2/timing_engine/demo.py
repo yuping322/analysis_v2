@@ -19,7 +19,6 @@ Demo flow:
 """
 from __future__ import annotations
 
-
 import logging
 import time
 from datetime import datetime
@@ -39,9 +38,9 @@ def run_demo(mode: str = "auto", duration: int = 30):
         duration: How many seconds to run (real mode only).
     """
     from ..data.abstract_data_source import DataSourceContext
-    from .tick_buffer import TickBuffer
     from .bar_builder import BarBuilder
-    from .signal_runner import RealtimeSignalRunner, HybridDataSource
+    from .signal_runner import HybridDataSource, RealtimeSignalRunner
+    from .tick_buffer import TickBuffer
 
     symbols = ["000001", "600036"]
     stats = {"tick_count": 0, "bar_count": 0, "start_time": time.time()}
@@ -60,7 +59,7 @@ def run_demo(mode: str = "auto", duration: int = 30):
     bar_builder.on_bar_completed = on_bar
 
     # --- Data source ---
-    print(f"🚀 Initializing realtime data source...")
+    print("🚀 Initializing realtime data source...")
     ds = DataSourceContext.create_realtime_source(
         bestip=False,
         timeout=8,
@@ -72,7 +71,7 @@ def run_demo(mode: str = "auto", duration: int = 30):
         print("⚠️  mootdx server unreachable, running simulation mode...")
         return _run_simulation(bar_builder, tick_buffer, duration=10)
 
-    print(f"✅ Connected to TDX server")
+    print("✅ Connected to TDX server")
 
     # --- Tick callback ---
     def on_tick(symbol: str, df):
@@ -99,7 +98,7 @@ def run_demo(mode: str = "auto", duration: int = 30):
     bar_builder.flush()
 
     print(f"\n{'='*50}")
-    print(f"📊 DEMO RESULTS")
+    print("📊 DEMO RESULTS")
     print(f"{'='*50}")
     print(f"   Total ticks: {stats['tick_count']}")
     print(f"   Total bars:  {stats['bar_count']}")
@@ -107,20 +106,21 @@ def run_demo(mode: str = "auto", duration: int = 30):
     print(f"   Per-symbol tick counts: {tick_buffer.tick_counts}")
 
     # Try HybridDataSource
-    print(f"\n🔌 Testing HybridDataSource...")
+    print("\n🔌 Testing HybridDataSource...")
     original = DataSourceContext.get_data_source()
     hybrid = HybridDataSource(original, signal_runner)
     DataSourceContext.set_data_source(hybrid)
-    print(f"   HybridDataSource set as global source ✅")
+    print("   HybridDataSource set as global source ✅")
 
     print(f"\n{'='*50}")
-    print(f"🏁 Demo complete!")
+    print("🏁 Demo complete!")
     return stats
 
 
 def _run_simulation(bar_builder, tick_buffer, duration=10):
     """Run with simulated tick data when no connection."""
     from datetime import timedelta
+
     from .types import TickEvent
 
     symbols = ["000001", "600036"]
@@ -151,12 +151,12 @@ def _run_simulation(bar_builder, tick_buffer, duration=10):
     bar_builder.flush()
 
     print(f"\n{'='*50}")
-    print(f"📊 SIMULATION RESULTS")
+    print("📊 SIMULATION RESULTS")
     print(f"{'='*50}")
     print(f"   Total ticks generated: {tick_count}")
     print(f"{'='*50}")
-    print(f"🏁 Demo complete!")
-    return {"tick_count": tick_count, "bar_count": len(bar_builder._bars) if hasattr(bar_builder, '_bars') else 0}
+    print("🏁 Demo complete!")
+    return {"tick_count": tick_count, "bar_count": len(bar_builder._bars) if hasattr(bar_builder, "_bars") else 0}
 
 
 def replay_history(symbol: str = "000001", date: str = "20260428",
@@ -175,8 +175,8 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
         统计信息 dict
     """
     from ..data.abstract_data_source import DataSourceContext
-    from .tick_buffer import TickBuffer
     from .bar_builder import BarBuilder
+    from .tick_buffer import TickBuffer
     from .types import TickEvent
 
     ds = DataSourceContext.create_realtime_source(
@@ -184,11 +184,11 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
         server=("110.41.147.114", 7709),
     )
     if not ds.is_available():
-        print(f"❌ mootdx server unreachable")
+        print("❌ mootdx server unreachable")
         return {"error": "mootdx server unreachable"}
 
     client = ds._get_client()
-    code = symbol.split(".")[0]
+    code = symbol.split(".", maxsplit=1)[0]
     import pandas as pd
 
     try:
@@ -250,7 +250,7 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
             }]))
             bb.on_tick(tick)
 
-        except (ValueError, TypeError, KeyError) as e:
+        except (ValueError, TypeError, KeyError):
             continue
 
     bb.flush()
@@ -266,14 +266,14 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
     print(f"   5min bars:      {sum(1 for b in bars if b.freq == '5min')}")
 
     if bars:
-        print(f"\n   最近 3 个 bar:")
+        print("\n   最近 3 个 bar:")
         for b in bars[-3:]:
             print(f"     {b.timestamp.strftime('%H:%M')} {b.freq:4s} "
                   f"O={b.open:.2f} H={b.high:.2f} L={b.low:.2f} "
                   f"C={b.close:.2f} V={b.volume}")
 
     print(f"\n{'='*50}")
-    print(f"🏁 回放完成!")
+    print("🏁 回放完成!")
     return {
         "tick_count": tick_count,
         "bar_count": len(bars),
@@ -284,14 +284,15 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
 
 def _patch_trading_calendar():
     """Pre-warm: 阻止慢速的 get_trading_calendar 调用。"""
-    from ..data import DataSourceContext
     import pandas as pd
+
+    from ..data import DataSourceContext
     try:
         ds = DataSourceContext.get_data_source()
         ds.get_trading_calendar = lambda **kw: pd.DatetimeIndex([])
-        if hasattr(ds, '_sources'):
+        if hasattr(ds, "_sources"):
             for src in ds._sources.values():
-                if hasattr(src, 'get_trading_calendar'):
+                if hasattr(src, "get_trading_calendar"):
                     src.get_trading_calendar = lambda **kw: pd.DatetimeIndex([])
     except RuntimeError:
         pass
@@ -300,8 +301,9 @@ def _patch_trading_calendar():
 def _verify_one(symbol: str, date: str, max_ticks: int,
                 silent: bool = False) -> dict:
     """单只股票验证（静默模式用于并行）。"""
-    from .replay_verifier import ReplayVerifier
     import time
+
+    from .replay_verifier import ReplayVerifier
 
     if not silent:
         print(f"\n{'='*60}\n  [{symbol}]\n{'='*60}")
@@ -309,7 +311,7 @@ def _verify_one(symbol: str, date: str, max_ticks: int,
     verifier = ReplayVerifier(symbol=symbol, date=date, max_ticks=max_ticks)
     try:
         if not silent:
-            print(f"\n📊  阶段一: 跑数据库 Baseline...")
+            print("\n📊  阶段一: 跑数据库 Baseline...")
         t0 = time.time()
         verifier.run_baseline()
         bl = verifier._baseline
@@ -320,7 +322,7 @@ def _verify_one(symbol: str, date: str, max_ticks: int,
                   f"({time.time()-t0:.1f}s)")
 
         if not silent:
-            print(f"\n🔄  阶段二: 增量回放...")
+            print("\n🔄  阶段二: 增量回放...")
         t0 = time.time()
         verifier.run_replay()
         if not silent:
@@ -328,7 +330,7 @@ def _verify_one(symbol: str, date: str, max_ticks: int,
                   f"({time.time()-t0:.1f}s)")
 
         if not silent:
-            print(f"\n⚖️   阶段三: 对比验证...")
+            print("\n⚖️   阶段三: 对比验证...")
         report = verifier.compare()
         if not silent:
             ReplayVerifier.print_report(report)
@@ -443,8 +445,8 @@ def multi_day_batch_verify(symbols_str: str = "watchlist",
         python -m analysis_v2.realtime.demo verify 000001,600036 20260424-20260430
         python -m analysis_v2.realtime.demo verify watchlist 20260424-20260430
     """
-    from .multi_day_verifier import MultiDayVerifier, generate_calendar_dates
     from .config import DEFAULT_WATCHLIST
+    from .multi_day_verifier import MultiDayVerifier, generate_calendar_dates
 
     if symbols_str.lower() == "watchlist":
         symbols = [s.split(".")[0] for s in DEFAULT_WATCHLIST]
@@ -474,7 +476,7 @@ if __name__ == "__main__":
 
         # Detect date range "20260424-20260430"
         from .multi_day_verifier import detect_date_range
-        dr = detect_date_range(date_arg) if '-' in date_arg else None
+        dr = detect_date_range(date_arg) if "-" in date_arg else None
         if dr:
             multi_day_batch_verify(symbols_str=symbols_str,
                                    start_date=dr[0], end_date=dr[1])

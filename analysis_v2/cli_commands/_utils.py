@@ -1,14 +1,16 @@
 """Shared CLI utilities: table formatting, JSON/human output, result rendering."""
 from __future__ import annotations
 
-
 import json
 import unicodedata
-from typing import Any, List, Optional
+from typing import Any
 
 import pandas as pd
 
-from analysis_v2.core.config import DEFAULT_COUNT, FACTOR_CACHE_DIR, LOG_FORMAT, LOG_LEVEL
+from analysis_v2.core.config import (
+    DEFAULT_COUNT,
+    FACTOR_CACHE_DIR,
+)
 
 
 def _ensure_str(v: Any) -> str:
@@ -40,8 +42,7 @@ def _print_table(df: pd.DataFrame) -> None:
     for row in rows:
         for i, cell in enumerate(row):
             w = _display_width(cell)
-            if w > col_widths[i]:
-                col_widths[i] = w
+            col_widths[i] = max(col_widths[i], w)
 
     def _pad(s: str, width: int) -> str:
         text = _ensure_str(s)
@@ -100,7 +101,7 @@ def _to_human(result: Any, title: str = "Result") -> None:
             _print_table(df_long.head(20))
         summary = result.summary()
         if summary is not None and not summary.empty:
-            print(f"\n[Summary]")
+            print("\n[Summary]")
             _print_table(summary)
     elif isinstance(result, pd.Series):
         _print_table(result.tail(20).to_frame())
@@ -109,7 +110,7 @@ def _to_human(result: Any, title: str = "Result") -> None:
     print(f"{'=' * 60}\n")
 
 
-def list_available_factors(category: Optional[str] = None) -> pd.DataFrame:
+def list_available_factors(category: str | None = None) -> pd.DataFrame:
     from analysis_v2.factors.api.core import FactorAPI
 
     api = FactorAPI()
@@ -120,7 +121,7 @@ def list_available_factors(category: Optional[str] = None) -> pd.DataFrame:
     return df
 
 
-def list_categories() -> List[str]:
+def list_categories() -> list[str]:
     from analysis_v2.factors import FactorRegistry
 
     return FactorRegistry.list_categories()
@@ -128,8 +129,8 @@ def list_categories() -> List[str]:
 
 def read_cached_factors(
     date: str,
-    symbols: Optional[List[str]] = None,
-    factors: Optional[List[str]] = None,
+    symbols: list[str] | None = None,
+    factors: list[str] | None = None,
 ) -> pd.DataFrame:
     from analysis_v2.core.cache import FactorStore
 
@@ -142,7 +143,7 @@ def read_cached_factors(
     return store.read(date, "factors", symbols=symbols, factors=factors)
 
 
-def get_cache_status(date: Optional[str] = None) -> pd.DataFrame:
+def get_cache_status(date: str | None = None) -> pd.DataFrame:
     from analysis_v2.core.cache import FactorStore
 
     store = FactorStore(FACTOR_CACHE_DIR)
@@ -170,7 +171,7 @@ def get_cache_status(date: Optional[str] = None) -> pd.DataFrame:
 def read_cached_range(
     start: str,
     end: str,
-    symbols: Optional[List[str]] = None,
+    symbols: list[str] | None = None,
 ) -> pd.DataFrame:
     from analysis_v2.core.cache import FactorStore
 
@@ -187,7 +188,7 @@ def read_cached_range(
 def read_single_factor(
     factor_name: str,
     symbol: str,
-    end_date: Optional[str] = None,
+    end_date: str | None = None,
     count: int = DEFAULT_COUNT,
 ) -> pd.DataFrame:
     import logging
@@ -214,11 +215,11 @@ def read_single_factor(
 
 
 def read_factors_by_api(
-    securities: List[str],
-    factors: List[str],
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    count: Optional[int] = None,
+    securities: list[str],
+    factors: list[str],
+    start_date: str | None = None,
+    end_date: str | None = None,
+    count: int | None = None,
     winsorize: bool = False,
     standardize: bool = False,
 ) -> Any:

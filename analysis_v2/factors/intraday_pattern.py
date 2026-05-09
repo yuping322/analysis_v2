@@ -7,9 +7,8 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
 import logging
+
 import numpy as np
 import pandas as pd
 
@@ -50,7 +49,7 @@ class OpeningReturnFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -119,7 +118,7 @@ class ClosingReturnFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -170,7 +169,7 @@ class IntradayReversalFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -222,7 +221,7 @@ class MiddayReturnFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")

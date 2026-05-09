@@ -14,9 +14,7 @@
 """
 from __future__ import annotations
 
-
 import logging
-from typing import Dict, List, Optional
 
 import pandas as pd
 
@@ -49,27 +47,21 @@ class SessionDataSource:
     def __init__(
         self,
         base_ds,
-        symbols: List[str],
+        symbols: list[str],
         end_date: str,
         max_daily_count: int = MAX_DAILY_LOOKBACK,
     ):
         self._ds = base_ds
-        self._daily: Dict[str, Dict[str, pd.DataFrame]] = {}
-        self._valuation: Dict[str, pd.DataFrame] = {}
-        self._index_daily: Dict[str, pd.DataFrame] = {}
-        self._finance_indicators: Dict[str, pd.DataFrame] = {}
-        self._money_flow: Dict[str, pd.DataFrame] = {}
-        self._north_holdings: Dict[str, pd.DataFrame] = {}
-        self._shareholder: Dict[str, pd.DataFrame] = {}
-        self._analyst_forecast: Dict[str, pd.DataFrame] = {}
-        self._financial_income: Dict[str, pd.DataFrame] = {}
-        self._financial_balance: Dict[str, pd.DataFrame] = {}
-        self._financial_cashflow: Dict[str, pd.DataFrame] = {}
-        self._industry: Dict[str, dict] = {}
+        self._daily: dict[str, dict[str, pd.DataFrame]] = {}
+        self._valuation: dict[str, pd.DataFrame] = {}
+        self._index_daily: dict[str, pd.DataFrame] = {}
+        self._raw_cache: dict[str, dict[str, pd.DataFrame]] = {}
+        self._industry: dict[str, dict] = {}
         self._end_date = end_date
 
-        if hasattr(base_ds, "_manager") and hasattr(base_ds._manager, "base_dir"):
-            self._base_dir = str(base_ds._manager.base_dir)
+        mgr = getattr(base_ds, "_manager", None)
+        if mgr is not None and hasattr(mgr, "base_dir"):
+            self._base_dir = str(mgr.base_dir)
         else:
             self._base_dir = str(CACHE_DIR / "market_data")
 
@@ -87,6 +79,17 @@ class SessionDataSource:
         self._preload_index_daily(lookback_start, end_date)
         self._preload_raw_data(symbols, end_date, fin_lookback_start)
 
+        from ..core.schemas import build_method_table_map
+        self._raw_method_map = {m: t.name for m, t in build_method_table_map().items()}
+
+    def clear(self):
+        """Release all cached data to free memory."""
+        self._daily.clear()
+        self._valuation.clear()
+        self._index_daily.clear()
+        self._raw_cache.clear()
+        self._industry.clear()
+
     def _preload_index_daily(self, lookback_start, end_date):
         try:
             df = self._engine.batch_load(
@@ -99,13 +102,14 @@ class SessionDataSource:
                 symbol_col="index_code",
                 skip_recent_seconds=30.0,
             )
-        except Exception:
+        except Exception as e:
+            logger.warning("Failed to preload index daily: %s", e)
             return
         if df.empty:
             return
         df = df.rename(columns={"index_code": "symbol"})
         for sym, group in df.groupby("symbol", sort=False):
-            group = group.reset_index(drop=True).set_index(pd.to_datetime(group["date"], format='mixed'))
+            group = group.reset_index(drop=True).set_index(pd.to_datetime(group["date"], format="mixed"))
             group.index.name = None
             self._index_daily[str(sym)] = group
 
@@ -122,9 +126,9 @@ class SessionDataSource:
                 columns=DAILY_COLS,
                 max_retries=3,
             )
-        except Exception:
-            basic_cols = [c for c in DAILY_COLS if c != 'turnover_rate']
-            logger.warning("stock_daily full col query failed, retrying without turnover_rate")
+        except Exception as e:
+            basic_cols = [c for c in DAILY_COLS if c != "turnover_rate"]
+            logger.warning("stock_daily full col query failed, retrying without turnover_rate: %s", e)
             try:
                 df = self._engine.batch_load(
                     table="daily/stock_daily",
@@ -148,12 +152,12 @@ class SessionDataSource:
                     columns=["symbol", "date", "turnover_rate"],
                     max_retries=3,
                 )
-                if not tr_df.empty and 'turnover_rate' in tr_df.columns:
-                    df = df.merge(tr_df, on=['symbol', 'date'], how='left')
-            except Exception:
-                pass
+                if not tr_df.empty and "turnover_rate" in tr_df.columns:
+                    df = df.merge(tr_df, on=["symbol", "date"], how="left")
+            except Exception as e:
+                logger.debug("Failed to merge turnover_rate: %s", e)
 
-        df = df.drop_duplicates(subset=['symbol', 'date', 'adjust'], keep='last')
+        df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
 
         if df.empty:
             logger.warning("stock_daily empty for %s ~ %s", lookback_start, end_date)
@@ -216,19 +220,16 @@ class SessionDataSource:
     def _preload_raw_data(self, symbols, end_date, lookback_start):
         base = self._base_dir
 
-        tables = [
-            ("finance_indicators", "quarterly/finance_indicators", "report_date", "QE", True, ""),
-            ("money_flow", "daily/money_flow", "date", "D", False, ""),
-            ("north_holdings", "daily/north_holdings", "date", "D", False, ""),
-            ("shareholder", "quarterly/shareholder", "report_date", "QE", False, ""),
-            ("analyst_forecast", "quarterly/analyst_forecast", "report_date", "QE", True, ""),
-            ("financial_income", "quarterly/financial_income", "report_date", "QE", False,
-             "(report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))"),
-            ("financial_balance", "quarterly/financial_balance", "report_date", "QE", False,
-             "(report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))"),
-            ("financial_cashflow", "quarterly/financial_cashflow", "report_date", "QE", False,
-             "(report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))"),
-        ]
+        from ..core.schemas import TABLES as _TABLES
+        tables = []
+        for t in _TABLES.list_all().values():
+            if t.session_cache_enabled and t.storage_layer not in ("daily", "quarterly"):
+                continue
+            if t.session_cache_enabled:
+                freq = "QE" if t.frequency == "quarterly" else "D"
+                table_path = f"{t.storage_layer}/{t.name}"
+                tables.append((t.name, table_path, t.partition_by, freq,
+                              t.session_cache_flat_file, t.session_cache_extra_where))
 
         for name, table, date_col, freq, flat_file, extra_where in tables:
             try:
@@ -252,48 +253,23 @@ class SessionDataSource:
             df = df.drop_duplicates(subset=["symbol", date_col], keep="last")
             df = df.sort_values(["symbol", date_col]).reset_index(drop=True)
 
-            if name == "finance_indicators":
-                for sym, g in df.groupby("symbol"):
-                    g = g.set_index(pd.to_datetime(g[date_col], format='mixed'))
-                    self._finance_indicators[str(sym)] = g
-                logger.info("  finance_indicators cached: %d symbols", len(self._finance_indicators))
-            elif name == "money_flow":
-                for sym, g in df.groupby("symbol"):
-                    g = g.sort_values(date_col).set_index(pd.to_datetime(g[date_col], format='mixed'))
-                    self._money_flow[str(sym)] = g
-                logger.info("  money_flow cached: %d symbols", len(self._money_flow))
-            elif name == "north_holdings":
-                for sym, g in df.groupby("symbol"):
-                    g = g.sort_values(date_col).set_index(pd.to_datetime(g[date_col], format='mixed'))
-                    self._north_holdings[str(sym)] = g
-                logger.info("  north_holdings cached: %d symbols", len(self._north_holdings))
-            elif name == "shareholder":
-                for sym, g in df.groupby("symbol"):
-                    g = g.set_index(pd.to_datetime(g[date_col], format='mixed'))
-                    self._shareholder[str(sym)] = g
-                logger.info("  shareholder cached: %d symbols", len(self._shareholder))
-            elif name == "analyst_forecast":
-                for sym, g in df.groupby("symbol"):
-                    g = g.set_index(pd.to_datetime(g[date_col], format='mixed'))
-                    self._analyst_forecast[str(sym)] = g
-                logger.info("  analyst_forecast cached: %d symbols", len(self._analyst_forecast))
-            elif name.startswith("financial_"):
-                cache_attr = {
-                    "financial_income": "_financial_income",
-                    "financial_balance": "_financial_balance",
-                    "financial_cashflow": "_financial_cashflow",
-                }[name]
-                for sym, g in df.groupby("symbol"):
-                    g = g.set_index(pd.to_datetime(g[date_col], format='mixed'))
+            self._raw_cache.setdefault(name, {})
+            sort_val = name == "money_flow" or name == "north_holdings"
+            for sym, g in df.groupby("symbol"):
+                if sort_val:
+                    g = g.sort_values(date_col).set_index(pd.to_datetime(g[date_col], format="mixed"))
+                else:
+                    g = g.set_index(pd.to_datetime(g[date_col], format="mixed"))
+                if name.startswith("financial_"):
                     g = g.sort_index()
-                    numeric_cols = g.select_dtypes(include='number').columns
+                    numeric_cols = g.select_dtypes(include="number").columns
                     if len(numeric_cols) > 0:
                         g[numeric_cols] = g[numeric_cols].ffill()
                     if name == "financial_balance":
                         if "total_equity" in g.columns and "total_assets" in g.columns and "total_liabilities" in g.columns:
                             g["total_equity"] = g["total_equity"].fillna(g["total_assets"] - g["total_liabilities"])
-                    getattr(self, cache_attr)[str(sym)] = g
-                logger.info("  %s cached: %d symbols", name, len(getattr(self, cache_attr)))
+                self._raw_cache[name][str(sym)] = g
+            logger.info("  %s cached: %d symbols", name, len(self._raw_cache[name]))
 
         # industry: meta table (small, read all at once)
         p = f"{base}/meta/industry"
@@ -312,12 +288,16 @@ class SessionDataSource:
 
     # ── 缓存读取 ──────────────────────────────────────────────────────
 
+    def _try_raw_cache(self, table_name, symbol):
+        cached = self._raw_cache.get(table_name, {}).get(str(symbol))
+        return cached
+
     def get_stock_daily(
         self,
         symbol,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: str = "qfq",
     ) -> pd.DataFrame:
         if isinstance(symbol, list):
@@ -344,8 +324,8 @@ class SessionDataSource:
     def get_valuation(
         self,
         symbol,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         if isinstance(symbol, list):
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
@@ -377,78 +357,13 @@ class SessionDataSource:
 
     # ── raw 数据缓存读取 ─────────────────────────────────────────────
 
-    def get_finance_indicators(self, symbol, start_date=None, end_date=None):
-        sym_str = str(symbol)
-        cached = self._finance_indicators.get(sym_str)
-        if cached is not None:
-            if end_date:
-                df = cached[cached.index <= pd.Timestamp(end_date)]
-            elif start_date:
-                df = cached[cached.index >= pd.Timestamp(start_date)]
-            else:
-                df = cached
-            return df
-        return self._ds.get_finance_indicators(symbol, start_date=start_date, end_date=end_date)
-
-    def get_money_flow(self, symbol, start_date=None, end_date=None):
-        sym_str = str(symbol)
-        cached = self._money_flow.get(sym_str)
-        if cached is not None:
-            if end_date:
-                df = cached[cached.index <= pd.Timestamp(end_date)]
-            elif start_date:
-                df = cached[cached.index >= pd.Timestamp(start_date)]
-            else:
-                df = cached
-            return df
-        return self._ds.get_money_flow(symbol, start_date=start_date, end_date=end_date)
-
-    def get_north_money_holdings(self, symbol, start_date=None, end_date=None):
-        sym_str = str(symbol)
-        cached = self._north_holdings.get(sym_str)
-        if cached is not None:
-            if end_date:
-                df = cached[cached.index <= pd.Timestamp(end_date)]
-            elif start_date:
-                df = cached[cached.index >= pd.Timestamp(start_date)]
-            else:
-                df = cached
-            return df
-        return self._ds.get_north_money_holdings(symbol, start_date=start_date, end_date=end_date)
-
-    def get_shareholder_data(self, symbol, start_date=None, end_date=None):
-        sym_str = str(symbol)
-        cached = self._shareholder.get(sym_str)
-        if cached is not None:
-            if end_date:
-                df = cached[cached.index <= pd.Timestamp(end_date)]
-            elif start_date:
-                df = cached[cached.index >= pd.Timestamp(start_date)]
-            else:
-                df = cached
-            return df
-        return self._ds.get_shareholder_data(symbol, start_date=start_date, end_date=end_date)
-
-    def get_analyst_forecast(self, symbol, start_date=None, end_date=None):
-        sym_str = str(symbol)
-        cached = self._analyst_forecast.get(sym_str)
-        if cached is not None:
-            if end_date:
-                df = cached[cached.index <= pd.Timestamp(end_date)]
-            elif start_date:
-                df = cached[cached.index >= pd.Timestamp(start_date)]
-            else:
-                df = cached
-            return df
-        return self._ds.get_analyst_forecast(symbol, start_date=start_date, end_date=end_date)
-
     def get_financial(self, symbol, table=None, period="quarterly"):
         if table == "income":
-            cached = self._financial_income.get(str(symbol))
+            cached = self._raw_cache.get("financial_income", {}).get(str(symbol))
         elif table == "balance":
-            cached = self._financial_balance.get(str(symbol))
+            cached = self._raw_cache.get("financial_balance", {}).get(str(symbol))
         elif table == "cashflow":
-            cached = self._financial_cashflow.get(str(symbol))
+            cached = self._raw_cache.get("financial_cashflow", {}).get(str(symbol))
         else:
             cached = None
         if cached is not None:
@@ -468,6 +383,18 @@ class SessionDataSource:
     # ── 其余方法透传 ──────────────────────────────────────────────────
 
     def __getattr__(self, name):
+        raw_table = self._raw_method_map.get(name)
+        if raw_table:
+            def _reader(symbol=None, start_date=None, end_date=None, **kwargs):
+                cached = self._raw_cache.get(raw_table, {}).get(str(symbol)) if symbol else None
+                if cached is not None:
+                    if end_date:
+                        return cached[cached.index <= pd.Timestamp(end_date)]
+                    if start_date:
+                        return cached[cached.index >= pd.Timestamp(start_date)]
+                    return cached
+                return getattr(self._ds, name)(symbol, start_date=start_date, end_date=end_date, **kwargs) if symbol is not None else getattr(self._ds, name)(start_date=start_date, end_date=end_date, **kwargs)
+            return _reader
         def _empty(*args, **kwargs):
             return pd.DataFrame()
         return _empty

@@ -2,19 +2,16 @@ from __future__ import annotations
 
 import os
 import random
-import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
     ComparisonSummary,
-    FetchResult,
     available_sources,
     compare_sources,
     fetch_from_sources,
@@ -35,7 +32,7 @@ def _color(val: str, color: str) -> str:
     return f"\033[{c}m{val}\033[m"
 
 
-def _pick_spot_check_sources() -> List[str]:
+def _pick_spot_check_sources() -> list[str]:
     """Pick the best available sources for spot checking."""
     all_src = available_sources()
     preferred = ["eastmoney", "baostock", "akshare"]
@@ -49,14 +46,14 @@ def _guess_recent_date() -> str:
 
 
 def spot_check_daily(
-    symbols: List[str],
-    sources: List[str],
+    symbols: list[str],
+    sources: list[str],
     end_date: str,
     count: int = 5,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Spot check: compare stock daily data across sources."""
-    results: List[ComparisonSummary] = []
-    anomalies: List[str] = []
+    results: list[ComparisonSummary] = []
+    anomalies: list[str] = []
     config = ALL_CONFIGS["stock_daily"]()
 
     for sym in symbols:
@@ -77,17 +74,17 @@ def spot_check_daily(
 
 
 def spot_check_valuation(
-    symbols: List[str],
-    sources: List[str],
+    symbols: list[str],
+    sources: list[str],
     date: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Spot check: compare valuation data across sources.
 
     Uses a 5-day range to ensure at least one trading day is covered,
     avoiding empty results when the anchor date is a non-trading day.
     """
-    results: List[ComparisonSummary] = []
-    anomalies: List[str] = []
+    results: list[ComparisonSummary] = []
+    anomalies: list[str] = []
     config = ALL_CONFIGS["valuation"]()
 
     date_dt = pd.Timestamp(date)
@@ -112,12 +109,12 @@ def spot_check_valuation(
 
 
 def spot_check_finance(
-    symbols: List[str],
-    sources: List[str],
-) -> Dict[str, Any]:
+    symbols: list[str],
+    sources: list[str],
+) -> dict[str, Any]:
     """Spot check: compare financial indicators across sources."""
-    results: List[ComparisonSummary] = []
-    anomalies: List[str] = []
+    results: list[ComparisonSummary] = []
+    anomalies: list[str] = []
     config = ALL_CONFIGS["finance_indicators"]()
 
     for sym in symbols:
@@ -139,9 +136,9 @@ def spot_check_finance(
 def spot_check_index_coverage(
     index_symbol: str,
     date: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Check that all index constituents have recent daily data."""
-    anomalies: List[str] = []
+    anomalies: list[str] = []
     constituents = get_index_constituents(index_symbol, date)
     if not constituents:
         return {"title": f"{index_symbol} 成分股覆盖检查",
@@ -169,12 +166,12 @@ def spot_check_index_coverage(
 
 
 def spot_check_timeseries_completeness(
-    symbols: List[str],
+    symbols: list[str],
     end_date: str,
     required_days: int = 60,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Check that symbols have continuous data for the last N days."""
-    anomalies: List[str] = []
+    anomalies: list[str] = []
     try:
         from analysis_v2.data import DataSourceContext
         ds = DataSourceContext.get_data_source()
@@ -200,11 +197,11 @@ def spot_check_timeseries_completeness(
 
 
 def spot_check_extreme_symbols(
-    sources: List[str],
+    sources: list[str],
     date: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Check extreme cases: ST stocks, newly listed, micro-cap."""
-    anomalies: List[str] = []
+    anomalies: list[str] = []
     all_symbols = get_all_stock_symbols()
     if not all_symbols:
         return {"title": "极端标的检查", "results": [], "anomalies": ["无法获取股票列表"]}
@@ -222,7 +219,7 @@ def spot_check_extreme_symbols(
         except Exception:
             pass
 
-        test_symbols = st_symbols if st_symbols else random.sample(all_symbols, min(5, len(all_symbols)))
+        test_symbols = st_symbols or random.sample(all_symbols, min(5, len(all_symbols)))
         config = ALL_CONFIGS["stock_daily"]()
         for sym in test_symbols:
             fr = fetch_from_sources(sources, config.method, sym,
@@ -240,7 +237,7 @@ def spot_check_extreme_symbols(
             "results": [], "anomalies": anomalies}
 
 
-def _print_section(sec: Dict[str, Any]):
+def _print_section(sec: dict[str, Any]):
     title = sec.get("title", "")
     anomalies = sec.get("anomalies", [])
     for a in anomalies:
@@ -270,11 +267,11 @@ def run_spot_check(
     print(f"  数据源: {source_list}")
     print("=" * 60)
 
-    sections: List[Dict[str, Any]] = []
+    sections: list[dict[str, Any]] = []
     t0 = time.monotonic()
 
     if mode in ("quick", "comprehensive", "daily"):
-        print(f"\n▸ 行情抽测 ...")
+        print("\n▸ 行情抽测 ...")
         syms = get_random_symbols(n)
         if syms:
             sec = spot_check_daily(syms, source_list, date, count=5)
@@ -282,7 +279,7 @@ def run_spot_check(
             _print_section(sec)
 
     if mode in ("quick", "comprehensive", "valuation"):
-        print(f"\n▸ 估值抽测 ...")
+        print("\n▸ 估值抽测 ...")
         syms = get_random_symbols(n, seed=43)
         if syms:
             val_sources = [s for s in source_list if s in ("eastmoney", "akshare", "lixinger")]
@@ -292,7 +289,7 @@ def run_spot_check(
                 _print_section(sec)
 
     if mode in ("comprehensive", "finance"):
-        print(f"\n▸ 财务抽测 ...")
+        print("\n▸ 财务抽测 ...")
         syms = get_random_symbols(n, seed=44)
         if syms:
             fin_sources = [s for s in source_list if s in ("eastmoney", "akshare", "baostock")]
@@ -302,31 +299,31 @@ def run_spot_check(
                 _print_section(sec)
 
     if mode == "comprehensive":
-        print(f"\n▸ 成分股覆盖检查 ...")
+        print("\n▸ 成分股覆盖检查 ...")
         for idx in ["000300.SH", "000905.SH"]:
             sec = spot_check_index_coverage(idx, date)
             sections.append(sec)
             _print_section(sec)
 
-        print(f"\n▸ 时间序列完整性 ...")
+        print("\n▸ 时间序列完整性 ...")
         syms = get_random_symbols(min(n, 20), seed=45)
         if syms:
             sec = spot_check_timeseries_completeness(syms, date, required_days=60)
             sections.append(sec)
             _print_section(sec)
 
-        print(f"\n▸ 极端标的检查 ...")
+        print("\n▸ 极端标的检查 ...")
         sec = spot_check_extreme_symbols(source_list, date)
         sections.append(sec)
         _print_section(sec)
 
     if mode == "quick":
-        print(f"\n▸ 成分股覆盖检查 (沪深300) ...")
+        print("\n▸ 成分股覆盖检查 (沪深300) ...")
         sec = spot_check_index_coverage("000300.SH", date)
         sections.append(sec)
         _print_section(sec)
 
-        print(f"\n▸ 时间序列完整性 (10只) ...")
+        print("\n▸ 时间序列完整性 (10只) ...")
         syms = get_random_symbols(min(10, n), seed=46)
         if syms:
             sec = spot_check_timeseries_completeness(syms, date, required_days=30)

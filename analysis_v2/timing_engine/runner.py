@@ -1,6 +1,6 @@
 """EngineRunner — 统一 daemon/live/replay 生命周期管理。
 
-将 TimingEngine（纯逻辑）、Trigger（唤醒源）、OutputBus（输出）组装为完整运行环境。
+将 TimingEngine(纯逻辑)、Trigger(唤醒源)、OutputBus(输出)组装为完整运行环境。
 """
 
 from __future__ import annotations
@@ -9,18 +9,21 @@ import datetime
 import logging
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
+if TYPE_CHECKING:
+    from .bar_builder import BarBuilder
+    from .signal_runner import RealtimeSignalRunner
 
-from ..data.abstract_data_source import AbstractDataSource, DataSourceContext
 from ..core.types import BarEvent
-
-from .config import ScheduleConfig, LiveConfig
-from .engine import TimingEngine, ScanResult
+from ..data.abstract_data_source import AbstractDataSource, DataSourceContext
+from ._tick_utils import fetch_ticks as _fetch_ticks
+from ._tick_utils import row_to_tick as _row_to_tick
+from .config import LiveConfig, ScheduleConfig
+from .engine import TimingEngine
 from .output import OutputBus, OutputEvent
-from ._tick_utils import fetch_ticks as _fetch_ticks, row_to_tick as _row_to_tick
 
 logger = logging.getLogger(__name__)
 
@@ -29,11 +32,11 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class TriggerEvent:
-    """触发器事件：由 Trigger 子类生成，驱动 EngineRunner 工作。"""
+    """触发器事件：由 Trigger 子类生成,驱动 EngineRunner 工作。"""
     type: str                            # "pre_market" | "bar" | "after_hours"
     timestamp: datetime.datetime
-    symbol: Optional[str] = None
-    bar: Optional[BarEvent] = None
+    symbol: str | None = None
+    bar: BarEvent | None = None
     description: str = ""
 
 
@@ -43,9 +46,9 @@ class Trigger(ABC):
     """触发器抽象：定义"何时唤醒引擎"的策略。
 
     三种实现：
-      - TimerTrigger:   定时轮询（旧 daemon 模式）
-      - BarTrigger:     K线驱动（旧 live 模式）
-      - ReplayTrigger:  回放历史逐笔（验证模式）
+      - TimerTrigger:   定时轮询(旧 daemon 模式)
+      - BarTrigger:     K线驱动(旧 live 模式)
+      - ReplayTrigger:  回放历史逐笔(验证模式)
     """
 
     @abstractmethod
@@ -67,16 +70,16 @@ class TimerTrigger(Trigger):
 
     def __init__(
         self,
-        watchlist: List[str],
-        config: Optional[ScheduleConfig] = None,
+        watchlist: list[str],
+        config: ScheduleConfig | None = None,
     ):
         self._config = config or ScheduleConfig()
         self._watchlist = watchlist
         self._pre_market_done = False
         self._after_hours_done = False
-        self._last_intraday: Optional[datetime.datetime] = None
+        self._last_intraday: datetime.datetime | None = None
         self._running = False
-        self._on_event: Optional[Callable[[TriggerEvent], None]] = None
+        self._on_event: Callable[[TriggerEvent], None] | None = None
 
     def _to_minutes(self, t: datetime.time) -> int:
         return t.hour * 60 + t.minute
@@ -113,7 +116,7 @@ class TimerTrigger(Trigger):
         self._after_hours_done = False
         self._last_intraday = None
 
-    def _check(self, now: datetime.datetime) -> Optional[TriggerEvent]:
+    def _check(self, now: datetime.datetime) -> TriggerEvent | None:
         if not self._is_trading_day(now):
             return None
 
@@ -149,23 +152,23 @@ class TimerTrigger(Trigger):
 # ── K线驱动触发器 ──────────────────────────────────────
 
 class BarTrigger(Trigger):
-    """K线驱动触发器：连接通达信，逐笔合成K线，每根5min Bar 触发一次扫描。
+    """K线驱动触发器：连接通达信,逐笔合成K线,每根5min Bar 触发一次扫描。
 
     替代旧的 TimingEngine.run_live() / _on_realtime_bar() 逻辑。
     """
 
     def __init__(
         self,
-        watchlist: List[str],
+        watchlist: list[str],
         data_source: AbstractDataSource,
-        live_config: Optional[LiveConfig] = None,
+        live_config: LiveConfig | None = None,
     ):
         self._watchlist = watchlist
         self._base_ds = data_source
         self._lc = live_config or LiveConfig()
-        self._runner: Optional[RealtimeSignalRunner] = None
-        self._bar_builder: Optional[BarBuilder] = None
-        self._on_event: Optional[Callable[[TriggerEvent], None]] = None
+        self._runner: RealtimeSignalRunner | None = None
+        self._bar_builder: BarBuilder | None = None
+        self._on_event: Callable[[TriggerEvent], None] | None = None
         self._running = False
 
     def start(self, on_event: Callable[[TriggerEvent], None]) -> None:
@@ -209,17 +212,17 @@ class BarTrigger(Trigger):
             while self._running:
                 try:
                     # 连接检查 + 自动重连
-                    if hasattr(self._base_ds, 'is_connected') and not self._base_ds.is_connected():
-                        logger.warning("数据源断线，尝试重连...")
-                        if hasattr(self._base_ds, 'connect'):
+                    if hasattr(self._base_ds, "is_connected") and not self._base_ds.is_connected():
+                        logger.warning("数据源断线,尝试重连...")
+                        if hasattr(self._base_ds, "connect"):
                             self._base_ds.connect()
-                        if hasattr(self._base_ds, 'subscribe_ticks'):
+                        if hasattr(self._base_ds, "subscribe_ticks"):
                             self._base_ds.subscribe_ticks(self._watchlist, self._on_tick)
                         logger.info("重连成功")
                         reconnect_delay = 1
                         consecutive_errors = 0
 
-                    # 定期输出实时行情（每轮输出一次）
+                    # 定期输出实时行情(每轮输出一次)
                     now = time.time()
                     if now - last_status_time >= self._lc.check_interval_seconds:
                         last_status_time = now
@@ -235,7 +238,8 @@ class BarTrigger(Trigger):
                     consecutive_errors += 1
                     logger.error("主循环异常 (%d/%d): %s", consecutive_errors, 5, e)
                     if consecutive_errors >= 5:
-                        logger.error("连续 5 次异常，停止 BarTrigger")
+                        logger.error("连续 5 次异常,停止 BarTrigger")
+                        self._running = False
                         break
                     time.sleep(reconnect_delay)
                     reconnect_delay = min(reconnect_delay * 2, max_reconnect_delay)
@@ -249,7 +253,7 @@ class BarTrigger(Trigger):
             if not self._watchlist:
                 return
             ds = self._base_ds
-            if hasattr(ds, 'get_quotes'):
+            if hasattr(ds, "get_quotes"):
                 df = ds.get_quotes(self._watchlist)
                 if df is not None and not df.empty:
                     now_str = datetime.datetime.now().strftime("%H:%M:%S")
@@ -272,7 +276,7 @@ class BarTrigger(Trigger):
                             f"vol: {vol_str:>8s}"
                         )
                     if lines:
-                        print("")
+                        print()
                         print("\n".join(lines), flush=True)
         except Exception as e:
             logger.debug("Live status output failed: %s", e)
@@ -310,9 +314,9 @@ class BarTrigger(Trigger):
 # ── 回放触发器 ──────────────────────────────────────────
 
 class ReplayTrigger(Trigger):
-    """回放历史逐笔成交，按时间顺序触发 Bar 事件。
+    """回放历史逐笔成交,按时间顺序触发 Bar 事件。
 
-    用于验证（replay）：确保实时K线合成 + 信号检测与基线一致。
+    用于验证(replay)：确保实时K线合成 + 信号检测与基线一致。
     """
 
     def __init__(
@@ -326,8 +330,8 @@ class ReplayTrigger(Trigger):
         self.date = date
         self._base_ds = data_source
         self._max_ticks = max_ticks
-        self._on_event: Optional[Callable[[TriggerEvent], None]] = None
-        self._bar_builder: Optional[BarBuilder] = None
+        self._on_event: Callable[[TriggerEvent], None] | None = None
+        self._bar_builder: BarBuilder | None = None
 
     def start(self, on_event: Callable[[TriggerEvent], None]) -> None:
         from .accumulating_data_source import AccumulatingDataSource
@@ -402,7 +406,7 @@ class EngineRunner:
         self,
         engine: TimingEngine,
         trigger: Trigger,
-        output: Optional[OutputBus] = None,
+        output: OutputBus | None = None,
     ):
         self._engine = engine
         self._trigger = trigger

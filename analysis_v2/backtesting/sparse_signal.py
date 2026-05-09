@@ -3,18 +3,22 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.data_prep import align_data, prepare_close, prepare_factor_wide
+from analysis_v2.backtesting.data_prep import (
+    align_data,
+    prepare_close,
+    prepare_factor_wide,
+)
 from analysis_v2.backtesting.engine import single_factor_backtest
-from analysis_v2.backtesting.signal_loader import SignalLoader, SignalLoaderWithFilter, convert_stock_code
-from analysis_v2.backtesting.types import SignalGenerator
-from analysis_v2.core.types import BacktestResult
-
 from analysis_v2.backtesting.risk_benchmark import calculate_benchmark_comparison
+from analysis_v2.backtesting.signal_loader import (
+    SignalLoader,
+    convert_stock_code,
+)
+from analysis_v2.core.types import BacktestResult
 
 try:
     import vectorbt as vbt
@@ -361,7 +365,7 @@ class HoldingRecord:
 class PortfolioState:
     """Portfolio state within a daily backtest."""
     cash: float
-    holdings: List[HoldingRecord] = field(default_factory=list)
+    holdings: list[HoldingRecord] = field(default_factory=list)
 
 
 class EqualWeightAllocator:
@@ -402,11 +406,11 @@ class EqualWeightAllocator:
     def allocate(
         self,
         portfolio: PortfolioState,
-        stocks: List[str],
+        stocks: list[str],
         prices: pd.Series,
         entry_date: pd.Timestamp,
         exit_date: pd.Timestamp,
-    ) -> List[HoldingRecord]:
+    ) -> list[HoldingRecord]:
         if not stocks or portfolio.cash < self.min_cash_per_trade:
             return []
 
@@ -444,14 +448,14 @@ class EqualWeightAllocator:
 
 def daily_hold_backtest(
     close: pd.DataFrame,
-    signals: Dict[str, List[str]],
+    signals: dict[str, list[str]],
     holding_days: int = 5,
     entry_offset: int = 0,
     initial_capital: float = 1_000_000,
     commission_rate: float = 0.0003,
     stamp_tax_rate: float = 0.001,
     min_cash_per_trade: float = 1000,
-    benchmark: Optional[pd.Series] = None,
+    benchmark: pd.Series | None = None,
     risk_free_rate: float = 0.03,
 ) -> BacktestResult:
     """Daily holding-period backtest with equal-weight allocation.
@@ -499,9 +503,9 @@ def daily_hold_backtest(
     portfolio = PortfolioState(cash=initial_capital)
     signal_items = sorted(signals.items())
 
-    equity: List[float] = []
-    daily_holdings: List[int] = []
-    all_batch_returns: List[float] = []
+    equity: list[float] = []
+    daily_holdings: list[int] = []
+    all_batch_returns: list[float] = []
 
     for dt in dates:
         # --- sell matured holdings ---
@@ -520,7 +524,7 @@ def daily_hold_backtest(
         portfolio.holdings = [h for h in portfolio.holdings if h.exit_date > dt]
 
         # --- check for new entries ---
-        entries_today: List[List[str]] = []
+        entries_today: list[list[str]] = []
         for date_str, stock_codes in signal_items:
             entry_dt = pd.Timestamp(date_str)
             if entry_dt not in dates:
@@ -538,7 +542,7 @@ def daily_hold_backtest(
                     entries_today.append(avail)
 
         if entries_today:
-            all_avail: List[str] = []
+            all_avail: list[str] = []
             for avail in entries_today:
                 all_avail.extend(avail)
             all_avail = list(dict.fromkeys(all_avail))

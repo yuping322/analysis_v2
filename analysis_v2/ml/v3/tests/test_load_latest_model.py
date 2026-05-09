@@ -12,12 +12,8 @@ from __future__ import annotations
 
 import json
 import pickle
-import tempfile
-from datetime import datetime
-from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import pytest
 from sklearn.linear_model import Ridge
 

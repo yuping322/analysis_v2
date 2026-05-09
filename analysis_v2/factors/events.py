@@ -12,8 +12,6 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
@@ -39,7 +37,7 @@ class ShareholderCountChangeFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         df = self.data_source.get_shareholder_data(symbol, end_date=end_date)
@@ -75,7 +73,7 @@ class DividendYieldTrailingFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         # 获取分红数据
@@ -91,7 +89,7 @@ class DividendYieldTrailingFactor(FactorBase):
         # 计算滚动分红额
         cash_div = div_df["cash_dividend"]
         # Forward-fill the dividend series to handle sparse data, then compute rolling
-        cash_div_daily = cash_div.reindex(pd.date_range(cash_div.index.min(), cash_div.index.max(), freq='B')).fillna(0)
+        cash_div_daily = cash_div.reindex(pd.date_range(cash_div.index.min(), cash_div.index.max(), freq="B")).fillna(0)
         trailing_div = cash_div_daily.rolling(window="365D").sum()
 
         # 对齐市值日期

@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional
 
 import pandas as pd
 
@@ -35,14 +34,14 @@ class StockFilter:
 
     def filter(
         self,
-        candidates: List[str],
-        min_daily_volume: Optional[float] = None,
-        max_daily_volume: Optional[float] = None,
-        min_volatility: Optional[float] = None,
-        max_volatility: Optional[float] = None,
-        min_price: Optional[float] = None,
-        max_price: Optional[float] = None,
-    ) -> List[str]:
+        candidates: list[str],
+        min_daily_volume: float | None = None,
+        max_daily_volume: float | None = None,
+        min_volatility: float | None = None,
+        max_volatility: float | None = None,
+        min_price: float | None = None,
+        max_price: float | None = None,
+    ) -> list[str]:
         """按市场条件过滤股票。
 
         Args:

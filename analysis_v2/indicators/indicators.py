@@ -10,8 +10,6 @@
 """
 from __future__ import annotations
 
-from typing import Tuple, Optional
-
 import numpy as np
 import pandas as pd
 
@@ -70,7 +68,7 @@ def wma(series: pd.Series, window: int) -> pd.Series:
 
 def macd(
     close: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9
-) -> Tuple[pd.Series, pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series, pd.Series]:
     """
     MACD指标
 
@@ -93,7 +91,7 @@ def macd(
 
 def boll(
     close: pd.Series, window: int = 20, num_std: float = 2.0
-) -> Tuple[pd.Series, pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series, pd.Series]:
     """
     布林带
 
@@ -157,11 +155,11 @@ def sar(
     length = len(high)
     if length == 0:
         return pd.Series([], index=high.index)
-    
+
     # 处理 NaN 入口：将 NaN 替换为前值（ffill）
     high_ffill = high.ffill()
     low_ffill = low.ffill()
-    
+
     sar = pd.Series(np.zeros(length), index=high.index)
     ep = high_ffill.iloc[0]
     af = af_start
@@ -179,10 +177,9 @@ def sar(
                 sar.iloc[i] = ep
                 ep = low_ffill.iloc[i]
                 af = af_start
-            else:
-                if high_ffill.iloc[i] > ep:
-                    ep = high_ffill.iloc[i]
-                    af = min(af + af_increment, af_max)
+            elif high_ffill.iloc[i] > ep:
+                ep = high_ffill.iloc[i]
+                af = min(af + af_increment, af_max)
         else:
             sar.iloc[i] = max(sar.iloc[i], high_ffill.iloc[i - 1], high_ffill.iloc[i])
             if high_ffill.iloc[i] > sar.iloc[i]:
@@ -190,10 +187,9 @@ def sar(
                 sar.iloc[i] = ep
                 ep = high_ffill.iloc[i]
                 af = af_start
-            else:
-                if low_ffill.iloc[i] < ep:
-                    ep = low_ffill.iloc[i]
-                    af = min(af + af_increment, af_max)
+            elif low_ffill.iloc[i] < ep:
+                ep = low_ffill.iloc[i]
+                af = min(af + af_increment, af_max)
 
     return sar
 
@@ -226,7 +222,7 @@ def kdj(
     n: int = 9,
     m1: int = 3,
     m2: int = 3,
-) -> Tuple[pd.Series, pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series, pd.Series]:
     """
     KDJ随机指标
 
@@ -536,7 +532,7 @@ def momentum(close: pd.Series, window: int = 10) -> pd.Series:
 
 def adx(
     high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
-) -> Tuple[pd.Series, pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series, pd.Series]:
     """
     平均趋向指标
 
@@ -569,7 +565,7 @@ def adx(
     minus_di = pd.Series(minus_di_arr, index=smoothed_tr.index)
 
     di_sum = plus_di + minus_di
-    with np.errstate(invalid='ignore', divide='ignore'):
+    with np.errstate(invalid="ignore", divide="ignore"):
         dx_raw = 100 * abs(plus_di - minus_di) / di_sum
     dx = dx_raw.where(di_sum != 0, 0.0)
     adx_val = ma(dx, window)
@@ -580,7 +576,7 @@ def adx(
 
 def dmi(
     high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
-) -> Tuple[pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series]:
     """
     动向指标（简化版，只返回+DI和-DI）
 
@@ -723,29 +719,13 @@ def rogers_satchell_volatility(
 def downside_risk(
     close: pd.Series, window: int = 20, annualize: bool = True
 ) -> pd.Series:
-    """
-    下行风险（仅计算负收益的标准差）
-
-    Args:
-        close: 收盘价序列
-        window: 窗口大小
-        annualize: 是否年化
-
-    Returns:
-        下行风险序列
-    """
-    returns = np.log(close / close.shift(1).replace(0, np.nan))
-
-    def _downside_std(x):
-        negative = x[x < 0]
-        if len(negative) < 2:
-            return 0.0
-        return negative.std()
-
-    result = returns.rolling(window=window).apply(_downside_std, raw=False)
+    """下行风险：滚动窗口内负收益的标准差（仅以收益率为负的部分计波动）。"""
+    returns = close.pct_change(fill_method=None)
+    neg = returns.clip(upper=0)
+    out = neg.rolling(window, min_periods=1).std()
     if annualize:
-        result = result * np.sqrt(252)
-    return result
+        out = out * np.sqrt(252)
+    return out
 
 
 def var_95(close: pd.Series, window: int = 20) -> pd.Series:
@@ -842,6 +822,10 @@ def sortino_ratio(
     dd = np.sqrt(dd_sq_sum / neg_count.replace(0, np.nan))
     dd = dd.replace(0, np.nan)
     ratio = mean_ret / dd
+    fill_no_downside = pd.Series(
+        np.where(mean_ret > 0, np.inf, 0.0), index=mean_ret.index, dtype=float
+    )
+    ratio = ratio.where(neg_count > 0, fill_no_downside)
     if annualize:
         ratio = ratio * np.sqrt(252)
     return ratio
@@ -913,19 +897,6 @@ def garman_klass_vol(open_: pd.Series, high: pd.Series, low: pd.Series, close: p
     log_co = np.log(close / open_.replace(0, np.nan))
     gk = 0.5 * log_hl ** 2 - (2 * np.log(2) - 1) * log_co ** 2
     return np.sqrt(gk.rolling(window, min_periods=1).mean()) * np.sqrt(252)
-
-
-def downside_risk(close: pd.Series, window: int = 20) -> pd.Series:
-    """下行风险：负收益的标准差"""
-    returns = close.pct_change(fill_method=None)
-    neg = returns.clip(upper=0)
-    return neg.rolling(window, min_periods=1).std() * np.sqrt(252)
-
-
-def var_95(close: pd.Series, window: int = 20) -> pd.Series:
-    """95% VaR"""
-    returns = close.pct_change(fill_method=None)
-    return returns.rolling(window, min_periods=1).quantile(0.05)
 
 
 def variance(close: pd.Series, window: int = 20, annualize: bool = True) -> pd.Series:

@@ -1,12 +1,10 @@
 """数据采集配置 — 控制 Fetcher 行为"""
 from __future__ import annotations
 
-
 from ..core.config import (
-    INDICES,
-    DEFAULT_ADJUST_TYPE,
-    TRADING_DAYS_PER_YEAR,
     CACHE_DIR,
+    DEFAULT_ADJUST_TYPE,
+    INDICES,
 )
 
 # 默认存储路径

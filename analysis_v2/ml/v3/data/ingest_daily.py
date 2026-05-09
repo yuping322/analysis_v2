@@ -23,8 +23,6 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.ml.v3.common.schema import validate_required_columns
-
 logger = logging.getLogger(__name__)
 
 # v2 CSV 列名 → v3 标准列名

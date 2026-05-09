@@ -6,30 +6,30 @@ Usage:
     python3 analysis_factors/scripts/compute_all_financial_factors.py --date 2026-04-29
 """
 import argparse
+import concurrent.futures
 import logging
 import os
 import sys
 import time
-import concurrent.futures
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-logging.basicConfig(level=logging.ERROR, format='%(asctime)s [%(levelname)s] %(message)s')
-logging.getLogger('analysis_v2').setLevel(logging.ERROR)
-os.environ['OPCODE_CONCURRENCY'] = '2'
+logging.basicConfig(level=logging.ERROR, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.getLogger("analysis_v2").setLevel(logging.ERROR)
+os.environ["OPCODE_CONCURRENCY"] = "2"
 
 
 def _ensure_factors_registered():
-    import analysis_v2.factors  # noqa: F401
-    import analysis_factors.new_factors.financial_ratios  # noqa: F401
+    import analysis_factors.new_factors.financial_ratios
     import analysis_factors.new_factors.financial_ratios_extra  # noqa: F401
+    import analysis_v2.factors  # noqa: F401
 
 
 FINANCIAL_FACTORS = [
     "cash_earnings_to_price_ratio",
-    "cash_rate_of_sales", 
+    "cash_rate_of_sales",
     "cfo_to_ev",
     "goods_sale_and_service_render_cash_ttm",
     "goods_service_cash_to_operating_revenue_ttm",
@@ -59,7 +59,7 @@ def compute_factor(fac, syms, date):
             valid = sum(1 for c in df.columns if pd.notna(df.iloc[-1].get(c)))
             return fac.name, df, valid
         return fac.name, None, 0
-    except Exception as e:
+    except Exception:
         return fac.name, None, -1
 
 
@@ -71,11 +71,11 @@ def main():
 
     _ensure_factors_registered()
 
-    from analysis_v2.factor_compute.data import init_data_source
-    from analysis_v2.factors.base import FactorRegistry
-    from analysis_v2.core.config import CACHE_DIR
     from analysis_v2.core.cache import FactorStore
+    from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.factor_compute.data import init_data_source
     from analysis_v2.factor_compute.runner import get_commercial_symbols
+    from analysis_v2.factors.base import FactorRegistry
 
     date = args.date
     init_data_source("data_cache/market_data")
@@ -119,7 +119,7 @@ def main():
         for sym in df.columns:
             key = (date, sym)
             if key not in rows:
-                rows[key] = {"date": date, "symbol": sym, **{n: np.nan for n in valid_factors}}
+                rows[key] = {"date": date, "symbol": sym, **dict.fromkeys(valid_factors, np.nan)}
             rows[key][factor_name] = last.get(sym, np.nan)
 
     if rows:

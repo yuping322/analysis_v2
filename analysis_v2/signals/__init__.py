@@ -5,120 +5,184 @@ Signals 模块 - 信号检测
 """
 from __future__ import annotations
 
-
 from .base import SignalBase, SignalDetector, SignalRegistry
-
-from .cross import MACrossSignal, MACDSignal, RSISignal, EMACrossSignal, VMACDCrossSignal
 from .breakthrough import (
-    BreakoutSignal, BollingerBreakoutSignal, VolumeBreakoutSignal,
+    BollingerBreakoutSignal,
+    BreakoutSignal,
     HighLowSignal,
-)
-from .divergence import RSIDivergenceSignal, MACDDivergenceSignal
-from .extreme import BIASExtremeSignal, KDJSignal, WRSignal, CCISignal
-from .rsrs import RSSRSSignal, RSSRSIndexSignal
-from .sentiment import (
-    CrowdingRatioSignal,
-    GISISignal,
-    FedModelSignal,
-    GrahamIndexSignal,
-    BelowNetRatioSignal,
-    NewHighRatioSignal,
-    compute_crowding_ratio,
-    compute_gisi,
-    compute_fed_model,
-    compute_graham_index,
-    compute_below_net_ratio,
-    compute_new_high_ratio,
-    get_all_sentiment_indicators,
-)
-from .patterns import (
-    GoldenCrossSignal,
-    DeathCrossSignal,
-    GapUpSignal,
-    GapDownSignal,
-    ThreeRisingCandlesSignal,
-    ThreeFallingCandlesSignal,
-    BullishCandleSignal,
-)
-from .regime import RegimeVolatilitySignal, RegimeTrendSignal
-from .candlestick import (
-    DojiSignal, HammerSignal, HangingManSignal, ShootingStarSignal,
-    InvertedHammerSignal, EngulfingSignal, HaramiSignal,
-    MorningStarSignal, EveningStarSignal, PiercingLineSignal,
-    DarkCloudCoverSignal, ThreeWhiteBlackSignal,
-)
-from .trend_signals import (
-    ADXTrendSignal, DMICrossSignal, SARReversalSignal, TRIXSignal,
-    AroonSignal, SuperTrendSignal, IchimokuSignal, DonchianChannelSignal,
-)
-from .volume_signals import (
-    OBVDivergenceSignal, MFIExtremeSignal, CMFSignal,
-    VolumePriceTrendSignal, AccumDistSignal, VolumeClimaxSignal,
-    VolumeRatioSignal, TurnoverAnomalySignal,
-)
-from .support_resistance import (
-    SupportBounceSignal, ResistanceBreakSignal,
-    PivotPointSignal, FibonacciRetraceSignal, RoundNumberSignal,
-)
-from .multi_timeframe import (
-    MTFCrossSignal, MTFRSISignal, MTFMACDSignal, MTFBollingerSignal,
-)
-from .fundamental import (
-    PEGSignal, PERatioSignal, PBRatioSignal, ROEExtremeSignal,
-    EarningsSurpriseSignal, CashFlowQualitySignal, FinancialHealthSignal,
-)
-from .events import (
-    EarningsCalendarSignal, DividendExDateSignal, RestrictedUnlockSignal,
-    ShareRepurchaseSignal, EquityPledgeSignal, CorpActionSignal,
-)
-from .cross_sectional import (
-    IndustryMomentumSignal, SectorRelativeSignal, LimitUpDownSignal,
-    NorthFlowSignal, InstitutionalFlowSignal,
-)
-from .smart_money import (
-    DragonTigerSignal, BlockDealSignal, MarginBalanceSignal,
-    NorthFlowStockSignal, InstitutionalHoldingSignal, InsiderTradeSignal,
-)
-from .market_breadth import (
-    AdvanceDeclineSignal, McClellanOscSignal, StocksAboveMASignal,
-    NewHighLowRatioSignal, MarketBreadthThrust, TRINSignal,
-)
-from .volatility_signals import (
-    VolatilityRegimeSignal, VIXStyleSignal, VolatilityTermSignal,
-    RVOLSignal, VolatilityBreakoutSignal, TailRiskSignal,
+    VolumeBreakoutSignal,
 )
 from .calendar import (
-    MonthEffectSignal, WeekdayEffectSignal, PreHolidaySignal,
-    ExpirationDaySignal, SeasonalPatternSignal,
+    ExpirationDaySignal,
+    MonthEffectSignal,
+    PreHolidaySignal,
+    SeasonalPatternSignal,
+    WeekdayEffectSignal,
 )
-from .hedging import (
-    PairsCointegrationSignal, SpreadMeanReversionSignal, RatioSpreadSignal,
-    SectorHedgeSignal, BetaHedgeSignal,
+from .candlestick import (
+    DarkCloudCoverSignal,
+    DojiSignal,
+    EngulfingSignal,
+    EveningStarSignal,
+    HammerSignal,
+    HangingManSignal,
+    HaramiSignal,
+    InvertedHammerSignal,
+    MorningStarSignal,
+    PiercingLineSignal,
+    ShootingStarSignal,
+    ThreeWhiteBlackSignal,
 )
 from .composite import (
-    MultiSignalConfirmSignal, FactorScoreSignal, RegimeConditionalSignal,
-    RiskBudgetSignal, EnsembleSignal,
+    EnsembleSignal,
+    FactorScoreSignal,
+    MultiSignalConfirmSignal,
+    RegimeConditionalSignal,
+    RiskBudgetSignal,
+)
+from .cross import (
+    EMACrossSignal,
+    MACDSignal,
+    MACrossSignal,
+    RSISignal,
+    VMACDCrossSignal,
+)
+from .cross_sectional import (
+    IndustryMomentumSignal,
+    InstitutionalFlowSignal,
+    LimitUpDownSignal,
+    NorthFlowSignal,
+    SectorRelativeSignal,
+)
+from .divergence import MACDDivergenceSignal, RSIDivergenceSignal
+from .events import (
+    CorpActionSignal,
+    DividendExDateSignal,
+    EarningsCalendarSignal,
+    EquityPledgeSignal,
+    RestrictedUnlockSignal,
+    ShareRepurchaseSignal,
+)
+from .extreme import BIASExtremeSignal, CCISignal, KDJSignal, WRSignal
+from .fundamental import (
+    CashFlowQualitySignal,
+    EarningsSurpriseSignal,
+    FinancialHealthSignal,
+    PBRatioSignal,
+    PEGSignal,
+    PERatioSignal,
+    ROEExtremeSignal,
+)
+from .hedging import (
+    BetaHedgeSignal,
+    PairsCointegrationSignal,
+    RatioSpreadSignal,
+    SectorHedgeSignal,
+    SpreadMeanReversionSignal,
 )
 
 # 分钟/日内信号
 from .intraday_signals import (
-    IntradayVWAPSignal,
-    IntradayMomentumSignal,
-    VolumeProfileSignal,
+    IntradayAmihudLiquiditySignal,
     IntradayBreakoutSignal,
+    IntradayMomentumSignal,
     IntradayMTFSignal,
     IntradayOpeningGapSignal,
-    IntradayVolumeSpikeSignal,
-    IntradayTimePatternSignal,
     IntradayPullbackSignal,
-    IntradayAmihudLiquiditySignal,
+    IntradayTimePatternSignal,
+    IntradayVolumeSpikeSignal,
+    IntradayVWAPSignal,
+    VolumeProfileSignal,
+)
+from .market_breadth import (
+    AdvanceDeclineSignal,
+    MarketBreadthThrust,
+    McClellanOscSignal,
+    NewHighLowRatioSignal,
+    StocksAboveMASignal,
+    TRINSignal,
 )
 from .minute_signals import (
+    MinuteBollingerBreakoutSignal,
+    MinuteMACDSignal,
     MinuteMACrossSignal,
     MinuteRSISignal,
-    MinuteMACDSignal,
-    MinuteBollingerBreakoutSignal,
     MinuteVolumeBreakoutSignal,
+)
+from .multi_timeframe import (
+    MTFBollingerSignal,
+    MTFCrossSignal,
+    MTFMACDSignal,
+    MTFRSISignal,
+)
+from .patterns import (
+    BullishCandleSignal,
+    DeathCrossSignal,
+    GapDownSignal,
+    GapUpSignal,
+    GoldenCrossSignal,
+    ThreeFallingCandlesSignal,
+    ThreeRisingCandlesSignal,
+)
+from .regime import RegimeTrendSignal, RegimeVolatilitySignal
+from .rsrs import RSSRSIndexSignal, RSSRSSignal
+from .sentiment import (
+    BelowNetRatioSignal,
+    CrowdingRatioSignal,
+    FedModelSignal,
+    GISISignal,
+    GrahamIndexSignal,
+    NewHighRatioSignal,
+    compute_below_net_ratio,
+    compute_crowding_ratio,
+    compute_fed_model,
+    compute_gisi,
+    compute_graham_index,
+    compute_new_high_ratio,
+    get_all_sentiment_indicators,
+)
+from .smart_money import (
+    BlockDealSignal,
+    DragonTigerSignal,
+    InsiderTradeSignal,
+    InstitutionalHoldingSignal,
+    MarginBalanceSignal,
+    NorthFlowStockSignal,
+)
+from .support_resistance import (
+    FibonacciRetraceSignal,
+    PivotPointSignal,
+    ResistanceBreakSignal,
+    RoundNumberSignal,
+    SupportBounceSignal,
+)
+from .trend_signals import (
+    ADXTrendSignal,
+    AroonSignal,
+    DMICrossSignal,
+    DonchianChannelSignal,
+    IchimokuSignal,
+    SARReversalSignal,
+    SuperTrendSignal,
+    TRIXSignal,
+)
+from .volatility_signals import (
+    RVOLSignal,
+    TailRiskSignal,
+    VIXStyleSignal,
+    VolatilityBreakoutSignal,
+    VolatilityRegimeSignal,
+    VolatilityTermSignal,
+)
+from .volume_signals import (
+    AccumDistSignal,
+    CMFSignal,
+    MFIExtremeSignal,
+    OBVDivergenceSignal,
+    TurnoverAnomalySignal,
+    VolumeClimaxSignal,
+    VolumePriceTrendSignal,
+    VolumeRatioSignal,
 )
 
 __all__ = [

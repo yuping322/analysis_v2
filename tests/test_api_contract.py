@@ -5,25 +5,24 @@ Tests that verify AbstractDataSource implementations follow the interface contra
 and that key API methods have consistent return types and behaviors.
 """
 import inspect
-import pandas as pd
-from typing import List, Dict, Optional, get_type_hints
 from abc import ABC
+
+import pandas as pd
+
 from analysis_v2.data.abstract_data_source import (
     AbstractDataSource,
-    MarketDataMixin,
-    ValuationMixin,
+    AuxiliaryMixin,
+    ConceptMixin,
+    CorporateEventMixin,
     FinancialMixin,
+    FundMixin,
     IndexIndustryMixin,
     MacroMixin,
+    MarketDataMixin,
     MoneyFlowMixin,
-    TradingEventMixin,
-    CorporateEventMixin,
-    ConceptMixin,
-    FundMixin,
     ShareholderMixin,
-    AuxiliaryMixin,
-    NewsMixin,
-    RealTimeMixin,
+    TradingEventMixin,
+    ValuationMixin,
 )
 from analysis_v2.data.mock_adapter import MockDataSource
 
@@ -52,12 +51,12 @@ class TestAbstractDataSourceContract:
                 continue
             for name, member in inspect.getmembers(base):
                 if (inspect.isfunction(member) or inspect.ismethod(member)) and \
-                   getattr(member, '__isabstractmethod__', False):
+                   getattr(member, "__isabstractmethod__", False):
                     abstract_methods.add(name)
         # Also check AbstractDataSource's own abstract methods
         for name, member in inspect.getmembers(AbstractDataSource):
             if (inspect.isfunction(member) or inspect.ismethod(member)) and \
-               getattr(member, '__isabstractmethod__', False):
+               getattr(member, "__isabstractmethod__", False):
                 abstract_methods.add(name)
 
         print(f"Found {len(abstract_methods)} abstract methods in AbstractDataSource:")
@@ -92,7 +91,7 @@ class TestAbstractDataSourceContract:
         abstract_methods = {}
         for name, member in inspect.getmembers(AbstractDataSource):
             if (inspect.isfunction(member) or inspect.ismethod(member)) and \
-               getattr(member, '__isabstractmethod__', False):
+               getattr(member, "__isabstractmethod__", False):
                 abstract_methods[name] = member
 
         print(f"Checking {len(abstract_methods)} method signatures...")
@@ -139,7 +138,7 @@ class TestAbstractDataSourceContract:
     def test_is_available_implemented(self):
         """Test is_available method exists and returns bool."""
         ds = MockDataSource(seed=42)
-        assert hasattr(ds, 'is_available'), \
+        assert hasattr(ds, "is_available"), \
             "MockDataSource missing is_available method"
         result = ds.is_available()
         assert isinstance(result, bool), \

@@ -6,12 +6,10 @@
 """
 from __future__ import annotations
 
-from typing import Optional
 import pandas as pd
-import numpy as np
 
-from .base import FactorBase, FactorRegistry
 from ..core.utils import trim_result as _trim_result
+from .base import FactorBase, FactorRegistry
 
 
 @FactorRegistry.register("volume_zscore_20", aliases=["VOL_ZSCORE_20"])
@@ -31,17 +29,17 @@ class VolumeZScore20Factor(FactorBase):
         "缺失处理：至少需要前20笔数据才能计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：用于量能异常检测、放量突破/缩量见底信号确认、量价配合分析；极端行情下Z值可能失真"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        vol_mean = df['volume'].rolling(window=20).mean()
-        vol_std = df['volume'].rolling(window=20).std()
-        result = (df['volume'] - vol_mean) / (vol_std + 1e-12)
+
+        vol_mean = df["volume"].rolling(window=20).mean()
+        vol_std = df["volume"].rolling(window=20).std()
+        result = (df["volume"] - vol_mean) / (vol_std + 1e-12)
         return _trim_result(result, count)
 
 
@@ -61,14 +59,14 @@ class VolumeMARatioFactor(FactorBase):
         "缺失处理：至少需要前10笔数据才能计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：适用于短期量能突变检测、日内放量异动监控；窗口较短，对噪音敏感，可配合成交量Z值使用"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        vol_ma = df['volume'].rolling(window=10).mean()
-        result = df['volume'] / (vol_ma + 1e-12)
+
+        vol_ma = df["volume"].rolling(window=10).mean()
+        result = df["volume"] / (vol_ma + 1e-12)
         return _trim_result(result, count)

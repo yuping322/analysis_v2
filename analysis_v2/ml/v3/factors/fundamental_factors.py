@@ -9,7 +9,6 @@ import pandas as pd
 
 from analysis_v2.ml.v3.factors.factor_registry import FACTOR_REGISTRY, FactorMeta
 
-
 # ── 盈利质量 ──────────────────────────────────────────────────────────────────
 
 def compute_roe(df: pd.DataFrame) -> pd.Series:

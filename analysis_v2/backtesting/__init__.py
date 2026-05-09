@@ -1,43 +1,6 @@
 """Backtesting module — backtesting, portfolio analysis, and risk management."""
 from __future__ import annotations
 
-from analysis_v2.backtesting.engine import single_factor_backtest
-from analysis_v2.backtesting.metrics import (
-    BacktestMetrics,
-    PeriodBreakdown,
-    RollingMetrics,
-    calculate_metrics,
-    calculate_period_breakdown,
-    calculate_rolling_metrics,
-)
-from analysis_v2.backtesting.multi_factor import multi_factor_backtest
-from analysis_v2.backtesting.comparison import (
-    BatchResult,
-    compare_strategies,
-    run_batch_backtest,
-    strategies_to_dataframe,
-)
-from analysis_v2.backtesting.trade_analyzer import (
-    RoundTrip,
-    TradeAnalysisResult,
-    analyze_trades,
-    rebuild_round_trips,
-)
-from analysis_v2.backtesting.statistical_tests import (
-    SignificanceResult,
-    bootstrap_annual_return_ci,
-    bootstrap_sharpe_ci,
-    calculate_significance,
-    sensitivity_analysis,
-)
-from analysis_v2.backtesting.validation import BacktestValidator, ValidationError
-from analysis_v2.backtesting.position import (
-    PositionAnalysisResult,
-    analyze_positions_from_trades,
-    compute_holdings_snapshot,
-)
-from analysis_v2.core.types import BacktestResult
-
 # Portfolio analysis
 from analysis_v2.backtesting.analyzer import (
     calculate_concentration,
@@ -49,11 +12,29 @@ from analysis_v2.backtesting.analyzer import (
     calculate_shannon_entropy,
     optimize_weights,
 )
-from analysis_v2.backtesting.structure_evolution import (
-    StructureEvolution,
-    calculate_hhi_time_series,
-    calculate_structure_evolution,
+from analysis_v2.backtesting.comparison import (
+    BatchResult,
+    compare_strategies,
+    run_batch_backtest,
+    strategies_to_dataframe,
 )
+from analysis_v2.backtesting.data_prep import (
+    align_data,
+    extract_close_from_ohlcv,
+    prepare_close,
+    prepare_factor_wide,
+)
+from analysis_v2.backtesting.engine import single_factor_backtest
+from analysis_v2.backtesting.framework import BacktestFramework
+from analysis_v2.backtesting.metrics import (
+    BacktestMetrics,
+    PeriodBreakdown,
+    RollingMetrics,
+    calculate_metrics,
+    calculate_period_breakdown,
+    calculate_rolling_metrics,
+)
+from analysis_v2.backtesting.multi_factor import multi_factor_backtest
 from analysis_v2.backtesting.optimization import (
     OptimizationConstraints,
     OptimizationResult,
@@ -61,6 +42,11 @@ from analysis_v2.backtesting.optimization import (
     compute_efficient_frontier,
     mean_variance_optimization,
     risk_parity_optimization,
+)
+from analysis_v2.backtesting.position import (
+    PositionAnalysisResult,
+    analyze_positions_from_trades,
+    compute_holdings_snapshot,
 )
 from analysis_v2.backtesting.rebalancing import (
     RebalancingConfig,
@@ -70,6 +56,14 @@ from analysis_v2.backtesting.rebalancing import (
     calculate_rebalancing_trades,
     threshold_rebalance,
 )
+from analysis_v2.backtesting.risk_benchmark import (
+    BenchmarkComparison,
+    calculate_alpha_beta,
+    calculate_benchmark_comparison,
+    calculate_capture_ratios,
+    calculate_information_ratio,
+    calculate_rolling_beta,
+)
 from analysis_v2.backtesting.risk_decomp import (
     RiskDecomposition,
     StressTestResult,
@@ -77,20 +71,6 @@ from analysis_v2.backtesting.risk_decomp import (
     factor_risk_decomposition,
     monte_carlo_var,
     run_stress_test,
-)
-from analysis_v2.backtesting.weights import (
-    equal_weights,
-    inverse_covariance_weights,
-    inverse_volatility_weights,
-    normalize_weight_scores,
-)
-
-# Risk management
-from analysis_v2.backtesting.risk_volatility import (
-    calculate_downside_deviation,
-    calculate_tail_ratio,
-    compute_volatility_adjusted_position,
-    compute_volatility_summary,
 )
 from analysis_v2.backtesting.risk_drawdown import (
     calculate_ulcer_index,
@@ -102,13 +82,55 @@ from analysis_v2.backtesting.risk_drawdown import (
     compute_recovery_time,
 )
 from analysis_v2.backtesting.risk_position import kelly_criterion, risk_parity_position
-from analysis_v2.backtesting.risk_benchmark import (
-    BenchmarkComparison,
-    calculate_alpha_beta,
-    calculate_benchmark_comparison,
-    calculate_capture_ratios,
-    calculate_information_ratio,
-    calculate_rolling_beta,
+
+# Risk management
+from analysis_v2.backtesting.risk_volatility import (
+    calculate_downside_deviation,
+    calculate_tail_ratio,
+    compute_volatility_adjusted_position,
+    compute_volatility_from_prices,
+    compute_volatility_summary,
+)
+from analysis_v2.backtesting.signal_loader import (
+    SignalLoader,
+    SignalLoaderWithFilter,
+)
+from analysis_v2.backtesting.sparse_analysis import (
+    SparseBacktestAnalysis,
+    analyze_signal_frequency,
+    analyze_sparse_backtest,
+    compare_signal_days_ic,
+    decompose_signal_timing,
+)
+from analysis_v2.backtesting.sparse_signal import (
+    DirectSignalGenerator,
+    EqualWeightAllocator,
+    HoldingRecord,
+    PortfolioState,
+    SparseSignalGenerator,
+    convert_stock_code,
+    csv_signal_backtest,
+    daily_hold_backtest,
+    read_strategy_csvs,
+    run_sparse_backtest,
+)
+from analysis_v2.backtesting.statistical_tests import (
+    SignificanceResult,
+    bootstrap_annual_return_ci,
+    bootstrap_sharpe_ci,
+    calculate_significance,
+    sensitivity_analysis,
+)
+from analysis_v2.backtesting.structure_evolution import (
+    StructureEvolution,
+    calculate_hhi_time_series,
+    calculate_structure_evolution,
+)
+from analysis_v2.backtesting.trade_analyzer import (
+    RoundTrip,
+    TradeAnalysisResult,
+    analyze_trades,
+    rebuild_round_trips,
 )
 
 # New exports from refactored modules
@@ -118,36 +140,14 @@ from analysis_v2.backtesting.types import (
     QuantileSignalGenerator,
     TradeRecord,
 )
-from analysis_v2.backtesting.data_prep import (
-    align_data,
-    extract_close_from_ohlcv,
-    prepare_close,
-    prepare_factor_wide,
+from analysis_v2.backtesting.validation import BacktestValidator, ValidationError
+from analysis_v2.backtesting.weights import (
+    equal_weights,
+    inverse_covariance_weights,
+    inverse_volatility_weights,
+    normalize_weight_scores,
 )
-from analysis_v2.backtesting.sparse_signal import (
-    SparseSignalGenerator,
-    run_sparse_backtest,
-    csv_signal_backtest,
-    DirectSignalGenerator,
-    read_strategy_csvs,
-    convert_stock_code,
-    daily_hold_backtest,
-    EqualWeightAllocator,
-    HoldingRecord,
-    PortfolioState,
-)
-from analysis_v2.backtesting.signal_loader import (
-    SignalLoader,
-    SignalLoaderWithFilter,
-)
-from analysis_v2.backtesting.framework import BacktestFramework
-from analysis_v2.backtesting.sparse_analysis import (
-    analyze_signal_frequency,
-    compare_signal_days_ic,
-    decompose_signal_timing,
-    analyze_sparse_backtest,
-    SparseBacktestAnalysis,
-)
+from analysis_v2.core.types import BacktestResult
 
 __all__ = [
     # Backtesting engine

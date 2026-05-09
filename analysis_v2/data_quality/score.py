@@ -10,13 +10,12 @@
 """
 from __future__ import annotations
 
-
 import os
 import time
 from collections import defaultdict
-from datetime import datetime, date
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -27,9 +26,9 @@ DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validatio
 
 from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
-    fetch_from_sources,
     available_sources,
     compare_sources,
+    fetch_from_sources,
     get_random_symbols,
 )
 
@@ -56,15 +55,15 @@ def _score_bar(score: float, width: int = 20) -> str:
 # Dimension scorers
 # ---------------------------------------------------------------------------
 
-def score_completeness() -> Dict[str, Any]:
+def score_completeness() -> dict[str, Any]:
     """Score 1: 完整性 — 检查本地 Parquet 存储的覆盖率."""
     from analysis_v2.core.config import MARKET_DATA_DIR
     base = Path(MARKET_DATA_DIR)
 
-    results: Dict[str, Any] = {}
+    results: dict[str, Any] = {}
 
     # Collect tables and their stats
-    table_stats: Dict[str, Dict] = {}
+    table_stats: dict[str, dict] = {}
 
     # Daily partitioned tables
     daily_dir = base / "daily"
@@ -196,7 +195,7 @@ def score_completeness() -> Dict[str, Any]:
 
 def score_accuracy(
     n_samples: int = 10,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Score 2: 准确性 — 多源交叉比对."""
     import os
     _TOKEN_SOURCES = {"tushare": "ANALYSIS_TUSHARE_TOKEN", "lixinger": "ANALYSIS_LIXINGER_TOKEN"}
@@ -237,14 +236,14 @@ def score_accuracy(
     }
 
 
-def score_freshness() -> Dict[str, Any]:
+def score_freshness() -> dict[str, Any]:
     """Score 3: 时效性 — 最新数据日期."""
     from analysis_v2.core.config import MARKET_DATA_DIR
     base = Path(MARKET_DATA_DIR)
     daily_dir = base / "daily"
 
     today = datetime.now().date()
-    latest_dates: Dict[str, date] = {}
+    latest_dates: dict[str, date] = {}
 
     if daily_dir.exists():
         for table_dir in sorted(daily_dir.iterdir()):
@@ -318,7 +317,7 @@ def score_freshness() -> Dict[str, Any]:
     }
 
 
-def score_consistency(n_symbols: int = 10) -> Dict[str, Any]:
+def score_consistency(n_symbols: int = 10) -> dict[str, Any]:
     """Score 4: 一致性 — 检查连续交易日是否有异常跳变."""
     from analysis_v2.data import DataSourceContext
 
@@ -355,9 +354,8 @@ def score_consistency(n_symbols: int = 10) -> Dict[str, Any]:
     }
 
 
-def score_availability() -> Dict[str, Any]:
+def score_availability() -> dict[str, Any]:
     """Score 5: 可用性 — 测试各数据源 API 响应成功率."""
-    import os
 
     # Adaptors that need special tokens — skip if token is missing
     _TOKEN_SOURCES = {
@@ -380,7 +378,7 @@ def score_availability() -> Dict[str, Any]:
     test_symbol = "000001.SZ"
     end = datetime.now().strftime("%Y-%m-%d")
 
-    from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 
     def _test(src_name: str) -> tuple:
         t0 = time.monotonic()
@@ -471,7 +469,7 @@ def generate_quality_report(
     }
 
     overall = 0.0
-    all_results: Dict[str, Any] = {}
+    all_results: dict[str, Any] = {}
 
     for key, scorer_fn in scorers:
         print(f"\n  ▸ {dim_names[key]}")
@@ -502,7 +500,7 @@ def generate_quality_report(
     out_dir.mkdir(parents=True, exist_ok=True)
     report_path = out_dir / f"data_quality_score_{timestamp}.md"
 
-    lines: List[str] = []
+    lines: list[str] = []
     lines.append("# 数据质量评分卡报告")
     lines.append(f"\n- 生成时间: {timestamp}")
     lines.append(f"- 样本数: {samples}")
@@ -518,7 +516,7 @@ def generate_quality_report(
 
     for key, _ in scorers:
         r = all_results.get(key, {})
-        lines.append(f"\n---\n")
+        lines.append("\n---\n")
         lines.append(f"## {dim_names[key]} (得分: {r.get('score', 0):.1%})")
 
         if "error" in r:
@@ -526,7 +524,7 @@ def generate_quality_report(
             continue
 
         if key == "completeness":
-            lines.append(f"\n### 数据表覆盖")
+            lines.append("\n### 数据表覆盖")
             lines.append("| 表名 | 类型 | 指标 |")
             lines.append("|------|------|------|")
             for tname, tinfo in r.get("tables", {}).items():
@@ -552,7 +550,7 @@ def generate_quality_report(
                 lines.append(f"\n⚠️  {r['note']}")
 
         elif key == "freshness":
-            lines.append(f"\n| 表名 | 最新数据 | 距今天数 | 备注 |")
+            lines.append("\n| 表名 | 最新数据 | 距今天数 | 备注 |")
             lines.append("|------|----------|----------|------|")
             for tname, ld in r.get("latest_dates", {}).items():
                 days = r.get("days_ago", {}).get(tname, "?")
@@ -566,7 +564,7 @@ def generate_quality_report(
         elif key == "availability":
             lines.append(f"\n- 数据源: {r.get('success', 0)}/{r.get('total', 0)} 可用")
             lines.append(f"- 平均响应时间: {r.get('avg_response_time', 0):.3f}s")
-            lines.append(f"\n| 数据源 | 状态 | 响应时间 |")
+            lines.append("\n| 数据源 | 状态 | 响应时间 |")
             lines.append("|--------|------|----------|")
             for src_name, elapsed in r.get("source_timing", []):
                 status = "✅" if elapsed is not None else "❌"

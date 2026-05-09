@@ -3,13 +3,13 @@
 """
 from __future__ import annotations
 
-from typing import Optional
 import logging
-import pandas as pd
-import numpy as np
 
+import numpy as np
+import pandas as pd
+
+from ..core.utils import calc_ttm, safe_divide
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide, calc_ttm
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ def _ttm(series: pd.Series) -> pd.Series:
     return calc_ttm(series)
 
 
-def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
+def _get_col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
     """从 DataFrame 中按候选列名查找并返回 Series。"""
     if df is None or df.empty: return None
     for col in candidates:
@@ -27,7 +27,7 @@ def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
             return df[col].astype(float)
     return None
 
-def _get_revenue(income: pd.DataFrame) -> Optional[pd.Series]:
+def _get_revenue(income: pd.DataFrame) -> pd.Series | None:
     """获取营业收入，优先 total_revenue (营业总收入)，回退 operating_revenue。"""
     return _get_col(income, ["total_revenue", "operating_revenue", "营业总收入", "营业收入"])
 
@@ -159,7 +159,7 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
             df[norm_col] = pd.to_numeric(df[en_col], errors="coerce")
     return df.sort_index()
 
-def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> Optional[pd.Series]:
+def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> pd.Series | None:
     """Get total shares from income or balance sheet."""
     col = _get_col(income, ["total_shares", "总股本", "期末总股本"])
     if col is not None and col.notna().any():
@@ -190,7 +190,7 @@ class OperateNetIncomeFactor(FactorBase):
         "使用场景/局限：用于分析核心业务盈利能力，需结合扣非净利润综合判断"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -223,7 +223,7 @@ class PEGFactor(FactorBase):
         "使用场景/局限：适用于净利润持续增长的公司，不适用于亏损或周期性强且波动大的公司"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         valuation = self.data_source.get_valuation(symbol, end_date=end_date)
         if valuation.empty or "pe_ratio" not in valuation.columns:
             return pd.Series(dtype=float)
@@ -286,7 +286,7 @@ class AccountReceivableTurnoverFactor(FactorBase):
         "使用场景/局限：用于分析企业应收账款管理效率，不同行业差异较大"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -338,7 +338,7 @@ class AccountsPayableTurnoverDaysFactor(FactorBase):
         "使用场景/局限：用于分析企业应付账款管理能力和供应链议价能力"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -388,7 +388,7 @@ class AdjustedProfitFactor(FactorBase):
         "使用场景/局限：用于评估企业可持续盈利能力，是利润质量分析的核心指标"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -432,7 +432,7 @@ class AdjustedProfitPerShareFactor(FactorBase):
         "使用场景/局限：用于按股数评估核心盈利能力，消除股本变动影响"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_df = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -484,7 +484,7 @@ class AdministrationExpenseTTMFactor(FactorBase):
         "使用场景/局限：用于费用控制和期间费用率分析，需结合营收规模判断合理性"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -520,7 +520,7 @@ class AssetImpairmentLossTTMFactor(FactorBase):
         "使用场景/局限：用于分析企业资产质量变化趋势，警惕巨额减值风险"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -556,7 +556,7 @@ class CapitalReserveFundPerShareFactor(FactorBase):
         "使用场景/局限：用于评估企业股本扩张（转增股本）潜力"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
 
@@ -600,7 +600,7 @@ class CashAndEquivalentsPerShareFactor(FactorBase):
         "使用场景/局限：用于评估企业现金充裕度和短期偿债能力"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
 
@@ -645,7 +645,7 @@ class CashFlowToPriceRatioFactor(FactorBase):
         "使用场景/局限：用于现金流角度估值，比PE更难被操纵，但PCF数据可得性可能有限"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         valuation = self.data_source.get_valuation(symbol, end_date=end_date)
         if valuation.empty:
             return pd.Series(dtype=float)
@@ -678,7 +678,7 @@ class CashflowPerShareTTMFactor(FactorBase):
         "使用场景/局限：用于按股数评估现金流水平，结合经营现金流更准确"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
@@ -733,7 +733,7 @@ class EBITFactor(FactorBase):
         "使用场景/局限：用于比较不同资本结构企业的盈利能力，是计算利息覆盖倍数的基础"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -776,7 +776,7 @@ class EBITDAFactor(FactorBase):
         "使用场景/局限：广泛用于企业估值（EV/EBITDA），适用于资本密集型行业"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -829,7 +829,7 @@ class EPSFactor(FactorBase):
         "使用场景/局限：核心估值指标，用于计算市盈率(PE)，是投资者最关注的盈利指标之一"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
         if not indicators.empty and "eps" in indicators.columns:
             series = indicators["eps"].astype(float)
@@ -885,7 +885,7 @@ class EPSTTMFactor(FactorBase):
         "使用场景/局限：用于计算TTM市盈率(PE TTM)，比单季EPS更稳定"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -931,7 +931,7 @@ class FinancialAssetsFactor(FactorBase):
         "使用场景/局限：用于区分经营资产与金融资产，是计算净经营资产(NOA)的基础"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -980,7 +980,7 @@ class FinancialExpenseTTMFactor(FactorBase):
         "使用场景/局限：用于分析企业融资成本和财务杠杆负担"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -1013,7 +1013,7 @@ class FinancialLiabilityFactor(FactorBase):
         "使用场景/局限：用于区分经营负债与金融负债，计算净金融负债"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -1067,7 +1067,7 @@ class FinancingCashGrowthRateFactor(FactorBase):
         "使用场景/局限：用于分析企业外部融资活动的变化趋势"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         fcf_ttm_factor = FactorRegistry.get("net_finance_cash_flow_ttm")
         if fcf_ttm_factor is None:
             return pd.Series(dtype=float)
@@ -1104,7 +1104,7 @@ class GoodsSaleCashTTMFactor(FactorBase):
         "使用场景/局限：用于分析销售现金回收情况，与营业收入对比可评估收入现金含量"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
         cashflow = _normalize_cashflow(cashflow_raw)
 
@@ -1140,7 +1140,7 @@ class GrossIncomeRatioFactor(FactorBase):
         "使用场景/局限：用于分析企业定价能力和成本控制，行业间差异较大"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -1178,7 +1178,7 @@ class GrossProfitMarginPctFactor(FactorBase):
         "使用场景/局限：毛利率分析是盈利能力分析的核心"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
         if not indicators.empty and "gross_profit_margin" in indicators.columns:
             series = pd.to_numeric(indicators["gross_profit_margin"], errors="coerce") * 100
@@ -1225,7 +1225,7 @@ class GrossProfitTTMFactor(FactorBase):
         "使用场景/局限：用于分析企业年度盈利规模，消除季节性波动"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -1263,7 +1263,7 @@ class IncNetProfitYOYFactor(FactorBase):
         "使用场景/局限：核心成长性指标，用于分析企业盈利增长趋势"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -1296,7 +1296,7 @@ class IncOpProfitYOYFactor(FactorBase):
         "使用场景/局限：用于分析主营业务盈利增长趋势，比净利润增长更聚焦核心业务"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -1329,7 +1329,7 @@ class IncReturnFactor(FactorBase):
         "使用场景/局限：用于分析企业盈利能力变化趋势，杜邦分析辅助指标"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         roe_factor = FactorRegistry.get("roe_pct")
         if roe_factor is None:
             return pd.Series(dtype=float)
@@ -1364,7 +1364,7 @@ class IncRevenueYOYFactor(FactorBase):
         "使用场景/局限：核心成长性指标，衡量企业市场扩张速度"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -1397,7 +1397,7 @@ class IncTotalRevenueYOYFactor(FactorBase):
         "使用场景/局限：用于分析企业整体收入增长趋势"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -1432,7 +1432,7 @@ class InterestCarryCurrentLiabilityFactor(FactorBase):
         "使用场景/局限：用于短期偿债能力分析和有息负债结构分析"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -1477,7 +1477,7 @@ class InterestFreeCurrentLiabilityFactor(FactorBase):
         "使用场景/局限：用于分析企业营运资金管理和供应链议价能力"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -1526,7 +1526,7 @@ class InventoryTurnoverFactor(FactorBase):
         "使用场景/局限：用于分析企业存货管理效率，不同行业差异大（如零售业高周转）"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -1578,7 +1578,7 @@ class InventoryTurnoverDaysFactor(FactorBase):
         "使用场景/局限：用于分析存货变现速度和资金占用效率"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -1628,7 +1628,7 @@ class NetAssetGrowthRateFactor(FactorBase):
         "使用场景/局限：用于分析企业内生积累和资本充实度"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -1661,7 +1661,7 @@ class NetAssetPerShareFactor(FactorBase):
         "使用场景/局限：用于评估企业每股内含价值，是市净率(PB)的基础"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
 
@@ -1714,7 +1714,7 @@ class NetAssetsPerShareFactor(FactorBase):
         "使用场景/局限：用于计算市净率(PB)，适合银行、保险等重资产行业估值"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -1760,7 +1760,7 @@ class NetDebtFactor(FactorBase):
         "使用场景/局限：用于评估企业真实偿债能力和财务弹性"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -1814,7 +1814,7 @@ class NetFinanceCashFlowTTMFactor(FactorBase):
         "使用场景/局限：用于分析企业融资活动对现金流的贡献"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
         if cashflow.empty:
             return pd.Series(dtype=float)
@@ -1852,7 +1852,7 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
         "使用场景/局限：用于衡量市场短期盈利预期，辅助判断业绩拐点"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         af = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
         if af is None or af.empty:
             return pd.Series(dtype=float)
@@ -1903,7 +1903,7 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
         "使用场景/局限：用于衡量市场长期盈利预期，关注分析师一致预期的变化趋势"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         af = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
         if af is None or af.empty:
             return pd.Series(dtype=float)
@@ -1943,7 +1943,7 @@ class PredictedEarningsToPriceRatioFactor(FactorBase):
         "使用场景/局限：用于前瞻性估值分析，比历史PE更具时效性"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         af = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
         if af is None or af.empty:
             return pd.Series(dtype=float)
@@ -1988,7 +1988,7 @@ class NetInterestExpenseFactor(FactorBase):
         "使用场景/局限：用于分析企业融资成本和现金管理效益"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -2023,7 +2023,7 @@ class NetInvestCashFlowTTMFactor(FactorBase):
         "使用场景/局限：用于分析企业投资活动现金流向和扩张战略"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
         if cashflow.empty:
             return pd.Series(dtype=float)
@@ -2061,7 +2061,7 @@ class NetOperateCashFlowPerShareFactor(FactorBase):
         "使用场景/局限：用于评估每股现金流质量，是利润质量的验证指标"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_df = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -2113,7 +2113,7 @@ class NetOperateCashFlowTTMFactor(FactorBase):
         "使用场景/局限：消除季节性因素，反映年度经营现金流的真实水平"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
         cashflow = _normalize_cashflow(cashflow_raw)
 
@@ -2146,7 +2146,7 @@ class NetOperateCashflowGrowthRateFactor(FactorBase):
         "使用场景/局限：用于分析企业现金流成长性，是盈利增长质量的验证指标"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ocf_ttm_factor = FactorRegistry.get("net_operate_cash_flow_ttm")
         if ocf_ttm_factor is None:
             return pd.Series(dtype=float)
@@ -2180,7 +2180,7 @@ class NetProfitMarginPctFactor(FactorBase):
         "使用场景/局限：核心盈利指标，反映企业成本费用控制综合效果"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
         if not indicators.empty and "net_profit_margin" in indicators.columns:
             series = pd.to_numeric(indicators["net_profit_margin"], errors="coerce") * 100
@@ -2230,7 +2230,7 @@ class NetProfitRatioFactor(FactorBase):
         "使用场景/局限：用于分析单季盈利能力变化，观察季节性波动"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -2274,7 +2274,7 @@ class NetProfitTTMFactor(FactorBase):
         "使用场景/局限：消除季节性影响，反映年度盈利水平的核心指标"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -2311,7 +2311,7 @@ class NetWorkingCapitalFactor(FactorBase):
         "使用场景/局限：用于分析企业短期偿债能力和流动性风险"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -2350,7 +2350,7 @@ class NonOperatingNetProfitTTMFactor(FactorBase):
         "使用场景/局限：用于分析非经常性项目对利润的影响规模和持续性"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -2388,7 +2388,7 @@ class NonRecurringGainLossFactor(FactorBase):
         "使用场景/局限：用于分析利润质量，非经常性损益过高说明利润质量差"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -2434,7 +2434,7 @@ class NpParentCompanyOwnersTTMFactor(FactorBase):
         "使用场景/局限：核心盈利指标，用于计算归母EPS和PEG等衍生因子"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -2469,7 +2469,7 @@ class OCFTOOpProfitFactor(FactorBase):
         "使用场景/局限：用于评估利润质量，甄别有利润无现金的情况"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -2520,7 +2520,7 @@ class OCFTORevenueFactor(FactorBase):
         "使用场景/局限：用于分析营收的现金质量，辅助判断应收账款管理效率"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -2573,7 +2573,7 @@ class OperatingAssetsFactor(FactorBase):
         "使用场景/局限：用于区分经营资产与金融资产，是计算净经营资产的基础"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -2618,7 +2618,7 @@ class OperatingCostTTMFactor(FactorBase):
         "使用场景/局限：用于成本分析和毛利率计算"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -2654,7 +2654,7 @@ class OperatingCycleFactor(FactorBase):
         "使用场景/局限：用于分析企业营运资金管理效率，不同行业差异大"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -2722,7 +2722,7 @@ class OperatingLiabilityFactor(FactorBase):
         "使用场景/局限：用于区分经营负债与金融负债，评估企业真实杠杆水平"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -2772,7 +2772,7 @@ class OperatingProfitPerShareFactor(FactorBase):
         "使用场景/局限：用于按股数评估主营业务盈利能力"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -2815,7 +2815,7 @@ class OperatingProfitPerShareTTMFactor(FactorBase):
         "使用场景/局限：用滚动口径评估每股主营业务盈利能力，消除季节性"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -2862,7 +2862,7 @@ class OperatingProfitTTMFactor(FactorBase):
         "使用场景/局限：用于分析核心业务年度盈利水平，消除季节性波动"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -2895,7 +2895,7 @@ class OperatingRevenuePerShareFactor(FactorBase):
         "使用场景/局限：用于按股数评估营收规模"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_df = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -2939,7 +2939,7 @@ class OperatingRevenuePerShareTTMFactor(FactorBase):
         "使用场景/局限：用于按股数评估滚动营收规模"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -2988,7 +2988,7 @@ class OperatingRevenueTTMFactor(FactorBase):
         "使用场景/局限：核心营收指标，用于计算营收增长率和各类比率"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -3027,7 +3027,7 @@ class RetainedEarningsFactor(FactorBase):
         "使用场景/局限：用于评估企业内生积累和分红潜力"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -3068,7 +3068,7 @@ class RetainedEarningsPerShareFactor(FactorBase):
         "使用场景/局限：用于按股数评估企业内生积累"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         re_factor = FactorRegistry.get("retained_earnings")
         if re_factor is None:
             return pd.Series(dtype=float)
@@ -3111,7 +3111,7 @@ class RetainedProfitPerShareFactor(FactorBase):
         "使用场景/局限：用于评估企业分红能力和内生积累"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
 
@@ -3157,7 +3157,7 @@ class RNOATTMFactor(FactorBase):
         "使用场景/局限：用于分析经营活动盈利效率，杜邦分析核心指标"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -3220,7 +3220,7 @@ class ROAEBITTTMFactor(FactorBase):
         "使用场景/局限：用于比较不同资本结构企业的资产回报水平"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -3270,7 +3270,7 @@ class ROAPctFactor(FactorBase):
         "使用场景/局限：衡量企业整体资产利用效率"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
         if not indicators.empty and "roa" in indicators.columns:
             series = pd.to_numeric(indicators["roa"], errors="coerce") * 100
@@ -3326,7 +3326,7 @@ class ROATTMFactor(FactorBase):
         "使用场景/局限：核心盈利指标，用于评估企业整体资产回报能力"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -3379,7 +3379,7 @@ class ROEFactor(FactorBase):
         "使用场景/局限：核心盈利指标，用于衡量企业为股东创造价值的能力"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -3430,7 +3430,7 @@ class ROEPctFactor(FactorBase):
         "使用场景/局限：核心盈利指标，杜邦分析的核心"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
         if not indicators.empty and "roe" in indicators.columns:
             series = pd.to_numeric(indicators["roe"], errors="coerce") * 100
@@ -3486,7 +3486,7 @@ class ROICTTMFactor(FactorBase):
         "使用场景/局限：用于评估企业真实价值创造能力，是衡量护城河的重要指标"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -3542,7 +3542,7 @@ class SaleExpenseTTMFactor(FactorBase):
         "使用场景/局限：用于费用分析和销售费用率计算"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -3575,7 +3575,7 @@ class SalesToPriceRatioFactor(FactorBase):
         "使用场景/局限：用于营收角度估值，适合成长初期尚未盈利的公司"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         valuation = self.data_source.get_valuation(symbol, end_date=end_date)
         if valuation.empty:
             return pd.Series(dtype=float)
@@ -3613,7 +3613,7 @@ class SurplusReserveFundPerShareFactor(FactorBase):
         "使用场景/局限：用于分析企业利润留存和资本积累情况"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
 
@@ -3656,7 +3656,7 @@ class TotalAssetGrowthRateFactor(FactorBase):
         "使用场景/局限：用于分析企业规模扩张和并购整合效果"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
         if balance.empty:
             return pd.Series(dtype=float)
@@ -3692,7 +3692,7 @@ class TotalAssetTurnoverFactor(FactorBase):
         "使用场景/局限：用于分析企业整体运营效率，杜邦分析组成部分"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -3741,7 +3741,7 @@ class TotalOperatingCostPerShareFactor(FactorBase):
         "使用场景/局限：用于按股数评估成本结构"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_df = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance_df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -3809,7 +3809,7 @@ class TotalOperatingCostTTMFactor(FactorBase):
         "使用场景/局限：用于成本分析，与营收TTM对比计算利润率"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
         income = _normalize_income(income_raw)
 
@@ -3842,7 +3842,7 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
         "使用场景/局限：用于按股数评估总营收规模"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -3887,7 +3887,7 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
         "使用场景/局限：用于按股数评估滚动总营收规模"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
 
@@ -3933,7 +3933,7 @@ class TotalOperatingRevenueTTMFactor(FactorBase):
         "使用场景/局限：核心营收指标，用于计算总营收增长率"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -3968,7 +3968,7 @@ class TotalProfitGrowthRateFactor(FactorBase):
         "使用场景/局限：用于分析企业税前利润增长趋势"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         tp_ttm_factor = FactorRegistry.get("total_profit_ttm")
         if tp_ttm_factor is None:
             return pd.Series(dtype=float)
@@ -4002,7 +4002,7 @@ class TotalProfitTTMFactor(FactorBase):
         "使用场景/局限：用于分析税前利润水平和计算有效税率"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)
@@ -4035,7 +4035,7 @@ class ValueChangeProfitTTMFactor(FactorBase):
         "使用场景/局限：用于分析金融资产估值变动对利润的影响，非经常性项目"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if income.empty:
             return pd.Series(dtype=float)

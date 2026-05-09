@@ -32,248 +32,249 @@ analysis_v2 - 独立的技术分析、因子计算、信号检测和风控模块
 
 from __future__ import annotations
 
-# 便捷数据获取
-from .data import (
-    get_stock_daily,
-    get_valuation,
-    get_index_valuation,
-    get_financial,
-    get_finance_indicators,
-    get_index_daily,
-    get_index_components,
-    get_market_spot,
-    get_trading_calendar,
-    get_stock_info,
-    get_money_flow,
-    get_north_money,
-    get_margin_trading,
-)
-
-# 指标计算模块
-from . import indicators
-
-# 常用指标函数
-from .indicators import (
-    ma,
-    ema,
-    macd,
-    boll,
-    rsi,
-    kdj,
-    atr,
-    volatility,
-    obv,
-    mfi,
-    cross_up,
-    cross_down,
-    bias,
-    roc,
-    momentum,
-    adx,
-)
-
-# 因子计算（选股）
-from .factors import FactorAPI
-
-# 信号检测（择时）
-from .signals import SignalDetector
-
-# 风控指标 & 组合分析（懒加载，避免 vectorbt 依赖缺失）
-_BT_FUNCS = {
-    'compute_volatility_summary', 'compute_drawdown', 'kelly_criterion',
-    'calculate_industry_exposure', 'calculate_factor_exposure',
-    'optimize_weights', 'calculate_concentration',
-    'calculate_shannon_entropy', 'calculate_gini_coefficient',
-    'calculate_industry_rotation', 'calculate_diversification_metrics',
-    'StructureEvolution', 'calculate_hhi_time_series', 'calculate_structure_evolution',
-    'OptimizationConstraints', 'OptimizationResult',
-    'mean_variance_optimization', 'risk_parity_optimization',
-    'black_litterman_optimization', 'compute_efficient_frontier',
-    'RebalancingConfig', 'RebalancingTrade', 'RebalancingResult',
-}
-def __getattr__(name):
-    if name in _BT_FUNCS:
-        import importlib
-        m = importlib.import_module('.backtesting', __package__)
-        return getattr(m, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+import importlib
 
 __version__ = "2.0.0"
 
-# 因子评估与分析
-from . import evaluation
-from .evaluation import (
-    Evaluator,
-    EvaluationResult,
-    QualityGate,
-    FDRController,
-    OverfittingDetector,
-    FactorMonitor,
-    FactorRegistry,
-    FactorScorer,
-    FactorSelector,
-    create_tear_sheet,
-    create_summary_table,
-    ic_half_life,
-    quantize_factor,
-)
+# All public API is lazy-loaded via __getattr__.
+# Only __version__ is defined eagerly to avoid importing pandas, numpy, talib,
+# scipy, matplotlib, vectorbt, DEAP, etc. on startup.
 
-# 时序评分
-from .evaluation.temporal_scoring import (
-    TemporalScoreConfig, FactorScore, CompositeScoreResult,
-    percentile_normalize, zscore_normalize, compute_temporal_score,
-)
+# Map each public name -> (module_name, try_wrap)
+# If try_wrap is True, the import is wrapped in try/except ImportError (returns None on failure)
+_ATTR_MAP: dict[str, tuple[str, bool]] = {
+    # ── data ──
+    "get_stock_daily": (".data", False),
+    "get_valuation": (".data", False),
+    "get_index_valuation": (".data", False),
+    "get_financial": (".data", False),
+    "get_finance_indicators": (".data", False),
+    "get_index_daily": (".data", False),
+    "get_index_components": (".data", False),
+    "get_market_spot": (".data", False),
+    "get_trading_calendar": (".data", False),
+    "get_stock_info": (".data", False),
+    "get_money_flow": (".data", False),
+    "get_north_money": (".data", False),
+    "get_margin_trading": (".data", False),
+    # ── indicators ──
+    "indicators": (".indicators", False),
+    "ma": (".indicators", False),
+    "ema": (".indicators", False),
+    "macd": (".indicators", False),
+    "boll": (".indicators", False),
+    "rsi": (".indicators", False),
+    "kdj": (".indicators", False),
+    "atr": (".indicators", False),
+    "volatility": (".indicators", False),
+    "obv": (".indicators", False),
+    "mfi": (".indicators", False),
+    "cross_up": (".indicators", False),
+    "cross_down": (".indicators", False),
+    "bias": (".indicators", False),
+    "roc": (".indicators", False),
+    "momentum": (".indicators", False),
+    "adx": (".indicators", False),
+    # ── factors ──
+    "FactorAPI": (".factors", False),
+    "FactorRegistry": (".factors", False),
+    # ── signals ──
+    "SignalDetector": (".signals", False),
+    "SignalRegistry": (".signals", False),
+    # ── evaluation ──
+    "Evaluator": (".evaluation", False),
+    "EvaluationResult": (".evaluation", False),
+    "QualityGate": (".evaluation", False),
+    "FDRController": (".evaluation", False),
+    "OverfittingDetector": (".evaluation", False),
+    "FactorMonitor": (".evaluation", False),
+    "FactorScorer": (".evaluation", False),
+    "FactorSelector": (".evaluation", False),
+    "create_tear_sheet": (".evaluation", False),
+    "create_summary_table": (".evaluation", False),
+    "ic_half_life": (".evaluation", False),
+    "quantize_factor": (".evaluation", False),
+    "align_panels": (".evaluation", False),
+    # ── evaluation.temporal_scoring ──
+    "TemporalScoreConfig": (".evaluation.temporal_scoring", False),
+    "FactorScore": (".evaluation.temporal_scoring", False),
+    "CompositeScoreResult": (".evaluation.temporal_scoring", False),
+    "percentile_normalize": (".evaluation.temporal_scoring", False),
+    "zscore_normalize": (".evaluation.temporal_scoring", False),
+    "compute_temporal_score": (".evaluation.temporal_scoring", False),
+    # ── backtesting (optional: vectorbt) ──
+    "single_factor_backtest": (".backtesting", True),
+    "multi_factor_backtest": (".backtesting", True),
+    "compare_strategies": (".backtesting", True),
+    "strategies_to_dataframe": (".backtesting", True),
+    "run_batch_backtest": (".backtesting", True),
+    "BatchResult": (".backtesting", True),
+    "BacktestMetrics": (".backtesting", True),
+    "BacktestResult": (".backtesting", True),
+    "PeriodBreakdown": (".backtesting", True),
+    "RollingMetrics": (".backtesting", True),
+    "calculate_metrics": (".backtesting", True),
+    "calculate_period_breakdown": (".backtesting", True),
+    "calculate_rolling_metrics": (".backtesting", True),
+    "RoundTrip": (".backtesting", True),
+    "TradeAnalysisResult": (".backtesting", True),
+    "rebuild_round_trips": (".backtesting", True),
+    "analyze_trades": (".backtesting", True),
+    "SignificanceResult": (".backtesting", True),
+    "bootstrap_sharpe_ci": (".backtesting", True),
+    "bootstrap_annual_return_ci": (".backtesting", True),
+    "calculate_significance": (".backtesting", True),
+    "sensitivity_analysis": (".backtesting", True),
+    "BacktestValidator": (".backtesting", True),
+    "ValidationError": (".backtesting", True),
+    "PositionAnalysisResult": (".backtesting", True),
+    "analyze_positions_from_trades": (".backtesting", True),
+    "compute_holdings_snapshot": (".backtesting", True),
+    "SignalLoader": (".backtesting", True),
+    "SignalLoaderWithFilter": (".backtesting", True),
+    "daily_hold_backtest": (".backtesting", True),
+    "EqualWeightAllocator": (".backtesting", True),
+    "BacktestFramework": (".backtesting", True),
+    # ── portfolio/risk (via backtesting) ──
+    "compute_volatility_summary": (".backtesting", True),
+    "compute_drawdown": (".backtesting", True),
+    "kelly_criterion": (".backtesting", True),
+    "calculate_industry_exposure": (".backtesting", True),
+    "calculate_factor_exposure": (".backtesting", True),
+    "optimize_weights": (".backtesting", True),
+    "calculate_concentration": (".backtesting", True),
+    "calculate_shannon_entropy": (".backtesting", True),
+    "calculate_gini_coefficient": (".backtesting", True),
+    "calculate_industry_rotation": (".backtesting", True),
+    "calculate_diversification_metrics": (".backtesting", True),
+    "StructureEvolution": (".backtesting", True),
+    "calculate_hhi_time_series": (".backtesting", True),
+    "calculate_structure_evolution": (".backtesting", True),
+    "OptimizationConstraints": (".backtesting", True),
+    "OptimizationResult": (".backtesting", True),
+    "mean_variance_optimization": (".backtesting", True),
+    "risk_parity_optimization": (".backtesting", True),
+    "black_litterman_optimization": (".backtesting", True),
+    "compute_efficient_frontier": (".backtesting", True),
+    "RebalancingConfig": (".backtesting", True),
+    "RebalancingTrade": (".backtesting", True),
+    "RebalancingResult": (".backtesting", True),
+    "calculate_rebalancing_trades": (".backtesting", True),
+    "apply_rebalancing_schedule": (".backtesting", True),
+    "threshold_rebalance": (".backtesting", True),
+    "RiskDecomposition": (".backtesting", True),
+    "StressTestResult": (".backtesting", True),
+    "decompose_risk": (".backtesting", True),
+    "factor_risk_decomposition": (".backtesting", True),
+    "run_stress_test": (".backtesting", True),
+    "monte_carlo_var": (".backtesting", True),
+    "equal_weights": (".backtesting", True),
+    "normalize_weight_scores": (".backtesting", True),
+    "inverse_volatility_weights": (".backtesting", True),
+    "inverse_covariance_weights": (".backtesting", True),
+    # ── mining (optional: DEAP) ──
+    "GeneticMiner": (".mining", True),
+    "RobustGeneticMiner": (".mining", True),
+    "FactorGenerator": (".mining", True),
+    "mine_and_evaluate": (".mining", True),
+    "mine_with_fdr": (".mining", True),
+    "run_mining_pipeline": (".mining", True),
+    "search_and_promote": (".mining", True),
+    "ChampionRegistry": (".mining", True),
+    "ChampionFactor": (".mining", True),
+    "detect_regime": (".mining", True),
+    "evaluate_ic": (".mining", True),
+    "discover_recent_factors": (".mining", True),
+    "dedup_by_correlation": (".mining", True),
+    "evaluate_mined_factors": (".mining", True),
+    "WalkForwardEvalResult": (".mining", True),
+    "build_factor_panel": (".mining", True),
+    # ── core.types ──
+    "MiningResult": (".core.types", False),
+    # ── expression compiler ──
+    "compile_formula": (".factors.expression.compiler", False),
+    "validate_formula": (".factors.expression.compiler", False),
+    "get_available_functions": (".factors.expression.compiler", False),
+    "compute_formula": (".factors.expression.compute", False),
+    # ── mining strategies ──
+    "BaseStrategy": (".mining", True),
+    "EqualWeightStrategy": (".mining", True),
+    "MarketCapWeightStrategy": (".mining", True),
+    "MomentumStrategy": (".mining", True),
+    "MeanReversionStrategy": (".mining", True),
+    "MultiFactorLayeredStrategy": (".mining", True),
+    "RegimeAwareStrategy": (".mining", True),
+    "SignalTimingStrategy": (".mining", True),
+    "TopKRankStrategy": (".mining", True),
+    "StrategyRegistry": (".mining", True),
+    "StrategyMetadata": (".mining", True),
+    "FactorProfile": (".mining", True),
+    "ProfileManager": (".mining", True),
+    "profile_to_strategy": (".mining", True),
+    "SearchConfig": (".mining", True),
+    "SearchResult": (".mining", True),
+    "random_search": (".mining", True),
+    "forward_selection": (".mining", True),
+    "enumerate_templates": (".mining", True),
+    # ── visualization ──
+    "plot_ic_timeseries": (".visualization", False),
+    "plot_ic_decay": (".visualization", False),
+    "plot_group_returns": (".visualization", False),
+    "plot_correlation_heatmap": (".visualization", False),
+    "plot_factor_radar": (".visualization", False),
+    "plot_equity_curve": (".visualization", False),
+    "plot_rolling_metrics": (".visualization", False),
+    "plot_ic_distribution": (".visualization", False),
+    "plot_equity_curves_multi": (".visualization", False),
+    "plot_cumulative_returns_comparison": (".visualization", False),
+    "plot_holdings_count": (".visualization", False),
+    "plot_monthly_distribution": (".visualization", False),
+    "plot_metrics_comparison_bar": (".visualization", False),
+    "plot_drawdown_curve": (".visualization", False),
+    "plot_monthly_returns_bar": (".visualization", False),
+    "FactorTearSheet": (".visualization", False),
+    "generate_mining_report": (".visualization", False),
+    "generate_comparison_report": (".visualization", False),
+    "generate_full_report": (".visualization", False),
+    "MarkdownReportGenerator": (".visualization", False),
+    "HTMLReporter": (".visualization", False),
+    "ExcelReporter": (".visualization", False),
+}
 
-# 回测引擎 (可选依赖: vectorbt)
-try:
-    from .backtesting import (
-        single_factor_backtest, multi_factor_backtest, compare_strategies,
-        strategies_to_dataframe, run_batch_backtest, BatchResult,
-        BacktestMetrics, BacktestResult, PeriodBreakdown, RollingMetrics,
-        calculate_metrics, calculate_period_breakdown, calculate_rolling_metrics,
-        RoundTrip, TradeAnalysisResult, rebuild_round_trips, analyze_trades,
-        SignificanceResult, bootstrap_sharpe_ci, bootstrap_annual_return_ci,
-        calculate_significance, sensitivity_analysis,
-        BacktestValidator, ValidationError,
-        PositionAnalysisResult, analyze_positions_from_trades, compute_holdings_snapshot,
-        SignalLoader, SignalLoaderWithFilter,
-        daily_hold_backtest, EqualWeightAllocator,
-        BacktestFramework,
-    )
-except ImportError:
-    pass
+_CACHE: dict[str, object] = {}
 
-# MiningResult (from core.types, formerly types_integration)
-from .core.types import MiningResult
+__all__ = list(_ATTR_MAP.keys()) + ["__version__"]
 
-# 因子挖掘 (可选依赖: DEAP)
-try:
-    from .mining import (
-        GeneticMiner, RobustGeneticMiner, FactorGenerator,
-        mine_and_evaluate, mine_with_fdr,
-        run_mining_pipeline, search_and_promote,
-        ChampionRegistry, ChampionFactor,
-        detect_regime, evaluate_ic, discover_recent_factors, dedup_by_correlation,
-        evaluate_mined_factors, WalkForwardEvalResult,
-        build_factor_panel,
-    )
-except ImportError:
-    pass
 
-# 通达信公式编译器 (已合并到 expression/)
-from .factors.expression.compiler import compile_formula, validate_formula, get_available_functions
-from .factors.expression.compute import compute_formula
+def __getattr__(name: str):
+    if name in _CACHE:
+        result = _CACHE[name]
+        if result is _MISSING:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        return result
 
-# 组合分析（已合并到 backtesting/，懒加载）
-# 函数在 __getattr__ 中处理
+    entry = _ATTR_MAP.get(name)
+    if entry is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-# 策略系统（已并入 mining/strategies/）
-from .mining import (
-    BaseStrategy, EqualWeightStrategy, MarketCapWeightStrategy,
-    MomentumStrategy, MeanReversionStrategy,
-    MultiFactorLayeredStrategy, RegimeAwareStrategy, SignalTimingStrategy, TopKRankStrategy,
-    StrategyRegistry, StrategyMetadata,
-    FactorProfile, ProfileManager, profile_to_strategy,
-    SearchConfig, SearchResult, random_search, forward_selection, enumerate_templates,
-)
+    mod_name, try_wrap = entry
+    try:
+        mod = importlib.import_module(mod_name, __package__)
+        result = getattr(mod, name)
+    except ImportError:
+        if try_wrap:
+            _CACHE[name] = _MISSING
+            raise AttributeError(
+                f"module {__name__!r} has no attribute {name!r} "
+                f"(optional dependency not installed for {mod_name})"
+            )
+        raise
+    except AttributeError:
+        _CACHE[name] = _MISSING
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r} (not found in {mod_name})")
 
-# 可视化 (含 Markdown 报告生成，原 reporting/)
-from .visualization import (
-    plot_ic_timeseries, plot_ic_decay, plot_group_returns,
-    plot_correlation_heatmap, plot_factor_radar, plot_equity_curve,
-    plot_rolling_metrics, plot_ic_distribution,
-    plot_equity_curves_multi, plot_cumulative_returns_comparison,
-    plot_holdings_count, plot_monthly_distribution,
-    plot_metrics_comparison_bar, plot_drawdown_curve, plot_monthly_returns_bar,
-    FactorTearSheet, generate_mining_report, generate_comparison_report, generate_full_report,
-    MarkdownReportGenerator, HTMLReporter, ExcelReporter,
-)
+    _CACHE[name] = result
+    return result
 
-__all__ = [
-    # 数据获取
-    "get_stock_daily",
-    "get_valuation",
-    "get_index_valuation",
-    "get_financial",
-    "get_finance_indicators",
-    "get_index_daily",
-    "get_index_components",
-    "get_market_spot",
-    "get_trading_calendar",
-    "get_stock_info",
-    "get_money_flow",
-    "get_north_money",
-    "get_margin_trading",
-    # 指标模块
-    "indicators",
-    # 常用指标
-    "ma", "ema", "macd", "boll", "rsi", "kdj", "atr", "volatility",
-    "obv", "mfi", "cross_up", "cross_down", "bias", "roc", "momentum", "adx",
-    # 因子计算
-    "FactorAPI",
-    # 信号检测
-    "SignalDetector",
-    # 风控指标
-    "compute_volatility_summary", "compute_drawdown", "kelly_criterion",
-    # 因子评估与分析
-    "Evaluator", "EvaluationResult", "FactorScorer", "FactorSelector",
-    "QualityGate", "FactorMonitor", "FDRController", "OverfittingDetector",
-    "FactorRegistry", "create_tear_sheet", "create_summary_table",
-    "ic_half_life", "align_panels",
-    # 时序评分
-    "TemporalScoreConfig", "FactorScore", "CompositeScoreResult",
-    "percentile_normalize", "zscore_normalize", "compute_temporal_score",
-    # 回测引擎 (可选)
-    "single_factor_backtest", "multi_factor_backtest", "compare_strategies",
-    "strategies_to_dataframe", "run_batch_backtest", "BatchResult",
-    "BacktestMetrics", "BacktestResult", "PeriodBreakdown", "RollingMetrics",
-    "calculate_metrics", "calculate_period_breakdown", "calculate_rolling_metrics",
-    "RoundTrip", "TradeAnalysisResult", "rebuild_round_trips", "analyze_trades",
-    "SignificanceResult", "bootstrap_sharpe_ci", "bootstrap_annual_return_ci",
-    "calculate_significance", "sensitivity_analysis",
-    "BacktestValidator", "ValidationError",
-    "PositionAnalysisResult", "analyze_positions_from_trades", "compute_holdings_snapshot",
-    "SignalLoader", "SignalLoaderWithFilter",
-    "daily_hold_backtest", "EqualWeightAllocator",
-    "BacktestFramework",
-    # 因子挖掘 (可选)
-    "GeneticMiner", "RobustGeneticMiner", "FactorGenerator",
-    "mine_and_evaluate", "mine_with_fdr",
-    "run_mining_pipeline", "search_and_promote",
-    "ChampionRegistry", "ChampionFactor",
-    "detect_regime", "evaluate_ic", "discover_recent_factors", "dedup_by_correlation",
-    "evaluate_mined_factors", "WalkForwardEvalResult",
-    "build_factor_panel",
-    "MiningResult",
-    # 公式编译器
-    "compile_formula", "validate_formula", "get_available_functions", "compute_formula",
-    # 组合分析
-    "calculate_industry_exposure", "calculate_factor_exposure", "optimize_weights",
-    "calculate_concentration", "calculate_shannon_entropy", "calculate_gini_coefficient",
-    "calculate_industry_rotation", "calculate_diversification_metrics",
-    "StructureEvolution", "calculate_hhi_time_series", "calculate_structure_evolution",
-    "OptimizationConstraints", "OptimizationResult",
-    "mean_variance_optimization", "risk_parity_optimization",
-    "black_litterman_optimization", "compute_efficient_frontier",
-    "RebalancingConfig", "RebalancingTrade", "RebalancingResult",
-    "calculate_rebalancing_trades", "apply_rebalancing_schedule", "threshold_rebalance",
-    "RiskDecomposition", "StressTestResult",
-    "decompose_risk", "factor_risk_decomposition", "run_stress_test", "monte_carlo_var",
-    "equal_weights", "normalize_weight_scores", "inverse_volatility_weights", "inverse_covariance_weights",
-    # 策略系统
-    "BaseStrategy", "EqualWeightStrategy", "MarketCapWeightStrategy",
-    "MomentumStrategy", "MeanReversionStrategy",
-    "MultiFactorLayeredStrategy", "RegimeAwareStrategy", "SignalTimingStrategy", "TopKRankStrategy",
-    "StrategyRegistry", "StrategyMetadata",
-    "SearchConfig", "SearchResult", "random_search", "forward_selection", "enumerate_templates",
-    "FactorProfile", "ProfileManager", "profile_to_strategy",
-    # 可视化
-    "plot_ic_timeseries", "plot_ic_decay", "plot_group_returns",
-    "plot_correlation_heatmap", "plot_factor_radar", "plot_equity_curve",
-    "plot_rolling_metrics", "plot_ic_distribution",
-    "plot_equity_curves_multi", "plot_cumulative_returns_comparison",
-    "plot_holdings_count", "plot_monthly_distribution",
-    "plot_metrics_comparison_bar", "plot_drawdown_curve", "plot_monthly_returns_bar",
-    "FactorTearSheet", "generate_mining_report", "generate_comparison_report", "generate_full_report",
-    "MarkdownReportGenerator", "HTMLReporter", "ExcelReporter",
-]
+
+_MISSING = object()

@@ -7,9 +7,10 @@ Validates:
 - Critical error types are correct
 """
 import inspect
-import pytest
+from typing import Any, Union, get_args, get_origin
+
 import pandas as pd
-from typing import Any, List, Union, get_args, get_origin
+import pytest
 
 
 def get_all_data_source_adapters():
@@ -165,7 +166,7 @@ class TestDataSourceReturnTypes:
         origin = get_origin(return_annotation)
         if origin is Union:
             args = get_args(return_annotation)
-            has_list = List in [get_origin(a) for a in args if get_origin(a) is not None]
+            has_list = list in [get_origin(a) for a in args if get_origin(a) is not None]
             has_str = str in args
             assert has_list and has_str, f"get_index_components should return List[str], got {return_annotation}"
 

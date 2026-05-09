@@ -1,17 +1,16 @@
 """
 FactorHub Integration Demo — showcases all 6 integrated modules.
 """
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from analysis_v2 import (
-    single_factor_backtest,
     FactorGenerator,
-    compile_formula,
-    validate_formula,
-    compute_formula,
-    calculate_industry_exposure,
     MomentumStrategy,
+    calculate_industry_exposure,
+    compute_formula,
+    single_factor_backtest,
+    validate_formula,
 )
 
 

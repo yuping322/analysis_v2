@@ -4,16 +4,14 @@
 """
 from __future__ import annotations
 
-
 import itertools
 import random
-from typing import List, Optional
 
 from .schema import Rule, SearchSpace, Strategy
 
 
 def expand_search_space(sp: SearchSpace,
-                        name_prefix: str = "S") -> List[Strategy]:
+                        name_prefix: str = "S") -> list[Strategy]:
     # 每个 filter slot 的候选集（含 None 表示跳过）
     slot_iters = [ch.variants for ch in sp.filter_choices] or [[None]]
     sort_iters = sp.sort_keys or [None]
@@ -33,9 +31,9 @@ def expand_search_space(sp: SearchSpace,
     if len(full_combos) > sp.max_combinations:
         full_combos = rng.sample(full_combos, sp.max_combinations)
 
-    strategies: List[Strategy] = []
+    strategies: list[Strategy] = []
     for idx, (variants_choice, sort_rule, n, s1) in enumerate(full_combos):
-        soft_filters: List[Rule] = [v for v in variants_choice if v is not None]
+        soft_filters: list[Rule] = [v for v in variants_choice if v is not None]
         label_bits = []
         for ch, v in zip(sp.filter_choices, variants_choice):
             if v is None:

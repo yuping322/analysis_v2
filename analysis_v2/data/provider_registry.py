@@ -9,8 +9,6 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .abstract_data_source import AbstractDataSource
-
 logger = logging.getLogger(__name__)
 
 _PROVIDER_METHODS: dict[str, set[str]] = {}

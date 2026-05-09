@@ -6,9 +6,9 @@ from analysis_v2.ml.v3.rules.constraint_rules import cap_weights
 
 
 def build_long_only_portfolio(
-    score_df: pd.DataFrame, 
-    rule_df: pd.DataFrame, 
-    top_k: int, 
+    score_df: pd.DataFrame,
+    rule_df: pd.DataFrame,
+    top_k: int,
     max_weight: float,
     score_col: str = "ml_score",
 ) -> pd.DataFrame:

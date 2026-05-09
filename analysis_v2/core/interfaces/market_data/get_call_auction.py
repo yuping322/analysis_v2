@@ -1,17 +1,18 @@
 """get_call_auction interface."""
 from __future__ import annotations
 
-
 import re
-from typing import Any, Dict
+from typing import Any
 
 import pandas as pd
 
-from analysis_v2.core.interfaces._shared import validate_date, validate_return_type
 from analysis_v2.core.interfaces._quality import check_numeric_columns
+from analysis_v2.core.interfaces._shared import validate_date, validate_return_type
 from analysis_v2.core.interfaces.exceptions import (
-    CallAuctionValidationError, ParameterTypeError, StockCodeError,
-    ColumnError, EmptyDataError,
+    ColumnError,
+    EmptyDataError,
+    ParameterTypeError,
+    StockCodeError,
 )
 
 STOCK_CODE_PATTERN = re.compile(r"^\d{6}(\.XSHG|\.XSHE)?$")
@@ -32,7 +33,7 @@ def _validate_symbol(symbol: str) -> str:
 def validate_call_auction_params(
     symbol: str,
     date: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     return {
         "symbol": _validate_symbol(symbol),
         "date": validate_date(date),

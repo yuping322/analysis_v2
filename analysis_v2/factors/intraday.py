@@ -6,10 +6,8 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from .base import FactorBase, FactorRegistry
 from .intraday_utils import ensure_numeric
@@ -42,12 +40,12 @@ class RealizedVolatilityFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         # 获取分时数据 (由于 AKShare 每次获取一天的分时，我们根据 end_date 获取)
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
-        
+
         # 为了获取序列，可能需要循环获取多天，但这里简化为只算一天的快照
         df = self.data_source.get_stock_minute(symbol, date=date_str, freq="5min")
         if df.empty or "close" not in df.columns:
@@ -57,14 +55,14 @@ class RealizedVolatilityFactor(FactorBase):
         # 计算日内收益率
         df = df.sort_index()
         intraday_returns = df["close"].pct_change(fill_method=None).dropna()
-        
+
         # 修复：当数据不足时返回 NaN 而不是 0
         if len(intraday_returns) < 2:
             return pd.Series([np.nan], index=[pd.Timestamp(date_str)])
-        
+
         # RV = sqrt(sum(r^2)), annualized for ~48 bars per day
         rv = np.sqrt(np.sum(intraday_returns**2)) * np.sqrt(252 * 48)
-        
+
         return pd.Series([rv], index=[pd.Timestamp(date_str)])
 
 
@@ -95,7 +93,7 @@ class IntradaySkewnessFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -107,7 +105,7 @@ class IntradaySkewnessFactor(FactorBase):
         intraday_returns = df["close"].pct_change(fill_method=None).dropna()
         if len(intraday_returns) < 10:
             return pd.Series(dtype=float)
-            
+
         skew = intraday_returns.skew()
-        
+
         return pd.Series([skew], index=[pd.Timestamp(date_str)])

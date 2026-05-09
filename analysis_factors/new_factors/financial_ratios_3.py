@@ -6,15 +6,14 @@ DEGM_8y, roe_ttm_8y, roa_ttm_8y, margin_stability
 数据源: finance_indicators (roe, roa, gross_profit_margin)
 """
 from __future__ import annotations
-from typing import Optional
+
 import pandas as pd
-import numpy as np
 
-from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.core.utils import safe_divide
+from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 
-def _col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
+def _col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
     if df is None or df.empty:
         return None
     for col in candidates:
@@ -49,7 +48,7 @@ class DEGMFactor(FactorBase):
     category = "quality"
     description = "毛利率增长率: (gm_t - gm_{t-4}) / |gm_{t-4}|"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)
@@ -75,7 +74,7 @@ class DEGM8YFactor(FactorBase):
     category = "quality"
     description = "(1 + DEGM)^(1/8) - 1: 8年复合毛利率增长率"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)
@@ -117,7 +116,7 @@ class RoeTTM8YFactor(FactorBase):
     category = "financial"
     description = "ROE TTM 8年几何平均值"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)
@@ -154,7 +153,7 @@ class RoaTTM8YFactor(FactorBase):
     category = "financial"
     description = "ROA TTM 8年几何平均值"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)
@@ -191,7 +190,7 @@ class MarginStabilityFactor(FactorBase):
     category = "financial"
     description = "毛利率近N期标准差 (默认8期)，衡量盈利稳定性"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)

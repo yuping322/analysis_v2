@@ -14,27 +14,27 @@
   python3 analysis_factors/scripts/complete_financial_risk.py --date 2026-04-29 --workers 4
 """
 import argparse
+import concurrent.futures
 import logging
 import os
 import sys
 import time
-import concurrent.futures
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-logging.basicConfig(level=logging.ERROR, format='%(asctime)s [%(levelname)s] %(message)s')
-logging.getLogger('analysis_v2').setLevel(logging.ERROR)
-os.environ['OPCODE_CONCURRENCY'] = '4'
+logging.basicConfig(level=logging.ERROR, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.getLogger("analysis_v2").setLevel(logging.ERROR)
+os.environ["OPCODE_CONCURRENCY"] = "4"
 
 
 def _ensure_factors_registered():
-    import analysis_v2.factors  # noqa: F401
-    import analysis_factors.new_factors.financial_ratios  # noqa: F401
-    import analysis_factors.new_factors.financial_ratios_extra  # noqa: F401
+    import analysis_factors.new_factors.financial_ratios
+    import analysis_factors.new_factors.financial_ratios_extra
     import analysis_factors.new_factors.risk_extra  # noqa: F401
+    import analysis_v2.factors  # noqa: F401
 
 
 # ─── 因子分类清单 ─────────────────────────────────────
@@ -188,7 +188,7 @@ def compute_factor(fac, symbols, date_str):
             valid = sum(1 for c in df.columns if pd.notna(df.iloc[-1].get(c)))
             return fac.name, df, valid
         return fac.name, None, 0
-    except Exception as e:
+    except Exception:
         return fac.name, None, -1
 
 
@@ -215,11 +215,11 @@ def flatten_results(results, date_str, symbols, factor_names):
 # ─── 主流程 ────────────────────────────────────────────
 
 def complete_date(date_str, workers=2, dry_run=False):
-    from analysis_v2.factor_compute.data import init_data_source
-    from analysis_v2.factors.base import FactorRegistry
-    from analysis_v2.core.config import CACHE_DIR
     from analysis_v2.core.cache import FactorStore
+    from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.factor_compute.data import init_data_source
     from analysis_v2.factor_compute.runner import get_commercial_symbols
+    from analysis_v2.factors.base import FactorRegistry
 
     t0 = time.time()
     print(f"\n{'='*60}")
@@ -234,9 +234,7 @@ def complete_date(date_str, workers=2, dry_run=False):
     existing_cols = set(existing.columns) - {"date", "symbol"}
     to_compute = []
     for f in ALL_FACTORS:
-        if f not in existing_cols:
-            to_compute.append(f)
-        elif existing[f].isna().all():
+        if f not in existing_cols or existing[f].isna().all():
             to_compute.append(f)
 
     if not to_compute:
@@ -292,7 +290,7 @@ def complete_date(date_str, workers=2, dry_run=False):
     flat = flatten_results(all_results, date_str, symbols, valid_factors)
 
     if flat.empty:
-        print(f"  ❌ No results to merge")
+        print("  ❌ No results to merge")
         return 0, n_error, n_empty
 
     store.merge_and_write(date_str, flat, meta={"note": "financial_risk_completion"})

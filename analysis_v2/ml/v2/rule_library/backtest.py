@@ -11,16 +11,13 @@
 """
 from __future__ import annotations
 
-
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 
 from .engine import apply_strategy
 from .schema import Strategy
-
 
 # ---------- 指标 ----------
 
@@ -95,7 +92,7 @@ def _overfit_penalty(n: int, win_rate: float) -> float:
     return max(0.0, (req - win_rate) * 2.0)
 
 
-def score(metrics: Dict[str, float],
+def score(metrics: dict[str, float],
           strategy: Strategy,
           weights: ScoreWeights = ScoreWeights()) -> float:
     return float(
@@ -114,9 +111,9 @@ def score(metrics: Dict[str, float],
 @dataclass
 class BacktestResult:
     strategy: Strategy
-    metrics: Dict[str, float] = field(default_factory=dict)
-    weekly_returns: Optional[pd.Series] = None
-    bench_returns: Optional[pd.Series] = None
+    metrics: dict[str, float] = field(default_factory=dict)
+    weekly_returns: pd.Series | None = None
+    bench_returns: pd.Series | None = None
     n_weeks: int = 0
     avg_holdings: float = 0.0
     fill_rate: float = 0.0           # avg_holdings / n_stocks
@@ -139,7 +136,7 @@ class BacktestResult:
         return base
 
 
-def _empty_metrics() -> Dict[str, float]:
+def _empty_metrics() -> dict[str, float]:
     return {
         "n_weeks": 0, "ann_return": 0.0, "ann_vol": 0.0, "sharpe": 0.0,
         "sortino": 0.0, "max_drawdown": 0.0, "calmar": 0.0, "ir": 0.0,
@@ -170,10 +167,10 @@ def run_backtest(panel: pd.DataFrame,
         return res
 
     rebalance_weeks = max(1, strategy.rebalance_weeks)
-    port_returns: List[float] = []
-    bench_returns: List[float] = []
-    holdings: List[int] = []
-    prev_stocks: Optional[set] = None
+    port_returns: list[float] = []
+    bench_returns: list[float] = []
+    holdings: list[int] = []
+    prev_stocks: set | None = None
 
     for i, d in enumerate(all_dates):
         # 控制调仓周期：非调仓周沿用上周选股

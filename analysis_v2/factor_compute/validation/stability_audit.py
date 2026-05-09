@@ -5,7 +5,6 @@ import logging
 import random
 
 import numpy as np
-import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -15,9 +14,9 @@ def run_stability_audit() -> str:
 
     Reads cached factor data, computes IC per window, reports stability stats.
     """
-    from analysis_v2.factors import FactorRegistry
     from analysis_v2.core.cache import FactorStore
     from analysis_v2.core.config import FACTOR_CACHE_DIR
+    from analysis_v2.factors import FactorRegistry
 
     report_lines = ["=" * 60, "Factor Stability Audit", "=" * 60, ""]
     store = FactorStore(FACTOR_CACHE_DIR)
@@ -26,7 +25,7 @@ def run_stability_audit() -> str:
 
     if len(all_dates) < 60:
         report_lines.append(f"  Insufficient cache data: {len(all_dates)} dates (need >= 60)")
-        report_lines.append("  Run 'factor compute' or 'factor pool' to populate cache first.")
+        report_lines.append("  Run 'factor compute run' or 'factor compute pool' to populate cache first.")
         return "\n".join(report_lines)
 
     report_lines.append(f"  Cache dates: {len(all_dates)}, range {all_dates[0]} ~ {all_dates[-1]}")

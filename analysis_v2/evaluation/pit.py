@@ -15,13 +15,13 @@ Features:
 
 from __future__ import annotations
 
-from datetime import datetime, date, timezone, timedelta
-from typing import Dict, List, Optional, Any, Tuple
-import pandas as pd
 import logging
 from dataclasses import dataclass, field
-import pytz
+from datetime import date, datetime, timedelta
+
 import exchange_calendars as xcals
+import pandas as pd
+import pytz
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +42,8 @@ class PITConfig:
 class PITValidationResult:
     """Result of PIT correctness validation"""
     is_valid: bool
-    errors: List[str] = field(default_factory=list)
-    warnings: List[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     leakage_detected: bool = False
     leaked_records: int = 0
     total_records: int = 0
@@ -59,7 +59,7 @@ class PITDatasetBuilder:
     3. received_at: When data was ingested into the system
     """
 
-    def __init__(self, config: Dict[str, PITConfig], calendar: str = "XNYS"):
+    def __init__(self, config: dict[str, PITConfig], calendar: str = "XNYS"):
         """
         Initialize PIT Dataset Builder
 
@@ -72,28 +72,28 @@ class PITDatasetBuilder:
         self.utc = pytz.UTC
 
     @classmethod
-    def from_yaml_config(cls, config_path: str, calendar: str = "XNYS") -> 'PITDatasetBuilder':
+    def from_yaml_config(cls, config_path: str, calendar: str = "XNYS") -> PITDatasetBuilder:
         """Create builder from YAML configuration"""
         import yaml
 
-        with open(config_path, 'r', encoding='utf-8') as f:
+        with open(config_path, encoding="utf-8") as f:
             config_data = yaml.safe_load(f)
 
         configs = {}
-        for source, settings in config_data.get('pit_configs', {}).items():
+        for source, settings in config_data.get("pit_configs", {}).items():
             configs[source] = PITConfig(
                 source=source,
-                typical_lag_days=settings['typical_lag_days'],
-                conservative_lag_days=settings['conservative_lag_days'],
-                timezone=settings.get('timezone', 'UTC'),
-                revision_enabled=settings.get('revision_enabled', False),
-                trap_detection=settings.get('trap_detection', True),
-                comment=settings.get('comment', '')
+                typical_lag_days=settings["typical_lag_days"],
+                conservative_lag_days=settings["conservative_lag_days"],
+                timezone=settings.get("timezone", "UTC"),
+                revision_enabled=settings.get("revision_enabled", False),
+                trap_detection=settings.get("trap_detection", True),
+                comment=settings.get("comment", "")
             )
 
         return cls(configs, calendar)
 
-    def _normalize_timezone(self, df: pd.DataFrame, time_columns: List[str]) -> pd.DataFrame:
+    def _normalize_timezone(self, df: pd.DataFrame, time_columns: list[str]) -> pd.DataFrame:
         """Normalize time columns to UTC timezone"""
         df = df.copy()
 
@@ -101,26 +101,26 @@ class PITDatasetBuilder:
             if col in df.columns:
                 # Convert to datetime if not already
                 if not pd.api.types.is_datetime64_any_dtype(df[col]):
-                    df[col] = pd.to_datetime(df[col], errors='coerce')
+                    df[col] = pd.to_datetime(df[col], errors="coerce")
 
                 # Handle timezone
                 if df[col].dt.tz is None:
                     # Assume local time, convert to UTC
-                    df[col] = df[col].dt.tz_localize('UTC')
+                    df[col] = df[col].dt.tz_localize("UTC")
                 else:
-                    df[col] = df[col].dt.tz_convert('UTC')
+                    df[col] = df[col].dt.tz_convert("UTC")
 
         return df
 
-    def _detect_temporal_traps(self, df: pd.DataFrame, source: str) -> List[str]:
+    def _detect_temporal_traps(self, df: pd.DataFrame, source: str) -> list[str]:
         """Detect common temporal traps in financial data"""
         warnings = []
 
-        if source in ['financials', 'earnings', 'reports']:
+        if source in ["financials", "earnings", "reports"]:
             # Financial reporting trap: earnings announced after period end
-            if 'fiscal_period_end' in df.columns and 'announced_date' in df.columns:
+            if "fiscal_period_end" in df.columns and "announced_date" in df.columns:
                 late_announcements = df[
-                    (df['announced_date'] - df['fiscal_period_end']).dt.days > 60
+                    (df["announced_date"] - df["fiscal_period_end"]).dt.days > 60
                 ]
                 if not late_announcements.empty:
                     warnings.append(
@@ -128,16 +128,16 @@ class PITDatasetBuilder:
                     )
 
         # General trap: event_time after received_at
-        if 'event_time' in df.columns and 'received_at' in df.columns:
-            future_events = df[df['event_time'] > df['received_at']]
+        if "event_time" in df.columns and "received_at" in df.columns:
+            future_events = df[df["event_time"] > df["received_at"]]
             if not future_events.empty:
                 warnings.append(
                     f"Detected {len(future_events)} events with event_time after received_at"
                 )
 
         # Trading calendar trap: data on non-trading days
-        if 'as_of_date' in df.columns:
-            dates = pd.to_datetime(df['as_of_date']).dt.date.unique()
+        if "as_of_date" in df.columns:
+            dates = pd.to_datetime(df["as_of_date"]).dt.date.unique()
             non_trading = []
             for d in dates:
                 if not self.calendar.is_session(d):
@@ -154,7 +154,7 @@ class PITDatasetBuilder:
         source: str,
         use_conservative_lag: bool = True,
         include_revisions: bool = False
-    ) -> Tuple[pd.DataFrame, PITValidationResult]:
+    ) -> tuple[pd.DataFrame, PITValidationResult]:
         """
         Build PIT snapshot for a specific date with validation
 
@@ -177,7 +177,7 @@ class PITDatasetBuilder:
             config = self.config[source]
 
         # Normalize timezones
-        time_cols = ['event_time', 'received_at', 'as_of_date']
+        time_cols = ["event_time", "received_at", "as_of_date"]
         raw_df = self._normalize_timezone(raw_df, time_cols)
 
         # Detect temporal traps
@@ -195,12 +195,12 @@ class PITDatasetBuilder:
         cutoff_datetime -= timedelta(days=lag_days)
 
         # Filter available data based on received_at
-        if 'received_at' in raw_df.columns:
-            available_data = raw_df[raw_df['received_at'] <= cutoff_datetime].copy()
+        if "received_at" in raw_df.columns:
+            available_data = raw_df[raw_df["received_at"] <= cutoff_datetime].copy()
         else:
             # Fallback to as_of_date + lag
             available_data = raw_df[
-                pd.to_datetime(raw_df['as_of_date']) + timedelta(days=lag_days) <= cutoff_datetime
+                pd.to_datetime(raw_df["as_of_date"]) + timedelta(days=lag_days) <= cutoff_datetime
             ].copy()
 
         if available_data.empty:
@@ -212,13 +212,13 @@ class PITDatasetBuilder:
             available_data: pd.DataFrame = self._resolve_revisions(available_data, source)
 
         # Group by entity and take latest available
-        if 'entity_id' not in available_data.columns:
+        if "entity_id" not in available_data.columns:
             available_data = available_data.copy()
-            available_data['entity_id'] = available_data.get('symbol', available_data.index)
+            available_data["entity_id"] = available_data.get("symbol", available_data.index)
 
         # Sort by temporal priority: received_at desc, then as_of_date desc, then event_time desc
-        sort_cols: List[str] = []
-        for col in ['received_at', 'as_of_date', 'event_time']:
+        sort_cols: list[str] = []
+        for col in ["received_at", "as_of_date", "event_time"]:
             if col in available_data.columns:
                 sort_cols.append(col)
 
@@ -227,15 +227,15 @@ class PITDatasetBuilder:
         # Take most recent per entity
         pit_snapshot = (
             available_data
-            .groupby('entity_id')
+            .groupby("entity_id")
             .first()
             .reset_index()
         )
 
         # Add PIT metadata
-        pit_snapshot['pit_date'] = as_of_date
-        pit_snapshot['pit_lag_days_used'] = lag_days
-        pit_snapshot['pit_cutoff_datetime'] = cutoff_datetime
+        pit_snapshot["pit_date"] = as_of_date
+        pit_snapshot["pit_lag_days_used"] = lag_days
+        pit_snapshot["pit_cutoff_datetime"] = cutoff_datetime
 
         # Validate for future data leakage
         validation = self._validate_no_leakage(pit_snapshot, raw_df, cutoff_datetime)
@@ -246,17 +246,17 @@ class PITDatasetBuilder:
 
     def _resolve_revisions(self, df: pd.DataFrame, source: str) -> pd.DataFrame:
         """Handle data revisions by keeping latest version per entity-period"""
-        if 'revision_id' not in df.columns and 'version' not in df.columns:
+        if "revision_id" not in df.columns and "version" not in df.columns:
             return df
 
         # Group by entity and period, take latest revision
-        group_cols = ['entity_id']
-        if 'fiscal_period' in df.columns:
-            group_cols.append('fiscal_period')
-        elif 'period_end' in df.columns:
-            group_cols.append('period_end')
+        group_cols = ["entity_id"]
+        if "fiscal_period" in df.columns:
+            group_cols.append("fiscal_period")
+        elif "period_end" in df.columns:
+            group_cols.append("period_end")
 
-        df = df.sort_values(['revision_id', 'version'], ascending=False)
+        df = df.sort_values(["revision_id", "version"], ascending=False)
         return df.groupby(group_cols).first().reset_index()
 
     def _validate_no_leakage(
@@ -272,8 +272,8 @@ class PITDatasetBuilder:
         )
 
         # Check received_at is before cutoff
-        if 'received_at' in pit_snapshot.columns:
-            future_data = pit_snapshot[pit_snapshot['received_at'] > cutoff_datetime]
+        if "received_at" in pit_snapshot.columns:
+            future_data = pit_snapshot[pit_snapshot["received_at"] > cutoff_datetime]
             if not future_data.empty:
                 validation.is_valid = False
                 validation.leakage_detected = True
@@ -294,7 +294,7 @@ class PITDatasetBuilder:
         end_date: date,
         source: str,
         use_conservative_lag: bool = True
-    ) -> Tuple[pd.DataFrame, List[PITValidationResult]]:
+    ) -> tuple[pd.DataFrame, list[PITValidationResult]]:
         """
         Build PIT panel for date range
 
@@ -344,19 +344,19 @@ class PITDatasetBuilder:
         # Merge with future returns
         merged = pit_panel.merge(
             future_returns,
-            left_on=['entity_id', 'pit_date'],
-            right_on=['entity_id', 'date'],
-            how='left'
+            left_on=["entity_id", "pit_date"],
+            right_on=["entity_id", "date"],
+            how="left"
         )
 
         # Statistical tests for leakage
-        if 'factor_value' in merged.columns and 'future_return' in merged.columns:
+        if "factor_value" in merged.columns and "future_return" in merged.columns:
             # Remove NaN values
-            clean_data = merged.dropna(subset=['factor_value', 'future_return'])
+            clean_data = merged.dropna(subset=["factor_value", "future_return"])
 
             if len(clean_data) > 10:  # Minimum sample for correlation
-                fv = clean_data['factor_value']
-                fr = clean_data['future_return']
+                fv = clean_data["factor_value"]
+                fr = clean_data["future_return"]
                 correlation = fv.corr(fr)
                 if abs(correlation) > 0.9:  # Very high correlation suggests leakage
                     validation.leakage_detected = True
@@ -365,9 +365,9 @@ class PITDatasetBuilder:
                     )
 
         # Check temporal ordering
-        if 'received_at' in pit_panel.columns and 'pit_date' in pit_panel.columns:
+        if "received_at" in pit_panel.columns and "pit_date" in pit_panel.columns:
             invalid_order = pit_panel[
-                pit_panel['received_at'] > pd.to_datetime(pit_panel['pit_date']) + timedelta(days=1)
+                pit_panel["received_at"] > pd.to_datetime(pit_panel["pit_date"]) + timedelta(days=1)
             ]
             if not invalid_order.empty:
                 validation.errors.append(

@@ -10,9 +10,7 @@
 """
 from __future__ import annotations
 
-
 import logging
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -21,13 +19,13 @@ try:
     from ..newsnow_adapter import NewsNowDataSource
 except ImportError:
     try:
-        from analysis_v2.data.newsnow_adapter import NewsNowDataSource  # noqa: F811
+        from analysis_v2.data.newsnow_adapter import NewsNowDataSource
     except ImportError:
         NewsNowDataSource = None  # type: ignore
 
 from .entity_linking import link_news_to_stocks
-from .sentiment_scorer import batch_score as _batch_score
 from .sentiment_scorer import aggregate_daily_sentiment as _agg_daily
+from .sentiment_scorer import batch_score as _batch_score
 
 logger = logging.getLogger(__name__)
 
@@ -224,7 +222,7 @@ class NewsSentimentPipeline:
 
 
 def get_daily_news_sentiment(
-    date: Optional[str] = None,
+    date: str | None = None,
     base_url: str = "https://newsnow.busiyi.world",
 ) -> pd.DataFrame:
     """获取指定日期的每日新闻情感数据。

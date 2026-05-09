@@ -16,12 +16,12 @@ CMF、Force Index、VWMA、OBV斜率等量价结合因子
 """
 from __future__ import annotations
 
-from typing import Optional
-import pandas as pd
 import numpy as np
+import pandas as pd
 
+from ..core.utils import safe_divide
+from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
-from ..core.utils import trim_result as _trim_result, safe_divide
 
 
 @FactorRegistry.register("cmf_20", aliases=["CMF_20", "cmf"])
@@ -37,20 +37,20 @@ class CMF20Factor(FactorBase):
         "缺失处理：行情缺失返回空 Series；H-L=0 或 V之和=0 时返回 NaN\n"
         "使用场景/局限：常用于识别资金背离(价格新高但CMF走弱)；20日窗口适合中期趋势判断"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        hl = df['high'] - df['low']
+
+        hl = df["high"] - df["low"]
         hl = hl.replace(0, np.nan)
-        mfm = ((df['close'] - df['low']) - (df['high'] - df['close'])) / hl
-        mfv = mfm * df['volume']
-        
-        vol_sum = df['volume'].rolling(window=20).sum()
+        mfm = ((df["close"] - df["low"]) - (df["high"] - df["close"])) / hl
+        mfv = mfm * df["volume"]
+
+        vol_sum = df["volume"].rolling(window=20).sum()
         vol_sum_safe = vol_sum.replace(0, np.nan)
         cmf = mfv.rolling(window=20).sum() / vol_sum_safe
         return _trim_result(cmf, count)
@@ -69,15 +69,15 @@ class ForceIndexFactor(FactorBase):
         "缺失处理：行情或成交量缺失返回空 Series\n"
         "使用场景/局限：原始值波动较大，通常需结合均线使用；是 ForceIndexMAFactor 的基础输入"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        result = (df['close'] - df['close'].shift(1)) * df['volume']
+
+        result = (df["close"] - df["close"].shift(1)) * df["volume"]
         return _trim_result(result, count)
 
 
@@ -94,15 +94,15 @@ class ForceIndexMAFactor(FactorBase):
         "缺失处理：行情或成交量缺失返回空 Series；EMA初期返回 NaN\n"
         "使用场景/局限：13日EMA适用于中线操作；趋势市表现优于震荡市"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        fi = (df['close'] - df['close'].shift(1)) * df['volume']
+
+        fi = (df["close"] - df["close"].shift(1)) * df["volume"]
         result = fi.ewm(span=13, adjust=False).mean()
         return _trim_result(result, count)
 
@@ -120,16 +120,16 @@ class VWMA20Factor(FactorBase):
         "缺失处理：行情或成交量缺失返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：常用于判断趋势支撑/阻力；放量日对VWMA影响更大，适合趋势跟踪策略"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
+
         from ..indicators import vwma
-        result = vwma(df['close'], df['volume'], 20)
+        result = vwma(df["close"], df["volume"], 20)
         return _trim_result(result, count)
 
 
@@ -146,17 +146,17 @@ class PriceVWMARatioFactor(FactorBase):
         "缺失处理：行情或成交量缺失返回空 Series；VWMA为零时返回 NaN\n"
         "使用场景/局限：可用于均值回归策略(偏离度极大时回归)；极端偏离可能预示趋势转折"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
+
         from ..indicators import vwma
-        vwma_val = vwma(df['close'], df['volume'], 20)
-        result = safe_divide(df['close'], vwma_val) - 1
+        vwma_val = vwma(df["close"], df["volume"], 20)
+        result = safe_divide(df["close"], vwma_val) - 1
         return _trim_result(result, count)
 
 
@@ -173,15 +173,15 @@ class OBVSlopeFactor(FactorBase):
         "缺失处理：行情或成交量缺失返回空 Series；不足5日数据返回 NaN\n"
         "使用场景/局限：OBV斜率与价格背离为经典信号(价涨OBV跌=资金出逃)；值为变化量而非严格斜率"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
+
         from ..indicators import obv
-        obv_val = obv(df['close'], df['volume'])
+        obv_val = obv(df["close"], df["volume"])
         result = obv_val - obv_val.shift(5)
         return _trim_result(result, count)

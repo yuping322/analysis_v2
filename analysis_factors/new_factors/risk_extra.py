@@ -2,7 +2,7 @@
 风险/动量补充因子 — raw_beta, relative_strength, maximum_margin
 """
 from __future__ import annotations
-from typing import Optional, List
+
 import numpy as np
 import pandas as pd
 
@@ -35,7 +35,7 @@ class RawBetaFactor(FactorBase):
     description = "原始贝塔: 252日简单OLS回归β (不EWM衰减)"
     market_index_symbol = "000300.SH"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=500)
         if df is None or df.empty or len(df) < 252:
             return pd.Series(dtype=float)
@@ -64,7 +64,7 @@ class RelativeStrengthFactor(FactorBase):
     description = "相对强度: 个股累计收益 / 市场累计收益 (20日)"
     market_index_symbol = "000300.SH"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=300)
         if df is None or df.empty:
             return pd.Series(dtype=float)
@@ -90,7 +90,7 @@ class MaximumMarginFactor(FactorBase):
     category = "risk"
     description = "最大涨幅: 20日滚动最大单日收益率"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=300)
         if df is None or df.empty:
             return pd.Series(dtype=float)

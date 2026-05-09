@@ -5,19 +5,17 @@ but use get_stock_minute() instead of get_stock_daily().
 """
 from __future__ import annotations
 
-
-from typing import Optional
 import numpy as np
 import pandas as pd
 
+from ..indicators import ma, macd, rsi
 from .base import SignalBase
-from ..indicators import ma, rsi, macd
 
 
 class MinuteMACrossSignal(SignalBase):
     name = "minute_ma_cross"
     signal_type = "intraday"
-    description = "MA Cross on 5-min bars"
+    description = "MA Cross on 5-min bars (5分钟级别均线交叉信号)"
     timeframe = "minute"
 
     def __init__(self, fast: int = 5, slow: int = 20, data_source=None):
@@ -25,7 +23,7 @@ class MinuteMACrossSignal(SignalBase):
         self.fast = fast
         self.slow = slow
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "close" not in df.columns or len(df) < self.slow:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -50,7 +48,7 @@ class MinuteMACrossSignal(SignalBase):
 class MinuteRSISignal(SignalBase):
     name = "minute_rsi"
     signal_type = "intraday"
-    description = "RSI on 5-min bars"
+    description = "RSI on 5-min bars (5分钟级别RSI信号)"
     timeframe = "minute"
 
     def __init__(self, window: int = 14, overbought: int = 70,
@@ -60,7 +58,7 @@ class MinuteRSISignal(SignalBase):
         self.overbought = overbought
         self.oversold = oversold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "close" not in df.columns or len(df) < self.window:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -90,7 +88,7 @@ class MinuteRSISignal(SignalBase):
 class MinuteMACDSignal(SignalBase):
     name = "minute_macd"
     signal_type = "intraday"
-    description = "MACD on 5-min bars"
+    description = "MACD on 5-min bars (5分钟级别MACD信号)"
     timeframe = "minute"
 
     def __init__(self, fast: int = 12, slow: int = 26, signal: int = 9, data_source=None):
@@ -99,7 +97,7 @@ class MinuteMACDSignal(SignalBase):
         self.slow = slow
         self.signal = signal
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "close" not in df.columns or len(df) < self.slow:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -127,7 +125,7 @@ class MinuteMACDSignal(SignalBase):
 class MinuteBollingerBreakoutSignal(SignalBase):
     name = "minute_bollinger_breakout"
     signal_type = "intraday"
-    description = "Bollinger Band breakout on 5-min bars"
+    description = "Bollinger Band breakout on 5-min bars (5分钟级别布林带突破信号)"
     timeframe = "minute"
 
     def __init__(self, window: int = 20, num_std: float = 2.0, data_source=None):
@@ -135,7 +133,7 @@ class MinuteBollingerBreakoutSignal(SignalBase):
         self.window = window
         self.num_std = num_std
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "close" not in df.columns or len(df) < self.window:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -163,7 +161,7 @@ class MinuteBollingerBreakoutSignal(SignalBase):
 class MinuteVolumeBreakoutSignal(SignalBase):
     name = "minute_volume_breakout"
     signal_type = "intraday"
-    description = "Volume breakout on 5-min bars"
+    description = "Volume breakout on 5-min bars (5分钟级别成交量突破信号)"
     timeframe = "minute"
 
     def __init__(self, window: int = 20, multiplier: float = 2.0, data_source=None):
@@ -171,7 +169,7 @@ class MinuteVolumeBreakoutSignal(SignalBase):
         self.window = window
         self.multiplier = multiplier
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "volume" not in df.columns or len(df) < self.window:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -196,9 +194,9 @@ class MinuteVolumeBreakoutSignal(SignalBase):
 
 
 __all__ = [
+    "MinuteBollingerBreakoutSignal",
+    "MinuteMACDSignal",
     "MinuteMACrossSignal",
     "MinuteRSISignal",
-    "MinuteMACDSignal",
-    "MinuteBollingerBreakoutSignal",
     "MinuteVolumeBreakoutSignal",
 ]

@@ -2,19 +2,19 @@
 
 Usage:
     # 每日增量（推荐）
-    python -m analysis_v2.data_fetch.cli --date 2026-04-28
+    python -m analysis_v2.data_download.cli --date 2026-04-28
 
     # 指定区间
-    python -m analysis_v2.data_fetch.cli --start 2026-03-01 --end 2026-03-15
+    python -m analysis_v2.data_download.cli --start 2026-03-01 --end 2026-03-15
 
     # 全量回填
-    python -m analysis_v2.data_fetch.cli --backfill --years 5
+    python -m analysis_v2.data_download.cli --backfill --years 5
 
     # 只处理指定表
-    python -m analysis_v2.data_fetch.cli --date 2026-04-28 --table stock_daily
+    python -m analysis_v2.data_download.cli --date 2026-04-28 --table stock_daily
 
     # 强制刷新
-    python -m analysis_v2.data_fetch.cli --date 2026-04-28 --force
+    python -m analysis_v2.data_download.cli --date 2026-04-28 --force
 """
 
 from __future__ import annotations
@@ -25,31 +25,37 @@ import os
 import sys
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 import pandas as pd
 
-from ..data.abstract_data_source import DataSourceContext
 from ..core.config import INDICES
-from .normalizers import DataNormalizer
 from ..core.store import StoreManager
-from .schemas import TABLES, get_table_schema, get_provider_method
-from .schemas import list_tables, list_tables_by_frequency, list_tables_by_ttl
+from ..data.abstract_data_source import DataSourceContext
 from .config import (
-    DEFAULT_BASE_DIR,
     ADJUST_TYPES,
-    FETCH_MAX_WORKERS,
     BACKFILL_MAX_WORKERS,
     BACKFILL_YEARS,
-    DEFAULT_COUNT_FALLBACK,
-    FETCH_TRADING_DAYS_PER_YEAR,
-    INDUSTRY_LEVEL,
-    INDEX_VALUATION_CODES,
     CORE_TABLES,
+    DEFAULT_BASE_DIR,
+    DEFAULT_COUNT_FALLBACK,
+    DEFAULT_SYMBOLS,
+    FETCH_MAX_WORKERS,
+    FETCH_TRADING_DAYS_PER_YEAR,
+    INDEX_VALUATION_CODES,
+    INDUSTRY_LEVEL,
+)
+from .normalizers import DataNormalizer
+from ..core.schemas import (
+    TABLES,
+    get_provider_method,
+    get_table_schema,
+    list_tables,
 )
 
 logger = logging.getLogger(__name__)
@@ -77,7 +83,7 @@ class FetchContext:
     """统一的 fetch 上下文参数。"""
 
     symbols: list[str]
-    start_date: Optional[datetime]
+    start_date: datetime | None
     end_date: datetime
     force: bool
 
@@ -90,12 +96,12 @@ class FetchContext:
         return self.end_date.strftime("%Y-%m-%d")
 
     @property
-    def start_date_str(self) -> Optional[str]:
+    def start_date_str(self) -> str | None:
         return self.start_date.strftime("%Y-%m-%d") if self.start_date else None
 
 
 TableHandler = Callable[[Any, FetchContext], int]
-_table_handlers: Dict[str, TableHandler] = {}
+_table_handlers: dict[str, TableHandler] = {}
 
 
 def register_handler(table_name: str):
@@ -165,7 +171,7 @@ class DataFetcher:
             if symbols:
                 return sorted(symbols)
 
-        from ..factor_compute.runner import get_commercial_symbols
+        from ..core.symbols import get_commercial_symbols
         return get_commercial_symbols()
 
     def get_local_symbols(self, table: str, partition_value: str | None = None) -> list[str]:
@@ -220,7 +226,6 @@ class DataFetcher:
         Returns:
             {date: {"checked": N, "filled": M, "skipped": K, "failed": F}}
         """
-        from ..core.config import PROJECT_ROOT
 
         full_symbols = self._load_full_symbols()
         logger.info("Full symbol set: %d stocks", len(full_symbols))
@@ -331,7 +336,7 @@ class DataFetcher:
         return results
 
     def _date_range_to_count(
-        self, start_date: Optional[datetime], end_date: datetime,
+        self, start_date: datetime | None, end_date: datetime,
     ) -> int:
         """日期范围估算交易日数（API count 参数）。"""
         if start_date is None:
@@ -429,7 +434,7 @@ class DataFetcher:
             if df is None or df.empty:
                 return None
             exists = set(df["adjust"].dropna().unique())
-            return exists if exists else None
+            return exists or None
         except Exception:
             return None
 
@@ -457,9 +462,8 @@ class DataFetcher:
                 self._upsert_write("stock_valuation", filtered)
                 return len(filtered)
             return 0
-        else:
-            self._upsert_write("stock_valuation", normalized)
-            return len(normalized)
+        self._upsert_write("stock_valuation", normalized)
+        return len(normalized)
 
     @register_handler("index_daily")
     def _fetch_index_daily(self, ctx: FetchContext) -> int:
@@ -533,25 +537,43 @@ class DataFetcher:
     def _fetch_north_money(self, ctx: FetchContext) -> int:
         if self._should_skip("north_money", ctx):
             return 0
-        df = self._ds.get_north_money()
+        try:
+            df = self._ds.get_north_money(start_date=ctx.start_date_str, end_date=ctx.end_date_str)
+        except TypeError:
+            df = self._ds.get_north_money()
         if df is not None and not df.empty:
             df = df.reset_index()
             df = df.rename(columns={"net_inflow": "north_net_inflow"})
-            south_df = self._ds.get_south_money()
+            south_df = None
+            if hasattr(self._ds, "get_south_money"):
+                try:
+                    south_df = self._ds.get_south_money(
+                        start_date=ctx.start_date_str,
+                        end_date=ctx.end_date_str,
+                    )
+                except TypeError:
+                    south_df = self._ds.get_south_money()
+                except Exception as e:
+                    logger.debug("north_money merge south: %s", e)
             if south_df is not None and not south_df.empty:
                 south_df = south_df.reset_index()
                 south_df = south_df.rename(columns={"net_inflow": "south_net_inflow"})
-                south_df = south_df[[c for c in ["date", "south_net_inflow"] if c in south_df.columns]]
+                south_df = south_df[
+                    [c for c in ["date", "south_net_inflow"] if c in south_df.columns]
+                ]
                 df = df[[c for c in df.columns if c not in ("buy_amount", "sell_amount")]]
                 df = pd.merge(df, south_df, on="date", how="outer")
-            else:
-                if "south_net_inflow" not in df.columns:
-                    df["south_net_inflow"] = 0.0
+            elif "south_net_inflow" not in df.columns:
+                df["south_net_inflow"] = 0.0
             if "net_inflow" not in df.columns and "north_net_inflow" in df.columns:
                 df["net_inflow"] = df["north_net_inflow"]
             if ctx.is_single_day:
                 target_date = ctx.end_date
-                df = df[df["date"].dt.date == target_date.date()] if "date" in df.columns else df
+                df = (
+                    df[df["date"].dt.date == target_date.date()]
+                    if "date" in df.columns
+                    else df
+                )
             if not df.empty:
                 self._upsert_write("north_money", df)
                 return len(df)
@@ -579,8 +601,11 @@ class DataFetcher:
                                 sym_latest = df.index.max()
                                 if latest_date is None or sym_latest > latest_date:
                                     latest_date = sym_latest
-                        except Exception:
-                            pass
+                        except (TypeError, ValueError) as ex:
+                            logger.debug(
+                                "  north_holdings %s: could not compare latest index: %s",
+                                sym, ex,
+                            )
                         self._upsert_write("north_holdings", df)
                         total += len(df)
             except Exception as e:
@@ -597,7 +622,7 @@ class DataFetcher:
                     "  north_holdings: latest data is %d days stale (%s). "
                     "East Money free API stopped updating individual north-bound holdings "
                     "after 2024-08-16. Set TUSHARE_TOKEN for current data via tushare.hk_hold.",
-                    days_stale, latest_date.date() if hasattr(latest_date, 'date') else latest_date,
+                    days_stale, latest_date.date() if hasattr(latest_date, "date") else latest_date,
                 )
         else:
             logger.warning("  north_holdings: no data retrieved for any symbol")
@@ -1281,11 +1306,12 @@ class DataFetcher:
 
     @register_handler("st_history")
     def _fetch_st_history(self, ctx: FetchContext) -> int:
+        """写入 ST/*ST「当前快照」一行/股（partition date 为运行日）；非摘帽历史。"""
         try:
             raw = self._ds.get_st_stocks()
             if raw is None:
                 return 0
-            st_list = raw if isinstance(raw, list) else (raw.tolist() if hasattr(raw, 'tolist') else [])
+            st_list = raw if isinstance(raw, list) else (raw.tolist() if hasattr(raw, "tolist") else [])
             if st_list:
                 today = datetime.now().date()
                 rows = []
@@ -1420,11 +1446,22 @@ class DataFetcher:
         if method is None:
             return None
 
+        import inspect as _inspect
+        sig = _inspect.signature(method)
+        params = set(sig.parameters.keys())
+
         def handler(ctx: FetchContext) -> int:
             if self._should_skip(table_name, ctx):
                 return 0
             try:
-                raw = method(ctx.symbols)
+                kwargs = {}
+                if "symbol" in params:
+                    kwargs["symbol"] = ctx.symbols
+                if "start_date" in params:
+                    kwargs["start_date"] = ctx.start_date_str
+                if "end_date" in params:
+                    kwargs["end_date"] = ctx.end_date_str
+                raw = method(**kwargs)
                 if raw is None:
                     return 0
                 if isinstance(raw, dict):
@@ -1578,7 +1615,7 @@ class DataFetcher:
         - 非分区表 (meta/quarterly) → 检查 TTL，过期则重拉
         - 事件分区表 → 检查最新分区 TTL，过期则补新增
         """
-        from ..core.config import PROJECT_ROOT, ALL_SYMBOLS_FILE
+        from ..core.config import ALL_SYMBOLS_FILE
 
         end_dt = datetime.now()
         yesterday = (end_dt - timedelta(days=1)).strftime("%Y-%m-%d")

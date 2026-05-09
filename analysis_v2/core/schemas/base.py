@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from dataclasses import dataclass
 
 
@@ -18,6 +19,14 @@ class CacheTable:
     concurrent_fetch: bool = False
     fetch_workers: int = 8
     fetch_batch_size: int = 500
+    storage_entity_col: str | None = "symbol"
+    custom_storage: bool = False
+    session_cache_enabled: bool = False
+    session_cache_extra_where: str = ""
+    flatten_enabled: bool = False
+    flatten_max_lag: int = 0
+    flatten_fields: list | None = None
+    session_cache_flat_file: bool = False
 
 
 class TableRegistry:

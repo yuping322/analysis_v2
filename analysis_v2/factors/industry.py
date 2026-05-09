@@ -9,8 +9,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
@@ -96,13 +94,11 @@ CSRC_TO_SHENWAN: dict[str, str] = {
     "水的生产和供应业": "公用事业",
     "废弃资源综合利用业": "环保",
     "金属制品、机械和设备修理业": "机械设备",
-    "医药制造业": "医药生物",
     # 信息技术
     "软件和信息技术服务业": "计算机",
     "互联网和相关服务": "计算机",
     "电信、广播电视和卫星传输服务": "通信",
     # 其他服务业
-    "铁路、船舶、航空航天和其他运输设备制造业": "国防军工",
     "航空运输业": "交通运输",
     "道路运输业": "交通运输",
     "水上运输业": "交通运输",
@@ -166,7 +162,7 @@ def normalize_industry_name(industry: str) -> str:
 
 def compute_industry_factors(
     symbols: list[str],
-    industry_data: Optional[pd.DataFrame] = None,
+    industry_data: pd.DataFrame | None = None,
     data_source=None,
 ) -> pd.DataFrame:
     """
@@ -247,10 +243,14 @@ class IndustryDummyFactor(FactorBase):
         "使用场景/局限：用于因子模型中的行业中性化处理，作为横截面回归的自变量使用"
     )
 
+    name = "industry_dummy"
+    category = "industry"
+    description = "行业虚拟变量因子"
+
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         """
@@ -272,7 +272,7 @@ class IndustryDummyFactor(FactorBase):
     def compute_batch(
         self,
         symbols: list[str],
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
         """
@@ -329,11 +329,11 @@ def _make_industry_class(
             "category": "industry",
             "description": f"申万一级行业因子: {industry_name} (1=属于该行业, 0=不属于)",
             "detail": (
-                f"数据来源：get_industry_classification（行业分类接口）\n"
+                "数据来源：get_industry_classification（行业分类接口）\n"
                 "构造/计算方法：\n1. 获取股票的申万一级行业分类\n"
                 "2. 若与目标行业匹配则值为1，否则为0\n"
                 "公式：industry_dummy = 1 if stock_industry == target_industry else 0\n"
-                f"经济含义：行业归属虚拟变量，用于行业中性化和行业风格暴露度量\n"
+                "经济含义：行业归属虚拟变量，用于行业中性化和行业风格暴露度量\n"
                 "符号处理/解读：仅取0或1两个值，1表示属于该行业，0表示不属于\n"
                 "缺失处理：行业分类数据缺失时默认返回0\n"
                 "使用场景/局限：用于因子模型中的行业中性化处理，作为横截面回归的自变量使用"

@@ -11,7 +11,7 @@ def equal_weights(keys: list[str]) -> dict[str, float]:
     if not keys:
         return {}
     w = 1.0 / len(keys)
-    return {k: w for k in keys}
+    return dict.fromkeys(keys, w)
 
 
 def normalize_weight_scores(scores: dict[str, float]) -> dict[str, float]:

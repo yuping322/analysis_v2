@@ -1,7 +1,6 @@
 """
 MA/close 比值因子 — 匹配商业数据源 MAC5~MAC120 系列
 """
-import numpy as np
 import pandas as pd
 
 

@@ -2,7 +2,7 @@
 风险/动量补充因子 — raw_beta, relative_strength, maximum_margin
 """
 from __future__ import annotations
-from typing import Optional, List
+
 import numpy as np
 import pandas as pd
 
@@ -34,8 +34,16 @@ class RawBetaFactor(FactorBase):
     category = "risk"
     description = "原始贝塔: 252日简单OLS回归β (不EWM衰减)"
     market_index_symbol = "000300.SH"
+    detail = {
+        "数据来源": "个股日收益率: get_stock_daily(close); 市场指数日收益率: get_index_daily(000300.SH close)",
+        "构造/计算方法": "β = cov(stock_return, market_return) / var(market_return)，使用252日滚动窗口计算",
+        "经济含义": "衡量个股相对于市场的系统性风险暴露，反映市场上涨下跌时个股的敏感程度",
+        "符号处理/解读": "β>1表示高风险高波动(攻击型); β<1表示低波动(防御型); β=1与市场同步",
+        "缺失处理": "若个股数据少于252日或市场指数获取失败，返回空Series；min_periods=20允许早期有较大不确定性",
+        "使用场景/局限": "适用于风险管理和大盘择时；β存在均值回归特性；不反映特质风险；中国A股β有效性有限",
+    }
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=500)
         if df is None or df.empty or len(df) < 252:
             return pd.Series(dtype=float)
@@ -63,8 +71,16 @@ class RelativeStrengthFactor(FactorBase):
     category = "momentum"
     description = "相对强度: 个股累计收益 / 市场累计收益 (20日)"
     market_index_symbol = "000300.SH"
+    detail = {
+        "数据来源": "个股日收益率: get_stock_daily(close); 市场指数日收益率: get_index_daily(000300.SH close)",
+        "构造/计算方法": "相对强度 = 个股累计收益 / 市场累计收益 = cumprod(1+stock_ret) / cumprod(1+market_ret)",
+        "经济含义": "衡量个股相对市场的超额收益能力，反映个股的相对强弱程度",
+        "符号处理/解读": "值>1表示个股强于市场；值<1表示弱于市场；持续>1是强势股特征",
+        "缺失处理": "若市场指数获取失败，默认用0收益(个股累计收益直接作为结果)",
+        "使用场景/局限": "适用于动量策略和强势股筛选；相对强度具有均值回归特性；短期指标，20日窗口较敏感",
+    }
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=300)
         if df is None or df.empty:
             return pd.Series(dtype=float)
@@ -89,8 +105,16 @@ class MaximumMarginFactor(FactorBase):
     name = "maximum_margin"
     category = "risk"
     description = "最大涨幅: 20日滚动最大单日收益率"
+    detail = {
+        "数据来源": "个股日收益率: get_stock_daily(close).pct_change()",
+        "构造/计算方法": "20日滚动窗口内最大单日收益率 = rolling(20).max()",
+        "经济含义": "衡量短期内个股的最大潜在涨幅，反映股票的波动性和价格冲击程度",
+        "符号处理/解读": "值越高表示该股在某时段内有剧烈上涨；反映股票的日内最大波动；可识别异动股票",
+        "缺失处理": "若日收益率数据不足，返回空Series；min_periods=5允许早期计算",
+        "使用场景/局限": "适用于风险管理和异常检测；可识别庄股和事件驱动机会；单独使用意义有限，需结合其他因子",
+    }
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=300)
         if df is None or df.empty:
             return pd.Series(dtype=float)

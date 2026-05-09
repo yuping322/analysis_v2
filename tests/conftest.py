@@ -1,10 +1,11 @@
 """Pytest configuration and fixtures."""
 
-import pytest
-import pandas as pd
-import numpy as np
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pytest
 
 # These imports are from the refactored codebase
 try:
@@ -68,7 +69,7 @@ def sample_ohlcv_data() -> pd.DataFrame:
 
 
 @pytest.fixture
-def sample_financial_data() -> Dict[str, Any]:
+def sample_financial_data() -> dict[str, Any]:
     """Sample financial data for testing."""
     return {
         "symbol": "000001.SZ",
@@ -83,7 +84,7 @@ def sample_financial_data() -> Dict[str, Any]:
 
 
 @pytest.fixture
-def sample_valuation_data() -> Dict[str, Any]:
+def sample_valuation_data() -> dict[str, Any]:
     """Sample valuation data for testing."""
     return {
         "symbol": "000001.SZ",
@@ -104,8 +105,6 @@ def temp_dir(tmp_path: Path) -> Path:
 @pytest.fixture
 def mock_config():
     """Mock configuration for tests."""
-    from analysis_v2.data.abstract_data_source import AbstractDataSource
-    from analysis_v2.core.config import config as app_config
 
     # Create mock config compatible with the actual codebase
     class AppConfig:
@@ -162,3 +161,24 @@ def get_trading_date_range(start_date: str = None, end_date: str = None) -> list
             dates.append(current.strftime("%Y-%m-%d"))
         current += timedelta(days=1)
     return dates
+
+
+@pytest.fixture(scope="module")
+def tushare_ds():
+    """Tushare data source fixture for testing.
+
+    Returns a TushareDataSource instance if available, otherwise skips tests.
+    """
+    import os
+
+    from analysis_v2.data.tushare_adapter import TushareDataSource
+
+    token = os.environ.get("ANALYSIS_TUSHARE_TOKEN") or os.environ.get("TUSHARE_TOKEN")
+    if not token:
+        pytest.skip("ANALYSIS_TUSHARE_TOKEN not set, skipping tushare tests")
+
+    ds = TushareDataSource()
+    if not ds.is_available():
+        pytest.skip("Tushare is not available")
+
+    return ds

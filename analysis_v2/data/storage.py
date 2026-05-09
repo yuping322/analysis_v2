@@ -12,10 +12,11 @@ from __future__ import annotations
 import glob
 import logging
 import os
-from typing import Dict, List, Optional
 
 import pandas as pd
 
+from ..core.config import CACHE_DIR
+from ..core.store import StoreManager
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -24,8 +25,6 @@ from .abstract_data_source import (
     MinuteFreq,
     ReportPeriod,
 )
-from ..core.config import CACHE_DIR
-from ..core.store import StoreManager
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +33,7 @@ def _norm_symbol(sym: str) -> str:
     """Normalize symbol to 6-digit code."""
     if sym is None:
         return None
-    return sym.split(".")[0].zfill(6) if "." in sym else sym.zfill(6)
+    return sym.split(".", maxsplit=1)[0].zfill(6) if "." in sym else sym.zfill(6)
 
 
 def _symbol_where(sym: str) -> list[str] | None:
@@ -107,12 +106,12 @@ class StorageDataSource(AbstractDataSource):
     def _query(
         self,
         table: str,
-        symbol: Optional[str] = None,
-        start: Optional[str] = None,
-        end: Optional[str] = None,
-        columns: Optional[List[str]] = None,
-        order_by: Optional[List[str]] = None,
-        limit: Optional[int] = None,
+        symbol: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        columns: list[str] | None = None,
+        order_by: list[str] | None = None,
+        limit: int | None = None,
     ) -> pd.DataFrame:
         where = {}
         if symbol:
@@ -132,12 +131,12 @@ class StorageDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         single = isinstance(symbol, str)
         symbols = [symbol] if single else symbol
 
@@ -153,7 +152,7 @@ class StorageDataSource(AbstractDataSource):
         end = end_date or "2099-12-31"
         start = start_date or "1900-01-01"
 
-        def _list_date_partitions() -> List[str]:
+        def _list_date_partitions() -> list[str]:
             """List all date= partitions sorted, filtered by date range."""
             all_dirs = sorted(glob.glob(os.path.join(base, "date=*")))
             out = []
@@ -230,8 +229,8 @@ class StorageDataSource(AbstractDataSource):
         raise NotImplementedError("Call auction data not stored in market_data")
 
     def get_valuation(
-        self, symbol: str | List[str], start_date: Optional[str] = None, end_date: Optional[str] = None
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         single = isinstance(symbol, str)
         symbols = [symbol] if single else symbol
 
@@ -256,8 +255,8 @@ class StorageDataSource(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         where = {"index_code": index_symbol}
         if end_date:
@@ -280,31 +279,12 @@ class StorageDataSource(AbstractDataSource):
             df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
         return _set_date_index(df, "report_date")
 
-    def get_finance_indicators(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["report_date"] = (None, end_date)
-        df = self._manager.read(
-            "finance_indicators", where=where, order_by=["report_date DESC"]
-        )
-        return _set_date_index(df, "report_date")
-
-    def get_dividend(self, symbol: str) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        df = self._manager.read("dividend", where=where, order_by=["ex_date DESC"])
-        return _set_date_index(df, "ex_date")
-
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         import datetime as dt
         index_codes = [symbol]
@@ -368,7 +348,7 @@ class StorageDataSource(AbstractDataSource):
 
         return pd.DataFrame()
 
-    def get_index_components(self, index_symbol: str, date: str) -> List[str]:
+    def get_index_components(self, index_symbol: str, date: str) -> list[str]:
         index_codes = [index_symbol]
         if "." not in index_symbol:
             index_codes.append(f"{index_symbol}.SH")
@@ -384,8 +364,8 @@ class StorageDataSource(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         where = {"industry_name": industry_name}
         if end_date:
@@ -398,7 +378,7 @@ class StorageDataSource(AbstractDataSource):
             return df.set_index(pd.to_datetime(df["date"]))
         return df
 
-    def get_industry_list(self, level: IndustryLevel = "sw_l1") -> List[str]:
+    def get_industry_list(self, level: IndustryLevel = "sw_l1") -> list[str]:
         df = self._manager.read("industry")
         col = {
             "sw_l1": "industry_l1",
@@ -408,7 +388,7 @@ class StorageDataSource(AbstractDataSource):
         return df[col].unique().tolist() if not df.empty and col in df.columns else []
 
     def get_industry_classification(
-        self, symbols: List[str], level: IndustryLevel = "sw_l1"
+        self, symbols: list[str], level: IndustryLevel = "sw_l1"
     ) -> pd.DataFrame:
         df = self._manager.read("industry")
         if df.empty:
@@ -425,7 +405,7 @@ class StorageDataSource(AbstractDataSource):
         )
 
     def get_bond_yield(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         where = {}
         if end_date:
@@ -468,25 +448,8 @@ class StorageDataSource(AbstractDataSource):
                     result[c] = val_idx[c]
         return result
 
-    def get_money_flow(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["date"] = (None, end_date)
-        if start_date:
-            where["date"] = (start_date, end_date) if end_date else (start_date, None)
-        df = self._manager.read("money_flow", where=where, order_by=["date DESC"])
-        if df.empty:
-            return df
-        df = df.sort_values("date")
-        return _set_date_index(df)
-
     def get_north_money(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         where = {}
         if end_date:
@@ -494,51 +457,11 @@ class StorageDataSource(AbstractDataSource):
         df = self._manager.read("north_money", where=where, order_by=["date DESC"])
         return _set_date_index(df)
 
-    def get_north_money_holdings(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["date"] = (None, end_date)
-        df = self._manager.read("north_holdings", where=where, order_by=["date DESC"])
-        return _set_date_index(df)
-
-    def get_analyst_forecast(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["report_date"] = (None, end_date)
-        df = self._manager.read(
-            "analyst_forecast", where=where, order_by=["report_date DESC"]
-        )
-        return _set_date_index(df, "report_date")
-
-    def get_shareholder_data(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["report_date"] = (None, end_date)
-        df = self._manager.read(
-            "shareholder", where=where, order_by=["report_date DESC"]
-        )
-        return _set_date_index(df, "report_date")
-
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         where = {"indicator": indicator_type}
         if end_date:
@@ -549,7 +472,7 @@ class StorageDataSource(AbstractDataSource):
         return _set_date_index(df)
 
     def get_trading_calendar(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None, count: int | None = None
     ) -> pd.DatetimeIndex:
         df = self._manager.read("trading_calendar")
         if df.empty:
@@ -558,9 +481,12 @@ class StorageDataSource(AbstractDataSource):
             df = df[df["date"] >= pd.Timestamp(start_date)]
         if end_date:
             df = df[df["date"] <= pd.Timestamp(end_date)]
-        return pd.DatetimeIndex(df["date"])
+        result = pd.DatetimeIndex(df["date"])
+        if count is not None:
+            result = result[-count:]
+        return result
 
-    def get_stock_info(self, symbol: str) -> Dict:
+    def get_stock_info(self, symbol: str) -> dict:
         where = _add_symbol_where({}, symbol)
         df = self._manager.read("stock_info", where=where)
         if df.empty:
@@ -574,64 +500,8 @@ class StorageDataSource(AbstractDataSource):
             "special_name": None,
         }
 
-    def get_ah_premium(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["date"] = (None, end_date)
-        if start_date:
-            where["date"] = (start_date, end_date) if end_date else (start_date, None)
-        df = self._manager.read("ah_premium", where=where, order_by=["date DESC"])
-        return _set_date_index(df)
-
-    def get_margin_trading(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["date"] = (None, end_date)
-        if start_date:
-            where["date"] = (start_date, end_date) if end_date else (start_date, None)
-        df = self._manager.read("margin_trading", where=where, order_by=["date DESC"])
-        return _set_date_index(df)
-
     def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
         return self._manager.read("dragon_tiger", where={"date": date})
-
-    def get_dragon_tiger_summary(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["date"] = (None, end_date)
-        if start_date:
-            where["date"] = (start_date, end_date) if end_date else (start_date, None)
-        return self._manager.read(
-            "dragon_tiger_detail", where=where, order_by=["date DESC"]
-        )
-
-    def get_limit_list(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["date"] = (None, end_date)
-        if start_date:
-            where["date"] = (start_date, end_date) if end_date else (start_date, None)
-        return self._manager.read("limit_data", where=where, order_by=["date DESC"])
 
     def get_limit_up_pool(self, date: str) -> pd.DataFrame:
         return self._manager.read("limit_data", where={"date": date, "limit_type": "up"})
@@ -641,8 +511,8 @@ class StorageDataSource(AbstractDataSource):
 
     def get_limit_stats(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         where: dict = {}
         if end_date:
@@ -659,138 +529,8 @@ class StorageDataSource(AbstractDataSource):
             .reset_index()
         )
 
-    def get_block_deal(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["date"] = (None, end_date)
-        if start_date:
-            where["date"] = (start_date, end_date) if end_date else (start_date, None)
-        return self._manager.read("block_trade", where=where, order_by=["date DESC"])
-
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         return self._manager.read("block_trade", where={"date": date})
-
-    def get_equity_pledge(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["announce_date"] = (None, end_date)
-        if start_date:
-            where["announce_date"] = (
-                (start_date, end_date) if end_date else (start_date, None)
-            )
-        return self._manager.read(
-            "equity_pledge", where=where, order_by=["announce_date DESC"]
-        )
-
-    def get_goodwill_data(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["report_date"] = (None, end_date)
-        if start_date:
-            where["report_date"] = (
-                (start_date, end_date) if end_date else (start_date, None)
-            )
-        df = self._manager.read("goodwill", where=where, order_by=["report_date DESC"])
-        return _set_date_index(df, "report_date")
-
-    def get_repurchase_data(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["announce_date"] = (None, end_date)
-        if start_date:
-            where["announce_date"] = (
-                (start_date, end_date) if end_date else (start_date, None)
-            )
-        return self._manager.read(
-            "repurchase", where=where, order_by=["announce_date DESC"]
-        )
-
-    def get_performance_forecast(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["announce_date"] = (None, end_date)
-        if start_date:
-            where["announce_date"] = (
-                (start_date, end_date) if end_date else (start_date, None)
-            )
-        return self._manager.read(
-            "performance_forecast", where=where, order_by=["announce_date DESC"]
-        )
-
-    def get_performance_express(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["announce_date"] = (None, end_date)
-        if start_date:
-            where["announce_date"] = (
-                (start_date, end_date) if end_date else (start_date, None)
-            )
-        return self._manager.read(
-            "performance_express", where=where, order_by=["announce_date DESC"]
-        )
-
-    def get_institutional_research(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["survey_date"] = (None, end_date)
-        if start_date:
-            where["survey_date"] = (
-                (start_date, end_date) if end_date else (start_date, None)
-            )
-        return self._manager.read(
-            "institutional_research", where=where, order_by=["survey_date DESC"]
-        )
-
-    def get_restricted_release(
-        self, symbol: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None
-    ) -> pd.DataFrame:
-        where: dict = {}
-        if symbol:
-            where["symbol"] = symbol
-        if end_date:
-            where["release_date"] = (None, end_date)
-        if start_date:
-            where["release_date"] = (
-                (start_date, end_date) if end_date else (start_date, None)
-            )
-        return self._manager.read(
-            "restricted_release", where=where, order_by=["release_date DESC"]
-        )
 
     def get_concept_list(self) -> pd.DataFrame:
         return self._manager.read("concept_list")
@@ -800,7 +540,7 @@ class StorageDataSource(AbstractDataSource):
             "concept_member", where={"concept_code": concept_code}
         )
 
-    def get_stock_industry(self, symbol: str) -> Dict:
+    def get_stock_industry(self, symbol: str) -> dict:
         where = _add_symbol_where({}, symbol)
         df = self._manager.read("industry", where=where)
         if df.empty:
@@ -812,17 +552,11 @@ class StorageDataSource(AbstractDataSource):
             "industry_l3": row.get("industry_l3", ""),
         }
 
-    def get_name_history(self, symbol: str) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        return self._manager.read(
-            "name_history", where=where, order_by=["effective_date DESC"]
-        )
-
     def get_top_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         where = _add_symbol_where({}, symbol)
         if end_date:
@@ -843,8 +577,8 @@ class StorageDataSource(AbstractDataSource):
     def get_top10_float_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         where = _add_symbol_where({}, symbol)
         if end_date:
@@ -860,41 +594,7 @@ class StorageDataSource(AbstractDataSource):
             df = df[df["rank"] <= 10]
         return df
 
-    def get_institution_holdings(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["report_date"] = (None, end_date)
-        if start_date:
-            where["report_date"] = (
-                (start_date, end_date) if end_date else (start_date, None)
-            )
-        return self._manager.read(
-            "institution_holdings", where=where, order_by=["report_date DESC"]
-        )
-
-    def get_shareholder_changes(
-        self,
-        symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame:
-        where = _add_symbol_where({}, symbol)
-        if end_date:
-            where["announce_date"] = (None, end_date)
-        if start_date:
-            where["announce_date"] = (
-                (start_date, end_date) if end_date else (start_date, None)
-            )
-        return self._manager.read(
-            "shareholder_changes", where=where, order_by=["announce_date DESC"]
-        )
-
-    def get_st_stocks(self) -> List[str]:
+    def get_st_stocks(self) -> list[str]:
         df = self._manager.read("st_history")
         if df.empty:
             return []
@@ -906,16 +606,16 @@ class StorageDataSource(AbstractDataSource):
     def get_etf_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("ETF data not stored yet")
 
     def get_fund_nav(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("Fund nav data not stored yet")
 
@@ -925,8 +625,8 @@ class StorageDataSource(AbstractDataSource):
     def get_convert_bond_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("Convertible bond data not stored yet")
 
@@ -937,65 +637,65 @@ class StorageDataSource(AbstractDataSource):
         raise NotImplementedError("LOF data not stored yet")
 
     def get_cpi_data(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("cpi", start_date, end_date)
 
     def get_ppi_data(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("ppi", start_date, end_date)
 
     def get_pmi_index(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("pmi", start_date, end_date)
 
     def get_m2_supply(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("m2", start_date, end_date)
 
     def get_gdp(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("gdp", start_date, end_date)
 
     def get_gold_price(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("gold", start_date, end_date)
 
     def get_crude_oil(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("crude_oil", start_date, end_date)
 
     def get_shibor_rate(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("shibor", start_date, end_date)
 
     def get_social_financing(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("social_financing", start_date, end_date)
 
     def get_foreign_trade(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("foreign_trade", start_date, end_date)
 
     def get_currency_exchange_rate(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return self.get_macro_indicator("usd_cny", start_date, end_date)
 
     def get_macro_series(
         self,
-        indicators: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        indicators: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         frames = []
         for ind in indicators:
@@ -1043,3 +743,49 @@ class StorageDataSource(AbstractDataSource):
 
     def get_technical_ranking(self, symbol) -> pd.DataFrame:
         return pd.DataFrame()
+
+
+def _make_storage_reader(table):
+    date_col = table.partition_by
+    table_name = table.name
+    entity_col = table.storage_entity_col
+
+    def _reader(self, symbol=None, start_date=None, end_date=None, **kwargs):
+        where = {}
+        if entity_col and symbol is not None:
+            if entity_col == "symbol":
+                _add_symbol_where(where, symbol)
+            else:
+                where[entity_col] = symbol
+        if end_date:
+            where[date_col] = (None, end_date)
+        if start_date:
+            where[date_col] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read(table_name, where=where, order_by=[f"{date_col} DESC"])
+        if date_col:
+            return _set_date_index(df, date_col)
+        return df
+
+    return _reader
+
+
+def _auto_generate_storage_readers():
+    from ..core.schemas import TABLES as _T
+    auto_methods = set()
+    for _table in _T.list_all().values():
+        if _table.provider_method and not _table.custom_storage:
+            setattr(StorageDataSource, _table.provider_method, _make_storage_reader(_table))
+            auto_methods.add(_table.provider_method)
+    if hasattr(StorageDataSource, "__abstractmethods__"):
+        StorageDataSource.__abstractmethods__ = frozenset(
+            m for m in StorageDataSource.__abstractmethods__ if m not in auto_methods
+        )
+    # Stub out any remaining abstract methods (news, ESG, etc.)
+    for m in list(StorageDataSource.__abstractmethods__):
+        if not hasattr(StorageDataSource, m) or getattr(StorageDataSource, m, None) is None:
+            setattr(StorageDataSource, m, lambda *a, **kw: pd.DataFrame())
+            auto_methods.add(m)
+    StorageDataSource.__abstractmethods__ = frozenset()
+
+
+_auto_generate_storage_readers()

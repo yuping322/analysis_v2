@@ -9,11 +9,11 @@ Data 模块 - 数据适配层与便捷获取函数
 """
 from __future__ import annotations
 
-
 # py_mini_racer Python 3.12+ ARM macOS 兼容性修复
 # 上游 issue: dlsym mr_eval_context symbol not found
 import logging
 import warnings
+
 warnings.filterwarnings("ignore", category=UserWarning, module="py_mini_racer")
 warnings.filterwarnings("ignore", message=".*pkg_resources.*deprecated.*")
 
@@ -59,46 +59,47 @@ except (ImportError, AttributeError):
     pass
 
 # 抽象数据源接口
+# DataSourceContext 已从 abstract_data_source 导入
 from .abstract_data_source import (
     AbstractDataSource,
-    FinancialTable,
-    ReportPeriod,
     AdjustType,
-    MinuteFreq,
+    AuxiliaryMixin,
+    ConceptMixin,
+    CorporateEventMixin,
+    DataSourceContext,
+    FinancialMixin,
+    FinancialTable,
+    FundMixin,
+    IndexIndustryMixin,
     IndustryLevel,
+    MacroMixin,
     # 类别 Mixin - 部分实现用
     MarketDataMixin,
-    RealTimeMixin,
-    ValuationMixin,
-    FinancialMixin,
-    IndexIndustryMixin,
-    MacroMixin,
+    MinuteFreq,
     MoneyFlowMixin,
-    TradingEventMixin,
-    CorporateEventMixin,
-    ConceptMixin,
-    FundMixin,
-    ShareholderMixin,
-    AuxiliaryMixin,
     NewsMixin,
+    RealTimeMixin,
+    ReportPeriod,
+    ShareholderMixin,
+    TradingEventMixin,
+    ValuationMixin,
 )
-
-# DataSourceContext 已从 abstract_data_source 导入
-from .abstract_data_source import DataSourceContext
 
 # Provider 能力注册
 from .provider_registry import (
-    register_provider,
-    discover_methods,
+    auto_build_priority,
     discover_categories,
+    discover_methods,
     get_provider_methods,
     list_providers,
-    auto_build_priority,
+    register_provider,
 )
 
 # 数据源适配器 - 懒加载（避免 akshare/py_mini_racer 在 ARM macOS 崩溃）
 # 实际 import 由 __getattr__ 或 _ensure_initialized 按需触发
-from .storage import StorageDataSource  # 唯一非懒加载的（纯 parquet 读取，无 akshare 依赖）
+from .storage import (
+    StorageDataSource,  # 唯一非懒加载的（纯 parquet 读取，无 akshare 依赖）
+)
 
 # JoinQuant 适配器（如果 jqdatasdk/jqdata 可用）
 try:

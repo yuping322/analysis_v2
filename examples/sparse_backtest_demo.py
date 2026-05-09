@@ -3,7 +3,6 @@
 """
 import logging
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -13,10 +12,17 @@ ROOT = Path(__file__).parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from analysis_v2.backtesting.sparse_signal import csv_signal_backtest, convert_stock_code, read_strategy_csvs
-from analysis_v2.backtesting.sparse_analysis import analyze_signal_frequency, decompose_signal_timing
+from analysis_v2.backtesting.sparse_analysis import (
+    analyze_signal_frequency,
+    decompose_signal_timing,
+)
+from analysis_v2.backtesting.sparse_signal import (
+    convert_stock_code,
+    csv_signal_backtest,
+    read_strategy_csvs,
+)
+from analysis_v2.core.schemas import TABLES
 from analysis_v2.data.storage import StorageDataSource
-from analysis_v2.data_fetch.schemas import TABLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -137,7 +143,7 @@ print("=" * 60)
 print("  SUMMARY")
 print("=" * 60)
 print(f"  Stocks: {len(stocks)}  Weeks: {len(signals)}")
-print(f"  Strategy: Top10% → smallest 10 mcap (no EPS filter)")
+print("  Strategy: Top10% → smallest 10 mcap (no EPS filter)")
 print(f"  Sharpe: {result.sharpe_ratio:.2f}")
 print(f"  Return (ann.): {result.annual_return:+.2%}")
 print(f"  Max DD: {result.max_drawdown:.2%}")

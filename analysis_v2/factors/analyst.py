@@ -3,10 +3,8 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from .base import FactorBase, FactorRegistry
 
@@ -33,7 +31,7 @@ class AnalystEpsGrowthFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         df = self.data_source.get_analyst_forecast(symbol)
@@ -62,7 +60,7 @@ class AnalystEpsGrowthFactor(FactorBase):
             growth = np.nan
         else:
             growth = (eps2 - eps1) / eps1_abs
-        
+
         ref_date_norm = pd.Timestamp(end_date).normalize() if end_date else pd.Timestamp.now().normalize()
         return pd.Series([growth], index=[ref_date_norm])
 
@@ -86,7 +84,7 @@ class AnalystConsensusStrengthFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         df = self.data_source.get_analyst_forecast(symbol)

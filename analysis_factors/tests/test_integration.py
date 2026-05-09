@@ -6,18 +6,19 @@ MAC ratios, ATR raw values, alias mapping,
 BATCH_ALIAS_MAP consistency, and full mock pipeline.
 """
 import sys
-sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
 
-import pytest
-import pandas as pd
+sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
+
+
 import numpy as np
-from unittest.mock import patch
+import pandas as pd
+import pytest
 
 from analysis_factors.new_factors.batch_extension import (
-    compute_mac_ratios,
-    compute_atr_raw_batch,
-    apply_alias_mapping,
     BATCH_ALIAS_MAP,
+    apply_alias_mapping,
+    compute_atr_raw_batch,
+    compute_mac_ratios,
 )
 
 

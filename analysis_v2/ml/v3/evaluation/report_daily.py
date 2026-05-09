@@ -8,9 +8,18 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.ml.v3.evaluation.attribution import attribute_by_sector, attribute_rule_alpha_loss
-from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics, compute_ic_series
-from analysis_v2.ml.v3.evaluation.stability import compute_stability_score, rolling_metrics, year_by_year_analysis
+from analysis_v2.ml.v3.evaluation.attribution import (
+    attribute_rule_alpha_loss,
+)
+from analysis_v2.ml.v3.evaluation.metrics_daily import (
+    compute_all_metrics,
+    compute_ic_series,
+)
+from analysis_v2.ml.v3.evaluation.stability import (
+    compute_stability_score,
+    rolling_metrics,
+    year_by_year_analysis,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +147,7 @@ def print_report_summary(report: dict[str, Any]) -> None:
 
     summary = report.get("summary", {})
     if summary:
-        print(f"\n【收益风险指标】")
+        print("\n【收益风险指标】")
         print(f"  年化收益率:  {summary.get('ann_return', 0):.2%}")
         print(f"  Sharpe 比率: {summary.get('sharpe', 0):.3f}")
         print(f"  Sortino 比率:{summary.get('sortino', 0):.3f}")
@@ -149,20 +158,20 @@ def print_report_summary(report: dict[str, Any]) -> None:
 
     ic = report.get("ic_analysis", {})
     if ic and "mean_ic" in ic:
-        print(f"\n【IC 分析】")
+        print("\n【IC 分析】")
         print(f"  均值 IC:     {ic.get('mean_ic', 0):.4f}")
         print(f"  IC IR:       {ic.get('icir', 0):.4f}")
         print(f"  IC 正比率:   {ic.get('positive_ic_rate', 0):.1%}")
 
     rule = report.get("rule_analysis", {})
     if rule and "block_rate" in rule:
-        print(f"\n【规则分析】")
+        print("\n【规则分析】")
         print(f"  总拦截率:    {rule.get('block_rate', 0):.1%}")
         print(f"  Alpha 损耗:  {rule.get('alpha_loss', 0):.4f}")
 
     stab = report.get("stability", {}).get("score", {})
     if stab and "stability_score" in stab:
-        print(f"\n【稳定性】")
+        print("\n【稳定性】")
         print(f"  稳定性评分:  {stab.get('stability_score', 0):.4f}")
         print(f"  正收益期比:  {stab.get('consistency', 0):.1%}")
 

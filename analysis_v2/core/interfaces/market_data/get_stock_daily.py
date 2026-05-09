@@ -1,18 +1,20 @@
 """get_stock_daily interface."""
 from __future__ import annotations
 
-
-from typing import Any, Optional
+from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.config import MAX_FETCH_COUNT
 from analysis_v2.core.interfaces._shared import (
-    validate_symbol, validate_date, validate_date_range,
-    validate_return_type, validate_required_columns,
-    validate_not_all_nan, validate_index_is_datetime,
-    StockCodeFormatError, DateFormatError, DateRangeError,
-    ReturnTypeError, RequiredColumnsError, EmptyDataError,
+    EmptyDataError,
+    validate_date,
+    validate_date_range,
+    validate_index_is_datetime,
+    validate_not_all_nan,
+    validate_required_columns,
+    validate_return_type,
+    validate_symbol,
 )
 from analysis_v2.core.interfaces.exceptions import StockDailyValidationError
 
@@ -42,7 +44,7 @@ def validate_adjust(adjust: Any) -> str:
     return adjust
 
 
-def validate_count(count: Any) -> Optional[int]:
+def validate_count(count: Any) -> int | None:
     if count is None:
         return None
     if not isinstance(count, int):

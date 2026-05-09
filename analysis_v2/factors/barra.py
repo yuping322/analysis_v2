@@ -19,12 +19,11 @@ Barra风格因子模块 (CNE5/CNE6)
 
 from __future__ import annotations
 
-from typing import Optional, List
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-from .base import FactorBase, FactorRegistry
 from ..core.utils import safe_divide
+from .base import FactorBase, FactorRegistry
 
 
 def _get_col(df: pd.DataFrame, candidates: list[str]):
@@ -77,7 +76,7 @@ class BetaFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         window: int = 252,
         halflife: int = 63,
         index_code: str = "000300.SH",
@@ -146,7 +145,7 @@ class RawBetaFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         index_code: str = "000300.SH",
         **kwargs,
     ) -> pd.Series:
@@ -213,7 +212,7 @@ class MomentumFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         window: int = 504,
         lag: int = 21,
         halflife: int = 126,
@@ -275,7 +274,7 @@ class ResidualVolatilityFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         window: int = 252,
         index_code: str = "000300.SH",
         **kwargs,
@@ -365,7 +364,7 @@ class CumulativeRangeFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         window: int = 252,
         **kwargs,
     ) -> pd.Series:
@@ -425,7 +424,7 @@ class HistoricalSigmaFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         window: int = 252,
         **kwargs,
     ) -> pd.Series:
@@ -482,7 +481,7 @@ class LiquidityBarraFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")
@@ -546,7 +545,7 @@ class EarningsYieldFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         val_df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -621,7 +620,7 @@ class BookToPriceFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         val_df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -689,7 +688,7 @@ class SizeFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -745,7 +744,7 @@ class NonLinearSizeFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         val_df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -800,7 +799,7 @@ class ProfitabilityFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         fin_balance = self.data_source.get_financial(
@@ -887,7 +886,7 @@ class GrowthFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         fin_df = self.data_source.get_financial(
@@ -938,7 +937,7 @@ class LeverageFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         fin_df = self.data_source.get_financial(
@@ -989,7 +988,7 @@ class RelativeStrengthFactor(FactorBase):
     )
 
     def compute_batch(
-        self, symbols: List[str], end_date: Optional[str] = None, **kwargs
+        self, symbols: list[str], end_date: str | None = None, **kwargs
     ) -> pd.DataFrame:
         momentum_factor = FactorRegistry.get("momentum")
         if momentum_factor is None:
@@ -1008,12 +1007,12 @@ class RelativeStrengthFactor(FactorBase):
             z_scores = np.zeros_like(vals)
         else:
             z_scores = (vals - mean) / std
-        result = pd.DataFrame([dict(zip(last_vals.index[mask], z_scores[mask]))], 
+        result = pd.DataFrame([dict(zip(last_vals.index[mask], z_scores[mask]))],
                               index=[mom_result.index[-1]])
         return result
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         """回退到单个stock时返回NaN（需要截面数据）"""
         return pd.Series(dtype=float)
@@ -1021,14 +1020,14 @@ class RelativeStrengthFactor(FactorBase):
 
 __all__ = [
     "BetaFactor",
-    "MomentumFactor",
-    "ResidualVolatilityFactor",
-    "LiquidityBarraFactor",
-    "EarningsYieldFactor",
     "BookToPriceFactor",
-    "SizeFactor",
-    "NonLinearSizeFactor",
-    "ProfitabilityFactor",
+    "EarningsYieldFactor",
     "GrowthFactor",
     "LeverageFactor",
+    "LiquidityBarraFactor",
+    "MomentumFactor",
+    "NonLinearSizeFactor",
+    "ProfitabilityFactor",
+    "ResidualVolatilityFactor",
+    "SizeFactor",
 ]

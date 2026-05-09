@@ -7,13 +7,10 @@
 from __future__ import annotations
 
 import pandas as pd
-import pytest
-
 from v2.data.pit_panel import (
     _count_trading_days_since_listing,
     compute_tradable_mask,
 )
-
 
 # ---------------------------------------------------------------------------
 # 测试辅助函数

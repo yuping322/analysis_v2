@@ -46,7 +46,7 @@ class SoftRegimeOverlay:
         regime_indicators: pd.DataFrame,
         alpha: pd.Series,
         label: pd.Series,
-    ) -> "SoftRegimeOverlay":
+    ) -> SoftRegimeOverlay:
         """拟合 regime overlay 参数（inner loop 中选择）。"""
         if not self.enabled:
             logger.info("SoftRegimeOverlay: 已关闭，跳过训练")

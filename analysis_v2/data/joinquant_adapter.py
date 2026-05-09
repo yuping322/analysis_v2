@@ -19,9 +19,7 @@
 """
 from __future__ import annotations
 
-
 import logging
-from typing import Dict, List, Optional, Union
 
 import pandas as pd
 
@@ -114,8 +112,8 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def __init__(
         self,
-        username: Optional[str] = None,
-        password: Optional[str] = None,
+        username: str | None = None,
+        password: str | None = None,
     ):
         """初始化适配器
 
@@ -192,16 +190,16 @@ class JoinQuantDataSource(AbstractDataSource):
                 or symbol.startswith("9")
             ):
                 return f"{symbol}.XSHG"
-            elif symbol.startswith("8") or symbol.startswith("4"):
+            if symbol.startswith("8") or symbol.startswith("4"):
                 return f"{symbol}.BJSE"
             return f"{symbol}.XSHE"
 
         # 带后缀的格式转换
         if symbol.endswith(".SZ"):
             return symbol.replace(".SZ", ".XSHE")
-        elif symbol.endswith(".SH"):
+        if symbol.endswith(".SH"):
             return symbol.replace(".SH", ".XSHG")
-        elif symbol.endswith(".BJ"):
+        if symbol.endswith(".BJ"):
             return symbol.replace(".BJ", ".BJSE")
         return symbol  # 已经是 XSHE/XSHG/BJSE 格式
 
@@ -210,16 +208,16 @@ class JoinQuantDataSource(AbstractDataSource):
         """从聚宽格式转回标准格式"""
         if jq_symbol.endswith(".XSHE"):
             return jq_symbol.replace(".XSHE", ".SZ")
-        elif jq_symbol.endswith(".XSHG"):
+        if jq_symbol.endswith(".XSHG"):
             return jq_symbol.replace(".XSHG", ".SH")
-        elif jq_symbol.endswith(".BJSE"):
+        if jq_symbol.endswith(".BJSE"):
             return jq_symbol.replace(".BJSE", ".BJ")
         return jq_symbol
 
-    def _to_jq_symbols(self, symbols: List[str]) -> List[str]:
+    def _to_jq_symbols(self, symbols: list[str]) -> list[str]:
         return [self._to_jq_symbol(s) for s in symbols]
 
-    def _from_jq_symbols(self, jq_symbols: List[str]) -> List[str]:
+    def _from_jq_symbols(self, jq_symbols: list[str]) -> list[str]:
         return [self._from_jq_symbol(s) for s in jq_symbols]
 
     @staticmethod
@@ -260,10 +258,10 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: Union[str, List[str]],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
     ):
         self._require_available()
@@ -369,9 +367,9 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: Union[str, List[str]],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
     ):
         self._require_available()
         if isinstance(symbol, list):
@@ -428,8 +426,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 不直接支持指数估值: %s", index_symbol)
         return pd.DataFrame()
@@ -476,8 +474,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -561,9 +559,9 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -587,7 +585,7 @@ class JoinQuantDataSource(AbstractDataSource):
         self,
         index_symbol: str,
         date: str,
-    ) -> List[str]:
+    ) -> list[str]:
         self._require_available()
         try:
             stocks = self._call_jq(
@@ -601,8 +599,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持行业指数行情: %s", industry_name)
         return pd.DataFrame()
@@ -610,7 +608,7 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_industry_list(
         self,
         level: IndustryLevel = "sw_l1",
-    ) -> List[str]:
+    ) -> list[str]:
         self._require_available()
         try:
             df = self._call_jq("get_industries", name=level)
@@ -623,7 +621,7 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_industry_classification(
         self,
-        symbols: List[str],
+        symbols: list[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         self._require_available()
@@ -651,8 +649,8 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持国债收益率数据")
         return pd.DataFrame()
@@ -758,8 +756,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -793,8 +791,8 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_north_money(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持北向资金数据")
         return pd.DataFrame()
@@ -802,8 +800,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持北向资金持仓: %s", symbol)
         return pd.DataFrame()
@@ -811,8 +809,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -840,8 +838,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -869,8 +867,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 宏观数据支持有限: %s", indicator_type)
         return pd.DataFrame()
@@ -881,8 +879,8 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DatetimeIndex:
         self._require_available()
         try:
@@ -897,7 +895,7 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_stock_info(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         self._require_available()
         try:
             info = self._call_jq("get_security_info", self._to_jq_symbol(symbol))
@@ -917,8 +915,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持AH股溢价: %s", symbol)
         return pd.DataFrame()
@@ -926,8 +924,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -978,8 +976,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_dragon_tiger_summary(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1046,8 +1044,8 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_limit_stats(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1076,8 +1074,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_limit_list(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1105,8 +1103,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_block_deal(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1135,8 +1133,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_equity_pledge(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1153,9 +1151,9 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_restricted_release(
         self,
-        symbol: Optional[str] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1182,8 +1180,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_goodwill_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1201,8 +1199,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_repurchase_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1220,8 +1218,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_performance_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1239,8 +1237,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_performance_express(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1258,8 +1256,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_institutional_research(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1311,7 +1309,7 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_stock_industry(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         self._require_available()
         try:
             jq_sym = self._to_jq_symbol(symbol)
@@ -1337,7 +1335,7 @@ class JoinQuantDataSource(AbstractDataSource):
 
     def get_st_stocks(
         self,
-    ) -> List[str]:
+    ) -> list[str]:
         self._require_available()
         try:
             stocks = self._call_jq("get_all_securities", types=["stock"])
@@ -1381,16 +1379,16 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_etf_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return self.get_index_daily(symbol, start_date, end_date)
 
     def get_fund_nav(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1427,8 +1425,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_convert_bond_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return self.get_stock_daily(symbol, start_date, end_date)
 
@@ -1528,8 +1526,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_top_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持前十大股东: %s", symbol)
         return pd.DataFrame()
@@ -1537,8 +1535,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_top10_float_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持前十大流通股东: %s", symbol)
         return pd.DataFrame()
@@ -1546,8 +1544,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_institution_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("JoinQuant 不支持机构持仓: %s", symbol)
         return pd.DataFrame()
@@ -1555,8 +1553,8 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_shareholder_changes(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         try:

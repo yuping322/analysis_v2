@@ -5,8 +5,6 @@
 """
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
@@ -35,7 +33,7 @@ class EMACrossSignal(SignalBase):
         self.fast = fast
         self.slow = slow
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测EMA交叉信号"""
         need_count = self.slow + 10
         df = self.data_source.get_stock_daily(
@@ -43,10 +41,10 @@ class EMACrossSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        if 'close' not in df.columns:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        if "close" not in df.columns:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         fast_ema = ema(close, self.fast)
@@ -115,7 +113,7 @@ class VMACDCrossSignal(SignalBase):
         self.fast = fast
         self.slow = slow
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测VMACD交叉信号"""
         need_count = self.slow + 10
         df = self.data_source.get_stock_daily(
@@ -123,10 +121,10 @@ class VMACDCrossSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        if 'volume' not in df.columns:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        if "volume" not in df.columns:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         volume = df["volume"]
         vema_fast = ema(volume, self.fast)
@@ -211,7 +209,7 @@ class MACrossSignal(SignalBase):
         self.slow = slow
         self.ma_type = ma_type
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测均线交叉信号"""
         need_count = self.slow + 10
         df = self.data_source.get_stock_daily(
@@ -219,10 +217,10 @@ class MACrossSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        if 'close' not in df.columns:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        if "close" not in df.columns:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
 
@@ -299,7 +297,7 @@ class MACDSignal(SignalBase):
         self.slow = slow
         self.signal_period = signal_period
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测MACD交叉信号"""
         need_count = self.slow + self.signal_period + 10
         df = self.data_source.get_stock_daily(
@@ -307,10 +305,10 @@ class MACDSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.slow + self.signal_period:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        if 'close' not in df.columns:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        if "close" not in df.columns:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         dif, dea, hist = macd(close, self.fast, self.slow, self.signal_period)
@@ -380,17 +378,17 @@ class RSISignal(SignalBase):
         self.overbought = overbought
         self.oversold = oversold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测RSI超买超卖信号"""
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.window + 10
         )
 
         if df.empty or len(df) < self.window:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        if 'close' not in df.columns:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        if "close" not in df.columns:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
         rsi_value = rsi(close, self.window)
@@ -404,23 +402,24 @@ class RSISignal(SignalBase):
                 continue
 
             if rsi_val >= self.overbought:
+                ob_range = max(100.0 - self.overbought, 1e-9)
                 signals.append(
                     {
                         "date": date,
                         "type": "rsi_overbought",
                         "direction": "sell",
-                        "strength": (rsi_val - self.overbought)
-                        / (100 - self.overbought),
+                        "strength": (rsi_val - self.overbought) / ob_range,
                         "metadata": {"rsi": rsi_val},
                     }
                 )
             elif rsi_val <= self.oversold:
+                os_range = max(self.oversold, 1e-9)
                 signals.append(
                     {
                         "date": date,
                         "type": "rsi_oversold",
                         "direction": "buy",
-                        "strength": (self.oversold - rsi_val) / self.oversold,
+                        "strength": (self.oversold - rsi_val) / os_range,
                         "metadata": {"rsi": rsi_val},
                     }
                 )

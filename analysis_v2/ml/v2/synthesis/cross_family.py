@@ -1,5 +1,6 @@
 """L4 Cross-family synthesis — tasks 6.1-6.4"""
 from __future__ import annotations
+
 import numpy as np
 import pandas as pd
 
@@ -89,7 +90,7 @@ class CrossFamilyModel:
         y_train: pd.Series,
         best_alpha: float = 1.0,
         best_l1_ratio: float = 0.0,
-    ) -> "CrossFamilyModel":
+    ) -> CrossFamilyModel:
         """Fit the cross-family model on OOF family scores.
 
         Parameters

@@ -21,14 +21,13 @@
 
 from __future__ import annotations
 
-from typing import Optional
 import pandas as pd
 
+from ..core.utils import safe_divide
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide, calc_ttm
 
 
-def _find_column(df: pd.DataFrame, candidates: list[str]) -> Optional[str]:
+def _find_column(df: pd.DataFrame, candidates: list[str]) -> str | None:
     """在 DataFrame 中查找匹配的列名。"""
     for col in candidates:
         if col in df.columns:
@@ -77,7 +76,7 @@ class NpParentGrowthFactor(FactorBase):
         "建议结合扣非净利润因子使用以排除噪音。"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if df.empty:
             return pd.Series(dtype=float)
@@ -126,7 +125,7 @@ class RevenueGrowthFactor(FactorBase):
         "且并购并表带来的收入增长并不反映内生增长能力。"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_financial(symbol, table="income", period="quarterly")
         if df.empty:
             return pd.Series(dtype=float)
@@ -172,7 +171,7 @@ class EarningsGrowthFactor(FactorBase):
         "局限性与归母净利润增长率因子一致。"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         factor = FactorRegistry.get("np_parent_growth")
         if factor is None:
             return pd.Series(dtype=float)
@@ -180,7 +179,7 @@ class EarningsGrowthFactor(FactorBase):
 
 
 __all__ = [
+    "EarningsGrowthFactor",
     "NpParentGrowthFactor",
     "RevenueGrowthFactor",
-    "EarningsGrowthFactor",
 ]

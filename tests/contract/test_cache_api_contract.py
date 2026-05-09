@@ -6,11 +6,10 @@ Validates:
 - Return types are consistent
 """
 import inspect
-import pytest
-import pandas as pd
-import tempfile
 import shutil
-from typing import get_type_hints
+import tempfile
+
+import pytest
 
 
 @pytest.fixture
@@ -96,8 +95,9 @@ class TestDataCacheAPI:
 
     def test_data_cache_ttl_expiration(self):
         """DataCache should expire items after TTL."""
-        from analysis_v2.core.cache.memory import DataCache
         import time
+
+        from analysis_v2.core.cache.memory import DataCache
 
         cache = DataCache(max_items=100, ttl_seconds=1)
         cache.put("key1", "value1")

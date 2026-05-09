@@ -120,7 +120,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     # 5. 终端摘要
     reporter.print_summary(results_df, runtime)
 
-    print(f"\nOutputs:")
+    print("\nOutputs:")
     for p in outputs:
         print(f"  {p}")
 

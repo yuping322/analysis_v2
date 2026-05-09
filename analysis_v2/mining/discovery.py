@@ -54,7 +54,6 @@ def _eval_expression(
     df: pd.DataFrame,
     safe_ops: dict[str, Any],
 ) -> pd.Series | None:
-    import operator as op_mod
     safe_builtins: dict[str, Any] = {
         "abs": abs, "log": np.log, "sqrt": np.sqrt, "exp": np.exp,
         "sign": np.sign, "max": max, "min": min, "sum": sum,

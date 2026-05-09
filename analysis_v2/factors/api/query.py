@@ -6,8 +6,7 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Dict, Any
-import pandas as pd
+from typing import Any
 
 from ..base import FactorRegistry
 from ..pipeline import FactorPipeline, PostProcessStep
@@ -39,12 +38,12 @@ class QueryBuilder:
             api: FactorAPI 实例
         """
         self._api = api
-        self._securities: List[str] = []
-        self._factors: List[str] = []
-        self._start_date: Optional[str] = None
-        self._end_date: Optional[str] = None
-        self._count: Optional[int] = None
-        self._preprocess_steps: List[PostProcessStep] = []
+        self._securities: list[str] = []
+        self._factors: list[str] = []
+        self._start_date: str | None = None
+        self._end_date: str | None = None
+        self._count: int | None = None
+        self._preprocess_steps: list[PostProcessStep] = []
         self._force_update: bool = False
         self._forward_fill: bool = False
 
@@ -208,7 +207,7 @@ class QueryBuilder:
             factors=factors,
             symbols=securities,
             end_date=self._end_date,
-            postprocess=self._preprocess_steps if self._preprocess_steps else None,
+            postprocess=self._preprocess_steps or None,
             start_date=self._start_date,
             forward_fill=self._forward_fill,
         )

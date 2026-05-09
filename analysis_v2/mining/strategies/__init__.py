@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from .base import BaseStrategy
+from .profiles import FactorProfile, ProfileManager, profile_to_strategy
+from .registry import StrategyMetadata, StrategyRegistry
 from .templates import (
     EqualWeightStrategy,
     MarketCapWeightStrategy,
@@ -12,25 +14,23 @@ from .templates import (
     SignalTimingStrategy,
     TopKRankStrategy,
 )
-from .registry import StrategyRegistry, StrategyMetadata
-from .profiles import FactorProfile, ProfileManager, profile_to_strategy
 
 strategy_registry = StrategyRegistry()
 
 __all__ = [
     "BaseStrategy",
     "EqualWeightStrategy",
+    "FactorProfile",
     "MarketCapWeightStrategy",
     "MeanReversionStrategy",
     "MomentumStrategy",
     "MultiFactorLayeredStrategy",
+    "ProfileManager",
     "RegimeAwareStrategy",
     "SignalTimingStrategy",
-    "TopKRankStrategy",
-    "StrategyRegistry",
     "StrategyMetadata",
-    "FactorProfile",
-    "ProfileManager",
+    "StrategyRegistry",
+    "TopKRankStrategy",
     "profile_to_strategy",
     "strategy_registry",
 ]

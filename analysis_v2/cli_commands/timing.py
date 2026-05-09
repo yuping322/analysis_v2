@@ -1,13 +1,26 @@
 """Timing engine commands."""
 from __future__ import annotations
 
-
 import argparse
 import logging
+import re
 import sys
 from datetime import date
 
 logger = logging.getLogger(__name__)
+
+_VALID_SYMBOL_RE = re.compile(r"^\d{6}\.(SH|SZ)$", re.IGNORECASE)
+
+
+def _validate_symbol(symbol: str) -> str:
+    if not _VALID_SYMBOL_RE.match(symbol):
+        msg = (
+            f"Invalid symbol: '{symbol}'. "
+            f"Expected format: 6 digits followed by .SH or .SZ (e.g. '600000.SH', '000001.SZ')"
+        )
+        print(f"Error: {msg}", file=sys.stderr)
+        sys.exit(1)
+    return symbol.upper()
 
 
 # ═══ Helpers ═════════════════════════════════════════════════
@@ -52,7 +65,7 @@ def _parse_pairs(pairs_str):
 
 
 def _build_output(args):
-    from analysis_v2.timing_engine.output import OutputBus, PrintHandler, JSONHandler
+    from analysis_v2.timing_engine.output import JSONHandler, OutputBus, PrintHandler
     bus = OutputBus()
     bus.subscribe(JSONHandler() if args.json else PrintHandler())
     return bus
@@ -63,11 +76,12 @@ def _build_output(args):
 def _cmd_scan(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.timing_engine.engine import TimingEngine
-        from analysis_v2.timing_engine.runner import EngineRunner
-        from analysis_v2.timing_engine.output import OutputEvent
         from analysis_v2.timing_engine.formatter import OutputFormatter
+        from analysis_v2.timing_engine.output import OutputEvent
+        from analysis_v2.timing_engine.runner import EngineRunner
 
         symbols = _parse_symbols(args)
+        symbols = [_validate_symbol(s) for s in symbols]
         scan_date = args.date or date.today().isoformat()
         output = _build_output(args)
 
@@ -111,12 +125,13 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 
 def _cmd_live(args: argparse.Namespace) -> int:
-    from analysis_v2.timing_engine.engine import TimingEngine
-    from analysis_v2.timing_engine.runner import EngineRunner, TimerTrigger, BarTrigger
-    from analysis_v2.timing_engine.config import ScheduleConfig, LiveConfig
     from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.timing_engine.config import LiveConfig, ScheduleConfig
+    from analysis_v2.timing_engine.engine import TimingEngine
+    from analysis_v2.timing_engine.runner import BarTrigger, EngineRunner, TimerTrigger
 
     symbols = _parse_symbols(args)
+    symbols = [_validate_symbol(s) for s in symbols]
     output = _build_output(args)
     engine = TimingEngine(watchlist=symbols)
     if args.positions:
@@ -135,7 +150,7 @@ def _cmd_live(args: argparse.Namespace) -> int:
             enable_pre_market=not args.no_pre_market,
             enable_after_hours=not args.no_after_hours,
         )
-        ds = DataSourceContext.create_realtime_source(bestip=lc.bestip, timeout=lc.timeout, multithread=getattr(lc, 'multithread', False),
+        ds = DataSourceContext.create_realtime_source(bestip=lc.bestip, timeout=lc.timeout, multithread=getattr(lc, "multithread", False),
                               server=(lc.server_host, lc.server_port) if lc.server_host else None)
         if not ds.is_available():
             print("[ERROR] 通达信数据源不可用", file=sys.stderr)
@@ -163,9 +178,10 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
     import sys
     sys.stdout.flush()
     try:
-        from analysis_v2.timing_engine.calibrate_pipeline import run_pipeline
         import logging
-        logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(name)s] %(message)s')
+
+        from analysis_v2.timing_engine.calibrate_pipeline import run_pipeline
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
         run_pipeline(symbol=args.symbol, days=args.days, quick=args.quick, output_dir=args.output)
         return 0
     except KeyboardInterrupt:
@@ -179,16 +195,25 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
 
 def _cmd_golden(args: argparse.Namespace) -> int:
     from pathlib import Path
-    from analysis_v2.timing_engine.golden_config import build_golden_config, print_golden_config
+
+    from analysis_v2.timing_engine.golden_config import (
+        build_golden_config,
+        print_golden_config,
+    )
+
+    if args.use_default:
+        args.input = "data_cache/temp/calibration/pipeline_result.json"
 
     input_path = Path(args.input)
     if not input_path.exists():
-        print(f"Error: calibration result not found: {args.input}")
+        print(f"Error: calibration result not found: '{args.input}'")
+        print("  Default path: data_cache/temp/calibration/pipeline_result.json")
         print("  Run 'analysis-v2 timing calibrate' first to generate it")
+        print("  Or use --use-default to always use the default path")
         return 1
 
     import logging
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(name)s] %(message)s')
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
     try:
         config = build_golden_config(path=args.input, output_path=args.output)
         print_golden_config(config)
@@ -271,6 +296,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pg = sub.add_parser("golden", help="从校准结果(pipeline_result.json)生成引擎配置(golden_config.json)")
     pg.add_argument("--input", default="data_cache/temp/calibration/pipeline_result.json", help="校准结果路径 (默认 data_cache/temp/calibration/pipeline_result.json)")
     pg.add_argument("--output", default="data_cache/golden_config.json", help="输出路径 (默认 data_cache/golden_config.json)")
+    pg.add_argument("--use-default", action="store_true", help="强制使用默认校准结果路径")
     pg.set_defaults(handler=_cmd_golden)
 
     pr = sub.add_parser("replay", help="回放验证")

@@ -12,6 +12,8 @@ import pandas as pd
 
 from analysis_v2.core.ic_core import (
     cross_sectional_ic_long,
+)
+from analysis_v2.core.ic_core import (
     ic_summary as _ic_summary,
 )
 

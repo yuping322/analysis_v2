@@ -24,9 +24,14 @@ from analysis_v2.backtesting.metrics import (
 )
 from analysis_v2.backtesting.statistical_tests import calculate_significance
 from analysis_v2.backtesting.trade_analyzer import analyze_trades, rebuild_round_trips
-from analysis_v2.backtesting.types import QuantileSignalGenerator, SignalGenerator, TradeRecord
+from analysis_v2.backtesting.types import (
+    QuantileSignalGenerator,
+    SignalGenerator,
+    TradeRecord,
+)
 from analysis_v2.backtesting.validation import BacktestValidator
 from analysis_v2.core.types import BacktestResult
+
 from .risk_benchmark import calculate_benchmark_comparison
 
 try:
@@ -109,8 +114,15 @@ def single_factor_backtest(
     equity = pf.value()
     if isinstance(equity, pd.DataFrame):
         equity = equity.sum(axis=1)
-    stats = pf.stats()
+
+    import warnings
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=UserWarning, message=".*multiple columns.*")
+        stats = pf.stats()
+
     returns = pf.returns()
+    if isinstance(returns, pd.DataFrame):
+        returns = returns.sum(axis=1)
 
     core_metrics = _extract_core_metrics(stats, returns)
     trade_analysis_result = _compute_trade_analysis(pf, commission, initial_capital, core_metrics["total_return"])

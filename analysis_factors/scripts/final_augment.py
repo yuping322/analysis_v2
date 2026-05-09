@@ -1,6 +1,8 @@
 """Final efficient augmentation: compute ALL batch columns once, apply to all dates."""
-import sys, glob, time
+import glob
+import time
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -17,7 +19,7 @@ t_total = time.time()
 
 # ─── Load ALL symbols and OHLCV data once ──────────────────
 comm_sample = pd.read_csv(sorted(glob.glob("data_cache/ml_data/factors/2026/factors_*.csv"))[0])
-syms = sorted(set(comm_sample['instrument'].str.replace('.XSHE','.SZ').str.replace('.XSHG','.SH')))
+syms = sorted(set(comm_sample["instrument"].str.replace(".XSHE",".SZ").str.replace(".XSHG",".SH")))
 
 base = "data_cache/market_data/daily/stock_daily"
 start = (pd.Timestamp(TARGET_DATES[0]) - pd.Timedelta(days=600)).strftime("%Y-%m-%d")
@@ -373,19 +375,19 @@ print(f"\nPre-computation done! {len(C)} column groups [{time.time()-t_total:.1f
 for date_str in TARGET_DATES:
     t1 = time.time()
     parquet_path = Path(f"data_cache/factors/2026/{date_str}/factors.parquet")
-    
+
     df = pd.read_parquet(parquet_path)
     our_cols = set(df.columns) - {"date", "symbol"}
-    
+
     # Find target rows in daily
     target_mask = daily["date"] == date_str
     target_symbols = daily.loc[target_mask, "symbol"].values
-    
+
     # Build result DataFrame for this date
     res = pd.DataFrame({"date": date_str, "symbol": target_symbols})
     for col_name, col_vals in C.items():
         res[col_name] = col_vals[target_mask.values]
-    
+
     # 1. Apply name normalization: copy from existing columns where possible
     added_alias = 0
     our_lower = {c.lower().replace("_", ""): c for c in our_cols}
@@ -396,7 +398,7 @@ for date_str in TARGET_DATES:
         if c not in df.columns and cl in our_lower and our_lower[cl] in df.columns:
             df[c] = df[our_lower[cl]]
             added_alias += 1
-    
+
     # 2. Overwrite/add batch-computed columns (always update with new values)
     overwritten = 0
     added_batch = 0
@@ -412,10 +414,10 @@ for date_str in TARGET_DATES:
         else:
             df[col] = new_vals
             added_batch += 1
-    
+
     if added_alias > 0 or added_batch > 0 or overwritten > 0:
         df.to_parquet(parquet_path, index=False)
-    
+
     # Report
     final_cols = set(df.columns) - {"date", "symbol"}
     comm = pd.read_csv(f"data_cache/ml_data/factors/2026/factors_{date_str.replace('-','')}.csv")

@@ -10,13 +10,11 @@ import warnings
 
 import pandas as pd
 import pytest
-
 from v2.data.pit_panel import (
     _check_disclosure_lag_status,
     _infer_financial_cols,
     apply_disclosure_lag,
 )
-
 
 # ---------------------------------------------------------------------------
 # 测试辅助函数

@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Enhanced BIAS/ROC root cause investigation — confirms复权 (price adjustment) difference."""
-import sys, os, glob, warnings
+import glob
+import os
+import sys
+import warnings
+
 warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
 
@@ -149,7 +153,7 @@ if not comm.empty and not daily_today.empty:
         _ref = 1.0 / ratio.median()
         # Theoretical: if the ratio is non-constant, the复权 is non-uniform
         print(f"\n  Common stocks: {len(common_b)}")
-        print(f"  close_ratio = comm / our (qfq):")
+        print("  close_ratio = comm / our (qfq):")
         print(f"    mean={ratio.mean():.6f}  std={ratio.std():.6f}")
         print(f"    min={ratio.min():.6f}  max={ratio.max():.6f}")
         print(f"    exact matches (ratio≈1): {(abs(ratio-1)<1e-6).sum()}")
@@ -157,7 +161,7 @@ if not comm.empty and not daily_today.empty:
         if ratio_var > 0.001:
             print(f"  ✅ CONCLUSION: Ratio varies (CV={ratio_var:.4f}) — confirms non-uniform复权")
         else:
-            print(f"  ⚠ Ratio is nearly constant — would imply uniform scaling only")
+            print("  ⚠ Ratio is nearly constant — would imply uniform scaling only")
 
         # Check if there's an adjust=null that aligns better
         our_raw = daily_today[daily_today["adjust"] == "None"].copy()
@@ -267,7 +271,7 @@ for s in test_symbols[:3]:
         print(f"    If we uniformly scale history by {scale:.6f}:")
         print(f"      bias_10 would be {scaled_bias10:.6f} (same as our {bias(close_s,10).iloc[-1]:.6f})")
         print(f"      vs commercial BIAS10={c_row['BIAS10']:.6f}")
-        print(f"    → Uniform scale cannot explain the difference. Non-uniform historical price path divergence confirmed.")
+        print("    → Uniform scale cannot explain the difference. Non-uniform historical price path divergence confirmed.")
 
 # ════════════════════════════════════════════════════════════════
 # E) min_periods SENSITIVITY TEST

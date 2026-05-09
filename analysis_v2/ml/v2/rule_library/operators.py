@@ -10,11 +10,10 @@ YAML 里通过 op 字段的字符串引用，loader 负责把字符串映射到�
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 
-from typing import Callable, Dict
 import numpy as np
 import pandas as pd
-
 
 # ---------- filter ops ----------
 
@@ -85,7 +84,7 @@ def op_rank_lt(s: pd.Series, pct: float) -> pd.Series:
     return r < pct
 
 
-FILTER_OPS: Dict[str, Callable] = {
+FILTER_OPS: dict[str, Callable] = {
     "gt": op_gt,
     "ge": op_ge,
     "lt": op_lt,
@@ -117,7 +116,7 @@ def sort_by_column(df: pd.DataFrame, column: str,
     return ordered
 
 
-SORT_OPS: Dict[str, Callable] = {
+SORT_OPS: dict[str, Callable] = {
     "sort": sort_by_column,
 }
 

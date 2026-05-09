@@ -1,6 +1,7 @@
 """get_finance_indicators interface."""
 from __future__ import annotations
 
+import pandas as pd
 
 from analysis_v2.core.interfaces._shared import InterfaceBuilder
 from analysis_v2.core.interfaces.exceptions import GetFinanceIndicatorsValidationError
@@ -29,7 +30,7 @@ def validate_params(params: dict) -> dict:
     )
 
 
-def validate_result(result) -> "pd.DataFrame":
+def validate_result(result) -> pd.DataFrame:
     return validate_get_finance_indicators_result(result)
 
 

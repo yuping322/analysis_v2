@@ -20,11 +20,9 @@ import warnings
 import numpy as np
 import pandas as pd
 import pytest
-
 from v2.data.pit_panel import (
     check_survivorship_bias,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers

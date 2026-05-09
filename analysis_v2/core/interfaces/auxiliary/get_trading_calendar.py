@@ -1,13 +1,13 @@
 """get_trading_calendar interface."""
 from __future__ import annotations
 
-
 from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.interfaces._shared import (
-    validate_date, validate_date_range, EmptyDataError,
+    validate_date,
+    validate_date_range,
 )
 from analysis_v2.core.interfaces.exceptions import TradingCalendarValidationError
 

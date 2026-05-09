@@ -2,22 +2,22 @@
 
 用法:
     # 自动增量更新（探测缺失 / TTL 过期）
-    python -m analysis_v2.data_fetch.cli
+    python -m analysis_v2.data_download.cli
 
     # 指定日期（单日/范围/回填）
-    python -m analysis_v2.data_fetch.cli --date 2026-04-28
-    python -m analysis_v2.data_fetch.cli --start 2026-03-01 --end 2026-03-15
-    python -m analysis_v2.data_fetch.cli --backfill --years 5
+    python -m analysis_v2.data_download.cli --date 2026-04-28
+    python -m analysis_v2.data_download.cli --start 2026-03-01 --end 2026-03-15
+    python -m analysis_v2.data_download.cli --backfill --years 5
 
     # 维护
-    python -m analysis_v2.data_fetch.cli --clean --dry-run
-    python -m analysis_v2.data_fetch.cli --clean
-    python -m analysis_v2.data_fetch.cli --migrate --dry-run
-    python -m analysis_v2.data_fetch.cli --migrate
+    python -m analysis_v2.data_download.cli --clean --dry-run
+    python -m analysis_v2.data_download.cli --clean
+    python -m analysis_v2.data_download.cli --migrate --dry-run
+    python -m analysis_v2.data_download.cli --migrate
 
     # 完整性校验 & 补漏
-    python -m analysis_v2.data_fetch.cli --verify
-    python -m analysis_v2.data_fetch.cli --fill-gaps
+    python -m analysis_v2.data_download.cli --verify
+    python -m analysis_v2.data_download.cli --fill-gaps
 """
 from __future__ import annotations
 
@@ -27,14 +27,14 @@ import signal
 import sys
 import time
 
+from .config import BACKFILL_YEARS, DEFAULT_SYMBOLS
 from .fetcher import DataFetcher
-from .config import DEFAULT_SYMBOLS, BACKFILL_YEARS
 
 
 def _get_default_symbols_for_backfill():
     """获取backfill模式下的默认股票列表（商业900支）"""
     try:
-        from analysis_v2.factor_compute.runner import get_commercial_symbols
+        from analysis_v2.core.symbols import get_commercial_symbols
         return get_commercial_symbols()[:900]
     except Exception:
         return DEFAULT_SYMBOLS
@@ -117,7 +117,7 @@ def main():
         else:
             symbols = args.symbols or DEFAULT_SYMBOLS
         start_time = time.time()
-        tables = args.table if args.table else None
+        tables = args.table or None
 
         if args.backfill:
             logging.info("=== Backfill mode: years=%d, tables=%s ===", args.years, tables or "all")

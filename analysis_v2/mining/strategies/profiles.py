@@ -5,14 +5,13 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from .base import BaseStrategy
 from .templates import (
     EqualWeightStrategy,
     MarketCapWeightStrategy,
-    MomentumStrategy,
     MeanReversionStrategy,
+    MomentumStrategy,
 )
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))

@@ -1,7 +1,7 @@
 """CLI domain modules — each exposes a `register(subparsers)` function.
 
 7 domains organized by 4-layer architecture:
-- data:     Layer 0 · 数据管理 (data_fetch)
+- data:     Layer 0 · 数据管理 (data_download)
 - factor:   Layer 1 · 因子计算与评估 (factors → evaluation)
 - signal:   Layer 2 · 信号检测 (signals)
 - backtest: Layer 2 · 回测+组合+风控 (backtesting)
@@ -37,4 +37,4 @@ for _name in _domain_names:
     except Exception as e:
         logger.error("Unexpected error loading domain '%s': %s", _name, e)
 
-__all__ = ["DOMAINS", "data", "factor", "signal", "backtest", "timing", "research", "viz"]
+__all__ = ["DOMAINS", "backtest", "data", "factor", "research", "signal", "timing", "viz"]

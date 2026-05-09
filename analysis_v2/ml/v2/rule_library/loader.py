@@ -11,34 +11,32 @@ StrategyDict 与 SearchSpace 的字段名与 schema 保持一致。
 """
 from __future__ import annotations
 
-
 from pathlib import Path
-from typing import Dict, List, Optional, Union
 
 import yaml
 
 from .schema import FilterChoice, Rule, SearchSpace, Strategy
 
 
-def _load_yaml(path: Union[str, Path]) -> dict:
+def _load_yaml(path: str | Path) -> dict:
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"Config not found: {p}")
-    with open(p, "r", encoding="utf-8") as f:
+    with open(p, encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
 
-def load_aliases(path: Union[str, Path]) -> Dict[str, str]:
+def load_aliases(path: str | Path) -> dict[str, str]:
     """别名 → 真实列名。别名缺失时直接返回空 dict，apply 时原样透传。"""
     data = _load_yaml(path)
     return dict(data.get("aliases", {}))
 
 
-def _resolve_col(name: str, aliases: Dict[str, str]) -> str:
+def _resolve_col(name: str, aliases: dict[str, str]) -> str:
     return aliases.get(name, name)
 
 
-def _parse_rule(node: dict, aliases: Dict[str, str]) -> Rule:
+def _parse_rule(node: dict, aliases: dict[str, str]) -> Rule:
     if node is None:
         raise ValueError("Rule node is None")
     op = node.get("op")
@@ -52,23 +50,23 @@ def _parse_rule(node: dict, aliases: Dict[str, str]) -> Rule:
     return Rule(op=op, column=col, params=params, name=node.get("name", ""))
 
 
-def _parse_rules(nodes, aliases: Dict[str, str]) -> List[Rule]:
+def _parse_rules(nodes, aliases: dict[str, str]) -> list[Rule]:
     if not nodes:
         return []
     return [_parse_rule(n, aliases) for n in nodes]
 
 
-def load_base_filters(path: Union[str, Path],
-                      aliases: Optional[Dict[str, str]] = None) -> List[Rule]:
+def load_base_filters(path: str | Path,
+                      aliases: dict[str, str] | None = None) -> list[Rule]:
     """加载基础排雷层 YAML（只有 hard_filters 字段）。"""
     aliases = aliases or {}
     data = _load_yaml(path)
     return _parse_rules(data.get("hard_filters", []), aliases)
 
 
-def load_strategy(node: Union[dict, str, Path],
-                  aliases: Optional[Dict[str, str]] = None,
-                  base_filters: Optional[List[Rule]] = None) -> Strategy:
+def load_strategy(node: dict | str | Path,
+                  aliases: dict[str, str] | None = None,
+                  base_filters: list[Rule] | None = None) -> Strategy:
     """
     可传入:
       - dict (已解析的 YAML 节点)
@@ -115,9 +113,9 @@ def load_strategy(node: Union[dict, str, Path],
     )
 
 
-def load_candidates(path: Union[str, Path],
-                    aliases: Optional[Dict[str, str]] = None,
-                    base_filters: Optional[List[Rule]] = None) -> List[Strategy]:
+def load_candidates(path: str | Path,
+                    aliases: dict[str, str] | None = None,
+                    base_filters: list[Rule] | None = None) -> list[Strategy]:
     data = _load_yaml(path)
     strategies = []
     for node in data.get("strategies", []):
@@ -125,18 +123,18 @@ def load_candidates(path: Union[str, Path],
     return strategies
 
 
-def load_search_space(path: Union[str, Path],
-                      aliases: Optional[Dict[str, str]] = None,
-                      base_filters: Optional[List[Rule]] = None) -> SearchSpace:
+def load_search_space(path: str | Path,
+                      aliases: dict[str, str] | None = None,
+                      base_filters: list[Rule] | None = None) -> SearchSpace:
     aliases = aliases or {}
     base_filters = base_filters or []
     data = _load_yaml(path)
     node = data.get("search", data)
 
     # filter_choices: 每个 choice 有 name + variants；variant 可为 null 表示跳过
-    choices: List[FilterChoice] = []
+    choices: list[FilterChoice] = []
     for ch in node.get("filter_choices", []):
-        variants: List[Optional[Rule]] = []
+        variants: list[Rule | None] = []
         for v in ch.get("variants", []):
             if v is None or v == "none" or v == "skip":
                 variants.append(None)
@@ -144,7 +142,7 @@ def load_search_space(path: Union[str, Path],
                 variants.append(_parse_rule(v, aliases))
         choices.append(FilterChoice(name=ch.get("name", ""), variants=variants))
 
-    sort_keys: List[Rule] = []
+    sort_keys: list[Rule] = []
     for sk in node.get("sort_keys", []):
         sort_keys.append(Rule(
             op="sort",
@@ -155,7 +153,7 @@ def load_search_space(path: Union[str, Path],
 
     stage1 = node.get("stage1_top_pcts", [None])
     # 允许在 YAML 里写 "none"
-    stage1_norm: List[Optional[float]] = [
+    stage1_norm: list[float | None] = [
         None if (x is None or x == "none") else float(x) for x in stage1
     ]
 

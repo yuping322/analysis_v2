@@ -3,30 +3,30 @@ Tests for financial ratio factors from financial_ratios.py
 """
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-import pytest
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_factors.new_factors.financial_ratios import (
+    AverageShareTurnoverQuarterlyFactor,
+    NetProfitToTotalOperateRevenueTTMFactor,
+    NonCurrentAssetRatioFactor,
+    OperatingCostToOperatingRevenueRatioFactor,
+    OperatingProfitGrowthRateFactor,
     OperatingProfitToOperatingRevenueFactor,
     OperatingProfitToTotalProfitFactor,
-    TotalOperatingRevenuePerShareFactor,
-    TotalOperatingRevenuePerShareTTMFactor,
-    TotalOperatingCostTTMFactor,
-    OperatingCostToOperatingRevenueRatioFactor,
-    NetProfitToTotalOperateRevenueTTMFactor,
-    TotalProfitToCostRatioFactor,
+    SaleExpenseToOperatingRevenueFactor,
+    SalesGrowthFactor,
     SalesToPriceRatioFactor,
     TotalAssetGrowthRateFactor,
-    OperatingProfitGrowthRateFactor,
-    SalesGrowthFactor,
-    NonCurrentAssetRatioFactor,
-    SaleExpenseToOperatingRevenueFactor,
-    AverageShareTurnoverQuarterlyFactor,
+    TotalOperatingCostTTMFactor,
+    TotalOperatingRevenuePerShareFactor,
+    TotalOperatingRevenuePerShareTTMFactor,
+    TotalProfitToCostRatioFactor,
 )
+from analysis_v2.data.abstract_data_source import DataSourceContext
 
 
 class MockFactorDataSource:
@@ -77,7 +77,7 @@ class MockFactorDataSource:
                 "total_shares": shares,
             }, index=dates)
 
-        elif table == "balance":
+        if table == "balance":
             ta = rng.uniform(5e10, 1e11, size=n)
             ta = ta - ta[0] + rng.uniform(8e10, 2e11)
             nca = ta * rng.uniform(0.3, 0.6, size=n)
@@ -99,7 +99,7 @@ class MockFactorDataSource:
                 "total_shares": shares_bs,
             }, index=dates)
 
-        elif table == "cashflow":
+        if table == "cashflow":
             q_ocf = rng.uniform(-1e9, 5e9, size=n)
             ocf = self._cumulative(np.abs(q_ocf)) * np.sign(q_ocf)
             return pd.DataFrame({

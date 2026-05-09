@@ -3,13 +3,12 @@
 """
 from __future__ import annotations
 
-from typing import Optional
 import numpy as np
 import pandas as pd
 
 from ..core.types import VolatilityResult
-from ..indicators import atr
 from ..data import get_stock_daily
+from ..indicators import atr
 
 
 def compute_volatility_from_prices(prices: pd.Series, high: pd.Series = None, low: pd.Series = None,
@@ -47,7 +46,7 @@ def compute_volatility_from_prices(prices: pd.Series, high: pd.Series = None, lo
 def compute_volatility(
     symbol: str,
     window: int = 20,
-    end_date: Optional[str] = None,
+    end_date: str | None = None,
     annualize: bool = True
 ) -> dict:
     """
@@ -66,21 +65,21 @@ def compute_volatility(
 
     if df.empty or len(df) < window:
         return {
-            'volatility': np.nan,
-            'atr': np.nan,
-            'atr_ratio': np.nan
+            "volatility": np.nan,
+            "atr": np.nan,
+            "atr_ratio": np.nan
         }
 
     return compute_volatility_from_prices(
-        prices=df['close'],
-        high=df['high'],
-        low=df['low'],
+        prices=df["close"],
+        high=df["high"],
+        low=df["low"],
         window=window,
         annualize=annualize
     )
 
 
-def compute_volatility_summary(symbol: str, window: int = 20, end_date: Optional[str] = None) -> dict:
+def compute_volatility_summary(symbol: str, window: int = 20, end_date: str | None = None) -> dict:
     """
     计算波动率汇总信息（兼容接口）
 
@@ -98,7 +97,7 @@ def compute_volatility_summary(symbol: str, window: int = 20, end_date: Optional
 def compute_volatility_adjusted_position(
     symbol: str,
     target_volatility: float = 0.15,
-    end_date: Optional[str] = None
+    end_date: str | None = None
 ) -> float:
     """
     根据波动率计算建议仓位
@@ -112,7 +111,7 @@ def compute_volatility_adjusted_position(
         建议仓位比例 (0-1)
     """
     vol_data = compute_volatility(symbol, end_date=end_date)
-    current_vol = vol_data['volatility']
+    current_vol = vol_data["volatility"]
 
     if np.isnan(current_vol) or current_vol == 0:
         return 0.0
@@ -143,9 +142,9 @@ def compute_atr_stop_loss_from_prices(
     """
     if close.empty:
         return {
-            'stop_loss_price': np.nan,
-            'current_price': np.nan,
-            'atr': np.nan
+            "stop_loss_price": np.nan,
+            "current_price": np.nan,
+            "atr": np.nan
         }
 
     current_price = close.iloc[-1]
@@ -153,9 +152,9 @@ def compute_atr_stop_loss_from_prices(
     stop_loss_price = current_price - multiplier * atr_value
 
     return {
-        'stop_loss_price': stop_loss_price,
-        'current_price': current_price,
-        'atr': atr_value
+        "stop_loss_price": stop_loss_price,
+        "current_price": current_price,
+        "atr": atr_value
     }
 
 
@@ -198,7 +197,7 @@ def compute_atr_stop_loss(
     symbol: str,
     multiplier: float = 2.0,
     window: int = 14,
-    end_date: Optional[str] = None
+    end_date: str | None = None
 ) -> dict:
     """
     Calculate ATR-based stop loss by fetching data and delegating to pure function.
@@ -216,15 +215,15 @@ def compute_atr_stop_loss(
 
     if df.empty:
         return {
-            'stop_loss_price': np.nan,
-            'current_price': np.nan,
-            'atr': np.nan
+            "stop_loss_price": np.nan,
+            "current_price": np.nan,
+            "atr": np.nan
         }
 
     return compute_atr_stop_loss_from_prices(
-        close=df['close'],
-        high=df['high'],
-        low=df['low'],
+        close=df["close"],
+        high=df["high"],
+        low=df["low"],
         multiplier=multiplier,
         window=window,
     )

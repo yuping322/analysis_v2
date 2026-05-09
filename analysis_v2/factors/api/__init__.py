@@ -25,16 +25,15 @@
 """
 from __future__ import annotations
 
-
+from .cached import CachedFactorAPI, CachedQueryBuilder
 from .core import FactorAPI
 from .query import QueryBuilder
 from .result import FactorResult
-from .cached import CachedFactorAPI, CachedQueryBuilder
 
 __all__ = [
-    "FactorAPI",
-    "QueryBuilder",
-    "FactorResult",
     "CachedFactorAPI",
     "CachedQueryBuilder",
+    "FactorAPI",
+    "FactorResult",
+    "QueryBuilder",
 ]

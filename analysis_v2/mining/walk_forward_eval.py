@@ -1,11 +1,16 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean, ic_ir, ic_positive_ratio
+from analysis_v2.core.ic_core import (
+    cross_sectional_ic,
+    ic_ir,
+    ic_mean,
+    ic_positive_ratio,
+)
 
 
 @dataclass
@@ -201,7 +206,7 @@ def plot_walk_forward_stability(result: WalkForwardEvalResult, top_k: int = 10) 
     for r in sorted_results:
         expr = r.expression if len(r.expression) <= 38 else r.expression[:35] + "..."
         lines.append(
-            f"{expr:<40} {r.avg_train_ic_ir:>12.4f} {r.avg_val_ic_ir:>12.4f} {r.overall_ic_ir:>14.4f} {r.consistency_score:>12.2%} {str(r.passed):>8}"
+            f"{expr:<40} {r.avg_train_ic_ir:>12.4f} {r.avg_val_ic_ir:>12.4f} {r.overall_ic_ir:>14.4f} {r.consistency_score:>12.2%} {r.passed!s:>8}"
         )
 
     summary = (

@@ -9,7 +9,6 @@ TA-Lib 通用封装器
 """
 from __future__ import annotations
 
-
 try:
     import talib
     import talib.abstract
@@ -20,10 +19,10 @@ except ImportError:
     logging.getLogger(__name__).debug(
         "TA-Lib not installed, talib_wrapper functions will not be available"
     )
-import pandas as pd
-import numpy as np
 from functools import wraps
-from typing import Union
+
+import numpy as np
+import pandas as pd
 
 __all__ = []
 
@@ -65,9 +64,9 @@ def create_wrapper(func_name):
 
     @wraps(getattr(talib, func_name))
     def wrapper(
-        data: Union[pd.DataFrame, pd.Series, np.ndarray],
+        data: pd.DataFrame | pd.Series | np.ndarray,
         **kwargs
-    ) -> Union[pd.Series, tuple]:
+    ) -> pd.Series | tuple:
         index = None
         if isinstance(data, (pd.Series, pd.DataFrame)):
             index = data.index
@@ -95,9 +94,9 @@ if _TALIB_AVAILABLE:
     # 获取所有 TA-Lib 函数名 (排除内部函数和常量)
     _talib_functions = [
         name for name in dir(talib)
-        if not name.startswith('_')
+        if not name.startswith("_")
         and callable(getattr(talib, name))
-        and 'talib' in str(getattr(talib, name).__module__)
+        and "talib" in str(getattr(talib, name).__module__)
     ]
 
     for _func_name in _talib_functions:

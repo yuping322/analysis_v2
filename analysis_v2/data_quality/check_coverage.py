@@ -7,7 +7,6 @@
 """
 import argparse
 from pathlib import Path
-from typing import Dict, Tuple
 
 import pandas as pd
 
@@ -15,7 +14,7 @@ BASE = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE / "data_cache" / "market_data" / "quarterly"
 
 # 表 → (parquet 路径, 关键列, 最低覆盖率阈值)
-TABLES: Dict[str, Tuple[str, list, float]] = {
+TABLES: dict[str, tuple[str, list, float]] = {
     "financial_balance": (
         "financial_balance/data.parquet",
         ["total_assets", "total_liabilities", "total_equity", "current_assets", "current_liabilities",
@@ -37,7 +36,7 @@ TABLES: Dict[str, Tuple[str, list, float]] = {
 }
 
 # Also check partition-based tables (non-financial)
-TABLES_EXTRA: Dict[str, Tuple[str, list, float]] = {
+TABLES_EXTRA: dict[str, tuple[str, list, float]] = {
     "stock_daily": (
         "stock_daily/data.parquet",
         ["open", "high", "low", "close", "volume", "amount"],

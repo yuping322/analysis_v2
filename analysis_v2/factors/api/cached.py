@@ -43,13 +43,13 @@
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional
+from typing import Any
 
 import pandas as pd
 
 from ...core.cache import FactorStore
 from ...core.config import DEFAULT_COUNT
-from ..preprocess import winsorize_series, standardize_series
+from ..preprocess import standardize_series, winsorize_series
 from .result import FactorResult
 
 logger = logging.getLogger(__name__)
@@ -65,7 +65,7 @@ def _get_default_cache_dir():
     return _DEFAULT_CACHE_DIR
 
 # 多输出因子映射: 注册名 -> 缓存中的实际列名列表
-MULTI_OUTPUT_MAP: Dict[str, List[str]] = {
+MULTI_OUTPUT_MAP: dict[str, list[str]] = {
     "macd": ["macd_dif", "macd_dea", "macd_hist"],
     "kdj": ["kdj_k", "kdj_d", "kdj_j"],
     "boll": ["boll_up", "boll", "boll_down", "boll_width"],
@@ -73,7 +73,7 @@ MULTI_OUTPUT_MAP: Dict[str, List[str]] = {
 }
 
 # 子列 -> 父因子名 反向映射
-_SUBCOL_TO_PARENT: Dict[str, str] = {}
+_SUBCOL_TO_PARENT: dict[str, str] = {}
 for _parent, _subs in MULTI_OUTPUT_MAP.items():
     for _s in _subs:
         _SUBCOL_TO_PARENT[_s] = _parent
@@ -87,7 +87,7 @@ class _PreprocessStep:
         self.kwargs = kwargs
 
 
-def _expand_factors(factors: List[str]) -> List[str]:
+def _expand_factors(factors: list[str]) -> list[str]:
     """展开多输出因子为缓存中的实际列名"""
     result = []
     for f in factors:
@@ -107,18 +107,18 @@ class CachedFactorAPI:
     只读缓存，不做实时计算。适合看板、回测、截面分析等场景。
     """
 
-    def __init__(self, cache_dir: Optional[str] = None):
+    def __init__(self, cache_dir: str | None = None):
         self.store = FactorStore(cache_dir or _get_default_cache_dir())
 
     # ── 主查询接口 ────────────────────────────────────────────────
 
     def get_factors(
         self,
-        securities: List[str],
-        factors: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        securities: list[str],
+        factors: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         winsorize: bool = False,
         winsorize_scale: float = 3.0,
         standardize: bool = False,
@@ -166,8 +166,8 @@ class CachedFactorAPI:
     def _forward_fill_result(
         self,
         result: FactorResult,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> FactorResult:
         """对缓存结果应用 forward-fill"""
         from ...core.utils import forward_fill_to_calendar
@@ -203,13 +203,13 @@ class CachedFactorAPI:
 
     # ── 链式查询 ──────────────────────────────────────────────────
 
-    def query(self) -> "CachedQueryBuilder":
+    def query(self) -> CachedQueryBuilder:
         """创建缓存查询构建器"""
         return CachedQueryBuilder(self)
 
     # ── 元信息 ────────────────────────────────────────────────────
 
-    def list_factors(self, category: Optional[str] = None) -> List[str]:
+    def list_factors(self, category: str | None = None) -> list[str]:
         """
         列出缓存中可用的因子（子列自动合并为父因子名）。
 
@@ -238,15 +238,15 @@ class CachedFactorAPI:
                 result.append(parent)
         return result
 
-    def list_categories(self) -> List[str]:
+    def list_categories(self) -> list[str]:
         """缓存中无 category 信息，返回空列表"""
         return []
 
-    def list_dates(self) -> List[str]:
+    def list_dates(self) -> list[str]:
         """列出有缓存的日期"""
         return self.store.list_dates()
 
-    def get_factor_info(self, factor: str) -> Dict[str, Any]:
+    def get_factor_info(self, factor: str) -> dict[str, Any]:
         """
         获取因子元信息（缓存中信息有限）。
 
@@ -278,7 +278,7 @@ class CachedFactorAPI:
     def get_factor_kanban_values(
         self,
         date: str,
-        factors: Optional[List[str]] = None,
+        factors: list[str] | None = None,
         count: int = DEFAULT_COUNT,
     ) -> pd.DataFrame:
         """
@@ -333,34 +333,34 @@ class CachedQueryBuilder:
 
     def __init__(self, api: CachedFactorAPI):
         self._api = api
-        self._securities: List[str] = []
-        self._factors: List[str] = []
-        self._start_date: Optional[str] = None
-        self._end_date: Optional[str] = None
-        self._count: Optional[int] = None
-        self._preprocess_steps: List[_PreprocessStep] = []
+        self._securities: list[str] = []
+        self._factors: list[str] = []
+        self._start_date: str | None = None
+        self._end_date: str | None = None
+        self._count: int | None = None
+        self._preprocess_steps: list[_PreprocessStep] = []
 
     # ── 设置器 ────────────────────────────────────────────────────
 
-    def securities(self, *codes: str) -> "CachedQueryBuilder":
+    def securities(self, *codes: str) -> CachedQueryBuilder:
         self._securities.extend(codes)
         return self
 
-    def factors(self, *names: str) -> "CachedQueryBuilder":
+    def factors(self, *names: str) -> CachedQueryBuilder:
         self._factors.extend(names)
         return self
 
-    def factors_by_category(self, category: str) -> "CachedQueryBuilder":
+    def factors_by_category(self, category: str) -> CachedQueryBuilder:
         """缓存中无 category 信息，返回全部可用因子"""
         self._factors.extend(self._api.list_factors())
         return self
 
-    def date_range(self, start: str, end: str) -> "CachedQueryBuilder":
+    def date_range(self, start: str, end: str) -> CachedQueryBuilder:
         self._start_date = start
         self._end_date = end
         return self
 
-    def count(self, n: int) -> "CachedQueryBuilder":
+    def count(self, n: int) -> CachedQueryBuilder:
         """
         设置回溯交易日数量。
 
@@ -369,21 +369,21 @@ class CachedQueryBuilder:
         self._count = n
         return self
 
-    def force_update(self, flag: bool = True) -> "CachedQueryBuilder":
+    def force_update(self, flag: bool = True) -> CachedQueryBuilder:
         """缓存读取不支持 force_update，此参数被忽略"""
         return self
 
     # ── 预处理链 ──────────────────────────────────────────────────
 
-    def winsorize(self, scale: float = 3.0, axis: int = 0) -> "CachedQueryBuilder":
+    def winsorize(self, scale: float = 3.0, axis: int = 0) -> CachedQueryBuilder:
         self._preprocess_steps.append(_PreprocessStep("winsorize", scale=scale, axis=axis))
         return self
 
-    def standardize(self, method: str = "zscore") -> "CachedQueryBuilder":
+    def standardize(self, method: str = "zscore") -> CachedQueryBuilder:
         self._preprocess_steps.append(_PreprocessStep("standardize", method=method))
         return self
 
-    def filter_nan(self, threshold: float = 0.5) -> "CachedQueryBuilder":
+    def filter_nan(self, threshold: float = 0.5) -> CachedQueryBuilder:
         self._preprocess_steps.append(_PreprocessStep("filter_nan", threshold=threshold))
         return self
 
@@ -447,7 +447,7 @@ class CachedQueryBuilder:
 
     # ── 内部方法 ──────────────────────────────────────────────────
 
-    def _resolve_dates(self) -> List[str]:
+    def _resolve_dates(self) -> list[str]:
         """根据 date_range 或 count 确定要读取的日期列表"""
         all_dates = self._api.list_dates()
         if not all_dates:
@@ -455,13 +455,12 @@ class CachedQueryBuilder:
 
         if self._start_date and self._end_date:
             return [d for d in all_dates if self._start_date <= d <= self._end_date]
-        elif self._count:
+        if self._count:
             n = min(self._count, len(all_dates))
             return all_dates[-n:]
-        else:
-            return []
+        return []
 
-    def _read_cache(self, dates: List[str], symbols: List[str]) -> pd.DataFrame:
+    def _read_cache(self, dates: list[str], symbols: list[str]) -> pd.DataFrame:
         """读取缓存数据（long format）"""
         frames = []
         for date in dates:
@@ -483,9 +482,9 @@ class CachedQueryBuilder:
     def _to_factor_result_format(
         self,
         df: pd.DataFrame,
-        factors: List[str],
-        symbols: List[str],
-    ) -> Dict[str, pd.DataFrame]:
+        factors: list[str],
+        symbols: list[str],
+    ) -> dict[str, pd.DataFrame]:
         """
         将 long format 转为 FactorResult 格式:
             {factor_name: DataFrame(index=Date, columns=Symbols)}
@@ -518,7 +517,7 @@ class CachedQueryBuilder:
 
         return data
 
-    def _apply_preprocess(self, data: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
+    def _apply_preprocess(self, data: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
         """应用预处理"""
         for step in self._preprocess_steps:
             if step.name == "winsorize":

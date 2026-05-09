@@ -1,17 +1,16 @@
 """Tests for factor fixes and API contract compliance."""
 
-import pytest
-import pandas as pd
 import numpy as np
-from unittest.mock import Mock
+import pandas as pd
 
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
-from analysis_v2.factors.gs_quant_factors import (
-    gs_sharpe_wrapper, gs_sortino_wrapper, gs_omega_wrapper,
-    gs_var_wrapper, gs_es_wrapper
-)
 from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factors.gs_quant_factors import (
+    gs_es_wrapper,
+    gs_sharpe_wrapper,
+    gs_var_wrapper,
+)
 
 
 class TestAPIFixes:
@@ -19,19 +18,19 @@ class TestAPIFixes:
 
     def test_abstract_data_source_has_ah_premium(self):
         """AbstractDataSource should have get_ah_premium method."""
-        assert hasattr(AbstractDataSource, 'get_ah_premium')
-        assert callable(getattr(AbstractDataSource, 'get_ah_premium'))
+        assert hasattr(AbstractDataSource, "get_ah_premium")
+        assert callable(AbstractDataSource.get_ah_premium)
 
     def test_abstract_data_source_has_limit_list(self):
         """AbstractDataSource should have get_limit_list method."""
-        assert hasattr(AbstractDataSource, 'get_limit_list')
-        assert callable(getattr(AbstractDataSource, 'get_limit_list'))
+        assert hasattr(AbstractDataSource, "get_limit_list")
+        assert callable(AbstractDataSource.get_limit_list)
 
     def test_mock_datasource_implements_new_methods(self):
         """MockDataSource should implement the new abstract methods."""
         ds = MockDataSource(seed=42)
-        assert hasattr(ds, 'get_ah_premium')
-        assert hasattr(ds, 'get_limit_list')
+        assert hasattr(ds, "get_ah_premium")
+        assert hasattr(ds, "get_limit_list")
 
         # Test that methods return DataFrame
         ah_premium = ds.get_ah_premium("000001", "2025-01-01", "2025-01-05")
@@ -93,23 +92,23 @@ class TestQlibFactorFixes:
                 from analysis_v2.indicators import qlib as qlib_ind
 
                 df = pd.DataFrame({
-                    'close': [100.0] * 20,
-                    'open': [99.0] * 20,
-                    'high': [101.0] * 20,
-                    'low': [98.0] * 20,
-                    'volume': [1000000] * 20,
-                    'amount': [100000000] * 20
-                }, index=pd.date_range('2025-01-01', periods=20))
+                    "close": [100.0] * 20,
+                    "open": [99.0] * 20,
+                    "high": [101.0] * 20,
+                    "low": [98.0] * 20,
+                    "volume": [1000000] * 20,
+                    "amount": [100000000] * 20
+                }, index=pd.date_range("2025-01-01", periods=20))
 
                 try:
                     return qlib_ind.QlibFactorExtractor.extract(
                         ohlcv=df,
-                        factor_name='RSI10',
-                        factor_set='Alpha158',
+                        factor_name="RSI10",
+                        factor_set="Alpha158",
                     )
                 except ImportError:
                     # Test fallback logic
-                    close = df['close']
+                    close = df["close"]
                     return (close - close.rolling(14).mean()) / (close.rolling(14).std() + 1e-8)
 
         factor = FactorRegistry.get("test_qlib_fallback")

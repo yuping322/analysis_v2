@@ -1,15 +1,13 @@
 """Mining pipeline — integrate GA mining with evaluation pipeline."""
 from __future__ import annotations
 
-import random
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic
-from analysis_v2.mining.genetic import GeneticMiner
 from analysis_v2.core.types import MiningResult
+from analysis_v2.mining.genetic import GeneticMiner
 
 
 def mine_and_evaluate(

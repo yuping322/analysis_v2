@@ -47,10 +47,10 @@ def _expr_is_safe(expr: str) -> bool:
         ast.Call, ast.Subscript, ast.Slice,
         ast.Tuple, ast.List,
     }
-    if hasattr(ast, 'Index'):
+    if hasattr(ast, "Index"):
         _ALLOWED.add(ast.Index)
     try:
-        tree = ast.parse(expr, mode='eval')
+        tree = ast.parse(expr, mode="eval")
     except SyntaxError:
         return False
     for node in ast.walk(tree):
@@ -121,7 +121,7 @@ def print_table(rows: list[dict], cols: list[str], caption: str = "") -> None:
     print(f"  {'':>20} {header}")
     print(f"  {'─'*20} {'─'*len(header)}")
     for r in rows:
-        vals = "  ".join(f"{str(r.get(c, '')):>12}" for c in cols)
+        vals = "  ".join(f"{r.get(c, '')!s:>12}" for c in cols)
         print(f"  {r.get('name', ''):<20} {vals}")
 
 
@@ -134,7 +134,9 @@ def run_walk_forward(
     output_dir: str = DEFAULT_OUTPUT_DIR,
 ) -> dict:
     import random
+
     import duckdb
+
     from analysis_v2.mining.genetic import GeneticMiner
 
     if baseline_factors is None:
@@ -238,7 +240,7 @@ def run_walk_forward(
 
     # Overfitting check
     print(f"\n{'='*80}")
-    print(f"  OVERFITTING CHECK — Sharpe Ratio: IS vs OOS")
+    print("  OVERFITTING CHECK — Sharpe Ratio: IS vs OOS")
     print(f"{'='*80}")
     print(f"  {'Factor':<30} {'IS Sharpe':<12} {'OOS-1':<12} {'OOS-2':<12} {'Decay%':<10}")
     print(f"  {'─'*30} {'─'*12} {'─'*12} {'─'*12} {'─'*10}")
@@ -259,7 +261,7 @@ def run_walk_forward(
         print(f"  {name:<30} {is_s:<12.3f} {oos1_s:<12.3f} {oos2_s:<12.3f} {decay:<+9.1f}%")
 
     print(f"\n{'─'*80}")
-    print(f"  DIAGNOSIS")
+    print("  DIAGNOSIS")
     print(f"{'─'*80}")
 
     ga_decays = []

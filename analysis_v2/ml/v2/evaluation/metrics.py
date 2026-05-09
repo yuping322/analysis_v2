@@ -10,8 +10,6 @@ IC 计算委托给 evaluation/ic_core 统一实现。
 from __future__ import annotations
 
 import logging
-import warnings
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -19,9 +17,9 @@ from scipy import stats
 
 from analysis_v2.core.ic_core import (
     cross_sectional_ic_long,
+)
+from analysis_v2.core.ic_core import (
     ic_ir as _ic_ir,
-    ic_mean as _ic_mean,
-    ic_positive_ratio as _ic_pos_ratio,
 )
 
 logger = logging.getLogger(__name__)

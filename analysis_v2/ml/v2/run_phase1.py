@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import logging
 import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -89,16 +88,16 @@ def run_phase1_validation() -> dict:
 
     # ---- 导入模块 ------------------------------------------------
     from .data.pit_panel import build_pit_panel
-    from .family.family_map import FAMILY_MAP, ALL_FACTORS
+    from .family.family_map import ALL_FACTORS, FAMILY_MAP
+    from .pipeline import PipelineConfig
     from .preprocessing.factor_preprocessor import (
         impute_factors,
         standardize_factors,
         winsorize_cross_section,
     )
-    from .synthesis.intra_family import equal_rank_score
-    from .synthesis.cross_family import CrossFamilyModel
     from .results.persistence import save_oof_predictions, save_run_snapshot
-    from .pipeline import PipelineConfig
+    from .synthesis.cross_family import CrossFamilyModel
+    from .synthesis.intra_family import equal_rank_score
 
     # ---- L0: 加载数据 ----------------------------------------
     logger.info("[L0] 加载数据：%s", csv_path)

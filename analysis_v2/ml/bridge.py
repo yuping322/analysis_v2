@@ -9,14 +9,12 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import pandas as pd
 
-from analysis_v2.factors.api.core import FactorAPI
-from analysis_v2.core.config import FACTOR_CACHE_DIR
 from analysis_v2.data import get_stock_daily
+from analysis_v2.factors.api.core import FactorAPI
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +57,6 @@ def export_factors_to_csv(
         return []
 
     # 2. 从数据源获取元数据 (close, volume, is_st, is_suspended)
-    from analysis_v2.data import get_stock_daily
     meta_data = []
     for symbol in symbols:
         df_price = get_stock_daily(symbol, start_date=start_date, end_date=end_date)

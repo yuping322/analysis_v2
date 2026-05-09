@@ -1,8 +1,6 @@
 """CrossValidator - 共振信号检测 for real-time market timing engine."""
 from __future__ import annotations
 
-
-from typing import Dict, List, Optional, Tuple
 import logging
 
 from ..core.types import ResonanceResult
@@ -13,15 +11,15 @@ logger = logging.getLogger(__name__)
 
 class CrossValidator:
 
-    def __init__(self, resonance_pairs: Optional[List[Tuple[str, str, str]]] = None):
+    def __init__(self, resonance_pairs: list[tuple[str, str, str]] | None = None):
         from .config import RESONANCE_PAIRS as DEFAULT_PAIRS
         self._pairs = resonance_pairs or DEFAULT_PAIRS
 
     def validate(self, orchestrator: SignalOrchestrator, symbol: str,
-                 signal_names: Optional[List[str]] = None,
-                 end_date: Optional[str] = None,
-                 strength_threshold: float = 0.3) -> List[ResonanceResult]:
-        results: List[ResonanceResult] = []
+                 signal_names: list[str] | None = None,
+                 end_date: str | None = None,
+                 strength_threshold: float = 0.3) -> list[ResonanceResult]:
+        results: list[ResonanceResult] = []
 
         needed = set()
         for a, b, _ in self._pairs:
@@ -35,9 +33,9 @@ class CrossValidator:
         signal_map = orchestrator.detect_all([symbol], signal_names=list(needed), end_date=end_date)
         symbol_results = signal_map.get(symbol, [])
 
-        dir_map: Dict[str, str] = {}
-        str_map: Dict[str, float] = {}
-        detail_map: Dict[str, Dict] = {}
+        dir_map: dict[str, str] = {}
+        str_map: dict[str, float] = {}
+        detail_map: dict[str, dict] = {}
         for r in symbol_results:
             if r.strength >= strength_threshold:
                 dir_map[r.signal_name] = r.direction
@@ -78,11 +76,11 @@ class CrossValidator:
 
         return results
 
-    def validate_multi(self, orchestrator: SignalOrchestrator, symbols: List[str],
-                       signal_names: Optional[List[str]] = None,
-                       end_date: Optional[str] = None,
-                       strength_threshold: float = 0.3) -> Dict[str, List[ResonanceResult]]:
-        result_map: Dict[str, List[ResonanceResult]] = {}
+    def validate_multi(self, orchestrator: SignalOrchestrator, symbols: list[str],
+                       signal_names: list[str] | None = None,
+                       end_date: str | None = None,
+                       strength_threshold: float = 0.3) -> dict[str, list[ResonanceResult]]:
+        result_map: dict[str, list[ResonanceResult]] = {}
         for symbol in symbols:
             try:
                 res = self.validate(orchestrator, symbol, signal_names, end_date, strength_threshold)

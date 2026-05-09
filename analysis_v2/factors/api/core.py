@@ -6,14 +6,15 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Dict, Any
 import logging
+from typing import Any
+
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-from ..base import FactorRegistry
 from ...core.config import DEFAULT_COUNT
+from ..base import FactorRegistry
 from .query import QueryBuilder
 from .result import FactorResult
 
@@ -51,11 +52,11 @@ class FactorAPI:
 
     def get_factors(
         self,
-        securities: List[str],
-        factors: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        securities: list[str],
+        factors: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         winsorize: bool = False,
         winsorize_scale: float = 3.0,
         standardize: bool = False,
@@ -105,7 +106,7 @@ class FactorAPI:
         """
         return QueryBuilder(self)
 
-    def list_factors(self, category: Optional[str] = None) -> List[str]:
+    def list_factors(self, category: str | None = None) -> list[str]:
         """
         列出可用因子
 
@@ -117,7 +118,7 @@ class FactorAPI:
         """
         return FactorRegistry.list_factors(category=category)
 
-    def list_categories(self) -> List[str]:
+    def list_categories(self) -> list[str]:
         """
         列出所有因子类别
 
@@ -126,7 +127,7 @@ class FactorAPI:
         """
         return FactorRegistry.list_categories()
 
-    def get_factor_info(self, factor: str) -> Dict[str, Any]:
+    def get_factor_info(self, factor: str) -> dict[str, Any]:
         """
         获取因子元信息
 
@@ -191,7 +192,7 @@ class FactorAPI:
     def get_factor_kanban_values(
         self,
         date: str,
-        factors: Optional[List[str]] = None,
+        factors: list[str] | None = None,
         count: int = DEFAULT_COUNT,
     ) -> pd.DataFrame:
         """
@@ -246,9 +247,9 @@ class FactorAPI:
     def get_factor_stats(
         self,
         factor: str,
-        date: Optional[str] = None,
+        date: str | None = None,
         count: int = 20,
-        periods: Optional[List[int]] = None,
+        periods: list[int] | None = None,
     ) -> pd.DataFrame:
         """
         因子分位数历史收益率

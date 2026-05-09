@@ -9,18 +9,17 @@ GoldenConfig — 从校准结果动态生成引擎配置
 同时读取 param_calibration 结果，输出 per-signal 最佳参数。
 """
 from __future__ import annotations
+
 import json
 import logging
 import os
 from datetime import datetime
-from typing import Any, Dict, List, Optional
 
 from .config import (
-    PRE_MARKET_SIGNALS,
-    INTRADAY_SIGNALS,
     MINUTE_SIGNALS,
-    SIGNAL_WEIGHTS,
+    PRE_MARKET_SIGNALS,
     RESONANCE_PAIRS,
+    SIGNAL_WEIGHTS,
 )
 
 logger = logging.getLogger(__name__)
@@ -42,9 +41,9 @@ def load_pipeline_result(path: str = None) -> dict:
 
 
 def build_golden_config(
-    pipeline_result: Optional[dict] = None,
+    pipeline_result: dict | None = None,
     path: str = None,
-    output_path: Optional[str] = None,
+    output_path: str | None = None,
 ) -> dict:
     """Build an engine-ready configuration from pipeline calibration.
 
@@ -75,7 +74,7 @@ def build_golden_config(
         signal_list: tuple,
         golden_map: dict,
         label: str,
-    ) -> List[str]:
+    ) -> list[str]:
         result = []
         removed = []
         for name in signal_list:
@@ -155,7 +154,7 @@ def print_golden_config(config: dict) -> None:
     meta = config.get("meta", {})
 
     print(f"\n{'='*70}")
-    print(f"  Golden Engine Config")
+    print("  Golden Engine Config")
     print(f"  Generated: {meta.get('generated_at', '?')[:19]}")
     print(f"{'='*70}")
 

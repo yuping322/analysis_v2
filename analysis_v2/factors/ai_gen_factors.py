@@ -23,12 +23,11 @@ AI-Gen 插件因子桥接层
 """
 from __future__ import annotations
 
-
 import logging
 import os
 from collections import OrderedDict
 from pathlib import Path
-from typing import ClassVar, Dict, List, Optional
+from typing import ClassVar
 
 import pandas as pd
 
@@ -62,7 +61,7 @@ AI_GEN_OUTPUT_DIR = _resolve_output_dir()
 # ── 因子映射表 ────────────────────────────────────────────────────────────
 # {factor_name: (csv_basename, column_name, category, description_suffix)}
 
-FACTOR_MAP: Dict[str, tuple] = {
+FACTOR_MAP: dict[str, tuple] = {
     # ── 估值 ──
     "ai_val_upside_pct":         ("valuation",         "upside_pct",           "valuation", "上涨空间百分比"),
     "ai_val_confidence":         ("valuation",         "valuation_confidence", "valuation", "估值置信度"),
@@ -100,9 +99,9 @@ FACTOR_MAP: Dict[str, tuple] = {
 
 # ── 导出列表（供 ML 配置使用） ────────────────────────────────────────────
 
-AI_GEN_FACTOR_NAMES: List[str] = list(FACTOR_MAP.keys())
+AI_GEN_FACTOR_NAMES: list[str] = list(FACTOR_MAP.keys())
 
-AI_GEN_NEG_FACTORS: List[str] = [
+AI_GEN_NEG_FACTORS: list[str] = [
     "ai_foren_fragility",
     "ai_foren_band_id",
     "ai_foren_receivables_risk",
@@ -113,7 +112,7 @@ AI_GEN_NEG_FACTORS: List[str] = [
     "ai_flow_fragility_risk",
 ]
 
-AI_GEN_SPARSE_FACTORS: List[str] = [
+AI_GEN_SPARSE_FACTORS: list[str] = [
     "ai_earn_surprise",
     "ai_earn_undertraded",
     "ai_earn_continuation",
@@ -163,9 +162,9 @@ class AiGenFactor(FactorBase):
     def _resolve_dir(self) -> str:
         """运行时解析目录：优先 env var（可在 import 后修改），其次 import 时路径。"""
         env_dir = os.getenv("ANALYSIS_AI_GEN_DIR", "")
-        return env_dir if env_dir else AI_GEN_OUTPUT_DIR
+        return env_dir or AI_GEN_OUTPUT_DIR
 
-    def _read_csv(self, end_date) -> Optional[pd.DataFrame]:
+    def _read_csv(self, end_date) -> pd.DataFrame | None:
         base_dir = self._resolve_dir()
         if not base_dir:
             logger.warning("AI_GEN_OUTPUT_DIR is not set")
@@ -203,7 +202,7 @@ class AiGenFactor(FactorBase):
             return pd.Series(dtype=float)
         return result[symbol]
 
-    def compute_batch(self, symbols: List[str], end_date=None, **kwargs) -> pd.DataFrame:
+    def compute_batch(self, symbols: list[str], end_date=None, **kwargs) -> pd.DataFrame:
         if end_date is None:
             start_date = kwargs.get("start_date")
             if start_date is not None:
@@ -214,7 +213,7 @@ class AiGenFactor(FactorBase):
         if start_date is not None and pd.Timestamp(start_date) < date:
             return self._compute_batch_range(symbols, start_date, end_date)
         df = self._read_csv(end_date)
-        values: Dict[str, float] = {}
+        values: dict[str, float] = {}
         for sym in symbols:
             if df is not None and sym in df.index:
                 val = df.loc[sym, self._csv_column]
@@ -234,7 +233,7 @@ class AiGenFactor(FactorBase):
         dfs = []
         for d in dates:
             df = self._read_csv(d)
-            values: Dict[str, float] = {}
+            values: dict[str, float] = {}
             for sym in symbols:
                 if df is not None and sym in df.index:
                     val = df.loc[sym, self._csv_column]

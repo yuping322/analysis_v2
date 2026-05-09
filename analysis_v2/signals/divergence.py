@@ -5,8 +5,6 @@
 """
 from __future__ import annotations
 
-from typing import Optional, Tuple
-
 import pandas as pd
 
 from ..indicators import macd, rsi
@@ -15,7 +13,7 @@ from .base import SignalBase
 
 def _find_local_extrema(
     series: pd.Series, window: int = 5
-) -> Tuple[pd.Series, pd.Series]:
+) -> tuple[pd.Series, pd.Series]:
     """
     找局部极值点（向量化实现）
     
@@ -67,7 +65,7 @@ class RSIDivergenceSignal(SignalBase):
         self.window = window
         self.lookback = lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测RSI背离信号"""
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.lookback + self.window + 10
@@ -78,7 +76,7 @@ class RSIDivergenceSignal(SignalBase):
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
 
-        if 'close' not in df.columns:
+        if "close" not in df.columns:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
@@ -179,7 +177,7 @@ class MACDDivergenceSignal(SignalBase):
         super().__init__(data_source)
         self.lookback = lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测MACD背离信号"""
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=self.lookback + 50
@@ -190,7 +188,7 @@ class MACDDivergenceSignal(SignalBase):
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
 
-        if 'close' not in df.columns:
+        if "close" not in df.columns:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]

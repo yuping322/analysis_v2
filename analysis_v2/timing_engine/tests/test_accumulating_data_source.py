@@ -1,14 +1,13 @@
 """Tests for AccumulatingDataSource."""
 from __future__ import annotations
 
-
 from datetime import datetime
 
 import pandas as pd
 import pytest
 
-from analysis_v2.timing_engine.accumulating_data_source import AccumulatingDataSource
 from analysis_v2.core.types import BarEvent
+from analysis_v2.timing_engine.accumulating_data_source import AccumulatingDataSource
 
 
 class MockBase:

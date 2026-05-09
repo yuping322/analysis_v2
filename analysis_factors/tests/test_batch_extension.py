@@ -1,15 +1,14 @@
 """
 测试 Batch 扩展
 """
-import pytest
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from analysis_factors.new_factors.batch_extension import (
-    compute_mac_ratios,
-    compute_atr_raw_batch,
     BATCH_ALIAS_MAP,
     BATCH_EXTRA_FACTORS,
+    compute_atr_raw_batch,
+    compute_mac_ratios,
 )
 
 

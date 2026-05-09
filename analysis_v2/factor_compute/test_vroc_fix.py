@@ -9,8 +9,8 @@ Convention explanation:
 
 The fix: change shift(w) to shift(w-1) in the VROC calculation
 """
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 print("=" * 70)
 print("VROC FIX VERIFICATION")
@@ -44,20 +44,20 @@ print(f"Test data (20 periods):\n{test_data.values.round(2)}")
 vroc6_broken = compute_vroc_broken(test_data, 6)
 vroc6_fixed = compute_vroc_fixed(test_data, 6)
 
-print(f"\nVROC6 BROKEN (shift 6) - first valid value at index 6:")
+print("\nVROC6 BROKEN (shift 6) - first valid value at index 6:")
 print(f"  values[6:10]: {vroc6_broken.values[6:10].round(4)}")
 
-print(f"\nVROC6 FIXED (shift 5) - first valid value at index 5:")
+print("\nVROC6 FIXED (shift 5) - first valid value at index 5:")
 print(f"  values[5:10]: {vroc6_fixed.values[5:10].round(4)}")
 
 # VROC12 with broken (shift 12) vs fixed (shift 11)
 vroc12_broken = compute_vroc_broken(test_data, 12)
 vroc12_fixed = compute_vroc_fixed(test_data, 12)
 
-print(f"\nVROC12 BROKEN (shift 12) - first valid value at index 12:")
+print("\nVROC12 BROKEN (shift 12) - first valid value at index 12:")
 print(f"  values[12:15]: {vroc12_broken.values[12:15].round(4)}")
 
-print(f"\nVROC12 FIXED (shift 11) - first valid value at index 11:")
+print("\nVROC12 FIXED (shift 11) - first valid value at index 11:")
 print(f"  values[11:15]: {vroc12_fixed.values[11:15].round(4)}")
 
 # ==============================================================================

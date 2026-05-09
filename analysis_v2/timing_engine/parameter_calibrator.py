@@ -6,19 +6,20 @@ ParameterCalibrator — 信号参数网格搜索校准器
 挑选 hit_rate 最高的参数组合。
 """
 from __future__ import annotations
+
 import itertools
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pandas as pd
 
-from ..signals.base import SignalRegistry, SignalBase
-from .signal_validator import SignalValidator, SignalEvent
+from ..signals.base import SignalBase, SignalRegistry
+from .signal_validator import SignalEvent, SignalValidator
 
 logger = logging.getLogger(__name__)
 
 
-def _iter_param_grid(cls: type) -> List[Dict[str, Any]]:
+def _iter_param_grid(cls: type) -> list[dict[str, Any]]:
     """Yield all parameter combinations from a signal class's param_grid."""
     grid = getattr(cls, "param_grid", {})
     if not grid:
@@ -31,7 +32,7 @@ def _iter_param_grid(cls: type) -> List[Dict[str, Any]]:
     return combos
 
 
-def _build_signal_instance(cls: type, params: Dict[str, Any]) -> SignalBase:
+def _build_signal_instance(cls: type, params: dict[str, Any]) -> SignalBase:
     """Create a signal instance with given params (skip data_source)."""
     try:
         return cls(data_source=None, **params)
@@ -50,17 +51,17 @@ class ParameterCalibrator:
     """
 
     def __init__(self):
-        self._bar_cache: Dict[str, List[dict]] = {}
+        self._bar_cache: dict[str, list[dict]] = {}
 
     def calibrate_signal(
         self,
         signal_name: str,
         symbol: str = "000001",
-        end_date: Optional[str] = None,
-        bars: Optional[List[dict]] = None,
-        lookaheads: List[int] = (1, 3, 5),
+        end_date: str | None = None,
+        bars: list[dict] | None = None,
+        lookaheads: list[int] = (1, 3, 5),
         min_events: int = 5,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Calibrate a single signal's parameters.
 
         Args:
@@ -127,12 +128,12 @@ class ParameterCalibrator:
 
     def calibrate_multi(
         self,
-        signal_names: List[str],
+        signal_names: list[str],
         symbol: str = "000001",
-        end_date: Optional[str] = None,
-        lookaheads: List[int] = (1, 3, 5),
+        end_date: str | None = None,
+        lookaheads: list[int] = (1, 3, 5),
         min_events: int = 5,
-    ) -> Dict[str, Dict]:
+    ) -> dict[str, dict]:
         """Calibrate multiple signals."""
         results = {}
         for name in signal_names:
@@ -150,7 +151,7 @@ class ParameterCalibrator:
         return results
 
     def _events_from_df(
-        self, df: pd.DataFrame, symbol: str, end_date: Optional[str]
+        self, df: pd.DataFrame, symbol: str, end_date: str | None
     ) -> tuple:
         """Convert signal DataFrame to SignalEvents and extract bars."""
         from ..data.abstract_data_source import DataSourceContext
@@ -173,8 +174,8 @@ class ParameterCalibrator:
         return events, bars
 
     def _df_to_events(
-        self, df: pd.DataFrame, bars: Optional[List[dict]] = None
-    ) -> List[SignalEvent]:
+        self, df: pd.DataFrame, bars: list[dict] | None = None
+    ) -> list[SignalEvent]:
         events = []
         has_date = "date" in df.columns or "date" in df.index.names
         for _, row in df.iterrows():
@@ -201,7 +202,7 @@ class ParameterCalibrator:
 
     @staticmethod
     def _eval_hit_rate(
-        events: List[SignalEvent], bars: List[dict], lookaheads: List[int]
+        events: list[SignalEvent], bars: list[dict], lookaheads: list[int]
     ) -> float:
         v = SignalValidator()
         for e in events:
@@ -211,10 +212,10 @@ class ParameterCalibrator:
         return r.overall_hit_rate_1
 
 
-def print_calibration_report(results: Dict[str, Dict]) -> None:
+def print_calibration_report(results: dict[str, dict]) -> None:
     """Pretty-print parameter calibration results."""
     print(f"\n{'='*80}")
-    print(f"  Parameter Calibration Report")
+    print("  Parameter Calibration Report")
     print(f"{'='*80}")
     print(f"  {'Signal':<24s} {'Best HR':>8s} {'N':>5s} {'Best Params':>30s}")
     print(f"  {'-'*22:<24s} {'-'*6:>8s} {'-'*3:>5s} {'-'*28:>30s}")
@@ -227,5 +228,5 @@ def print_calibration_report(results: Dict[str, Dict]) -> None:
             n = r.get("n_events", 0)
             bp = r.get("best_params", {})
             flag = "✅" if hr >= 0.55 else ("❌" if hr < 0.45 else "⚡")
-            print(f"  {flag} {name:<22s} {hr:>7.1%} {n:>4d} {str(bp):>30s}")
+            print(f"  {flag} {name:<22s} {hr:>7.1%} {n:>4d} {bp!s:>30s}")
     print(f"{'='*80}")

@@ -2,22 +2,15 @@ from __future__ import annotations
 
 import csv
 import os
-import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
-
-import pandas as pd
 
 from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
-    ComparisonConfig,
     ComparisonSummary,
-    FetchResult,
     available_sources,
     compare_sources,
-    create_source,
     fetch_from_sources,
     write_report_to_md,
 )
@@ -33,7 +26,7 @@ def _color(val: str, color: str) -> str:
     return f"\033[{c}m{val}\033[0m"
 
 
-def print_summary(summaries: List[ComparisonSummary]):
+def print_summary(summaries: list[ComparisonSummary]):
     for s in summaries:
         label = s.config.label
         symbol = s.symbol
@@ -63,7 +56,7 @@ def print_summary(summaries: List[ComparisonSummary]):
             print(f"    {_color('全部通过 ✓', 'green')}")
 
 
-def write_csv(summaries: List[ComparisonSummary], path: str):
+def write_csv(summaries: list[ComparisonSummary], path: str):
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["symbol", "data_type", "source_a", "source_b", "date", "field",
@@ -79,14 +72,14 @@ def write_csv(summaries: List[ComparisonSummary], path: str):
 
 def run_compare(
     method: str,
-    symbols: List[str],
-    sources: List[str],
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    count: Optional[int] = None,
+    symbols: list[str],
+    sources: list[str],
+    start_date: str | None = None,
+    end_date: str | None = None,
+    count: int | None = None,
     adjust: str = "qfq",
     output_prefix: str = DEFAULT_OUTPUT_DIR + "/compare",
-) -> List[ComparisonSummary]:
+) -> list[ComparisonSummary]:
     """Run cross-source comparison for given symbols."""
     config_ctor = ALL_CONFIGS.get(method)
     if config_ctor is None:
@@ -94,7 +87,7 @@ def run_compare(
         return []
 
     config = config_ctor()
-    summaries: List[ComparisonSummary] = []
+    summaries: list[ComparisonSummary] = []
 
     print(f"\n比对类型: {config.label}")
     print(f"标的数量: {len(symbols)}")
@@ -158,7 +151,7 @@ def compare_sources_cli(
     end = end_date or None
 
     print("=" * 60)
-    print(f"  多源交叉比对")
+    print("  多源交叉比对")
     print(f"  方法: {method}")
     print(f"  标的: {symbols}")
     print(f"  数据源: {src_list}")

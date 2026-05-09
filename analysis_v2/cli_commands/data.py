@@ -1,14 +1,11 @@
 """Data domain — data source listing, provider listing, data fetching."""
 from __future__ import annotations
 
-
 import argparse
 import json
 import logging
 import os
 from pathlib import Path
-
-from ._utils import _print_table
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
@@ -17,40 +14,48 @@ DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp",
 logger = logging.getLogger(__name__)
 
 
+def _get_all_adapter_classes():
+    """Discover all available data adapter classes without initializing them."""
+    from importlib import import_module
+
+    adapters = {}
+    pkg_path = Path(__file__).parent.parent / "data"
+    for py_file in pkg_path.glob("*_adapter.py"):
+        module_name = py_file.stem
+        try:
+            mod = import_module(f"analysis_v2.data.{module_name}")
+            for attr_name in dir(mod):
+                cls = getattr(mod, attr_name, None)
+                if (
+                    isinstance(cls, type)
+                    and cls.__name__.endswith("DataSource")
+                    and not cls.__name__.startswith("_")
+                    and cls.__name__ != "AbstractDataSource"
+                    and hasattr(cls, "get_stock_daily")
+                ):
+                    adapters[cls.__name__] = cls
+        except ImportError:
+            pass
+    return adapters
+
+
 def _cmd_list_sources(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.data import _ensure_initialized, list_providers
-        from analysis_v2.data.provider_registry import discover_categories
 
-        _ensure_initialized()
-        providers = list_providers()
-        categories = set()
-        for p in providers:
-            try:
-                cats = discover_categories(p)
-                if cats:
-                    categories.update(cats)
-            except Exception as e:
-                logger.debug("Category discovery failed for provider %s: %s", p, e)
+        all_adapters = _get_all_adapter_classes()
+        if not all_adapters:
+            print("No data adapters found.")
+            return 0
 
+        providers = sorted(all_adapters.keys())
         if args.json:
-            out = {
-                "providers": providers,
-                "available_categories": sorted(categories) if categories else [],
-            }
+            out = {"adapters": providers}
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
-            print(f"\nAvailable data sources ({len(providers)}):")
-            for p in providers:
-                print(f"  - {p}")
-            if categories:
-                print(f"\nAvailable categories:")
-                for c in sorted(categories):
-                    print(f"  - {c}")
+            print(f"\nAvailable data adapters ({len(providers)}):")
+            for name in providers:
+                print(f"  - {name}")
         return 0
-    except ImportError as e:
-        print(f"Error: data module not available: {e}")
-        return 1
     except Exception as e:
         print(f"Error: {e}")
         return 1
@@ -58,41 +63,55 @@ def _cmd_list_sources(args: argparse.Namespace) -> int:
 
 def _cmd_list_providers(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.data import _ensure_initialized, list_providers
         from analysis_v2.data.provider_registry import discover_methods
 
-        _ensure_initialized()
-        providers = list_providers()
+        all_adapters = _get_all_adapter_classes()
+        if not all_adapters:
+            print("No data adapters found.")
+            return 0
+
         if args.json:
             out = {}
-            for p in providers:
-                methods = discover_methods(p)
-                out[p] = methods
+            for name, cls in sorted(all_adapters.items()):
+                try:
+                    instance = cls()
+                    methods = discover_methods(instance)
+                    out[name] = sorted(methods)
+                except Exception as e:
+                    out[name] = {"error": str(e)}
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
-            for p in providers:
-                print(f"\n{p}:")
-                methods = discover_methods(p)
-                for m in (methods or [])[:10]:
-                    print(f"  - {m}")
-                if methods and len(methods) > 10:
-                    print(f"  ... and {len(methods) - 10} more")
+            for name, cls in sorted(all_adapters.items()):
+                print(f"\n{name}:")
+                try:
+                    instance = cls()
+                    methods = discover_methods(instance)
+                    for m in sorted(methods)[:10]:
+                        print(f"  - {m}")
+                    if len(methods) > 10:
+                        print(f"  ... and {len(methods) - 10} more")
+                except Exception as e:
+                    print(f"  (failed to load: {e})")
         return 0
-    except ImportError as e:
-        print(f"Error: data module not available: {e}")
-        return 1
     except Exception as e:
         print(f"Error: {e}")
         return 1
 
 
 def _cmd_fetch(args: argparse.Namespace) -> int:
+    if getattr(args, "test", False):
+        return _cmd_test_common(args)
+
+    if not args.type or not args.symbols:
+        print("Error: --type and --symbols are required (unless using --test)")
+        return 1
+
     try:
         from analysis_v2.data import _ensure_initialized
 
         _ensure_initialized()
 
-        if hasattr(args, 'timeout') and args.timeout:
+        if hasattr(args, "timeout") and args.timeout:
             from analysis_v2.data.router import set_default_timeout
             set_default_timeout(float(args.timeout))
             logger.info("Data source timeout set to %.1fs", args.timeout)
@@ -110,8 +129,13 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
 
         dtype = args.type
 
-        from analysis_v2.data import get_stock_daily, get_valuation, get_financial
-        from analysis_v2.data import get_index_daily, get_money_flow
+        from analysis_v2.data import (
+            get_financial,
+            get_index_daily,
+            get_money_flow,
+            get_stock_daily,
+            get_valuation,
+        )
 
         fetch_map = {
             "daily": get_stock_daily,
@@ -157,7 +181,52 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
         return 1
 
 
-# ═══ Data Quality (P1) ═══════════════════════════════════════
+def _cmd_test_common(args: argparse.Namespace) -> int:
+    """Run connectivity test for all data adapters."""
+    try:
+        if hasattr(args, "timeout") and args.timeout:
+            from analysis_v2.data.router import set_default_timeout
+            set_default_timeout(float(args.timeout))
+            logger.info("Data source timeout set to %.1fs", args.timeout)
+
+        all_adapters = _get_all_adapter_classes()
+        results = []
+
+        for name, cls in sorted(all_adapters.items()):
+            status = "unknown"
+            error_msg = ""
+            try:
+                instance = cls()
+                if hasattr(instance, "get_stock_daily"):
+                    result = instance.get_stock_daily("000001.SZ", count=1)
+                    if result is not None and not result.empty:
+                        status = "ok"
+                    else:
+                        status = "empty"
+                else:
+                    status = "no_stock_daily"
+            except Exception as e:
+                status = "error"
+                error_msg = str(e)
+
+            results.append({"adapter": name, "status": status, "error": error_msg})
+
+        if getattr(args, "json", False):
+            print(json.dumps(results, indent=2, ensure_ascii=False))
+        else:
+            print(f"\nAdapter connectivity test ({len(results)} adapters):")
+            for r in results:
+                icon = "✓" if r["status"] == "ok" else "✗"
+                print(f"  {icon} {r['adapter']}: {r['status']}" + (f" ({r['error']})" if r["error"] else ""))
+
+        return 0
+    except ImportError as e:
+        print(f"Error: data module not available: {e}")
+        return 1
+    except Exception as e:
+        print(f"Test failed: {e}")
+        return 1
+
 
 def _cmd_quality(args: argparse.Namespace) -> int:
     """Five-dimension data quality scorecard."""
@@ -221,25 +290,6 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_test(args: argparse.Namespace) -> int:
-    """Test all data source adaptors across all interfaces."""
-    try:
-        if hasattr(args, 'timeout') and args.timeout:
-            from analysis_v2.data.router import set_default_timeout
-            set_default_timeout(float(args.timeout))
-            logger.info("Data source timeout set to %.1fs", args.timeout)
-        from analysis_v2.data_quality.test_sources import test_all_sources
-        result = test_all_sources()
-        print(f"Test done: {result}")
-        return 0
-    except ImportError:
-        print("Error: data_quality module not available")
-        return 1
-    except Exception as e:
-        print(f"Test failed: {e}")
-        return 1
-
-
 def _cmd_spot_check(args: argparse.Namespace) -> int:
     """Random spot-check of data quality."""
     try:
@@ -264,8 +314,9 @@ def _cmd_spot_check(args: argparse.Namespace) -> int:
 def _cmd_scan(args: argparse.Namespace) -> int:
     """Scan null rates across all tables or a specific table."""
     try:
-        from analysis_v2.data_quality.scan import main as scan_main
         import sys
+
+        from analysis_v2.data_quality.scan import main as scan_main
         sys.argv = ["scan"]
         if args.table:
             sys.argv.extend(["--table", args.table])
@@ -285,79 +336,106 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    p = subparsers.add_parser("data", help="数据相关：列出数据源/获取数据/质量评估/跨源对比")
+    p = subparsers.add_parser(
+        "data",
+        help="数据相关命令：[meta] 发现 | [fetch] 拉数 | [qa] 质量 | [--test] 连通"
+    )
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")
     sub = p.add_subparsers(dest="action", required=True)
 
-    pl = sub.add_parser("list-sources", help="列出可用数据源")
+    # ── meta (discovery) ────────────────────────────────────────
+    pm = sub.add_parser("meta", help="发现：列出数据源/方法")
+    pm.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    pm_sub = pm.add_subparsers(dest="meta_action")
+
+    def _cmd_meta(args: argparse.Namespace) -> int:
+        _cmd_list_sources(args)
+        print()
+        _cmd_list_providers(args)
+        return 0
+
+    pm.set_defaults(handler=_cmd_meta)
+
+    pl = pm_sub.add_parser("list-sources", help="列出所有可用数据适配器")
     pl.set_defaults(handler=_cmd_list_sources)
 
-    pp = sub.add_parser("list-providers", help="列出各数据源提供的方法")
+    pp = pm_sub.add_parser("list-providers", help="列出各数据适配器提供的方法")
     pp.set_defaults(handler=_cmd_list_providers)
 
+    # ── fetch ────────────────────────────────────────────────────
     pf = sub.add_parser("fetch", help="获取数据")
     pf.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pf.add_argument("--type", type=str, required=True,
-                    choices=["daily", "valuation", "financial", "index", "moneyflow"],
-                    help="数据类型")
-    pf.add_argument("--symbols", type=str, required=True, help="股票代码，逗号分隔")
+    pf.add_argument("--type", type=str,
+                     choices=["daily", "valuation", "financial", "index", "moneyflow"],
+                     help="数据类型")
+    pf.add_argument("--symbols", type=str, help="股票代码，逗号分隔")
     pf.add_argument("--source", type=str, default="auto", help="数据源名称")
     pf.add_argument("--start", type=str, help="起始日期")
     pf.add_argument("--end", type=str, help="截止日期")
     pf.add_argument("--timeout", type=float, help="数据源调用超时(秒)，默认10")
+    pf.add_argument("--test", action="store_true",
+                    help="测试所有适配器连通性（无需其他参数）")
     pf.set_defaults(handler=_cmd_fetch)
 
-    # P1: quality
-    pq = sub.add_parser("quality", help="五维数据质量评分卡")
-    pq.add_argument("--samples", type=int, default=10, help="抽样数量")
-    pq.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
-    pq.add_argument("--no-cache", action="store_true", help="禁用缓存")
+    # ── qa (quality) ─────────────────────────────────────────────
+    pq = sub.add_parser("qa", help="质量：评分/校验/对比/抽查/扫描")
     pq.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pq.set_defaults(handler=_cmd_quality)
+    pq_sub = pq.add_subparsers(dest="qa_action")
 
-    # P1: validate
-    pv = sub.add_parser("validate", help="数据质量定时校验")
-    pv.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly", "monthly"],
-                    help="校验模式")
-    pv.add_argument("--output-dir", type=str, default=DEFAULT_VALIDATION_OUTPUT_DIR, dest="output_dir", help="输出目录")
-    pv.add_argument("--no-cache", action="store_true", help="禁用缓存")
-    pv.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pv.set_defaults(handler=_cmd_validate)
+    def _cmd_qa(args: argparse.Namespace) -> int:
+        print("\nQA commands (use --json for machine-readable output):")
+        for cmd, help_text in [
+            ("quality", "五维数据质量评分卡"),
+            ("validate", "数据质量定时校验"),
+            ("compare", "多源交叉对比"),
+            ("spot-check", "随机数据抽查"),
+            ("scan", "扫描表的 null 率"),
+        ]:
+            print(f"  analysis-v2 data qa {cmd:<12} # {help_text}")
+        return 0
 
-    # P1: compare
-    pc = sub.add_parser("compare", help="多源交叉对比")
-    pc.add_argument("--method", type=str, default="stock_daily", help="对比方法")
-    pc.add_argument("--symbol", type=str, default="000001.SZ", help="股票代码")
-    pc.add_argument("--sources", type=str, default="", help="数据源列表")
-    pc.add_argument("--start-date", type=str, default="", dest="start_date", help="起始日期")
-    pc.add_argument("--end-date", type=str, default="", dest="end_date", help="截止日期")
-    pc.add_argument("--count", type=int, help="数量限制")
-    pc.add_argument("--adjust", type=str, default="qfq", help="复权方式")
-    pc.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
-    pc.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pc.set_defaults(handler=_cmd_compare)
+    pq.set_defaults(handler=_cmd_qa)
 
-    # P1: test
-    pt = sub.add_parser("test", help="全适配器健康检测")
-    pt.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pt.add_argument("--timeout", type=float, help="数据源调用超时(秒)，默认10，检测时可调大")
-    pt.set_defaults(handler=_cmd_test)
+    p_quality = pq_sub.add_parser("quality", help="五维数据质量评分卡")
+    p_quality.add_argument("--samples", type=int, default=10, help="抽样数量")
+    p_quality.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
+    p_quality.add_argument("--no-cache", action="store_true", help="禁用缓存")
+    p_quality.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_quality.set_defaults(handler=_cmd_quality)
 
-    # extra: spot-check
-    ps = sub.add_parser("spot-check", help="随机数据抽查")
-    ps.add_argument("--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式")
-    ps.add_argument("--date", type=str, help="抽查日期")
-    ps.add_argument("--samples", type=int, default=10, help="抽样数量")
-    ps.add_argument("--sources", type=str, help="指定数据源")
-    ps.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
-    ps.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    ps.set_defaults(handler=_cmd_spot_check)
+    p_validate = pq_sub.add_parser("validate", help="数据质量定时校验")
+    p_validate.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly", "monthly"],
+                            help="校验模式")
+    p_validate.add_argument("--output-dir", type=str, default=DEFAULT_VALIDATION_OUTPUT_DIR, dest="output_dir", help="输出目录")
+    p_validate.add_argument("--no-cache", action="store_true", help="禁用缓存")
+    p_validate.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_validate.set_defaults(handler=_cmd_validate)
 
-    # extra: scan
-    psc = sub.add_parser("scan", help="扫描所有表的 null 率")
-    psc.add_argument("--table", type=str, default=None, help="扫描指定表")
-    psc.add_argument("--latest-only", action="store_true", help="只看最新分区")
-    psc.add_argument("--layer", type=str, choices=["daily", "quarterly"], default=None,
-                     help="过滤层 (daily 或 quarterly)")
-    psc.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    psc.set_defaults(handler=_cmd_scan)
+    p_compare = pq_sub.add_parser("compare", help="多源交叉对比")
+    p_compare.add_argument("--method", type=str, default="stock_daily", help="对比方法")
+    p_compare.add_argument("--symbol", type=str, default="000001.SZ", help="股票代码")
+    p_compare.add_argument("--sources", type=str, default="", help="数据源列表")
+    p_compare.add_argument("--start-date", type=str, default="", dest="start_date", help="起始日期")
+    p_compare.add_argument("--end-date", type=str, default="", dest="end_date", help="截止日期")
+    p_compare.add_argument("--count", type=int, help="数量限制")
+    p_compare.add_argument("--adjust", type=str, default="qfq", help="复权方式")
+    p_compare.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
+    p_compare.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_compare.set_defaults(handler=_cmd_compare)
+
+    p_spot = pq_sub.add_parser("spot-check", help="随机数据抽查")
+    p_spot.add_argument("--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式")
+    p_spot.add_argument("--date", type=str, help="抽查日期")
+    p_spot.add_argument("--samples", type=int, default=10, help="抽样数量")
+    p_spot.add_argument("--sources", type=str, help="指定数据源")
+    p_spot.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
+    p_spot.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_spot.set_defaults(handler=_cmd_spot_check)
+
+    p_scan = pq_sub.add_parser("scan", help="扫描所有表的 null 率")
+    p_scan.add_argument("--table", type=str, default=None, help="扫描指定表")
+    p_scan.add_argument("--latest-only", action="store_true", help="只看最新分区")
+    p_scan.add_argument("--layer", type=str, choices=["daily", "quarterly"], default=None,
+                        help="过滤层 (daily 或 quarterly)")
+    p_scan.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_scan.set_defaults(handler=_cmd_scan)

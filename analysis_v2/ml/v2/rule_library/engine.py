@@ -9,10 +9,8 @@
 """
 from __future__ import annotations
 
-
-from dataclasses import dataclass, field
-from typing import List
 import logging
+from dataclasses import dataclass, field
 
 import pandas as pd
 
@@ -25,8 +23,8 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ApplyDiag:
     """一次应用的诊断信息，用于调试与记录搜索时的失败原因。"""
-    dropped_by: List[str] = field(default_factory=list)
-    skipped_rules: List[str] = field(default_factory=list)
+    dropped_by: list[str] = field(default_factory=list)
+    skipped_rules: list[str] = field(default_factory=list)
     n_input: int = 0
     n_after_hard: int = 0
     n_after_soft: int = 0
@@ -34,7 +32,7 @@ class ApplyDiag:
 
 
 def _apply_rules_sequential(df: pd.DataFrame,
-                            rules: List[Rule],
+                            rules: list[Rule],
                             diag: ApplyDiag,
                             label: str) -> pd.DataFrame:
     cur = df

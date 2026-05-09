@@ -1,18 +1,37 @@
 """Factor domain — factor computation, evaluation, expression, validation, stability."""
 from __future__ import annotations
 
-
 import argparse
 import json
 import logging
 
 import pandas as pd
 
-from analysis_v2.core.config import DEFAULT_COUNT
+from analysis_v2.core.config import (
+    DEFAULT_BATCH_BACKFILL_END,
+    DEFAULT_BATCH_BACKFILL_START,
+    DEFAULT_COUNT,
+    DEFAULT_LOOKBACK_DATE,
+    DEFAULT_POOL_END,
+    DEFAULT_POOL_START,
+    DEFAULT_RECOMPUTE_END,
+    DEFAULT_RECOMPUTE_START,
+    DEFAULT_VERIFY_DATE,
+)
 
-from ._utils import _to_human, _to_json, _display_width, _print_table, get_cache_status, \
-    list_available_factors, list_categories, read_cached_factors, read_cached_range, \
-    read_factors_by_api, read_single_factor
+from ._utils import (
+    _display_width,
+    _print_table,
+    _to_human,
+    _to_json,
+    get_cache_status,
+    list_available_factors,
+    list_categories,
+    read_cached_factors,
+    read_cached_range,
+    read_factors_by_api,
+    read_single_factor,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +98,10 @@ def _cmd_recompute(args: argparse.Namespace) -> int:
 # ═══ Factor List ════════════════════════════════════════════
 
 def _cmd_list(args: argparse.Namespace) -> int:
+    if getattr(args, "cache", False):
+        return _cmd_cache(args)
+    if getattr(args, "audit", False):
+        return _cmd_audit(args)
     try:
         if args.categories:
             cats = list_categories()
@@ -161,7 +184,7 @@ def _cmd_api(args: argparse.Namespace) -> int:
 
 
 def _cmd_series(args: argparse.Namespace) -> int:
-    if hasattr(args, 'timeout') and args.timeout:
+    if hasattr(args, "timeout") and args.timeout:
         from analysis_v2.data.router import set_default_timeout
         set_default_timeout(float(args.timeout))
     result = read_single_factor(args.name, args.symbol, args.end, args.count)
@@ -174,12 +197,16 @@ def _cmd_series(args: argparse.Namespace) -> int:
 
 def _cmd_compute(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.factor_compute.runner import (
-            compute_factors, get_commercial_symbols, _generate_date_range,
-            resolve_symbol_scope, compute_isolated, compute_batch_fast,
-        )
-        from analysis_v2.factor_compute.data import init_data_source
         from analysis_v2.core.config import CACHE_DIR
+        from analysis_v2.factor_compute.data import init_data_source
+        from analysis_v2.factor_compute.runner import (
+            _generate_date_range,
+            compute_batch_fast,
+            compute_factors,
+            compute_isolated,
+            get_commercial_symbols,
+            resolve_symbol_scope,
+        )
 
         data_dir = str(args.data_dir or CACHE_DIR / "market_data")
         init_data_source(data_dir)
@@ -238,27 +265,35 @@ def _cmd_evaluate(args: argparse.Namespace) -> int:
 # ═══ Expression ═════════════════════════════════════════════
 
 def _cmd_expr(args: argparse.Namespace) -> int:
-    from analysis_v2.factors.expression import validate_formula, compile_formula, compute_formula, get_available_functions
+    from analysis_v2.factors.expression import (
+        compile_formula,
+        compute_formula,
+        get_available_functions,
+        validate_formula,
+    )
 
-    if args.action == "compile":
+    expr_action = getattr(args, "expr_action", None)
+    if expr_action == "compile":
         if not args.formula: print("Error: formula required"); return 1
-        valid, errors, _ = validate_formula(args.formula)
+        valid, errors, _ = validate_formula(args.formula, strict=True)
         if not valid:
-            print(f"Errors: {errors}"); return 1
+            for e in errors:
+                print(f"Error: {e}")
+            return 1
         ast = compile_formula(args.formula)
         print(f"OK: {ast}"); return 0
-    elif args.action == "compute":
+    if expr_action == "compute":
         if not args.formula or not args.symbol: print("Error: --formula and --symbol required"); return 1
         import re
         lower_formula = args.formula.lower()
-        simple_match = re.match(r'^([a-z]+)_(\d+)$', lower_formula)
+        simple_match = re.match(r"^([a-z]+)_(\d+)$", lower_formula)
         if simple_match:
             func_name = simple_match.group(1).upper()
             window = simple_match.group(2)
             if func_name in {"MA", "SMA", "EMA", "STD"}:
                 print(f"Hint: '{args.formula}' is a factor name. To use it as an expression, try:")
                 print(f"  --formula '{func_name}(CLOSE, {window})'")
-                print(f"  Or use it directly: analysis-v2 factor series --name {args.formula} --symbol {args.symbol}")
+                print(f"  Or use it directly: analysis-v2 factor compute series --name {args.formula} --symbol {args.symbol}")
                 return 1
 
         from analysis_v2.data import _ensure_initialized, get_stock_daily
@@ -271,7 +306,7 @@ def _cmd_expr(args: argparse.Namespace) -> int:
         if args.json: print(_to_json(result))
         else: _to_human(result, f"Expr: {args.formula}")
         return 0
-    elif args.action == "functions":
+    if expr_action == "functions":
         funcs = get_available_functions()
         print(f"\nFunctions ({len(funcs)}):")
         for name in sorted(funcs): print(f"  {name}")
@@ -289,14 +324,14 @@ def _setup_mock_env():
     talib_wrapper_mod._TALIB_AVAILABLE = False
     talib_wrapper_mod.__all__ = []
     import sys
-    sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mod
+    sys.modules["analysis_v2.indicators.talib_wrapper"] = talib_wrapper_mod
 
     talib_mod = MagicMock()
     talib_mod.abstract = MagicMock()
     talib_mod.stream = MagicMock()
-    sys.modules['talib'] = talib_mod
-    sys.modules['talib.abstract'] = talib_mod.abstract
-    sys.modules['talib.stream'] = talib_mod.stream
+    sys.modules["talib"] = talib_mod
+    sys.modules["talib.abstract"] = talib_mod.abstract
+    sys.modules["talib.stream"] = talib_mod.stream
 
     class MockScipy:
         stats = MagicMock()
@@ -312,7 +347,7 @@ def _setup_mock_env():
         optimize = MagicMock()
         interpolate = MagicMock()
         sparse = MagicMock()
-    sys.modules['scipy'] = MockScipy()
+    sys.modules["scipy"] = MockScipy()
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
@@ -323,7 +358,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
     if args.stability:
         try:
-            from analysis_v2.factor_compute.validation.stability_audit import run_stability_audit
+            from analysis_v2.factor_compute.validation.stability_audit import (
+                run_stability_audit,
+            )
             print(run_stability_audit()); return 0
         except ImportError:
             print("Warning: stability audit module not available. Skipping.")
@@ -336,14 +373,16 @@ def _cmd_validate(args: argparse.Namespace) -> int:
             print("Warning: API audit module not available. Skipping.")
             return 1
     try:
-        from analysis_v2.factor_compute.validation.factor_validator import run_validation
+        from analysis_v2.factor_compute.validation.factor_validator import (
+            run_validation,
+        )
         report = run_validation(random_count=args.random or 20, date_count=args.dates or 3)
         if args.json: print(json.dumps(report, indent=2))
         else: print(report)
     except ImportError:
         print("Warning: factor validation module not available.")
         print("  Try: analysis-v2 factor list  (to verify factor registry)")
-        print("  Try: analysis-v2 factor series --name ma_5 --symbol 000001.SZ  (to test single factor)")
+        print("  Try: analysis-v2 factor compute series --name ma_5 --symbol 000001.SZ  (to test single factor)")
         return 1
     return 0
 
@@ -369,16 +408,18 @@ def _cmd_stability(args: argparse.Namespace) -> int:
 def _cmd_compare(args: argparse.Namespace) -> int:
     """商业数据对比流水线"""
     try:
-        from analysis_v2.factor_compute.commercial_compare import run_compute_and_compare
+        from analysis_v2.factor_compute.commercial_compare import (
+            run_compute_and_compare,
+        )
     except ImportError as e:
         print(f"Error: commercial_compare module not available: {e}")
         return 1
 
     dates = []
     for d in args.dates:
-        if '..' in d:
+        if ".." in d:
             import datetime
-            parts = d.split('..')
+            parts = d.split("..")
             start = datetime.date.fromisoformat(parts[0])
             end = datetime.date.fromisoformat(parts[1])
             step = datetime.timedelta(days=1)
@@ -399,28 +440,31 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             save=not args.no_save,
             compare=not args.no_compare,
         )
-        if isinstance(result, dict) and 'metrics' in result:
-            combined_metrics.append(result['metrics'])
+        if isinstance(result, dict) and "metrics" in result:
+            combined_metrics.append(result["metrics"])
 
     if len(dates) > 1:
         print(f'\n{"="*90}')
-        print(f'Multi-date summary ({len(dates)} dates):')
+        print(f"Multi-date summary ({len(dates)} dates):")
         print(f'{"="*90}')
         for m in combined_metrics:
             print(f'  {m["date"]}: {m["symbols"]} symbols, {m["elapsed_s"]}s, {m["result_rows"]} rows × {m["result_cols"]} cols')
-        import pandas as pd
         from pathlib import Path
+
+        import pandas as pd
         proj_root = Path(__file__).parent.parent.parent
         cache_dir = proj_root / "data_cache" / "temp" / "compare"
         cache_dir.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame(combined_metrics).to_csv(str(cache_dir / f'compare_metrics_{dates[0]}_{dates[-1]}.csv'), index=False)
+        pd.DataFrame(combined_metrics).to_csv(str(cache_dir / f"compare_metrics_{dates[0]}_{dates[-1]}.csv"), index=False)
     return 0
 
 
 def _cmd_factor_diff(args: argparse.Namespace) -> int:
     """对比A/B两套因子数据质量"""
     try:
-        from analysis_v2.factor_compute.validation.compare_factors import run_factor_comparison
+        from analysis_v2.factor_compute.validation.compare_factors import (
+            run_factor_comparison,
+        )
     except ImportError:
         print("Error: validation.compare_factors module not available")
         return 1
@@ -442,7 +486,9 @@ def _cmd_factor_diff(args: argparse.Namespace) -> int:
 def _cmd_comprehensive_validation(args: argparse.Namespace) -> int:
     """全面验证: 跨日稳定性 + IC + 分布对比"""
     try:
-        from analysis_v2.factor_compute.validation.comprehensive_validation import run_comprehensive_validation
+        from analysis_v2.factor_compute.validation.comprehensive_validation import (
+            run_comprehensive_validation,
+        )
     except ImportError:
         print("Error: comprehensive_validation module not available")
         return 1
@@ -500,7 +546,9 @@ def _cmd_batch_backfill(args: argparse.Namespace) -> int:
 def _cmd_backfill_financial(args: argparse.Namespace) -> int:
     """回填缺失的财务因子"""
     try:
-        from analysis_v2.factor_compute.complete_financial import backfill_missing_financial
+        from analysis_v2.factor_compute.complete_financial import (
+            backfill_missing_financial,
+        )
     except ImportError:
         print("Error: complete_financial module not available")
         return 1
@@ -516,7 +564,9 @@ def _cmd_backfill_financial(args: argparse.Namespace) -> int:
 def _cmd_vectorized_financial(args: argparse.Namespace) -> int:
     """向量化计算财务因子"""
     try:
-        from analysis_v2.factor_compute.complete_financial import run_vectorized_financial
+        from analysis_v2.factor_compute.complete_financial import (
+            run_vectorized_financial,
+        )
     except ImportError:
         print("Error: complete_financial module not available")
         return 1
@@ -561,7 +611,10 @@ def _cmd_verify_cleaning(args: argparse.Namespace) -> int:
 # ═══ Complete Financial ═══════════════════════════════════
 
 def _cmd_complete_financial(args: argparse.Namespace) -> int:
-    from analysis_v2.factor_compute.complete_financial import run_complete_financial, get_dates_for_month
+    from analysis_v2.factor_compute.complete_financial import (
+        get_dates_for_month,
+        run_complete_financial,
+    )
 
     dates = []
     if args.all_month:
@@ -690,8 +743,8 @@ def _cmd_audit(args: argparse.Namespace) -> int:
 
 def _cmd_verify_mapping(args: argparse.Namespace) -> int:
     import os
+
     import numpy as np
-    import pandas as pd
 
     date_str = args.date
     date_file = date_str.replace("-", "")
@@ -808,230 +861,222 @@ def _cmd_verify_data_quality(args: argparse.Namespace) -> int:
     return 0
 
 
+# ═══ Dispatch helpers ══════════════════════════════════════
+
+def _cmd_backfill_dispatch(args: argparse.Namespace) -> int:
+    mode = args.mode
+    if mode == "sequential":
+        return _cmd_sequential_backfill(args)
+    elif mode == "batch":
+        return _cmd_batch_backfill(args)
+    elif mode == "financial":
+        return _cmd_backfill_financial(args)
+    elif mode == "complete":
+        return _cmd_complete_financial(args)
+    elif mode == "vectorized":
+        return _cmd_vectorized_financial(args)
+    else:
+        return _cmd_backfill(args)
+
+
+def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
+    ct = args.check_type
+    if ct == "mapping":
+        return _cmd_verify_mapping(args)
+    elif ct == "quality":
+        return _cmd_verify_data_quality(args)
+    elif ct == "cleaning":
+        return _cmd_verify_cleaning(args)
+    elif ct == "comprehensive":
+        return _cmd_comprehensive_validation(args)
+    else:
+        return _cmd_validate(args)
+
+
 # ═══ Register ═══════════════════════════════════════════════
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    p = subparsers.add_parser("factor", help="因子计算：因子池/评估/表达式/校验/稳定性")
+    p = subparsers.add_parser("factor", help="因子管理：列出/计算/评估")
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p.add_argument("--verbose", action="store_true", help="详细日志")
     sub = p.add_subparsers(dest="action", required=True)
 
-    # ── P0: pool ──
-    pp = sub.add_parser("pool", help="因子池：向量化算90+因子+IC评估")
-    pp.add_argument("--cache-dir", default="data_cache")
-    pp.add_argument("--start", default="2025-05-01")
-    pp.add_argument("--end", default="2026-04-30")
-    pp.add_argument("--min-dates", type=int, default=20)
-    pp.add_argument("--min-stocks", type=int, default=50)
-    pp.set_defaults(handler=_cmd_pool)
-
-    # ── P0: composite ──
-    pc = sub.add_parser("composite", help="因子组合：聚类去重+枚举寻优")
-    pc.add_argument("--cache-dir", default="data_cache")
-    pc.add_argument("--start", default="2025-05-01")
-    pc.add_argument("--end", default="2026-04-30")
-    pc.add_argument("--icir-threshold", type=float, default=0.1)
-    pc.add_argument("--corr-threshold", type=float, default=0.5)
-    pc.add_argument("--max-factors", type=int, default=30)
-    pc.set_defaults(handler=_cmd_composite)
-
-    # ── P0: recompute ──
-    prc = sub.add_parser("recompute", help="增量补算缺失因子列")
-    prc.add_argument("--start-date", default="2022-06-01")
-    prc.add_argument("--end-date", default="2026-05-04")
-    prc.add_argument("--workers", type=int, default=4)
-    prc.add_argument("--force", action="store_true")
-    prc.add_argument("--min-days", type=int, default=300)
-    prc.add_argument("--symbols", nargs="*")
-    prc.add_argument("--limit-dates", type=int, default=0)
-    prc.add_argument("--skip-alpha", action="store_true")
-    prc.add_argument("--max-symbols", type=int, default=0)
-    prc.set_defaults(handler=_cmd_recompute)
-
-    # ── list ──
-    pl = sub.add_parser("list", help="列出因子")
-    pl.add_argument("--categories", action="store_true")
-    pl.add_argument("--category", type=str)
+    # ── factor list (列出因子/缓存/审计) ──
+    pl = sub.add_parser("list", help="列出因子（--cache 查看缓存, --audit 审计注册）")
+    pl.add_argument("--categories", action="store_true", help="按分类列出")
+    pl.add_argument("--category", type=str, help="指定分类")
+    pl.add_argument("--cache", action="store_true", help="查看缓存因子")
+    pl.add_argument("--audit", action="store_true", help="审计注册/别名/parquet 状态")
+    pl.add_argument("--date", type=str, help="缓存/审计日期")
+    pl.add_argument("--start", type=str, help="缓存日期范围起始")
+    pl.add_argument("--end", type=str, help="缓存日期范围结束")
+    pl.add_argument("--symbols", type=str, help="缓存股票过滤, 逗号分隔")
+    pl.add_argument("--factors", type=str, help="缓存因子过滤, 逗号分隔")
+    pl.add_argument("--status", action="store_true", help="缓存状态概览")
     pl.set_defaults(handler=_cmd_list)
 
-    # ── cache ──
-    pch = sub.add_parser("cache", help="查看缓存因子")
-    pch.add_argument("--date", type=str)
-    pch.add_argument("--start", type=str)
-    pch.add_argument("--end", type=str)
-    pch.add_argument("--symbols", type=str)
-    pch.add_argument("--factors", type=str)
-    pch.add_argument("--status", action="store_true")
-    pch.set_defaults(handler=_cmd_cache)
+    # ═══ factor compute (计算因子) ═══
+    pc = sub.add_parser("compute", help="计算因子")
+    sub_c = pc.add_subparsers(dest="compute_action", required=True)
 
-    # ── api ──
-    pa = sub.add_parser("api", help="FactorAPI实时查询")
-    pa.add_argument("--symbols", type=str, required=True)
-    pa.add_argument("--factors", type=str, required=True)
-    pa.add_argument("--start", type=str)
-    pa.add_argument("--end", type=str)
-    pa.add_argument("--count", type=int, default=DEFAULT_COUNT)
-    pa.add_argument("--winsorize", action="store_true")
-    pa.add_argument("--standardize", action="store_true")
-    pa.set_defaults(handler=_cmd_api)
+    # ── compute run ──
+    pcr = sub_c.add_parser("run", help="离线批量计算")
+    pcr.add_argument("--date", type=str)
+    pcr.add_argument("--start", type=str)
+    pcr.add_argument("--end", type=str)
+    pcr.add_argument("--symbols", type=str)
+    pcr.add_argument("--scope", choices=["900", "commercial", "all"],
+                     help="股票范围快捷方式: 900只/商业列表/全部")
+    pcr.add_argument("--isolate", action="store_true", help="进程隔离：每日期启子进程，防内存泄漏")
+    pcr.add_argument("--fast", action="store_true", help="使用 FR.compute_factors_batch 备选路径")
+    pcr.add_argument("--data-dir", type=str)
+    pcr.add_argument("--min-days", type=int, default=60)
+    pcr.add_argument("--force", action="store_true")
+    pcr.add_argument("--hot-update", action="store_true")
+    pcr.set_defaults(handler=_cmd_compute)
 
-    # ── series ──
-    ps = sub.add_parser("series", help="单因子时序")
-    ps.add_argument("--name", type=str, required=True)
-    ps.add_argument("--symbol", type=str, required=True)
-    ps.add_argument("--end", type=str)
-    ps.add_argument("--count", type=int, default=DEFAULT_COUNT)
-    ps.add_argument("--timeout", type=float, help="数据源调用超时(秒)")
-    ps.set_defaults(handler=_cmd_series)
+    # ── compute recompute ──
+    pcrr = sub_c.add_parser("recompute", help="增量补算缺失因子列")
+    pcrr.add_argument("--start-date", default="2022-06-01")
+    pcrr.add_argument("--end-date", default="2026-05-04")
+    pcrr.add_argument("--workers", type=int, default=4)
+    pcrr.add_argument("--force", action="store_true")
+    pcrr.add_argument("--min-days", type=int, default=300)
+    pcrr.add_argument("--symbols", nargs="*")
+    pcrr.add_argument("--limit-dates", type=int, default=0)
+    pcrr.add_argument("--skip-alpha", action="store_true")
+    pcrr.add_argument("--max-symbols", type=int, default=0)
+    pcrr.set_defaults(handler=_cmd_recompute)
 
-    # ── compute ──
-    pco = sub.add_parser("compute", help="离线批量算因子")
-    pco.add_argument("--date", type=str)
-    pco.add_argument("--start", type=str)
-    pco.add_argument("--end", type=str)
-    pco.add_argument("--symbols", type=str)
-    pco.add_argument("--scope", choices=["900", "commercial", "all"], help="股票范围快捷方式: 900只/商业列表/全部")
-    pco.add_argument("--isolate", action="store_true", help="进程隔离：每日期启子进程，防内存泄漏")
-    pco.add_argument("--fast", action="store_true", help="使用 FR.compute_factors_batch 备选路径")
-    pco.add_argument("--data-dir", type=str)
-    pco.add_argument("--min-days", type=int, default=60)
-    pco.add_argument("--force", action="store_true")
-    pco.add_argument("--hot-update", action="store_true")
-    pco.set_defaults(handler=_cmd_compute)
+    # ── compute pool ──
+    pcp = sub_c.add_parser("pool", help="因子池：向量化算90+因子+IC评估")
+    pcp.add_argument("--cache-dir", default="data_cache")
+    pcp.add_argument("--start", default="2025-05-01")
+    pcp.add_argument("--end", default="2026-04-30")
+    pcp.add_argument("--min-dates", type=int, default=20)
+    pcp.add_argument("--min-stocks", type=int, default=50)
+    pcp.set_defaults(handler=_cmd_pool)
 
-    # ── evaluate ──
-    pe = sub.add_parser("evaluate", help="因子评估打分")
-    pe.add_argument("--factors", type=str)
-    pe.add_argument("--periods", type=str)
-    pe.add_argument("--workers", type=int, default=0)
-    pe.add_argument("--output", type=str, choices=["csv", "json", "html", "all"], default="csv")
-    pe.add_argument("--start", type=str)
-    pe.add_argument("--end", type=str)
-    pe.add_argument("--quick", action="store_true")
-    pe.add_argument("--top", type=int)
-    pe.add_argument("--config", type=str)
-    pe.set_defaults(handler=_cmd_evaluate)
+    # ── compute composite ──
+    pcc = sub_c.add_parser("composite", help="因子组合：聚类去重+枚举寻优")
+    pcc.add_argument("--cache-dir", default="data_cache")
+    pcc.add_argument("--start", default="2025-05-01")
+    pcc.add_argument("--end", default="2026-04-30")
+    pcc.add_argument("--icir-threshold", type=float, default=0.1)
+    pcc.add_argument("--corr-threshold", type=float, default=0.5)
+    pcc.add_argument("--max-factors", type=int, default=30)
+    pcc.set_defaults(handler=_cmd_composite)
 
-    # ── expr ──
-    px = sub.add_parser("expr", help="表达式引擎")
-    px.add_argument("action", choices=["compile", "compute", "functions"])
-    px.add_argument("formula", type=str, nargs="?", default=None, help="公式表达式")
-    px.add_argument("--symbol", type=str)
-    px.add_argument("--end", type=str)
-    px.add_argument("--count", type=int, default=DEFAULT_COUNT)
-    px.set_defaults(handler=_cmd_expr)
+    # ── compute backfill ──
+    pcb = sub_c.add_parser("backfill", help="回填因子（--mode 选择策略）")
+    pcb.add_argument("--mode", choices=["raw", "sequential", "batch", "financial", "complete", "vectorized"],
+                     default="raw", help="回填策略: raw=默认回填, sequential=逐日期, batch=按股票分批, "
+                     "financial=只补财务, complete=补齐parquet, vectorized=向量化财务")
+    pcb.add_argument("--start", default=None, help="起始日期 YYYY-MM-DD")
+    pcb.add_argument("--end", default=None, help="结束日期 YYYY-MM-DD")
+    pcb.add_argument("--date", default=None, help="单个日期 YYYY-MM-DD")
+    pcb.add_argument("--dates", type=str, nargs="+", help="指定日期列表")
+    pcb.add_argument("--all-month", default=None, help="指定月份所有日期, 如 2026-04")
+    pcb.add_argument("--all-dates", action="store_true", help="处理所有日期")
+    pcb.add_argument("--batch-size", type=int, default=200, help="每批股票数")
+    pcb.add_argument("--workers", type=int, default=2, help="并发 worker 数")
+    pcb.add_argument("--no-preload", action="store_true", help="不预加载 SessionDataSource")
+    pcb.add_argument("--dry-run", action="store_true", help="只预览，不执行")
+    pcb.set_defaults(handler=_cmd_backfill_dispatch)
 
-    # ── validate ──
-    pv = sub.add_parser("validate", help="因子校验（支持 Mock/Real 模式）")
-    pv.add_argument("--random", type=int, default=20)
-    pv.add_argument("--dates", type=int, default=3)
-    pv.add_argument("--stability", action="store_true")
-    pv.add_argument("--api", action="store_true")
-    pv.add_argument("--mode", choices=["mock", "real", "auto"], default="auto",
-                    help="mock=模拟外部依赖, real=真实数据, auto=自动")
-    pv.set_defaults(handler=_cmd_validate)
+    # ── compute api ──
+    pca = sub_c.add_parser("api", help="FactorAPI实时查询")
+    pca.add_argument("--symbols", type=str, required=True)
+    pca.add_argument("--factors", type=str, required=True)
+    pca.add_argument("--start", type=str)
+    pca.add_argument("--end", type=str)
+    pca.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    pca.add_argument("--winsorize", action="store_true")
+    pca.add_argument("--standardize", action="store_true")
+    pca.set_defaults(handler=_cmd_api)
 
-    # ── stability (P2) ──
-    pstb = sub.add_parser("stability", help="多年滚动IC_IR稳定性分析")
-    pstb.set_defaults(handler=_cmd_stability)
+    # ── compute series ──
+    pcs = sub_c.add_parser("series", help="单因子时序")
+    pcs.add_argument("--name", type=str, required=True)
+    pcs.add_argument("--symbol", type=str, required=True)
+    pcs.add_argument("--end", type=str)
+    pcs.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    pcs.add_argument("--timeout", type=float, help="数据源调用超时(秒)")
+    pcs.set_defaults(handler=_cmd_series)
 
-    # ── compare ──
-    pco = sub.add_parser("compare", help="分批并发算因子 + 与商业数据对比")
-    pco.add_argument("dates", type=str, nargs="+", help="日期(s) 如 2026-03-04 或 2026-03-01..2026-03-07")
-    pco.add_argument("--lookback", default="2025-06-01", help="回看起始日期")
-    pco.add_argument("--batch-size", type=int, default=400, help="每批股票数")
-    pco.add_argument("--workers", type=int, default=6, help="并发进程数")
-    pco.add_argument("--no-save", action="store_true", help="不保存因子结果")
-    pco.add_argument("--no-compare", action="store_true", help="不与商业数据对比")
-    pco.set_defaults(handler=_cmd_compare)
+    # ── compute expr ──
+    pce = sub_c.add_parser("expr", help="表达式引擎 (compile/compute/functions)")
+    pce.add_argument("expr_action", choices=["compile", "compute", "functions"])
+    pce.add_argument("formula", type=str, nargs="?", default=None, help="公式表达式")
+    pce.add_argument("--symbol", type=str)
+    pce.add_argument("--end", type=str)
+    pce.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    pce.set_defaults(handler=_cmd_expr)
 
-    # ── diff ──
-    pdf = sub.add_parser("diff", help="对比A/B两套因子数据质量")
-    pdf.add_argument("--dates", type=str, default=None,
+    # ═══ factor eval (评估因子) ═══
+    pe = sub.add_parser("eval", help="评估因子")
+    sub_e = pe.add_subparsers(dest="eval_action", required=True)
+
+    # ── eval ic ──
+    pei = sub_e.add_parser("ic", help="IC评估打分")
+    pei.add_argument("--factors", type=str)
+    pei.add_argument("--periods", type=str)
+    pei.add_argument("--workers", type=int, default=0)
+    pei.add_argument("--output", type=str, choices=["csv", "json", "html", "all"], default="csv")
+    pei.add_argument("--start", type=str)
+    pei.add_argument("--end", type=str)
+    pei.add_argument("--quick", action="store_true")
+    pei.add_argument("--top", type=int)
+    pei.add_argument("--config", type=str)
+    pei.set_defaults(handler=_cmd_evaluate)
+
+    # ── eval stability ──
+    pes = sub_e.add_parser("stability", help="多年滚动IC_IR稳定性分析")
+    pes.set_defaults(handler=_cmd_stability)
+
+    # ── eval validate ──
+    pev = sub_e.add_parser("validate", help="因子校验（--check-type 选择类型）")
+    pev.add_argument("--check-type", choices=["default", "comprehensive", "mapping", "quality", "cleaning"],
+                     default="default", help="校验类型: default=标准校验, comprehensive=跨日稳定性+IC+分布, "
+                     "mapping=单日映射验证, quality=财报数据质量, cleaning=清洗前后对比")
+    pev.add_argument("--random", type=int, default=20, help="随机因子数 (default)")
+    pev.add_argument("--dates", type=int, default=3, help="日期数 (default)")
+    pev.add_argument("--stability", action="store_true", help="稳定性审计 (default)")
+    pev.add_argument("--api", action="store_true", help="API 审计 (default)")
+    pev.add_argument("--mode", choices=["mock", "real", "auto"], default="auto",
+                     help="mock=模拟外部依赖, real=真实数据, auto=自动")
+    pev.add_argument("--date", default=None, help="日期 YYYY-MM-DD (mapping/cleaning)")
+    pev.add_argument("--date1", default="2026-04-28", help="第一天 (comprehensive)")
+    pev.add_argument("--date2", default="2026-04-29", help="第二天 (comprehensive)")
+    pev.add_argument("--symbols", type=int, default=90, help="采样股票数量 (quality)")
+    pev.add_argument("--tolerance", type=float, default=0.05, help="比对容差 (quality)")
+    pev.add_argument("--tables", nargs="+", choices=["income", "balance", "cashflow"],
+                     default=["income", "balance", "cashflow"], help="财报表 (quality)")
+    pev.add_argument("--output", type=str, default=None, help="报告输出路径 (quality/cleaning)")
+    pev.add_argument("--no-clean", action="store_true", help="跳过商业端清洗 (cleaning)")
+    pev.set_defaults(handler=_cmd_validate_dispatch)
+
+    # ── eval compare ──
+    peco = sub_e.add_parser("compare", help="分批并发算因子 + 与商业数据对比")
+    peco.add_argument("dates", type=str, nargs="+", help="日期(s) 如 2026-03-04 或 2026-03-01..2026-03-07")
+    peco.add_argument("--lookback", default="2025-06-01", help="回看起始日期")
+    peco.add_argument("--batch-size", type=int, default=400, help="每批股票数")
+    peco.add_argument("--workers", type=int, default=6, help="并发进程数")
+    peco.add_argument("--no-save", action="store_true", help="不保存因子结果")
+    peco.add_argument("--no-compare", action="store_true", help="不与商业数据对比")
+    peco.set_defaults(handler=_cmd_compare)
+
+    # ── eval diff ──
+    ped = sub_e.add_parser("diff", help="对比A/B两套因子数据质量")
+    ped.add_argument("--dates", type=str, default=None,
                      help='逗号分隔日期, 如 "2026-01-05,2026-03-05"')
-    pdf.add_argument("--all", action="store_true", help="对比所有公共日期")
-    pdf.add_argument("--output", type=str, default=None, help="自定义CSV输出路径")
-    pdf.set_defaults(handler=_cmd_factor_diff)
+    ped.add_argument("--all", action="store_true", help="对比所有公共日期")
+    ped.add_argument("--output", type=str, default=None, help="自定义CSV输出路径")
+    ped.set_defaults(handler=_cmd_factor_diff)
 
-    # ═══ Complete Financial ═══════════════════════════════════
-    pcf = sub.add_parser("complete-financial", help="补齐财务/风险因子到 parquet")
-    pcf.add_argument("--date", default=None, help="单个日期 YYYY-MM-DD")
-    pcf.add_argument("--all-month", default=None, help="指定月份所有日期, 如 2026-04")
-    pcf.add_argument("--workers", type=int, default=2, help="并发 worker 数")
-    pcf.add_argument("--dry-run", action="store_true", help="只列出要计算的因子，不实际执行")
-    pcf.set_defaults(handler=_cmd_complete_financial)
-
-    # ═══ Backfill ═════════════════════════════════════════════
-    pbf = sub.add_parser("backfill", help="批处理回填：预计算 batch 列并跨日期补齐")
-    pbf.add_argument("--start", default=None, help="起始日期 YYYY-MM-DD")
-    pbf.add_argument("--end", default=None, help="结束日期 YYYY-MM-DD")
-    pbf.add_argument("--dates", type=str, nargs="+", help="指定日期列表")
-    pbf.add_argument("--dry-run", action="store_true", help="只列出要处理的日期")
-    pbf.set_defaults(handler=_cmd_backfill)
-
-    # ═══ Full Compare ══════════════════════════════════════════
-    pfc = sub.add_parser("full-compare", help="全面因子对比（我方 vs 商业 CSV），含 Markdown 报告")
-    pfc.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
-    pfc.add_argument("--tolerance", type=float, default=0.01, help="匹配容差")
-    pfc.add_argument("--output", default=None, help="报告输出路径")
-    pfc.set_defaults(handler=_cmd_full_compare)
-
-    # ═══ Audit ════════════════════════════════════════════════
-    pa = sub.add_parser("audit", help="因子审计：验证注册/别名/parquet 状态")
-    pa.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
-    pa.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pa.set_defaults(handler=_cmd_audit)
-
-    # ═══ Verify Mapping ═══════════════════════════════════════
-    pvm = sub.add_parser("verify-mapping", help="单日因子映射验证")
-    pvm.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
-    pvm.set_defaults(handler=_cmd_verify_mapping)
-
-    # ═══ Verify Data Quality ══════════════════════════════════
-    pvdq = sub.add_parser("verify-data-quality", help="财报数据质量验证：缓存分析 + API 交叉验证")
-    pvdq.add_argument("--symbols", type=int, default=90, help="采样股票数量")
-    pvdq.add_argument("--tolerance", type=float, default=0.05, help="比对容差")
-    pvdq.add_argument("--tables", nargs="+", choices=["income", "balance", "cashflow"],
-                      default=["income", "balance", "cashflow"])
-    pvdq.add_argument("--output", type=str, default=None, help="报告输出路径")
-    pvdq.set_defaults(handler=_cmd_verify_data_quality)
-
-    # ═══ Comprehensive Validation ═════════════════════════════
-    pcv = sub.add_parser("comprehensive-validate", help="全面验证: 跨日稳定性 + IC + 分布对比")
-    pcv.add_argument("--date1", default="2026-04-28", help="第一天 YYYY-MM-DD")
-    pcv.add_argument("--date2", default="2026-04-29", help="第二天 YYYY-MM-DD")
-    pcv.add_argument("--json", action="store_true", help="输出 JSON")
-    pcv.set_defaults(handler=_cmd_comprehensive_validation)
-
-    # ═══ Sequential Backfill ══════════════════════════════════
-    psb = sub.add_parser("sequential-backfill", help="顺序回填因子: FactorComputer 逐日期计算")
-    psb.add_argument("--dates", type=str, nargs="+", help="指定日期列表")
-    psb.add_argument("--no-preload", action="store_true", help="不预加载 SessionDataSource")
-    psb.set_defaults(handler=_cmd_sequential_backfill)
-
-    # ═══ Batch Backfill ═══════════════════════════════════════
-    pbb = sub.add_parser("batch-backfill", help="分批回填因子: 按股票分批处理降低内存")
-    pbb.add_argument("--start", default="2026-02-08", help="起始日期")
-    pbb.add_argument("--end", default="2026-05-08", help="结束日期")
-    pbb.add_argument("--batch-size", type=int, default=200, help="每批股票数")
-    pbb.set_defaults(handler=_cmd_batch_backfill)
-
-    # ═══ Backfill Financial ══════════════════════════════════
-    pbfi = sub.add_parser("backfill-financial", help="回填缺失的财务因子")
-    pbfi.add_argument("--date", default=None, help="单个日期 YYYY-MM-DD")
-    pbfi.add_argument("--dry-run", action="store_true", help="只预览，不执行")
-    pbfi.set_defaults(handler=_cmd_backfill_financial)
-
-    # ═══ Vectorized Financial ════════════════════════════════
-    pvf = sub.add_parser("vectorized-financial", help="向量化计算财务因子(TTM/growth/ratio)")
-    pvf.add_argument("--date", default="2026-04-29", help="日期或起始日期")
-    pvf.add_argument("--all-dates", action="store_true", help="处理所有日期")
-    pvf.add_argument("--dry-run", action="store_true", help="只预览")
-    pvf.set_defaults(handler=_cmd_vectorized_financial)
-
-    # ═══ Verify Cleaning ═════════════════════════════════════
-    pvc = sub.add_parser("verify-cleaning", help="因子清洗验证: 清洗前后相关性对比")
-    pvc.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
-    pvc.add_argument("--no-clean", action="store_true", help="跳过商业端清洗")
-    pvc.add_argument("--json", action="store_true", help="输出 JSON")
-    pvc.set_defaults(handler=_cmd_verify_cleaning)
+    # ── eval full ──
+    pef = sub_e.add_parser("full", help="全面因子对比（我方 vs 商业 CSV），含 Markdown 报告")
+    pef.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
+    pef.add_argument("--tolerance", type=float, default=0.01, help="匹配容差")
+    pef.add_argument("--output", default=None, help="报告输出路径")
+    pef.set_defaults(handler=_cmd_full_compare)

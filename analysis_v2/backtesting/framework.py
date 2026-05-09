@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -12,15 +11,15 @@ import pandas as pd
 from analysis_v2.backtesting.signal_loader import SignalLoader, SignalLoaderWithFilter
 from analysis_v2.backtesting.sparse_signal import daily_hold_backtest
 from analysis_v2.visualization.charts import (
-    plot_equity_curves_multi,
     plot_cumulative_returns_comparison,
-    plot_holdings_count,
-    plot_monthly_distribution,
-    plot_metrics_comparison_bar,
     plot_drawdown_curve,
+    plot_equity_curves_multi,
+    plot_holdings_count,
+    plot_metrics_comparison_bar,
+    plot_monthly_distribution,
     plot_monthly_returns_bar,
 )
-from analysis_v2.visualization.reports import HTMLReporter, ExcelReporter
+from analysis_v2.visualization.reports import ExcelReporter, HTMLReporter
 
 logger = logging.getLogger(__name__)
 
@@ -82,10 +81,10 @@ class BacktestFramework:
         stamp_tax_rate: float = 0.001,
         min_cash_per_trade: float = 1000,
         symbol_col: str = "股票代码",
-        filter_col: Optional[str] = None,
-        filter_min: Optional[float] = None,
-        filter_top_pct: Optional[float] = None,
-        benchmark: Optional[pd.Series] = None,
+        filter_col: str | None = None,
+        filter_min: float | None = None,
+        filter_top_pct: float | None = None,
+        benchmark: pd.Series | None = None,
     ):
         self.signal_dir = signal_dir
         self.close = close_prices
@@ -101,10 +100,10 @@ class BacktestFramework:
         self.filter_top_pct = filter_top_pct
         self.benchmark = benchmark
 
-        self.results: Dict[str, dict] = {}
-        self.metrics: Dict[str, dict] = {}
+        self.results: dict[str, dict] = {}
+        self.metrics: dict[str, dict] = {}
 
-    def run(self) -> Dict[str, dict]:
+    def run(self) -> dict[str, dict]:
         """Run a single backtest with the configured parameters."""
         logger.info("=" * 60)
         logger.info("  Starting backtest")
@@ -136,9 +135,9 @@ class BacktestFramework:
 
     def run_grid(
         self,
-        holding_days_list: List[int] = [3, 5, 10, 20],
-        entry_offsets: List[int] = [0, 1],
-    ) -> Dict[str, dict]:
+        holding_days_list: list[int] = [3, 5, 10, 20],
+        entry_offsets: list[int] = [0, 1],
+    ) -> dict[str, dict]:
         """Grid search over multiple parameter combinations."""
         logger.info("=" * 60)
         logger.info("  Starting grid search")
@@ -180,7 +179,7 @@ class BacktestFramework:
         self,
         output_dir: str = "./outputs",
         prefix: str = "",
-    ) -> Dict[str, Path]:
+    ) -> dict[str, Path]:
         """Generate PNG charts, HTML, and Excel reports.
 
         Returns
@@ -195,7 +194,7 @@ class BacktestFramework:
             logger.warning("No results to report on")
             return {}
 
-        generated: Dict[str, Path] = {}
+        generated: dict[str, Path] = {}
 
         # PNG charts
         chart_paths = self._generate_charts(output_dir, prefix)
@@ -255,7 +254,7 @@ class BacktestFramework:
             )
         print("=" * 80)
 
-    def _load_signals(self) -> Dict[str, List[str]]:
+    def _load_signals(self) -> dict[str, list[str]]:
         if self.filter_col:
             loader = SignalLoaderWithFilter(
                 signal_dir=self.signal_dir,
@@ -281,7 +280,7 @@ class BacktestFramework:
             "trades": result.trades,
         }
 
-    def _compute_daily_rets(self, equity: List[float], dates: List[str]) -> pd.Series:
+    def _compute_daily_rets(self, equity: list[float], dates: list[str]) -> pd.Series:
         eq = np.array(equity, dtype=float)
         rets = pd.Series(np.diff(eq) / eq[:-1], index=pd.to_datetime(dates[1:]))
         return rets
@@ -324,8 +323,8 @@ class BacktestFramework:
             "excess_return": 0.0,
         }
 
-    def _generate_charts(self, output_dir: str, prefix: str) -> List[Path]:
-        paths: List[Path] = []
+    def _generate_charts(self, output_dir: str, prefix: str) -> list[Path]:
+        paths: list[Path] = []
         output = Path(output_dir)
 
         equity_dict = {label: r["equity"] for label, r in self.results.items()}

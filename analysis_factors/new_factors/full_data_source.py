@@ -7,9 +7,9 @@ Replaces the empty BatchSource pattern with real data for:
 - get_finance_indicators (pre-computed ROE, ROA, EPS, etc.)
 - get_industry_classification (industry dummies)
 """
-import glob, logging
+import glob
+import logging
 from pathlib import Path
-from typing import Dict, List, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -26,7 +26,7 @@ class FullDataSource:
               get_finance_indicators, get_industry_classification
     """
 
-    def __init__(self, daily_df: pd.DataFrame, date: str, symbols: List[str]):
+    def __init__(self, daily_df: pd.DataFrame, date: str, symbols: list[str]):
         self._daily = daily_df
         self._date = date
         self._symbols = set(symbols)
@@ -140,7 +140,7 @@ class FullDataSource:
         result["report_date"] = pd.to_datetime(result["report_date"])
         return result
 
-    def _load_industry(self) -> Optional[pd.Series]:
+    def _load_industry(self) -> pd.Series | None:
         try:
             # Try loading from stock_valuation (most likely available)
             if not self._valuation.empty and "symbol" in self._valuation.columns:
@@ -162,10 +162,10 @@ class FullDataSource:
 
     def get_stock_daily(
         self,
-        symbols: Union[str, List[str]],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        adjust: Optional[str] = None,
+        symbols: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        adjust: str | None = None,
     ) -> pd.DataFrame:
         if isinstance(symbols, str):
             symbols = [symbols]
@@ -178,9 +178,9 @@ class FullDataSource:
 
     def get_valuation(
         self,
-        symbols: Union[str, List[str], None] = None,
-        end_date: Optional[str] = None,
-    ) -> Union[pd.DataFrame, Dict[str, pd.DataFrame]]:
+        symbols: str | list[str] | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbols, str):
             return self._get_single_valuation(symbols, end_date)
         result = {}
@@ -192,7 +192,7 @@ class FullDataSource:
         return result
 
     def _get_single_valuation(
-        self, symbol: str, end_date: Optional[str] = None
+        self, symbol: str, end_date: str | None = None
     ) -> pd.DataFrame:
         if symbol not in self._valuation.index:
             return pd.DataFrame()
@@ -214,7 +214,7 @@ class FullDataSource:
     def _drop_chinese_cols(df: pd.DataFrame) -> pd.DataFrame:
         """Drop Chinese-named columns — they confuse _normalize_* functions."""
         import re
-        chinese = re.compile(r'[\u4e00-\u9fff]')
+        chinese = re.compile(r"[\u4e00-\u9fff]")
         cols = [c for c in df.columns if not chinese.search(str(c))]
         return df[cols]
 
@@ -237,7 +237,7 @@ class FullDataSource:
         return df
 
     def get_finance_indicators(
-        self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         df = self._indicators_all[self._indicators_all["symbol"] == symbol].copy()
         if df.empty:
@@ -250,7 +250,7 @@ class FullDataSource:
         return df
 
     def get_analyst_forecast(
-        self, symbol: str, end_date: Optional[str] = None
+        self, symbol: str, end_date: str | None = None
     ) -> pd.DataFrame:
         df = self._forecast_all[self._forecast_all["symbol"] == symbol].copy()
         if df.empty:
@@ -261,8 +261,8 @@ class FullDataSource:
         return df
 
     def get_industry_classification(
-        self, symbols: Optional[List[str]] = None
-    ) -> Optional[pd.Series]:
+        self, symbols: list[str] | None = None
+    ) -> pd.Series | None:
         if self._industry_series is None:
             return None
         if symbols:

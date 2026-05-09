@@ -16,13 +16,12 @@
 """
 from __future__ import annotations
 
-from typing import Optional
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-from .base import FactorBase, FactorRegistry
 from ..core.config import DEFAULT_COUNT
 from ..core.utils import trim_result as _trim_result
+from .base import FactorBase, FactorRegistry
 
 STALE_DATA_DATE = pd.Timestamp("2024-08-16")
 
@@ -55,15 +54,15 @@ class NorthNetInflowFactor(FactorBase):
         "缺失处理：空数据或缺少 hold_shares 列时返回空 Series；数据过时(2024-08-16后)发出 UserWarning\n"
         "使用场景/局限：无法区分资金流动与公司行为(送股/拆股)导致的持仓变化；akshare 数据源已停更"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         df = self.data_source.get_north_money_holdings(symbol, end_date=end_date)
         if df.empty or "hold_shares" not in df.columns:
             return pd.Series(dtype=float)
-        
+
         _check_data_freshness(df, "north_net_inflow")
-        
+
         # NOTE: This diff-based approach cannot distinguish between actual flows
         # and corporate actions (stock splits, bonus shares, etc.).
         result = df["hold_shares"].astype(float).diff()
@@ -85,37 +84,37 @@ class NorthFlowRatioFactor(FactorBase):
         "缺失处理：分母为零时返回 NaN；行情数据缺失时返回空 Series；数据过时发出警告\n"
         "使用场景/局限：净买入为估计值(非逐笔数据)，精度受限于日频与收盘价近似；需要行情数据对齐持仓日期"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         north_df = self.data_source.get_north_money_holdings(symbol, end_date=end_date)
         if north_df.empty:
             return pd.Series(dtype=float)
-        
+
         _check_data_freshness(north_df, "north_flow_ratio")
-        
+
         if "hold_amount" in north_df.columns and "hold_shares" in north_df.columns:
             hold_amount = north_df["hold_amount"].astype(float)
             hold_shares = north_df["hold_shares"].astype(float)
-            
+
             ohlcv_count = count + 20 if count else DEFAULT_COUNT
             # FIX: Use north_df's max date as end_date for OHLCV to ensure date overlap
             # When end_date is None, get_stock_daily returns current data (2026) which
             # doesn't overlap with north_df (2017-2024), causing all NaN values
-            ohlcv_end_date = end_date if end_date else north_df.index.max()
+            ohlcv_end_date = end_date or north_df.index.max()
             ohlcv_df = self.data_source.get_stock_daily(symbol, end_date=ohlcv_end_date, count=ohlcv_count, adjust="qfq")
             if ohlcv_df.empty:
                 return pd.Series(dtype=float)
-            
+
             # Use bfill to fill earlier dates with later prices
-            close = ohlcv_df["close"].reindex(north_df.index, method='bfill')
+            close = ohlcv_df["close"].reindex(north_df.index, method="bfill")
             net_buy_estimate = hold_shares.diff() * close
             denominator = hold_amount.abs() + net_buy_estimate.abs()
             denominator = denominator.replace(0, np.nan)
             result = net_buy_estimate / denominator.replace(0, np.nan)
         else:
             result = pd.Series(np.nan, index=north_df.index)
-        
+
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
         return _trim_result(result, count)
@@ -134,15 +133,15 @@ class NorthMomentumFactor(FactorBase):
         "缺失处理：空数据或缺少 hold_shares 列时返回空 Series；数据过时发出警告\n"
         "使用场景/局限：窗口期固定20日，对短期拐点不敏感；同受公司行为影响"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         df = self.data_source.get_north_money_holdings(symbol, end_date=end_date)
         if df.empty or "hold_shares" not in df.columns:
             return pd.Series(dtype=float)
-        
+
         _check_data_freshness(df, "north_momentum")
-        
+
         holds = df["hold_shares"].astype(float)
         result = holds.pct_change(periods=20)
         if end_date:
@@ -163,15 +162,15 @@ class NorthStockFlowFactor(FactorBase):
         "缺失处理：空数据或缺少 hold_amount 列时返回空 Series；数据过时发出警告\n"
         "使用场景/局限：持股市值变化同时包含股价涨跌因素，不能单纯反映资金净流向"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         df = self.data_source.get_north_money_holdings(symbol, end_date=end_date)
         if df.empty or "hold_amount" not in df.columns:
             return pd.Series(dtype=float)
-        
+
         _check_data_freshness(df, "north_stock_flow")
-        
+
         result = df["hold_amount"].astype(float).diff()
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]

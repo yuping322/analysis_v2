@@ -10,13 +10,13 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Any, Tuple
-import pandas as pd
-import numpy as np
-import statsmodels.api as sm
 import logging
 from dataclasses import dataclass
 from enum import Enum
+
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ class NeutralizationMethod(Enum):
 class NeutralizationStep:
     """中性化步骤配置"""
     name: str
-    factors: List[str]  # 要中性化的因子列表
+    factors: list[str]  # 要中性化的因子列表
     method: NeutralizationMethod = NeutralizationMethod.OLS
     r_squared_threshold: float = 0.95
     min_observations: int = 60
@@ -43,10 +43,10 @@ class NeutralizationResult:
     neutralized_factor: pd.DataFrame
     r_squared: float
     residuals: pd.DataFrame
-    coefficients: Dict[str, float]
+    coefficients: dict[str, float]
     intercept: float
     step_name: str
-    exposure_check: Dict[str, float]  # 暴露验证结果
+    exposure_check: dict[str, float]  # 暴露验证结果
 
 
 class NeutralizationPipeline:
@@ -56,15 +56,15 @@ class NeutralizationPipeline:
     支持多步骤级联中性化，每个步骤可以选择不同的因子和方法。
     """
 
-    def __init__(self, steps: List[NeutralizationStep]):
+    def __init__(self, steps: list[NeutralizationStep]):
         self.steps = steps
 
     def neutralize(
         self,
         factor_panel: pd.DataFrame,
-        risk_factors: Dict[str, pd.DataFrame],
-        report_path: Optional[str] = None
-    ) -> Tuple[pd.DataFrame, List[NeutralizationResult]]:
+        risk_factors: dict[str, pd.DataFrame],
+        report_path: str | None = None
+    ) -> tuple[pd.DataFrame, list[NeutralizationResult]]:
         """
         执行级联中性化
 
@@ -106,7 +106,7 @@ class NeutralizationPipeline:
     def _neutralize_step(
         self,
         factor_panel: pd.DataFrame,
-        risk_factors: Dict[str, pd.DataFrame],
+        risk_factors: dict[str, pd.DataFrame],
         step: NeutralizationStep
     ) -> NeutralizationResult:
         """执行单个中性化步骤"""
@@ -144,8 +144,8 @@ class NeutralizationPipeline:
     def _build_design_matrix(
         self,
         factor_panel: pd.DataFrame,
-        risk_factors: Dict[str, pd.DataFrame],
-        factor_names: List[str]
+        risk_factors: dict[str, pd.DataFrame],
+        factor_names: list[str]
     ) -> pd.DataFrame:
         """构建设计矩阵"""
         design_matrix = []
@@ -251,7 +251,7 @@ class NeutralizationPipeline:
         # OLS回归 (Newey-West用于标准误，不是系数)
         X_with_const = sm.add_constant(X_filtered)
         model = sm.OLS(y, X_with_const)
-        results = model.fit(cov_type='HAC', cov_kwds={'maxlags': step.newey_west_lags})
+        results = model.fit(cov_type="HAC", cov_kwds={"maxlags": step.newey_west_lags})
 
         # 计算残差
         residuals = y - results.fittedvalues
@@ -277,9 +277,9 @@ class NeutralizationPipeline:
     def _check_exposure(
         self,
         neutralized_panel: pd.DataFrame,
-        risk_factors: Dict[str, pd.DataFrame],
-        factor_names: List[str]
-    ) -> Dict[str, float]:
+        risk_factors: dict[str, pd.DataFrame],
+        factor_names: list[str]
+    ) -> dict[str, float]:
         """检查中性化后的暴露"""
         exposure_check = {}
 
@@ -305,7 +305,7 @@ class NeutralizationPipeline:
 
         return exposure_check
 
-    def _generate_report(self, results: List[NeutralizationResult], report_path: str):
+    def _generate_report(self, results: list[NeutralizationResult], report_path: str):
         """生成中性化报告"""
         report_lines = ["# 中性化Pipeline报告\n"]
 
@@ -321,8 +321,8 @@ class NeutralizationPipeline:
                 report_lines.append(f"  - {check}: {value:.6f}")
             report_lines.append("")
 
-        with open(report_path, 'w', encoding='utf-8') as f:
-            f.write('\n'.join(report_lines))
+        with open(report_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(report_lines))
 
         logger.info(f"中性化报告已保存到: {report_path}")
 
@@ -358,7 +358,7 @@ class StyleFactorLibrary:
     @staticmethod
     def quality(
         fundamentals: pd.DataFrame,
-        quality_measures: Optional[List[str]] = None
+        quality_measures: list[str] | None = None
     ) -> pd.Series:
         """质量因子 (ROE/ROA/Profit Margin 等维度的复合)"""
         if quality_measures is None:

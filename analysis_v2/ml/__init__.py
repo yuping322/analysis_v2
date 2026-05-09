@@ -14,8 +14,6 @@ analysis_v2.ml — ML 模型层
 """
 from __future__ import annotations
 
-
-from analysis_v2.ml.ml_config import MLConfig
 from analysis_v2.ml.factor_combo import (
     build_features,
     build_prediction_panel,
@@ -23,6 +21,7 @@ from analysis_v2.ml.factor_combo import (
     linear_composite,
     load_data,
 )
+from analysis_v2.ml.ml_config import MLConfig
 
 __all__ = [
     "MLConfig",

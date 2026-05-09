@@ -13,14 +13,13 @@ long_term_predicted_earnings_growth
 不包含多年期预测数据。long_term_predicted_* 暂时返回空。
 """
 from __future__ import annotations
-from typing import Optional
+
 import logging
 
 import pandas as pd
-import numpy as np
 
-from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.core.utils import safe_divide
+from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.factors.commercial._commercial_utils import _col
 
 logger = logging.getLogger(__name__)
@@ -37,8 +36,16 @@ class PredictedEarningsToPriceFactor(FactorBase):
     name = "predicted_earnings_to_price_ratio"
     category = "valuation"
     description = "分析师预测EPS / 收盘价"
+    detail = {
+        "数据来源": "分析师一致预期: get_analyst_forecast(eps_mean); 个股日行情: get_stock_daily(close)",
+        "构造/计算方法": "预测EPS / 收盘价 = eps_mean / close，用于计算预测市盈率(P/E)的倒数",
+        "经济含义": "衡量基于分析师预测的估值水平，是预测PEG和成长股估值的基础指标",
+        "符号处理/解读": "值越高表示相对估值越便宜；类比PE的倒数(E/P)；需结合行业平均比较",
+        "缺失处理": "若分析师预测或收盘价数据缺失或为空，返回空Series",
+        "使用场景/局限": "适用于估值分析和价值筛选；依赖分析师预测准确性；预测可能过于乐观；中国A股分析师覆盖有限",
+    }
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         forecast = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
         if forecast is None or forecast.empty:
             return pd.Series(dtype=float)
@@ -87,8 +94,16 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
     name = "short_term_predicted_earnings_growth"
     category = "growth"
     description = "(当年预测EPS - 上年EPS) / |上年EPS|"
+    detail = {
+        "数据来源": "分析师一致预期: get_analyst_forecast(eps_mean); 历史财务指标: get_finance_indicators(eps)",
+        "构造/计算方法": "(当年预测EPS - 上年历史EPS) / |上年EPS|，衡量盈利增长变化率",
+        "经济含义": "衡量分析师预测的短期盈利增长能力，反映市场对企业业绩改善的预期",
+        "符号处理/解读": "正值表示预期盈利增长；负值表示预期盈利下滑；绝对值越大变化幅度越大",
+        "缺失处理": "若预测EPS或历史EPS缺失或为空，返回空Series；上年EPS为0时跳过计算",
+        "使用场景/局限": "适用于成长股筛选和盈利预测；依赖分析师预测准确性；注意基数效应；高增长未必代表估值合理",
+    }
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         forecast = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
         if forecast is None or forecast.empty:
             return pd.Series(dtype=float)
@@ -141,8 +156,16 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
     name = "long_term_predicted_earnings_growth"
     category = "growth"
     description = "(下年预测EPS - 当年预测EPS) / |当年预测EPS| — 需多年期分析预测，暂无数据"
+    detail = {
+        "数据来源": "需要多年期分析师预测数据: get_analyst_forecast(eps_mean_year+1, eps_mean_year+2) — 当前数据源暂不支持",
+        "构造/计算方法": "(下年预测EPS - 当年预测EPS) / |当年预测EPS|，设计公式如上述，当前返回空Series",
+        "经济含义": "衡量分析师预测的长期(跨年度)盈利增长能力，反映企业持续成长性预期",
+        "符号处理/解读": "正值表示预期长期增长；负值表示预期长期衰退；该指标是PEG估值的重要组成",
+        "缺失处理": "当前数据源不支持多年期预测，返回空Series并记录warning日志；未来可接入Tushare Pro多年期预测",
+        "使用场景/局限": "适用于长期成长性评估；多年期预测准确率更低；中国A股分析师覆盖深度有限；建议结合短期预测综合判断",
+    }
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         logger.warning(
             "long_term_predicted_earnings_growth not available for %s: "
             "requires multi-year analyst EPS forecast (year+1, year+2). "

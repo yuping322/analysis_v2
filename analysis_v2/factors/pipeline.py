@@ -27,24 +27,21 @@
 """
 from __future__ import annotations
 
-
 import logging
-from typing import List, Optional, Dict, Any
 
 import pandas as pd
-import numpy as np
 
-from .base import FactorRegistry, FactorBase
+from .base import FactorRegistry
 from .preprocess import (
-    winsorize_cross_section,
-    standardize_cross_section,
-    neutralize_cross_section,
     cross_sectional_rank,
+    neutralize_cross_section,
+    standardize_cross_section,
+    winsorize_cross_section,
 )
 
 logger = logging.getLogger(__name__)
 
-from .industry import NEUTRALIZE_SKIP_FACTORS, NEUTRALIZE_ENABLED_FACTORS
+from .industry import NEUTRALIZE_ENABLED_FACTORS, NEUTRALIZE_SKIP_FACTORS
 
 
 class PostProcessStep:
@@ -82,13 +79,13 @@ class FactorPipeline:
 
     def run(
         self,
-        factors: List[str],
-        symbols: List[str],
-        end_date: Optional[str] = None,
-        postprocess: Optional[List[PostProcessStep]] = None,
-        start_date: Optional[str] = None,
+        factors: list[str],
+        symbols: list[str],
+        end_date: str | None = None,
+        postprocess: list[PostProcessStep] | None = None,
+        start_date: str | None = None,
         forward_fill: bool = False,
-    ) -> Dict[str, pd.DataFrame]:
+    ) -> dict[str, pd.DataFrame]:
         """
         执行完整的因子计算管道
 
@@ -119,10 +116,10 @@ class FactorPipeline:
 
     def _apply_forward_fill(
         self,
-        results: Dict[str, pd.DataFrame],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> Dict[str, pd.DataFrame]:
+        results: dict[str, pd.DataFrame],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> dict[str, pd.DataFrame]:
         """对因子结果应用 forward-fill，确保非交易日也有值"""
         from ..core.utils import forward_fill_to_calendar
 
@@ -152,11 +149,11 @@ class FactorPipeline:
 
     def _compute_factors(
         self,
-        factors: List[str],
-        symbols: List[str],
-        end_date: Optional[str] = None,
-        start_date: Optional[str] = None,
-    ) -> Dict[str, pd.DataFrame]:
+        factors: list[str],
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+    ) -> dict[str, pd.DataFrame]:
         """批量计算因子 — 唯一计算入口"""
         results = {}
         for name in factors:
@@ -170,11 +167,11 @@ class FactorPipeline:
 
     def _apply_postprocess(
         self,
-        results: Dict[str, pd.DataFrame],
-        factor_names: List[str],
-        steps: List[PostProcessStep],
-        start_date: Optional[str] = None,
-    ) -> Dict[str, pd.DataFrame]:
+        results: dict[str, pd.DataFrame],
+        factor_names: list[str],
+        steps: list[PostProcessStep],
+        start_date: str | None = None,
+    ) -> dict[str, pd.DataFrame]:
         """统一后处理 — 唯一后处理入口
 
         标准流程: winsorize → neutralize → standardize → rank
@@ -230,9 +227,9 @@ class FactorPipeline:
 
     def _filter_nan(
         self,
-        results: Dict[str, pd.DataFrame],
+        results: dict[str, pd.DataFrame],
         threshold: float = 0.5,
-    ) -> Dict[str, pd.DataFrame]:
+    ) -> dict[str, pd.DataFrame]:
         """过滤缺失值过多的证券"""
         if not results:
             return results
@@ -257,8 +254,8 @@ class FactorPipeline:
 
     def _prepare_neutralize_data(
         self,
-        results: Dict[str, pd.DataFrame],
-        start_date: Optional[str] = None,
+        results: dict[str, pd.DataFrame],
+        start_date: str | None = None,
     ) -> tuple:
         """准备中性化所需数据（行业、市值）"""
         # 从第一个 DataFrame 提取 symbols（假设所有因子 symbols 一致）

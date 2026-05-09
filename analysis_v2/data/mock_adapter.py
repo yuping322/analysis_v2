@@ -12,10 +12,10 @@ Mock 数据源适配器
 """
 from __future__ import annotations
 
-from typing import List, Optional, Dict
-from datetime import datetime
 import hashlib
 import logging
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
 
@@ -23,11 +23,11 @@ logger = logging.getLogger(__name__)
 
 from .abstract_data_source import (
     AbstractDataSource,
-    FinancialTable,
-    ReportPeriod,
     AdjustType,
-    MinuteFreq,
+    FinancialTable,
     IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
 )
 
 # 中国A股交易日历（简化版，仅排除周末，实际应排除节假日）
@@ -274,34 +274,34 @@ class MockDataSource(AbstractDataSource):
     def _normalize_symbol(self, symbol: str) -> str:
         """标准化股票代码：去掉交易所后缀"""
         if "." in symbol:
-            return symbol.split(".")[0]
+            return symbol.split(".", maxsplit=1)[0]
         return symbol
 
     def is_available(self) -> bool:
         return True
 
-    def _get_trading_dates(self, start_date: Optional[str], end_date: Optional[str], count: Optional[int] = None) -> pd.DatetimeIndex:
+    def _get_trading_dates(self, start_date: str | None, end_date: str | None, count: int | None = None) -> pd.DatetimeIndex:
         """获取交易日序列（排除周末和中国节假日）"""
         if count is not None:
             # 如果指定了 count，从今天往前推
             end = pd.Timestamp.today()
             start = end - pd.Timedelta(days=count * 2)  # 大约两倍天数确保有足够交易日
-            all_dates = pd.date_range(start=start, end=end, freq='B')
+            all_dates = pd.date_range(start=start, end=end, freq="B")
             holiday_dates = pd.to_datetime(list(_CHINA_HOLIDAYS))
             all_dates = all_dates[~all_dates.isin(holiday_dates)]
             return pd.DatetimeIndex(all_dates[-count:])
-        elif start_date is not None and end_date is not None:
-            all_dates = pd.date_range(start=start_date, end=end_date, freq='B')
+        if start_date is not None and end_date is not None:
+            all_dates = pd.date_range(start=start_date, end=end_date, freq="B")
         else:
             default_start = "2020-01-01" if start_date is None else start_date
             default_end = "2026-12-31" if end_date is None else end_date
-            all_dates = pd.date_range(start=default_start, end=default_end, freq='B')
+            all_dates = pd.date_range(start=default_start, end=default_end, freq="B")
 
         holiday_dates = pd.to_datetime(list(_CHINA_HOLIDAYS))
         all_dates = all_dates[~all_dates.isin(holiday_dates)]
         return pd.DatetimeIndex(all_dates)
 
-    def _get_stock_characteristics(self, symbol: str) -> Dict:
+    def _get_stock_characteristics(self, symbol: str) -> dict:
         """获取股票的基本特征（价格区间、波动率、市值等）"""
         code = self._normalize_symbol(symbol)
         rng = self._get_symbol_rng(code, "characteristics")
@@ -350,12 +350,12 @@ class MockDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             return {s: self.get_stock_daily(s, start_date, end_date, count, adjust) for s in symbol}
         """获取单只股票的日线行情数据（Mock）
@@ -371,7 +371,7 @@ class MockDataSource(AbstractDataSource):
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
-        
+
         if dates[0] > pd.Timestamp.today():
             return pd.DataFrame()
 
@@ -575,10 +575,10 @@ class MockDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         """获取单只股票的估值数据（Mock）
@@ -644,8 +644,8 @@ class MockDataSource(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取指数的估值数据（Mock）
 
@@ -869,7 +869,7 @@ class MockDataSource(AbstractDataSource):
             renamed = renamed.loc[:, ~renamed.columns.duplicated()]
             return renamed[[c for c in standard_cols if c in renamed.columns]]
 
-        elif table == "balance":
+        if table == "balance":
             # 资产负债表
             # 总资产 = 营收 * 资产周转率倒数
             asset_turnover = rng.uniform(0.3, 1.5)
@@ -1008,59 +1008,59 @@ class MockDataSource(AbstractDataSource):
             renamed = df.rename(columns=col_map)
             return renamed[[c for c in standard_cols if c in renamed.columns]]
 
-        else:  # cashflow
-            # 现金流量表
-            # 经营现金流 = 净利润 * 经营现金转化率（通常 0.8-1.5）
-            cash_conversion = rng.uniform(0.8, 1.5)
-            net_profit_base = revenues * rng.uniform(0.05, 0.20)
-            operating_cash_flow = net_profit_base * cash_conversion
+        # cashflow
+        # 现金流量表
+        # 经营现金流 = 净利润 * 经营现金转化率（通常 0.8-1.5）
+        cash_conversion = rng.uniform(0.8, 1.5)
+        net_profit_base = revenues * rng.uniform(0.05, 0.20)
+        operating_cash_flow = net_profit_base * cash_conversion
 
-            # 投资现金流（通常为负，表示资本支出）
-            capex_ratio = rng.uniform(0.03, 0.15)
-            investing_cash_flow = -revenues * capex_ratio * rng.uniform(0.8, 1.2, n)
+        # 投资现金流（通常为负，表示资本支出）
+        capex_ratio = rng.uniform(0.03, 0.15)
+        investing_cash_flow = -revenues * capex_ratio * rng.uniform(0.8, 1.2, n)
 
-            # 筹资现金流
-            financing_cash_flow = rng.uniform(-1e8, 1e8, n)
+        # 筹资现金流
+        financing_cash_flow = rng.uniform(-1e8, 1e8, n)
 
-            # 现金净增加额
-            net_cash_flow = operating_cash_flow + investing_cash_flow + financing_cash_flow
+        # 现金净增加额
+        net_cash_flow = operating_cash_flow + investing_cash_flow + financing_cash_flow
 
-            # 销售商品提供劳务收到的现金（通常为营业收入的80%-120%）
-            goods_sale_cash = revenues * rng.uniform(0.80, 1.20) * rng.uniform(0.95, 1.05, n)
+        # 销售商品提供劳务收到的现金（通常为营业收入的80%-120%）
+        goods_sale_cash = revenues * rng.uniform(0.80, 1.20) * rng.uniform(0.95, 1.05, n)
 
-            # 支付给职工以及为职工支付的现金
-            employee_cash = revenues * rng.uniform(0.03, 0.08) * rng.uniform(0.95, 1.05, n)
+        # 支付给职工以及为职工支付的现金
+        employee_cash = revenues * rng.uniform(0.03, 0.08) * rng.uniform(0.95, 1.05, n)
 
-            # 营业利润（基于营收和成本比例）
-            cost_ratio = rng.uniform(0.55, 0.85)
-            expense_ratio = rng.uniform(0.05, 0.15)
-            operating_profit_cf = revenues * (1 - cost_ratio - expense_ratio)
+        # 营业利润（基于营收和成本比例）
+        cost_ratio = rng.uniform(0.55, 0.85)
+        expense_ratio = rng.uniform(0.05, 0.15)
+        operating_profit_cf = revenues * (1 - cost_ratio - expense_ratio)
 
-            # 支付的各项税费（基于营业利润估算）
-            tax_cash = operating_profit_cf * rng.uniform(0.10, 0.20) * rng.uniform(0.95, 1.05, n)
+        # 支付的各项税费（基于营业利润估算）
+        tax_cash = operating_profit_cf * rng.uniform(0.10, 0.20) * rng.uniform(0.95, 1.05, n)
 
-            df = pd.DataFrame({
-                "经营活动产生的现金流量净额": np.round(operating_cash_flow, 2),
-                "投资活动产生的现金流量净额": np.round(investing_cash_flow, 2),
-                "筹资活动产生的现金流量净额": np.round(financing_cash_flow, 2),
-                "现金及现金等价物净增加额": np.round(net_cash_flow, 2),
-                "销售商品、提供劳务收到的现金": np.round(goods_sale_cash, 2),
-                "支付给职工以及为职工支付的现金": np.round(employee_cash, 2),
-                "支付的各项税费": np.round(tax_cash, 2),
-            }, index=pd.DatetimeIndex(dates))
+        df = pd.DataFrame({
+            "经营活动产生的现金流量净额": np.round(operating_cash_flow, 2),
+            "投资活动产生的现金流量净额": np.round(investing_cash_flow, 2),
+            "筹资活动产生的现金流量净额": np.round(financing_cash_flow, 2),
+            "现金及现金等价物净增加额": np.round(net_cash_flow, 2),
+            "销售商品、提供劳务收到的现金": np.round(goods_sale_cash, 2),
+            "支付给职工以及为职工支付的现金": np.round(employee_cash, 2),
+            "支付的各项税费": np.round(tax_cash, 2),
+        }, index=pd.DatetimeIndex(dates))
 
-            # 保持中文列名不变，让 _normalize_cashflow 等函数进行标准化映射
-            # 同时添加英文别名以便其他代码使用
-            df["goods_service_cash"] = df["销售商品、提供劳务收到的现金"]
-            df["net_operate_cash_flow"] = df["经营活动产生的现金流量净额"]
-            
-            return df
+        # 保持中文列名不变，让 _normalize_cashflow 等函数进行标准化映射
+        # 同时添加英文别名以便其他代码使用
+        df["goods_service_cash"] = df["销售商品、提供劳务收到的现金"]
+        df["net_operate_cash_flow"] = df["经营活动产生的现金流量净额"]
+
+        return df
 
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取单只股票的财务指标数据（Mock）
 
@@ -1217,9 +1217,9 @@ class MockDataSource(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         """获取指数的日线行情数据（Mock）
 
@@ -1285,7 +1285,7 @@ class MockDataSource(AbstractDataSource):
         self,
         index_symbol: str,
         date: str,
-    ) -> List[str]:
+    ) -> list[str]:
         """获取指数在指定日期的成分股列表（Mock）
 
         根据 index_symbol 生成 30-300 只股票
@@ -1333,8 +1333,8 @@ class MockDataSource(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取行业指数的日线行情数据（Mock）
 
@@ -1389,18 +1389,17 @@ class MockDataSource(AbstractDataSource):
     def get_industry_list(
         self,
         level: IndustryLevel = "sw_l1",
-    ) -> List[str]:
+    ) -> list[str]:
         """获取行业分类列表（Mock）"""
         if level == "sw_l1":
             return list(SW_L1_INDUSTRIES)
-        elif level == "sw_l2":
+        if level == "sw_l2":
             return list(SW_L2_INDUSTRIES)
-        else:
-            return list(SW_L3_INDUSTRIES)
+        return list(SW_L3_INDUSTRIES)
 
     def get_industry_classification(
         self,
-        symbols: List[str],
+        symbols: list[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         """获取股票的行业分类信息（Mock）
@@ -1429,8 +1428,8 @@ class MockDataSource(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取国债收益率曲线数据（Mock）
 
@@ -1575,8 +1574,8 @@ class MockDataSource(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取单只股票的资金流向数据（Mock）
 
@@ -1637,8 +1636,8 @@ class MockDataSource(AbstractDataSource):
 
     def get_north_money(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取北向资金的每日净流入数据（Mock）
 
@@ -1681,8 +1680,8 @@ class MockDataSource(AbstractDataSource):
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取北向资金对单只股票的持仓数据（Mock）
 
@@ -1726,9 +1725,9 @@ class MockDataSource(AbstractDataSource):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         """获取交易日历"""
         return self._get_trading_dates(start_date, end_date, count)
@@ -1736,7 +1735,7 @@ class MockDataSource(AbstractDataSource):
     def get_stock_info(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         """获取单只股票的基本信息（Mock）
 
         返回真实感强的股票信息:
@@ -1813,8 +1812,8 @@ class MockDataSource(AbstractDataSource):
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取AH股溢价数据（Mock）"""
         df = pd.DataFrame()
@@ -1823,8 +1822,8 @@ class MockDataSource(AbstractDataSource):
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取单只股票的融资融券数据（Mock）
 
@@ -1875,8 +1874,8 @@ class MockDataSource(AbstractDataSource):
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取分析师盈利预测数据（Mock）
 
@@ -1930,8 +1929,8 @@ class MockDataSource(AbstractDataSource):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取股东人数及户均持股数据（Mock）
 
@@ -1987,8 +1986,8 @@ class MockDataSource(AbstractDataSource):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取宏观经济指标数据（Mock）
 
@@ -2039,7 +2038,7 @@ class MockDataSource(AbstractDataSource):
             values = np.clip(values, -1.0, 4.0)
             return pd.DataFrame({"cpi_yoy": np.round(values, 2)}, index=pd.DatetimeIndex(dates))
 
-        elif indicator_type == "ppi":
+        if indicator_type == "ppi":
             # PPI 同比
             base = rng.uniform(-2.0, 3.0)
             values = np.zeros(n)
@@ -2049,7 +2048,7 @@ class MockDataSource(AbstractDataSource):
             values = np.clip(values, -5.0, 10.0)
             return pd.DataFrame({"ppi_yoy": np.round(values, 2)}, index=pd.DatetimeIndex(dates))
 
-        elif indicator_type == "pmi":
+        if indicator_type == "pmi":
             # PMI
             base = rng.uniform(48, 52)
             values = np.zeros(n)
@@ -2059,9 +2058,8 @@ class MockDataSource(AbstractDataSource):
             values = np.clip(values, 45.0, 55.0)
             return pd.DataFrame({"pmi": np.round(values, 2)}, index=pd.DatetimeIndex(dates))
 
-        else:
-            # 未知指标，返回空
-            return pd.DataFrame()
+        # 未知指标，返回空
+        return pd.DataFrame()
 
 
     # ==================== 扩展方法 ====================
@@ -2069,7 +2067,7 @@ class MockDataSource(AbstractDataSource):
     def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_dragon_tiger_summary(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
@@ -2078,37 +2076,37 @@ class MockDataSource(AbstractDataSource):
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_limit_stats(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_limit_list(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_limit_list(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_block_deal(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_equity_pledge(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_restricted_release(self, symbol: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_restricted_release(self, symbol: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_goodwill_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_goodwill_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_repurchase_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_performance_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_performance_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_performance_express(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_performance_express(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_institutional_research(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_institutional_research(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """机构调研（Mock）
 
         生成模拟的机构调研数据。
@@ -2169,7 +2167,7 @@ class MockDataSource(AbstractDataSource):
             stocks.append({"股票代码": symbol, "股票简称": name})
         return pd.DataFrame(stocks)
 
-    def get_stock_industry(self, symbol: str) -> Dict:
+    def get_stock_industry(self, symbol: str) -> dict:
         """个股行业信息（Mock）
 
         返回模拟的行业信息。
@@ -2211,7 +2209,7 @@ class MockDataSource(AbstractDataSource):
         df = pd.DataFrame(data).set_index("变更日期")
         return df
 
-    def get_st_stocks(self) -> List[str]:
+    def get_st_stocks(self) -> list[str]:
         """ST股票列表（Mock）
 
         生成模拟的ST股票代码列表。
@@ -2244,7 +2242,7 @@ class MockDataSource(AbstractDataSource):
             })
         return pd.DataFrame(data)
 
-    def get_etf_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None) -> pd.DataFrame:
+    def get_etf_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
         """ETF历史行情（Mock）
 
         生成模拟的ETF日线行情数据。
@@ -2272,7 +2270,7 @@ class MockDataSource(AbstractDataSource):
             "amount": np.round(volumes * prices, 2),
         }, index=pd.DatetimeIndex(dates))
 
-    def get_fund_nav(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_fund_nav(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """基金净值历史（Mock）
 
         生成模拟的基金净值数据。
@@ -2315,7 +2313,7 @@ class MockDataSource(AbstractDataSource):
             })
         return pd.DataFrame(data)
 
-    def get_convert_bond_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_convert_bond_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """可转债历史行情（Mock）
 
         生成模拟的可转债价格历史。
@@ -2380,55 +2378,55 @@ class MockDataSource(AbstractDataSource):
             })
         return pd.DataFrame(data)
 
-    def get_cpi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_cpi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_cpi_data, use get_macro_indicator instead")
         return pd.DataFrame()
 
-    def get_ppi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_ppi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_ppi_data, use get_macro_indicator instead")
         return pd.DataFrame()
 
-    def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_pmi_index(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_pmi_index, use get_macro_indicator instead")
         return pd.DataFrame()
 
-    def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_m2_supply(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_m2_supply, use get_macro_indicator instead")
         return pd.DataFrame()
 
-    def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_gdp(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_gdp, use get_macro_indicator instead")
         return pd.DataFrame()
 
-    def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_gold_price(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_gold_price")
         return pd.DataFrame()
 
-    def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_crude_oil(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_crude_oil")
         return pd.DataFrame()
 
-    def get_shibor_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_shibor_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_shibor_rate, use get_macro_indicator instead")
         return pd.DataFrame()
 
-    def get_social_financing(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_social_financing(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_social_financing")
         return pd.DataFrame()
 
-    def get_foreign_trade(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_foreign_trade(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_foreign_trade")
         return pd.DataFrame()
 
-    def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_currency_exchange_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_currency_exchange_rate")
         return pd.DataFrame()
 
-    def get_macro_series(self, indicators: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_macro_series(self, indicators: list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_macro_series")
         return pd.DataFrame()
 
-    def get_top_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_top_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """前十大股东（Mock）
 
         生成模拟的前十大股东数据。
@@ -2458,7 +2456,7 @@ class MockDataSource(AbstractDataSource):
         df = pd.DataFrame(data).set_index("更新日期")
         return df.sort_index()
 
-    def get_top10_float_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_top10_float_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """前十大流通股东（Mock）
 
         生成模拟的前十大流通股东数据。
@@ -2486,7 +2484,7 @@ class MockDataSource(AbstractDataSource):
         df = pd.DataFrame(data).set_index("更新日期")
         return df.sort_index()
 
-    def get_institution_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_institution_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """机构持仓（Mock）
 
         生成模拟的机构持仓数据。
@@ -2511,7 +2509,7 @@ class MockDataSource(AbstractDataSource):
         df = pd.DataFrame(data).set_index("报告期")
         return df.sort_index()
 
-    def get_shareholder_changes(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_shareholder_changes(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """股东增减持（Mock）
 
         生成模拟的股东增减持数据。
@@ -2562,7 +2560,7 @@ class MockDataSource(AbstractDataSource):
     def get_share_structure(self, symbol: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_stock_comment(self, symbol: Optional[str] = None) -> pd.DataFrame:
+    def get_stock_comment(self, symbol: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_stock_hot_rank(self) -> pd.DataFrame:

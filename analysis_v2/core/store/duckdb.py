@@ -111,16 +111,16 @@ class DuckDBEngine:
             return pd.DataFrame()
 
         cols = ", ".join(columns) if columns else "*"
-        files_str = ", ".join(f"'" + str(f).replace("'", "''") + "'" for f in parquet_files)
+        files_str = ", ".join("'" + str(f).replace("'", "''") + "'" for f in parquet_files)
         sql = f"SELECT {cols} FROM read_parquet([{files_str}], union_by_name=true)"
 
         conditions = []
         if symbol:
-            conditions.append(f"symbol = '" + str(symbol).replace("'", "''") + "'")
+            conditions.append("symbol = '" + str(symbol).replace("'", "''") + "'")
         if start:
-            conditions.append(f"date >= '" + _NORMALIZE_DATE(start).replace("'", "''") + "'")
+            conditions.append("date >= '" + _NORMALIZE_DATE(start).replace("'", "''") + "'")
         if end:
-            conditions.append(f"date <= '" + _NORMALIZE_DATE(end).replace("'", "''") + "'")
+            conditions.append("date <= '" + _NORMALIZE_DATE(end).replace("'", "''") + "'")
         if conditions:
             sql += " WHERE " + " AND ".join(conditions)
         if order_by:
@@ -238,11 +238,7 @@ class DuckDBEngine:
                     conditions.append(f"{key} <= {self._fmt(value[1])}")
                 elif value[1] is None and value[0] is not None:
                     conditions.append(f"{key} >= {self._fmt(value[0])}")
-                elif all(isinstance(v, (int, float)) for v in value):
-                    conditions.append(f"{key} >= {self._fmt(value[0])} AND {key} <= {self._fmt(value[1])}")
-                elif all(hasattr(v, "strftime") for v in value):
-                    conditions.append(f"{key} >= {self._fmt(value[0])} AND {key} <= {self._fmt(value[1])}")
-                elif all(isinstance(v, str) and self._looks_like_date(v) for v in value):
+                elif all(isinstance(v, (int, float)) for v in value) or all(hasattr(v, "strftime") for v in value) or all(isinstance(v, str) and self._looks_like_date(v) for v in value):
                     conditions.append(f"{key} >= {self._fmt(value[0])} AND {key} <= {self._fmt(value[1])}")
                 elif value[0] is None and value[1] is None:
                     continue
@@ -321,7 +317,11 @@ class DuckDBEngine:
                 logger.warning("Query attempt %d/%d failed: %s", attempt + 1, max_retries, e)
                 if attempt < max_retries - 1:
                     _time.sleep(delay * (attempt + 1))
-        raise last_err  # type: ignore[misc]
+        if last_err is not None:
+            raise last_err
+        raise RuntimeError(
+            "DuckDB query failed with no captured error (max_retries may be 0)"
+        )
 
     def batch_load(
         self,

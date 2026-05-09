@@ -22,10 +22,9 @@ from __future__ import annotations
 import argparse
 import io
 import logging
-import sys
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -90,69 +89,6 @@ class MarketCache:
 
 # ── 单日处理 ──────────────────────────────────────────────────────────────────
 
-def process_one_day(
-    date_str: str,
-    market_cache: MarketCache,
-    bucket,
-    out_dir: Path,
-    overwrite: bool = False,
-) -> tuple[str, str]:
-    """
-    下载单日因子 CSV，与行情合并，存为 parquet。
-
-    返回 (date_str, status)，status: 'ok' | 'skip' | 'no_market' | 'no_oss' | 'error'
-    """
-    date_compact = date_str.replace("-", "")
-    year = date_str[:4]
-    out_path = out_dir / year / f"factors_{date_compact}.parquet"
-
-    # 跳过已存在且非空的文件
-    if not overwrite and out_path.exists() and out_path.stat().st_size > 1000:
-        return date_str, "skip"
-
-    # 1. 获取行情
-    market_df = market_cache.get(date_str)
-    if market_df is None or market_df.empty:
-        return date_str, "no_market"
-
-    # 2. 从 OSS 下载因子
-    oss_path = f"{OSS_PREFIX}{year}/factors_{date_compact}_all.csv"
-    try:
-        obj = bucket.get_object(oss_path)
-        factor_df = pd.read_csv(io.StringIO(obj.read().decode("utf-8")), low_memory=False)
-    except Exception as e:
-        logger.debug("OSS 下载失败 %s: %s", oss_path, e)
-        return date_str, "no_oss"
-
-    # 3. 标准化因子列名
-    if "Unnamed: 0" in factor_df.columns:
-        factor_df = factor_df.rename(columns={"Unnamed: 0": "instrument"})
-    elif factor_df.columns[0] != "instrument":
-        factor_df = factor_df.rename(columns={factor_df.columns[0]: "instrument"})
-
-    # 去掉因子文件里的 date 列（用文件名日期）
-    factor_df = factor_df.drop(columns=["date"], errors="ignore")
-
-    # 4. 行情列名标准化，添加 instrument（聚宽格式）
-    market_df = market_df.copy()
-    market_df["instrument"] = market_df["symbol"].apply(
-        lambda s: f"{s[2:]}.XSHG" if s.startswith("sh")
-        else (f"{s[2:]}.XSHE" if s.startswith("sz")
-              else (f"{s[2:]}.XBSE" if s.startswith("bj") else s))
-    )
-
-    # 5. 合并
-    panel = factor_df.merge(
-        market_df[["instrument", "name", "open", "high", "low", "close",
-                   "volume", "amount", "turnover"]],
-        on="instrument",
-        how="left",
-    )
-
-    # 6. 衍生字段
-    panel["trade_date"] = pd.Timestamp(date_str)
-    panel["is_st"]        = panel["name"].str.contains("ST", na=False).astype("int8")
-    panel["is_suspended"] = (panel["volume"].fillna(0) == 0).astype("int8")
 def process_one_day(
     date_str: str,
     market_cache: MarketCache,
@@ -257,7 +193,7 @@ def download_range(
 ) -> dict[str, int]:
     """批量下载指定日期范围的天级面板数据。"""
     from analysis_v2.ml.v3.common.oss_client import get_bucket
-    
+
     oss_bucket = get_bucket()
     out_path = Path(out_dir)
     cache = MarketCache(start, end, DUCKDB_PATH)
@@ -410,7 +346,7 @@ def main():
         add_future_returns(args.start, args.end, args.out)
         return
 
-    print(f"\n天级面板下载")
+    print("\n天级面板下载")
     print(f"  日期范围：{args.start} ~ {args.end}")
     print(f"  并发线程：{args.workers}")
     print(f"  输出目录：{args.out}")
@@ -425,7 +361,7 @@ def main():
         out_dir=args.out,
     )
 
-    print(f"\n下载结果：")
+    print("\n下载结果：")
     print(f"  成功：{stats.get('ok', 0)}")
     print(f"  跳过：{stats.get('skip', 0)}")
     print(f"  无行情：{stats.get('no_market', 0)}")
@@ -433,7 +369,7 @@ def main():
     print(f"  错误：{stats.get('error', 0)}")
 
     if stats.get("ok", 0) > 0:
-        print(f"\n补充 future_return_1d...")
+        print("\n补充 future_return_1d...")
         add_future_returns(args.start, args.end, args.out)
 
     check_existing(args.out)

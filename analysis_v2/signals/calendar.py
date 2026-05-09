@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from typing import Optional
 import pandas as pd
 
 from .base import SignalBase
@@ -15,7 +14,7 @@ class MonthEffectSignal(SignalBase):
         super().__init__(data_source)
         self._strength = strength
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         month_start = end.replace(day=1)
         month_end = month_start + pd.offsets.MonthEnd(0)
@@ -23,11 +22,11 @@ class MonthEffectSignal(SignalBase):
         cal_end = (month_end + pd.offsets.MonthEnd(1)).strftime("%Y-%m-%d")
         cal = self.data_source.get_trading_calendar(start_date=cal_start, end_date=cal_end)
         if cal is None or len(cal) == 0:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         cal = pd.DatetimeIndex(cal)
         current_month_days = cal[(cal >= pd.Timestamp(month_start)) & (cal <= pd.Timestamp(month_end))]
         if len(current_month_days) == 0:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         first_3 = current_month_days[:3]
         last_3 = current_month_days[-3:]
         signals = []
@@ -59,7 +58,7 @@ class WeekdayEffectSignal(SignalBase):
         super().__init__(data_source)
         self._strength = strength
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         weekday = end.weekday()
         if weekday == 0:
@@ -70,7 +69,7 @@ class WeekdayEffectSignal(SignalBase):
                 "strength": self._strength,
                 "metadata": {"weekday": "Monday"},
             }])
-        elif weekday == 4:
+        if weekday == 4:
             return pd.DataFrame([{
                 "date": end,
                 "type": "friday_speculation",
@@ -78,7 +77,7 @@ class WeekdayEffectSignal(SignalBase):
                 "strength": self._strength,
                 "metadata": {"weekday": "Friday"},
             }])
-        elif weekday == 2:
+        if weekday == 2:
             return pd.DataFrame([{
                 "date": end,
                 "type": "wednesday_neutral",
@@ -86,7 +85,7 @@ class WeekdayEffectSignal(SignalBase):
                 "strength": self._strength,
                 "metadata": {"weekday": "Wednesday"},
             }])
-        return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
 
 class PreHolidaySignal(SignalBase):
@@ -112,7 +111,7 @@ class PreHolidaySignal(SignalBase):
             (pd.Timestamp(f"{year}-09-10"), pd.Timestamp(f"{year}-09-20"), "mid_autumn"),
         ]
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         year = end.year
         clusters = self._get_holiday_clusters(year)
@@ -120,7 +119,7 @@ class PreHolidaySignal(SignalBase):
             start_date=f"{year}-01-01", end_date=f"{year}-12-31"
         )
         if cal is None or len(cal) == 0:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         cal = pd.DatetimeIndex(cal)
         signals = []
         for cluster_start, cluster_end, holiday_name in clusters:
@@ -139,7 +138,7 @@ class PreHolidaySignal(SignalBase):
                     "metadata": {"holiday": holiday_name, "cluster_start": cluster_start.strftime("%Y-%m-%d")},
                 })
         if not signals:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         return pd.DataFrame(signals)
 
 
@@ -152,7 +151,7 @@ class ExpirationDaySignal(SignalBase):
         super().__init__(data_source)
         self._strength = strength
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         signals = []
         first_day = end.replace(day=1)
@@ -185,7 +184,7 @@ class ExpirationDaySignal(SignalBase):
                     "metadata": {"expiration_date": third_friday.strftime("%Y-%m-%d"), "event": "day_before_expiration"},
                 })
         if not signals:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         return pd.DataFrame(signals)
 
 
@@ -200,7 +199,7 @@ class SeasonalPatternSignal(SignalBase):
         self.lookback_window = lookback_window
         self.win_rate = win_rate
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         forward_returns = []
         for y in range(1, self.years_lookback + 1):
@@ -226,7 +225,7 @@ class SeasonalPatternSignal(SignalBase):
             fwd_ret = close.iloc[-1] / close.iloc[0] - 1
             forward_returns.append(fwd_ret)
         if len(forward_returns) < 3:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         positive_ratio = sum(1 for r in forward_returns if r > 0) / len(forward_returns)
         negative_ratio = sum(1 for r in forward_returns if r < 0) / len(forward_returns)
         strength = min(abs(positive_ratio - 0.5) * 2, 1.0)
@@ -238,7 +237,7 @@ class SeasonalPatternSignal(SignalBase):
                 "strength": strength,
                 "metadata": {"win_rate": positive_ratio, "years_analyzed": len(forward_returns)},
             }])
-        elif negative_ratio >= self.win_rate:
+        if negative_ratio >= self.win_rate:
             return pd.DataFrame([{
                 "date": end,
                 "type": "seasonal_bearish",
@@ -246,13 +245,13 @@ class SeasonalPatternSignal(SignalBase):
                 "strength": strength,
                 "metadata": {"win_rate": negative_ratio, "years_analyzed": len(forward_returns)},
             }])
-        return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+        return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
 
 __all__ = [
-    "MonthEffectSignal",
-    "WeekdayEffectSignal",
-    "PreHolidaySignal",
     "ExpirationDaySignal",
+    "MonthEffectSignal",
+    "PreHolidaySignal",
     "SeasonalPatternSignal",
+    "WeekdayEffectSignal",
 ]

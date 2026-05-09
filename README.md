@@ -236,14 +236,15 @@ Layer 0 ┌───────────────────────
 ```
 analysis-v2                        4层架构CLI
 ├── data                        Layer 0 · 数据管理
+│   ├── meta list-sources       列出所有可用数据适配器
+│   ├── meta list-providers     列出各适配器提供的方法
 │   ├── fetch                   获取数据
-│   ├── list-sources            列出可用数据源
-│   ├── list-providers          列出各数据源方法
-│   ├── quality                 五维数据质量评分卡
-│   ├── validate                数据质量定时校验
-│   ├── compare                 多源交叉对比
-│   ├── test                    全适配器健康检测
-│   └── spot-check              随机数据抽查
+│   ├── fetch --test            获取数据 + 连通检测
+│   ├── qa quality              五维数据质量评分卡
+│   ├── qa validate             数据质量定时校验
+│   ├── qa compare              多源交叉对比
+│   ├── qa spot-check           随机数据抽查
+│   └── qa scan                 扫描表的 null 率
 │
 ├── factor                      Layer 1 · 因子计算与评估
 │   ├── compute                 离线批量算因子

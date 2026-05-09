@@ -7,12 +7,12 @@ wrapper that merges historical data with realtime bars.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 import pandas as pd
 
-from ..data.abstract_data_source import AbstractDataSource, DataSourceContext
 from ..core.types import BarEvent
+from ..data.abstract_data_source import AbstractDataSource, DataSourceContext
 from ._tick_utils import bar_to_dataframe
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ class HybridDataSource:
         DataSourceContext.set_data_source(hybrid)
     """
 
-    def __init__(self, base: AbstractDataSource, runner: "RealtimeSignalRunner"):
+    def __init__(self, base: AbstractDataSource, runner: RealtimeSignalRunner):
         self._base = base
         self._runner = runner
 
@@ -46,9 +46,9 @@ class HybridDataSource:
     def get_stock_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: str = "qfq",
     ) -> pd.DataFrame:
         """Get daily data with realtime bar appended."""
@@ -96,12 +96,12 @@ class RealtimeSignalRunner:
 
     def __init__(
         self,
-        data_source: Optional[AbstractDataSource] = None,
+        data_source: AbstractDataSource | None = None,
         max_history: int = 500,
     ):
         self._data_source = data_source
-        self._history: Dict[str, List[pd.DataFrame]] = {}
-        self._latest_bars: Dict[str, Dict[str, pd.DataFrame]] = {}
+        self._history: dict[str, list[pd.DataFrame]] = {}
+        self._latest_bars: dict[str, dict[str, pd.DataFrame]] = {}
         self._max_history = max_history
 
     @property
@@ -146,14 +146,14 @@ class RealtimeSignalRunner:
         self,
         symbol: str,
         freq: str = "day",
-    ) -> Optional[pd.DataFrame]:
+    ) -> pd.DataFrame | None:
         """Get the latest bar for a symbol+freq (used by HybridDataSource)."""
         bars = self._latest_bars.get(symbol)
         if bars is None:
             return None
         return bars.get(freq)
 
-    def clear(self, symbol: Optional[str] = None) -> None:
+    def clear(self, symbol: str | None = None) -> None:
         if symbol is None:
             self._history.clear()
             self._latest_bars.clear()

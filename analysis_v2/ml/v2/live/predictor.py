@@ -19,11 +19,9 @@ Live Predictor — 每周运行，输出三个选股 CSV：
 """
 from __future__ import annotations
 
-
 import argparse
 import json
 import logging
-import os
 from datetime import datetime
 from pathlib import Path
 
@@ -125,9 +123,9 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
     """
     original_count = len(df)
     filtered_df = df.copy()
-    
+
     # 1. ST股过滤
-    st_cols = ['is_st', 'st_status']
+    st_cols = ["is_st", "st_status"]
     for col in st_cols:
         if col in filtered_df.columns:
             before = len(filtered_df)
@@ -137,17 +135,17 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
             break
     else:
         # 如果没有ST字段，通过股票名称简单判断（不完美但有用）
-        if 'stock_id' in filtered_df.columns:
+        if "stock_id" in filtered_df.columns:
             before = len(filtered_df)
             # 过滤代码中明显包含ST标识的（这只是保守措施）
-            st_pattern = filtered_df['stock_id'].str.contains('ST', case=False, na=False)
+            st_pattern = filtered_df["stock_id"].str.contains("ST", case=False, na=False)
             filtered_df = filtered_df[~st_pattern]
             after = len(filtered_df)
             if before > after:
                 logger.info(f"ST过滤 (代码模式): 过滤 {before-after} 支股票")
-    
+
     # 2. 停牌股过滤
-    suspended_cols = ['is_suspended', 'paused']
+    suspended_cols = ["is_suspended", "paused"]
     for col in suspended_cols:
         if col in filtered_df.columns:
             before = len(filtered_df)
@@ -155,25 +153,25 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
             after = len(filtered_df)
             logger.info(f"停牌过滤 ({col}): 过滤 {before-after} 支股票")
             break
-    
+
     # 3. 涨跌停过滤
-    if 'high' in filtered_df.columns and 'low' in filtered_df.columns:
+    if "high" in filtered_df.columns and "low" in filtered_df.columns:
         before = len(filtered_df)
-        limit_mask = filtered_df['high'] == filtered_df['low']
+        limit_mask = filtered_df["high"] == filtered_df["low"]
         filtered_df = filtered_df[~limit_mask]
         after = len(filtered_df)
         logger.info(f"一字板过滤 (high==low): 过滤 {before-after} 支股票")
-    elif 'pchg' in filtered_df.columns:
+    elif "pchg" in filtered_df.columns:
         before = len(filtered_df)
         # 过滤接近±20%的涨跌停（科创板/创业板标准）
-        abs_pchg = filtered_df['pchg'].abs()
+        abs_pchg = filtered_df["pchg"].abs()
         limit_mask = abs_pchg >= 0.195  # 19.5%阈值
         filtered_df = filtered_df[~limit_mask]
         after = len(filtered_df)
         logger.info(f"涨跌停过滤 (|pchg|>=19.5%): 过滤 {before-after} 支股票")
-    
+
     # 4. 退市整理期过滤
-    delisting_cols = ['is_delisting', 'delisting']
+    delisting_cols = ["is_delisting", "delisting"]
     for col in delisting_cols:
         if col in filtered_df.columns:
             before = len(filtered_df)
@@ -181,26 +179,26 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
             after = len(filtered_df)
             logger.info(f"退市整理过滤 ({col}): 过滤 {before-after} 支股票")
             break
-    
+
     # 5. 基本财务过滤：EPS > 0（避免亏损股）
-    if 'eps_ttm' in filtered_df.columns:
+    if "eps_ttm" in filtered_df.columns:
         before = len(filtered_df)
-        filtered_df = filtered_df[filtered_df['eps_ttm'] > 0].copy()
+        filtered_df = filtered_df[filtered_df["eps_ttm"] > 0].copy()
         after = len(filtered_df)
         logger.info(f"亏损股过滤 (EPS>0): 过滤 {before-after} 支股票")
-    
+
     # 6. 市值过滤：过滤市值过小的股票（可能是问题股）
-    if 'circulating_market_cap' in filtered_df.columns:
+    if "circulating_market_cap" in filtered_df.columns:
         before = len(filtered_df)
         # 过滤流通市值小于10亿的股票
         min_mcap = 10e8  # 10亿
-        filtered_df = filtered_df[filtered_df['circulating_market_cap'] > min_mcap].copy()
+        filtered_df = filtered_df[filtered_df["circulating_market_cap"] > min_mcap].copy()
         after = len(filtered_df)
         logger.info(f"小市值过滤 (流通市值>10亿): 过滤 {before-after} 支股票")
-    
+
     total_filtered = original_count - len(filtered_df)
     logger.info(f"总过滤结果: {original_count} → {len(filtered_df)} 支股票 (过滤{total_filtered}支, {total_filtered/original_count*100:.1f}%)")
-    
+
     return filtered_df
 
 
@@ -418,7 +416,7 @@ def run(factor_file: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     return out_a, out_b, out_c
 
 
-def save_outputs(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame, 
+def save_outputs(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
                  date_str: str) -> tuple[Path, Path, Path]:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -472,7 +470,7 @@ def print_summary(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame, da
 
     print(f"\n{sep}")
     print(f"\n【策略C】Top10% → 最小市值 {SMALLCAP_10} 支（最稳定策略 🏆）")
-    print(f"  15年年化: 22.68% | Sortino: 1.99 | 最大回撤: -32.93% | 熊市: 7.88%")
+    print("  15年年化: 22.68% | Sortino: 1.99 | 最大回撤: -32.93% | 熊市: 7.88%")
     print(f"  全市场: {df_c['total_universe_size'].iloc[0]} 支  "
           f"| Top10%后: {df_c['pool_size_after_top10pct'].iloc[0]} 支  "
           f"| 无EPS过滤")
@@ -506,7 +504,7 @@ def main():
 
     # 使用今天的日期作为输出文件名（预测生成日期）
     date_str = datetime.now().strftime("%Y%m%d")
-    
+
     # 从因子文件名提取数据日期（用于日志）
     factor_date = factor_file.stem.replace("factors_", "").replace("_all", "")
     logger.info(f"因子数据日期: {factor_date}, 预测生成日期: {date_str}")

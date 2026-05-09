@@ -20,9 +20,7 @@ import argparse
 import json
 import logging
 import pickle
-import sys
 import time
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -223,7 +221,7 @@ def main():
             neg_factors = []
 
     # 预处理
-    print(f"\n[2/4] 预处理（截面 rank 标准化，过滤停牌/ST/涨跌停）...")
+    print("\n[2/4] 预处理（截面 rank 标准化，过滤停牌/ST/涨跌停）...")
     t0 = time.time()
     df = preprocess(panel, all_factors)
     available_factors = [c for c in all_factors if c in df.columns]
@@ -252,7 +250,7 @@ def main():
 
     if cv_results:
         ic_vals = [r["ic"] for r in cv_results]
-        print(f"\n    CV 结果：")
+        print("\n    CV 结果：")
         for r in cv_results:
             print(f"      Fold {r['fold']}: IC={r['ic']:+.4f}  "
                   f"train={r['train_days']}天  val={r['val_days']}天  "
@@ -277,13 +275,13 @@ def main():
     if hasattr(final_model, "feature_importances_"):
         importances = final_model.feature_importances_
         top_idx = np.argsort(importances)[::-1][:15]
-        print(f"\n    Top 15 特征重要性：")
+        print("\n    Top 15 特征重要性：")
         for i in top_idx:
             print(f"      {available_factors[i]:40s} {importances[i]:.4f}")
     elif hasattr(final_model, "coef_"):
         coefs = np.abs(final_model.coef_)
         top_idx = np.argsort(coefs)[::-1][:15]
-        print(f"\n    Top 15 特征系数（绝对值）：")
+        print("\n    Top 15 特征系数（绝对值）：")
         for i in top_idx:
             print(f"      {available_factors[i]:40s} {final_model.coef_[i]:+.4f}")
 

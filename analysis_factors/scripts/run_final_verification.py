@@ -10,8 +10,8 @@ Usage:
 import argparse
 import os
 import sys
-from datetime import datetime
 from collections import Counter
+from datetime import datetime
 
 
 def print_header(title: str):
@@ -43,6 +43,7 @@ def resolve_paths(date_str: str):
 
 def load_data(date_str: str):
     our_parquet_path, our_csv_path, comm_csv_path = resolve_paths(date_str)
+    year = date_str[:4]
 
     print(f"Data files for {date_str}:")
     print(f"  Our parquet:  {our_parquet_path}")
@@ -58,13 +59,13 @@ def load_data(date_str: str):
         print(f"  ✓ Our parquet loaded: {our_df.shape[0]} rows, {our_df.shape[1]} cols")
     else:
         print(f"  ✗ Our parquet NOT FOUND at: {our_parquet_path}")
-        print(f"    Suggestion: run_scripts/run_recompute_20240604.py or run_batch_factors.py")
+        print("    Suggestion: run_scripts/run_recompute_20240604.py or run_batch_factors.py")
 
     if os.path.exists(our_csv_path):
         import pandas as pd
         our_csv_df = pd.read_csv(our_csv_path)
-        if 'instrument' in our_csv_df.columns:
-            our_csv_df['symbol'] = our_csv_df['instrument'].str.replace('.XSHE', '.SZ').str.replace('.XSHG', '.SH')
+        if "instrument" in our_csv_df.columns:
+            our_csv_df["symbol"] = our_csv_df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
         print(f"  ✓ Our CSV loaded: {our_csv_df.shape[0]} rows, {our_csv_df.shape[1]} cols")
         if our_df is None:
             our_df = our_csv_df
@@ -74,8 +75,8 @@ def load_data(date_str: str):
     if os.path.exists(comm_csv_path):
         import pandas as pd
         comm_df = pd.read_csv(comm_csv_path)
-        if 'instrument' in comm_df.columns:
-            comm_df['symbol'] = comm_df['instrument'].str.replace('.XSHE', '.SZ').str.replace('.XSHG', '.SH')
+        if "instrument" in comm_df.columns:
+            comm_df["symbol"] = comm_df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
         print(f"  ✓ Commercial CSV loaded: {comm_df.shape[0]} rows, {comm_df.shape[1]} cols")
     else:
         print(f"  ✗ Commercial CSV NOT FOUND at: {comm_csv_path}")
@@ -156,7 +157,10 @@ def check_batch_extension():
     print_header("Batch Extension Verification")
 
     sys.path.insert(0, os.getcwd())
-    from analysis_factors.new_factors.batch_extension import BATCH_EXTRA_FACTORS, BATCH_ALIAS_MAP
+    from analysis_factors.new_factors.batch_extension import (
+        BATCH_ALIAS_MAP,
+        BATCH_EXTRA_FACTORS,
+    )
 
     # Check _BATCH_COMPUTABLE_FACTORS in computer.py
     from analysis_v2.factor_compute.computer import _BATCH_COMPUTABLE_FACTORS
@@ -181,11 +185,12 @@ def check_batch_extension():
         for name in missing_from_computer:
             print(f"    {name}")
     else:
-        print(f"  ✓ All alias targets present in _BATCH_COMPUTABLE_FACTORS")
+        print("  ✓ All alias targets present in _BATCH_COMPUTABLE_FACTORS")
 
     # Check _ALIAS_MAP in computer.py
-    from analysis_v2.factor_compute.computer import FactorComputer
     import inspect
+
+    from analysis_v2.factor_compute.computer import FactorComputer
     source = inspect.getsource(FactorComputer._compute_batch_factors)
     computer_has_aliases = "ATR14_raw" in source and "ATR6_raw" in source
     computer_has_mac = "MAC5" in source and "MAC120" in source
@@ -205,17 +210,17 @@ def compare_values(our_df, comm_df, tolerance=0.01):
         print("  Skipped — both data sources needed")
         return {}
 
-    from analysis_factors.factor_mapping import ALL_MAPPINGS
     import numpy as np
-    import pandas as pd
+
+    from analysis_factors.factor_mapping import ALL_MAPPINGS
 
     exact_mappings = [m for m in ALL_MAPPINGS if m.match_type == "exact" and m.our_name is not None]
 
-    common_symbols = set(our_df['symbol']) & set(comm_df['symbol'])
+    common_symbols = set(our_df["symbol"]) & set(comm_df["symbol"])
     print(f"  Common symbols: {len(common_symbols)}")
 
-    our_idx = our_df.set_index('symbol')
-    comm_idx = comm_df.set_index('symbol')
+    our_idx = our_df.set_index("symbol")
+    comm_idx = comm_df.set_index("symbol")
 
     results = {}
     match_stats = Counter()
@@ -225,18 +230,18 @@ def compare_values(our_df, comm_df, tolerance=0.01):
         cc = m.comm_name
 
         if oc not in our_idx.columns or cc not in comm_idx.columns:
-            match_stats['missing_column'] += 1
+            match_stats["missing_column"] += 1
             continue
 
-        joint = our_idx[[oc]].join(comm_idx[[cc]], how='inner', lsuffix='_our', rsuffix='_comm')
-        col_our = f'{oc}_our' if f'{oc}_our' in joint.columns else oc
-        col_comm = f'{cc}_comm' if f'{cc}_comm' in joint.columns else cc
+        joint = our_idx[[oc]].join(comm_idx[[cc]], how="inner", lsuffix="_our", rsuffix="_comm")
+        col_our = f"{oc}_our" if f"{oc}_our" in joint.columns else oc
+        col_comm = f"{cc}_comm" if f"{cc}_comm" in joint.columns else cc
 
         valid = joint[[col_our, col_comm]].dropna()
         n_valid = len(valid)
 
         if n_valid < 3:
-            match_stats['too_few'] += 1
+            match_stats["too_few"] += 1
             continue
 
         our_vals = valid[col_our].values.astype(float)
@@ -251,23 +256,23 @@ def compare_values(our_df, comm_df, tolerance=0.01):
 
         if match_rate >= 0.90:
             status = "MATCH"
-            match_stats['match'] += 1
+            match_stats["match"] += 1
         elif match_rate >= 0.01:
             status = "DIFF"
-            match_stats['diff'] += 1
+            match_stats["diff"] += 1
         else:
             status = "NO_DATA"
-            match_stats['no_data'] += 1
+            match_stats["no_data"] += 1
 
         results[cc] = {
-            'status': status,
-            'n': n_valid,
-            'match_count': match_count,
-            'match_rate': match_rate,
-            'our_mean': float(our_vals.mean()),
-            'comm_mean': float(comm_vals.mean()),
-            'mean_abs_diff': float(abs_diff.mean()),
-            'mean_rel_diff': float(rel_diff.mean()),
+            "status": status,
+            "n": n_valid,
+            "match_count": match_count,
+            "match_rate": match_rate,
+            "our_mean": float(our_vals.mean()),
+            "comm_mean": float(comm_vals.mean()),
+            "mean_abs_diff": float(abs_diff.mean()),
+            "mean_rel_diff": float(rel_diff.mean()),
         }
 
     print(f"\n  Comparison results (tolerance={tolerance*100:.0f}%):")
@@ -280,7 +285,7 @@ def compare_values(our_df, comm_df, tolerance=0.01):
     if results:
         print(f"\n  {'Factor':30s} {'Status':>8s} {'N':>6s} {'Match%':>8s} {'OurMean':>10s} {'CommMean':>10s} {'RelDiff':>8s}")
         print("  " + "-" * 82)
-        for name, r in sorted(results.items(), key=lambda x: x[1]['match_rate']):
+        for name, r in sorted(results.items(), key=lambda x: x[1]["match_rate"]):
             print(f"  {name:30s} {r['status']:>8s} {r['n']:>6d} {r['match_rate']:>7.1%} {r['our_mean']:>10.4f} {r['comm_mean']:>10.4f} {r['mean_rel_diff']:>7.4f}")
 
     return results
@@ -317,13 +322,13 @@ def analyze_missing(our_df, comm_df):
     # Our factors missing in commercial data
     our_missing_comm = []
     for col in sorted(our_cols):
-        if col in ('date', 'symbol', 'instrument'):
+        if col in ("date", "symbol", "instrument"):
             continue
         if col not in comm_cols:
             our_missing_comm.append(col)
 
     print(f"\n  Our factors missing in commercial data: {len(our_missing_comm)}")
-    print(f"    (Expected — we have ~1017 factors, commercial has ~260)")
+    print("    (Expected — we have ~1017 factors, commercial has ~260)")
 
 
 # ─── Summary report ──────────────────────────────────────────────
@@ -343,9 +348,9 @@ def generate_report(date_str: str, mapping_counts, value_results, extra_factors,
     nodata_count = 0
     if value_results:
         for r in value_results.values():
-            if r['status'] == 'MATCH':
+            if r["status"] == "MATCH":
                 match_count += 1
-            elif r['status'] == 'DIFF':
+            elif r["status"] == "DIFF":
                 diff_count += 1
             else:
                 nodata_count += 1
@@ -353,9 +358,9 @@ def generate_report(date_str: str, mapping_counts, value_results, extra_factors,
     match_lines = []
     diff_lines = []
     if value_results:
-        for name, r in sorted(value_results.items(), key=lambda x: x[1]['match_rate']):
+        for name, r in sorted(value_results.items(), key=lambda x: x[1]["match_rate"]):
             line = f"| {name} | {r['status']} | {r['n']} | {r['match_rate']:.1%} | {r['our_mean']:.4f} | {r['comm_mean']:.4f} | {r['mean_rel_diff']:.4f} |"
-            if r['status'] == 'MATCH':
+            if r["status"] == "MATCH":
                 match_lines.append(line)
             else:
                 diff_lines.append(line)

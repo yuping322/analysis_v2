@@ -4,9 +4,6 @@ from __future__ import annotations
 import logging
 import random
 
-import numpy as np
-import pandas as pd
-
 logger = logging.getLogger(__name__)
 
 
@@ -19,9 +16,9 @@ def run_validation(random_count: int = 20, date_count: int = 3) -> str:
       - no NaN-only factor columns
       - basic range sanity (0 < val < 1e6)
     """
-    from analysis_v2.factors import FactorRegistry
     from analysis_v2.core.cache import FactorStore
     from analysis_v2.core.config import FACTOR_CACHE_DIR
+    from analysis_v2.factors import FactorRegistry
 
     store = FactorStore(FACTOR_CACHE_DIR)
     report_lines = ["=" * 60, "Factor Validation Report", "=" * 60, ""]
@@ -74,7 +71,7 @@ def run_validation(random_count: int = 20, date_count: int = 3) -> str:
         try:
             df = store.read(date_str, category="factors")
             if df is None or df.empty:
-                report_lines.append(f"    EMPTY — no data for this date")
+                report_lines.append("    EMPTY — no data for this date")
                 issues += 1
                 continue
             for fname in sample_factors:
@@ -92,7 +89,7 @@ def run_validation(random_count: int = 20, date_count: int = 3) -> str:
                     report_lines.append(f"    {fname}: not in cache")
                     issues += 1
         except FileNotFoundError:
-            report_lines.append(f"    MISSING — cache file not found")
+            report_lines.append("    MISSING — cache file not found")
             issues += 1
         except Exception as e:
             report_lines.append(f"    ERROR — {e}")

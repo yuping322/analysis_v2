@@ -1,18 +1,19 @@
 """get_north_money interface."""
 from __future__ import annotations
 
-
 from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.interfaces._shared import (
-    validate_date, validate_date_range,
-    validate_return_type, validate_required_columns,
-    validate_not_all_nan, validate_index_is_datetime,
     EmptyDataError,
+    validate_date,
+    validate_date_range,
+    validate_index_is_datetime,
+    validate_not_all_nan,
+    validate_required_columns,
+    validate_return_type,
 )
-from analysis_v2.core.interfaces.exceptions import NorthMoneyValidationError
 
 REQUIRED_COLUMNS = frozenset({"net_inflow", "buy_amount", "sell_amount"})
 

@@ -4,20 +4,20 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from .trust import check_source_warnings
 
 
 def write_report_to_md(
-    summaries: List[Any],
+    summaries: list[Any],
     output_path: str,
     title: str = "数据源交叉比对报告",
 ) -> str:
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    lines: List[str] = []
+    lines: list[str] = []
     lines.append(f"# {title}")
     lines.append(f"\n- 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append(f"- 比对数据种类: {len(summaries)}")
@@ -35,7 +35,7 @@ def write_report_to_md(
     lines.append(f"- 总体通过率: {overall_rate:.2%}")
 
     for summary in summaries:
-        lines.append(f"\n---\n")
+        lines.append("\n---\n")
         lines.append(f"## {summary.config.label}")
         lines.append(f"\n标的: `{summary.symbol}`")
         total_val = summary.total_checks - summary.missing_data_count
@@ -43,7 +43,7 @@ def write_report_to_md(
         if summary.missing_data_count > 0:
             lines.append(f"- 数据缺失: {summary.missing_data_count} 项 (一个源有数据，另一个源为NaN)")
 
-        lines.append(f"\n### 数据源状态")
+        lines.append("\n### 数据源状态")
         for src, res in summary.source_results.items():
             status = "✅" if res.data is not None and not res.data.empty else "❌"
             elapsed = f"{res.elapsed:.2f}s" if res.elapsed else "-"
@@ -55,7 +55,7 @@ def write_report_to_md(
             summary.config.method,
         )
         if warnings:
-            lines.append(f"\n### ⚠️ 已知数据源警告")
+            lines.append("\n### ⚠️ 已知数据源警告")
             for w in warnings:
                 lines.append(f"- {w}")
 
@@ -79,19 +79,19 @@ def write_report_to_md(
 
 
 def write_spot_check_report(
-    sections: List[Dict[str, Any]],
+    sections: list[dict[str, Any]],
     output_path: str,
 ) -> str:
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    lines: List[str] = []
+    lines: list[str] = []
     lines.append("# 数据随机抽测报告")
     lines.append(f"\n- 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append(f"- 抽测项数: {len(sections)}")
 
     for sec in sections:
-        lines.append(f"\n---\n")
+        lines.append("\n---\n")
         lines.append(f"## {sec.get('title', '未命名')}")
 
         for anomaly in sec.get("anomalies", []):

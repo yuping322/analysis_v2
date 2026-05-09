@@ -2,7 +2,10 @@
 import pandas as pd
 
 from analysis_v2.backtesting.trade_analyzer import (
-    RoundTrip, TradeAnalysisResult, rebuild_round_trips, analyze_trades,
+    RoundTrip,
+    TradeAnalysisResult,
+    analyze_trades,
+    rebuild_round_trips,
 )
 
 

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Optional, Dict, Tuple, List
 
 import numpy as np
 import pandas as pd
@@ -12,11 +11,11 @@ from .base import SignalBase
 
 logger = logging.getLogger(__name__)
 
-_index_components_cache: Dict[Tuple[str, str], Tuple[float, List[str]]] = {}
+_index_components_cache: dict[tuple[str, str], tuple[float, list[str]]] = {}
 _INDEX_CACHE_TTL = 300.0
 
 
-def _get_index_components_cached(data_source, index_symbol: str, date: str) -> List[str]:
+def _get_index_components_cached(data_source, index_symbol: str, date: str) -> list[str]:
     cache_key = (index_symbol, date)
     now = time.time()
     entry = _index_components_cache.get(cache_key)
@@ -24,8 +23,7 @@ def _get_index_components_cached(data_source, index_symbol: str, date: str) -> L
         ts, result = entry
         if now - ts < _INDEX_CACHE_TTL:
             return result
-        else:
-            del _index_components_cache[cache_key]
+        del _index_components_cache[cache_key]
     result = data_source.get_index_components(index_symbol, date=date)
     _index_components_cache[cache_key] = (now, result)
     return result
@@ -40,12 +38,12 @@ class AdvanceDeclineSignal(SignalBase):
         super().__init__(data_source)
         self.lookback = lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         calendar = self.data_source.get_trading_calendar(
             start_date=None, end_date=end_date
         )
         if calendar is None or calendar.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         if isinstance(calendar, pd.DatetimeIndex):
             calendar = pd.DataFrame({"date": calendar})
         calendar = calendar.sort_index()
@@ -68,7 +66,7 @@ class AdvanceDeclineSignal(SignalBase):
             adv_dec.append({"date": d, "advances": advances, "declines": declines})
 
         if not adv_dec:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         adl_df = pd.DataFrame(adv_dec).sort_values("date")
         adl_df["net_adv"] = adl_df["advances"] - adl_df["declines"]
@@ -80,7 +78,7 @@ class AdvanceDeclineSignal(SignalBase):
             end_date=adl_df["date"].iloc[-1],
         )
         if index_df is None or index_df.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         if "date" in index_df.columns:
             index_df = index_df.set_index("date")
@@ -93,7 +91,7 @@ class AdvanceDeclineSignal(SignalBase):
         )
 
         if len(merged) < 10:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         signals = []
         for i in range(5, len(merged)):
@@ -137,12 +135,12 @@ class McClellanOscSignal(SignalBase):
         self.ema_fast = ema_fast
         self.ema_slow = ema_slow
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         calendar = self.data_source.get_trading_calendar(
             start_date=None, end_date=end_date
         )
         if calendar is None or calendar.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         if isinstance(calendar, pd.DatetimeIndex):
             calendar = pd.DataFrame({"date": calendar})
         calendar = calendar.sort_index()
@@ -166,7 +164,7 @@ class McClellanOscSignal(SignalBase):
             adv_dec.append({"date": d, "net_adv": advances - declines})
 
         if not adv_dec:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         df = pd.DataFrame(adv_dec).sort_values("date")
         net_adv = df["net_adv"]
@@ -229,16 +227,16 @@ class StocksAboveMASignal(SignalBase):
         self.ma_list = ma_list if ma_list is not None else [20, 50, 200]
         self.sample_pct = sample_pct
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         components = _get_index_components_cached(self.data_source, "000300", end_date)
         if not components:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         sample_size = max(1, int(len(components) * self.sample_pct))
         rng = np.random.default_rng(42)
         sampled = rng.choice(components, size=sample_size, replace=False).tolist()
 
-        above_counts = {ma_period: 0 for ma_period in self.ma_list}
+        above_counts = dict.fromkeys(self.ma_list, 0)
         total_valid = 0
 
         for sym in sampled:
@@ -258,7 +256,7 @@ class StocksAboveMASignal(SignalBase):
                     above_counts[ma_period] += 1
 
         if total_valid == 0:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         signals = []
         for ma_period in self.ma_list:
@@ -295,10 +293,10 @@ class NewHighLowRatioSignal(SignalBase):
         super().__init__(data_source)
         self.window = window
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         components = _get_index_components_cached(self.data_source, "000300", end_date)
         if not components:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         sample_size = max(1, min(len(components), 100))
         rng = np.random.default_rng(42)
@@ -327,7 +325,7 @@ class NewHighLowRatioSignal(SignalBase):
                 new_low_count += 1
 
         if total_valid == 0:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         signals = []
         ratio_high = new_high_count / max(new_low_count, 1)
@@ -402,12 +400,12 @@ class MarketBreadthThrust(SignalBase):
             return 50.0
         return above / total * 100
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         calendar = self.data_source.get_trading_calendar(
             start_date=None, end_date=end_date
         )
         if calendar is None or calendar.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         calendar = calendar.sort_index()
         lookback = self.window * 3
         recent_dates = calendar.iloc[-lookback:]
@@ -422,7 +420,7 @@ class MarketBreadthThrust(SignalBase):
             ratios.append({"date": d, "pct_above_ma50": pct})
 
         if not ratios:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         df = pd.DataFrame(ratios).sort_values("date")
         signals = []
@@ -455,12 +453,12 @@ class TRINSignal(SignalBase):
         super().__init__(data_source)
         self.lookback = lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         calendar = self.data_source.get_trading_calendar(
             start_date=None, end_date=end_date
         )
         if calendar is None or calendar.empty:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
         calendar = calendar.sort_index()
         recent_dates = calendar.iloc[-self.lookback:]
         if isinstance(recent_dates.index, pd.DatetimeIndex):
@@ -537,9 +535,9 @@ class TRINSignal(SignalBase):
 
 __all__ = [
     "AdvanceDeclineSignal",
-    "McClellanOscSignal",
-    "StocksAboveMASignal",
-    "NewHighLowRatioSignal",
     "MarketBreadthThrust",
+    "McClellanOscSignal",
+    "NewHighLowRatioSignal",
+    "StocksAboveMASignal",
     "TRINSignal",
 ]

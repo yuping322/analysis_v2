@@ -11,7 +11,7 @@ simulating real-time conditions.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pandas as pd
 
@@ -57,8 +57,8 @@ class AccumulatingDataSource:
         self.symbol = symbol
         self.replay_date = replay_date
 
-        self._minute_bars: Dict[str, List[pd.DataFrame]] = {}
-        self._daily_bar: Optional[pd.DataFrame] = None
+        self._minute_bars: dict[str, list[pd.DataFrame]] = {}
+        self._daily_bar: pd.DataFrame | None = None
 
     def append_minute_bar(self, bar: BarEvent) -> None:
         df = bar_to_dataframe(bar)
@@ -87,12 +87,12 @@ class AccumulatingDataSource:
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """Return base daily data with replay daily bar appended when applicable."""
         if self._base is not None:
             result = self._base.get_stock_daily(

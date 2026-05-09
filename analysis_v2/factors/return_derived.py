@@ -5,12 +5,12 @@
 """
 from __future__ import annotations
 
-from typing import Optional
-import pandas as pd
 import numpy as np
+import pandas as pd
 
+from ..core.utils import safe_divide
+from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
-from ..core.utils import trim_result as _trim_result, safe_divide
 
 
 @FactorRegistry.register("log_return_1", aliases=["LOG_RET_1"])
@@ -31,15 +31,15 @@ class LogReturn1Factor(FactorBase):
         "缺失处理：前日收盘价缺失时返回NaN\n"
         "使用场景/局限：用于需要收益率可加性的分析和统计建模"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        ratio = safe_divide(df['close'], df['close'].shift(1))
+
+        ratio = safe_divide(df["close"], df["close"].shift(1))
         ratio = ratio.clip(lower=1e-10, upper=1e10)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.log(ratio)
@@ -64,15 +64,15 @@ class LogReturn5Factor(FactorBase):
         "缺失处理：5日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于捕捉周度级别价格动量或反转"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        ratio = safe_divide(df['close'], df['close'].shift(5))
+
+        ratio = safe_divide(df["close"], df["close"].shift(5))
         ratio = ratio.clip(lower=1e-10, upper=1e10)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.log(ratio)
@@ -97,15 +97,15 @@ class PriceChange1Factor(FactorBase):
         "缺失处理：前日收盘价缺失时返回NaN\n"
         "使用场景/局限：通用日收益率指标，广泛用于各类因子计算的基础组件"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        result = df['close'].pct_change(1, fill_method=None)
+
+        result = df["close"].pct_change(1, fill_method=None)
         return _trim_result(result, count)
 
 
@@ -127,15 +127,15 @@ class PriceChange5Factor(FactorBase):
         "缺失处理：5日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于短期动量/反转策略和周度绩效评估"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        result = df['close'].pct_change(5, fill_method=None)
+
+        result = df["close"].pct_change(5, fill_method=None)
         return _trim_result(result, count)
 
 
@@ -157,15 +157,15 @@ class Reversal10Factor(FactorBase):
         "缺失处理：10日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于短期反转策略（A股市场显著的短期反转效应）"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        ret_10 = safe_divide(df['close'], df['close'].shift(10)) - 1
+
+        ret_10 = safe_divide(df["close"], df["close"].shift(10)) - 1
         result = -ret_10
         return _trim_result(result, count)
 
@@ -188,16 +188,16 @@ class MomentumAccelerationFactor(FactorBase):
         "缺失处理：20日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于捕捉动量趋势的变化拐点，识别趋势加速或衰减"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        mom_short = safe_divide(df['close'], df['close'].shift(5)) - 1
-        mom_long = safe_divide(df['close'], df['close'].shift(20)) - 1
+
+        mom_short = safe_divide(df["close"], df["close"].shift(5)) - 1
+        mom_long = safe_divide(df["close"], df["close"].shift(20)) - 1
         result = mom_short - mom_long
         return _trim_result(result, count)
 
@@ -220,14 +220,14 @@ class PriceMomentumStrengthFactor(FactorBase):
         "缺失处理：20日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于筛选强势趋势股，过滤震荡横盘股票"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        ret_20 = safe_divide(df['close'], df['close'].shift(20)) - 1
+
+        ret_20 = safe_divide(df["close"], df["close"].shift(20)) - 1
         result = ret_20.abs()
         return _trim_result(result, count)

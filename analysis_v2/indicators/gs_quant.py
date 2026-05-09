@@ -11,9 +11,8 @@ GS-Quant 风格因子计算函数
 """
 from __future__ import annotations
 
-
-from typing import Optional
 import logging
+
 import numpy as np
 import pandas as pd
 
@@ -21,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 try:
     from scipy import stats as scipy_stats
-    from statsmodels.tsa.stattools import acf, pacf, adfuller
+    from statsmodels.tsa.stattools import acf, adfuller, pacf
     HAS_STATSMODELS = True
 except ImportError:
     scipy_stats = None

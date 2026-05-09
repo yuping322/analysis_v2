@@ -13,8 +13,13 @@ Usage:
 """
 from __future__ import annotations
 
-import json, logging, os, sys, time
+import json
+import logging
+import os
+import sys
+import time
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -295,7 +300,6 @@ def analyze_factor_stability(panel: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """For each base factor × transform, compute 3-year IC stability metrics."""
     print(f"{T} Computing IC for all factor transforms...", flush=True)
 
-    from scipy.stats import spearmanr
     base_factors = [c for c in panel.columns if c != "returns"]
     results = []
     ic_map = {}
@@ -486,7 +490,7 @@ def main():
             panel[c] = vals
 
     # Cross-sectional winsorize + standardize
-    from analysis_v2.mining.factor_panel import _winsorize_panel, _standardize_panel
+    from analysis_v2.mining.factor_panel import _standardize_panel, _winsorize_panel
     _winsorize_panel(panel, tech_cols)
     _standardize_panel(panel, tech_cols)
 
@@ -567,7 +571,7 @@ def main():
 
     # ── Step 7: Report ─────────────────────────────────────────────
     print(f"\n{'='*72}")
-    print(f"  RESULTS")
+    print("  RESULTS")
     print(f"{'='*72}")
     print(f"  {'Name':<35} {'Sharpe':<8} {'AnnRet%':<8} {'MaxDD%':<8} {'Calmar':<8} {'Win%':<7}")
     print(f"  {'─'*35} {'─'*8} {'─'*8} {'─'*8} {'─'*8} {'─'*7}")
@@ -577,7 +581,7 @@ def main():
 
     # ── Recent 3 months validation ─────────────────────────────────
     print(f"\n{'─'*72}")
-    print(f"  Recent 3 months validation (2026-02 → 2026-04)")
+    print("  Recent 3 months validation (2026-02 → 2026-04)")
     print(f"{'─'*72}")
     recent_panel = panel.loc["2026-02-01":"2026-04-30"]
     recent_close = close_panel.loc["2026-02-01":"2026-04-30"]
@@ -599,15 +603,15 @@ def main():
         bt = quantile_long_short(fw[cols], recent_close[cols])
         dir_str = "✓ SAME" if bt and (bt.get("sharpe", 0) * r["roll_icir_mean"]) > 0 else "✗ FLIP"
         shrp = bt.get("sharpe", "?") if bt else "?"
-        print(f"    {name:<35}  3m Sharpe={str(shrp):<8}  3y IC={r['ic_mean']:<9.5f}  {dir_str}")
+        print(f"    {name:<35}  3m Sharpe={shrp!s:<8}  3y IC={r['ic_mean']:<9.5f}  {dir_str}")
 
     # ── Interpretation ─────────────────────────────────────────────
     print(f"\n{'─'*72}")
-    print(f"  INTERPRETATION")
+    print("  INTERPRETATION")
     print(f"{'─'*72}")
     all_neg = all(r.get("sharpe", 0) < -0.5 for r in all_results if r.get("name") != "ENSEMBLE (equal-rank)")
     if all_neg:
-        print(f"""
+        print("""
   The top factors all have NEGATIVE Sharpe in long-short backtest.
   This means: long the LOW-ranked stocks, short the HIGH-ranked stocks.
 

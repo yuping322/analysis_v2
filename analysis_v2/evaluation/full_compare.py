@@ -8,7 +8,6 @@ import logging
 import os
 from collections import Counter
 from datetime import datetime
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -20,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 
 def load_data(date_str: str):
-    from ..core.cache import FactorStore
     store = FactorStore(CACHE_DIR / "factors")
     df_our = store.read(date_str, "factors")
 
@@ -118,7 +116,7 @@ def _format_row(name, r):
 
 
 def _format_missing_row(name):
-    return "| {} | MISSING | 0 | 0% | - | - | - | - |\n".format(name)
+    return f"| {name} | MISSING | 0 | 0% | - | - | - | - |\n"
 
 
 def generate_report(date_str, results, match_stats, common_cols, our_cols, comm_cols, output_path=None):
@@ -145,15 +143,15 @@ def generate_report(date_str, results, match_stats, common_cols, our_cols, comm_
     lines = []
     lines.append("# 因子全面对比报告\n")
     lines.append("> Generated: {}\n".format(datetime.now().strftime("%Y-%m-%d %H:%M")))
-    lines.append("> Data date: {}\n".format(date_str))
+    lines.append(f"> Data date: {date_str}\n")
     lines.append("\n---\n\n## Summary\n\n")
     lines.append("| Metric | Value |\n|---|---|\n")
-    lines.append("| Total overlapping factors | {} |\n".format(len(common_cols)))
-    lines.append("| MATCH (>=90% within 1% tol) | {} |\n".format(match_n))
-    lines.append("| DIFF (significant difference) | {} |\n".format(diff_n))
-    lines.append("| NO_DATA (all NaN in ours) | {} |\n".format(no_data))
-    lines.append("| Our-only factors | {} |\n".format(our_only_count))
-    lines.append("| Comm-only factors | {} |\n".format(comm_only_count))
+    lines.append(f"| Total overlapping factors | {len(common_cols)} |\n")
+    lines.append(f"| MATCH (>=90% within 1% tol) | {match_n} |\n")
+    lines.append(f"| DIFF (significant difference) | {diff_n} |\n")
+    lines.append(f"| NO_DATA (all NaN in ours) | {no_data} |\n")
+    lines.append(f"| Our-only factors | {our_only_count} |\n")
+    lines.append(f"| Comm-only factors | {comm_only_count} |\n")
 
     vol_list = ["VOL5", "VOL10", "VOL20", "VOL60", "VOL120", "VOL240",
                 "DAVOL5", "DAVOL10", "DAVOL20", "VSTD10", "VSTD20", "VSTD6",
@@ -223,7 +221,7 @@ def generate_report(date_str, results, match_stats, common_cols, our_cols, comm_
             lines.append("| {} | {} | {} | {:.1%} | {:.4f} |\n".format(
                 f, r["status"], r["n"], r["match_rate"], r["mean_rel_diff"]))
         else:
-            lines.append("| {} | NOT_COMPUTED | 0 | 0% | - |\n".format(f))
+            lines.append(f"| {f} | NOT_COMPUTED | 0 | 0% | - |\n")
 
     lines.append("\n---\n\n## 风险因子分析\n\n")
     lines.append("| Factor | Status | N | Match% | RelDiff |\n")
@@ -234,20 +232,20 @@ def generate_report(date_str, results, match_stats, common_cols, our_cols, comm_
             lines.append("| {} | {} | {} | {:.1%} | {:.4f} |\n".format(
                 f, r["status"], r["n"], r["match_rate"], r["mean_rel_diff"]))
         else:
-            lines.append("| {} | NOT_COMPUTED | 0 | 0% | - |\n".format(f))
+            lines.append(f"| {f} | NOT_COMPUTED | 0 | 0% | - |\n")
 
-    lines.append("\n---\n\n## 全部因子对比 ({} factors)\n\n".format(len(results)))
-    lines.append("### MATCH (>=90% within 1% tolerance) — {} factors\n\n".format(match_n))
+    lines.append(f"\n---\n\n## 全部因子对比 ({len(results)} factors)\n\n")
+    lines.append(f"### MATCH (>=90% within 1% tolerance) — {match_n} factors\n\n")
     lines.append("| Factor | Status | N | Match% | OurMean | CommMean | RelDiff | Corr |\n")
     lines.append("|---|---|---|---|---|---|---|---|\n")
     lines.extend(match_lines)
 
-    lines.append("\n### DIFF — {} factors\n\n".format(diff_n))
+    lines.append(f"\n### DIFF — {diff_n} factors\n\n")
     lines.append("| Factor | Status | N | Match% | OurMean | CommMean | RelDiff | Corr |\n")
     lines.append("|---|---|---|---|---|---|---|---|\n")
     lines.extend(diff_lines)
 
-    lines.append("\n### NO_DATA — {} factors\n\n".format(no_data))
+    lines.append(f"\n### NO_DATA — {no_data} factors\n\n")
     lines.append("| Factor | Status | N | Match% | OurMean | CommMean | RelDiff | Corr |\n")
     lines.append("|---|---|---|---|---|---|---|---|\n")
     lines.extend(nodata_lines)
@@ -261,7 +259,7 @@ def generate_report(date_str, results, match_stats, common_cols, our_cols, comm_
     return lines
 
 
-def run_full_compare(date_str: str, tolerance: float = 0.01, output: Optional[str] = None):
+def run_full_compare(date_str: str, tolerance: float = 0.01, output: str | None = None):
     """运行全面因子对比"""
     df_our, df_comm = load_data(date_str)
     results, match_stats, common_cols, our_cols, comm_cols = compare_all_factors(df_our, df_comm, tolerance)

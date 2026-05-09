@@ -3,21 +3,28 @@
 Usage:
     python3 analysis_factors/scripts/recompute_april2026.py
 """
-import sys, glob, logging, time
+import glob
+import logging
+import sys
+import time
 from pathlib import Path
+
 _proj = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_proj))
-logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
-logger = logging.getLogger('recompute')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("recompute")
 logger.setLevel(logging.INFO)
 
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.cache import FactorStore
+from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.data.abstract_data_source import DataSourceContext
-from analysis_v2.factor_compute.computer import FactorComputer, _BATCH_COMPUTABLE_FACTORS
+from analysis_v2.factor_compute.computer import (
+    _BATCH_COMPUTABLE_FACTORS,
+    FactorComputer,
+)
 from analysis_v2.factor_compute.config import POSTPROCESS
 
 # ─── Dates to process ──────────────────────────────────────
@@ -31,7 +38,7 @@ print(f"Processing {len(APRIL_DATES)} dates: {APRIL_DATES[0]} ~ {APRIL_DATES[-1]
 # ─── Load ALL commercial symbols ───────────────────────────
 comm_files = sorted(glob.glob("data_cache/ml_data/factors/2026/factors_*.csv"))
 comm = pd.read_csv(comm_files[0])
-syms = sorted(set(comm['instrument'].str.replace('.XSHE','.SZ').str.replace('.XSHG','.SH')))
+syms = sorted(set(comm["instrument"].str.replace(".XSHE",".SZ").str.replace(".XSHG",".SH")))
 print(f"Commercial symbols: {len(syms)}")
 
 # ─── Load ALL daily data once (for the full period) ────────
@@ -115,9 +122,9 @@ for date_str in APRIL_DATES:
         comm_path = Path(f"data_cache/ml_data/factors/{year}/factors_{date_str.replace('-','')}.csv")
         if comm_path.exists():
             comm_df = pd.read_csv(comm_path)
-            comm_cols = set(comm_df.columns) - {'instrument','trade_date','symbol',
-                'is_suspended','is_st','risk_flag','future_return_1d','label'}
-            our_cols = set(final.columns) - {'date','symbol'}
+            comm_cols = set(comm_df.columns) - {"instrument","trade_date","symbol",
+                "is_suspended","is_st","risk_flag","future_return_1d","label"}
+            our_cols = set(final.columns) - {"date","symbol"}
             matched = len(comm_cols & our_cols)
             missing = len(comm_cols - our_cols)
             print(f"  {date_str}: {batch_filled}/{len(_BATCH_COMPUTABLE_FACTORS)} batch OK, "

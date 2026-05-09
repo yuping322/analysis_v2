@@ -8,7 +8,6 @@
 """
 from __future__ import annotations
 
-
 import argparse
 import datetime
 import os
@@ -27,7 +26,7 @@ warnings.filterwarnings("ignore", message=".*pkg_resources.*deprecated.*")
 
 from .config import DEFAULT_WATCHLIST, LiveConfig, ScheduleConfig
 from .engine import TimingEngine
-from .output import OutputBus, PrintHandler, JSONHandler, SQLiteHandler
+from .output import JSONHandler, OutputBus, PrintHandler, SQLiteHandler
 from .position_monitor import Position
 
 
@@ -157,9 +156,9 @@ def _load_config_path(args):
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.dirname(os.path.dirname(os.path.dirname(script_dir)))
     default_cal_dir = os.path.join(project_root, "data_cache", "calibration")
-    cal_dir = getattr(args, 'output', None) or default_cal_dir
+    cal_dir = getattr(args, "output", None) or default_cal_dir
     try:
-        import glob, os
+        import glob
         pattern = os.path.join(cal_dir, "*_timing_config_*.json")
         files = sorted(glob.glob(pattern), reverse=True)
         if files:
@@ -203,7 +202,6 @@ def run_once(args):
     config_path = _load_config_path(args)
 
     engine = TimingEngine(watchlist=symbols, config_path=config_path)
-    from .runner import EngineRunner, TriggerEvent
 
     if args.positions:
         for pos in _parse_positions(args.positions):
@@ -254,8 +252,8 @@ def run_scan(args):
         for pos in _parse_positions(args.positions):
             engine.add_position(pos)
 
-    from .runner import EngineRunner, TimerTrigger, BarTrigger
     from ..data.abstract_data_source import DataSourceContext
+    from .runner import BarTrigger, EngineRunner, TimerTrigger
 
     schedule_config = ScheduleConfig(
         enable_pre_market=not args.no_pre_market,
@@ -288,13 +286,13 @@ def run_scan(args):
 
     ts = datetime.datetime.now()
     trigger_label = {"realtime": "通达信实时", "timer": "定时轮询"}.get(args.trigger, args.trigger)
-    print("")
+    print()
     print("=" * 54)
-    print(f"  实时择时引擎 v2")
+    print("  实时择时引擎 v2")
     print(f"  启动: {ts.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"  监控: {len(symbols)} 只股票  |  触发: {trigger_label}")
     print("=" * 54)
-    print("")
+    print()
     try:
         runner.run()
     except KeyboardInterrupt:
@@ -344,13 +342,15 @@ def run_calibrate(args):
     days = args.days
     output_dir = args.output or DEFAULT_CALIBRATION_DIR
 
-    import os, json
+    import json
+    import os
+
     import pandas as pd
     os.makedirs(output_dir, exist_ok=True)
 
     from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
+    from .signal_selector import SignalSelector
     from .signal_validator import SignalValidator
-    from .signal_selector import SignalSelector, classify_tier
 
     print(f"[CALIBRATE] {target} 最近 {days} 个交易日")
     print("=" * 54)
@@ -484,7 +484,7 @@ def run_calibrate(args):
     }
 
     date_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    safe_sym = target.replace('.', '_')
+    safe_sym = target.replace(".", "_")
     config_file = f"{output_dir}/{safe_sym}_timing_config_{date_str}.json"
     with open(config_file, "w") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)
@@ -493,12 +493,12 @@ def run_calibrate(args):
     with open(latest_file, "w") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)
     print(f"\n  ✅ 引擎配置已生成: {config_file}")
-    print(f"  📖 使用方式:")
+    print("  📖 使用方式:")
     print(f"     python -m analysis_v2.timing_engine once --symbol {target} --config {config_file}")
-    print(f"     python -m analysis_v2.timing_engine scan")
-    print(f"\n  💡 离线场景:")
+    print("     python -m analysis_v2.timing_engine scan")
+    print("\n  💡 离线场景:")
     print(f"     在有网络的机器上扫一次 → 把 {output_dir}/ 目录拷贝过来")
-    print(f"     --events-file events.csv --bars-file bars.csv（本地 CSV 直接跑校准）")
+    print("     --events-file events.csv --bars-file bars.csv（本地 CSV 直接跑校准）")
 
 
 # ── 分发 ─────────────────────────────────────────────────

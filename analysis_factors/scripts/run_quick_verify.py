@@ -1,6 +1,10 @@
 """Quick verify: run _compute_batch_factors directly with pre-loaded data."""
-import sys, glob, logging, time
-sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
+import glob
+import logging
+import sys
+import time
+
+sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 logging.basicConfig(level=logging.WARNING)
 
 import numpy as np
@@ -14,6 +18,7 @@ all_parts = sorted(glob.glob(f"{base}/date=*"))
 start = (pd.Timestamp(DATE) - pd.Timedelta(days=375)).strftime("%Y-%m-%d")
 
 from analysis_v2.factor_compute.runner import get_commercial_symbols
+
 symbols = get_commercial_symbols()
 print(f"Symbols: {len(symbols)}")
 
@@ -39,12 +44,15 @@ print(f"Historical: {len(daily)} rows, {daily['date'].nunique()} days")
 
 # Run _compute_batch_factors logic directly by calling the method
 # We need a FactorComputer instance. Let's create a minimal one.
-from analysis_v2.factor_compute.computer import FactorComputer, _BATCH_COMPUTABLE_FACTORS
-from analysis_v2.factor_compute.config import POSTPROCESS
-
 # We'll directly call the _compute_batch_factors method
 # First set up a data source that returns our pre-loaded data
 from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.factor_compute.computer import (
+    _BATCH_COMPUTABLE_FACTORS,
+    FactorComputer,
+)
+from analysis_v2.factor_compute.config import POSTPROCESS
+
 
 class QuickDataSource:
     """Minimal data source that returns pre-loaded daily data"""
@@ -111,13 +119,14 @@ for f in key_factors:
 print(f"\n✅ {ok_count}/{len(key_factors)} key factors have data")
 
 # Check for all batch factors
-batch_ok = sum(1 for c in _BATCH_COMPUTABLE_FACTORS 
+batch_ok = sum(1 for c in _BATCH_COMPUTABLE_FACTORS
                if c in result_df.columns and not result_df[c].isna().all())
 print(f"Batch factors with data: {batch_ok}/{len(_BATCH_COMPUTABLE_FACTORS)}")
 
 # Save to parquet
-from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.cache import FactorStore
+from analysis_v2.core.config import CACHE_DIR
+
 store = FactorStore(CACHE_DIR / "factors")
 meta = {"note": "verify_20240604", "batch_ok": batch_ok}
 merged, _ = store.merge_and_write(DATE, result_df, meta=meta, force=False,

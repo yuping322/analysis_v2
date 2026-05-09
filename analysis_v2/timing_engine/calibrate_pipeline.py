@@ -7,22 +7,22 @@ Usage:
     python -m analysis_v2.timing_engine.calibrate_pipeline --quick  # 5 days fast test
 """
 from __future__ import annotations
-import argparse, json, logging, os, sys, time
+
+import argparse
+import json
+import logging
+import os
+import time
 from collections import defaultdict
 from datetime import datetime, timedelta
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
-import numpy as np
 import pandas as pd
 
 from ..core.utils import invert_direction, trading_days
-from .signal_validator import SignalValidator, SignalEvent
-from .signal_selector import SignalSelector, GoldenSignals
-from .trading_simulator import TradingSimulator
+from .golden_config import build_golden_config, print_golden_config
 from .market_regime import RegimeDetector
 from .parameter_calibrator import ParameterCalibrator, print_calibration_report
-from .golden_config import build_golden_config, print_golden_config
+from .signal_validator import SignalEvent, SignalValidator
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
@@ -32,11 +32,11 @@ DEFAULT_CALIBRATION_DIR = os.path.join(PROJECT_ROOT, "data_cache", "calibration"
 logger = logging.getLogger(__name__)
 
 # Global daily data cache for the pipeline run (shared by _collect_daily and ParameterCalibrator)
-_pipeline_daily_cache: Dict[str, pd.DataFrame] = {}
+_pipeline_daily_cache: dict[str, pd.DataFrame] = {}
 _pipeline_orig_get_stock_daily = None
 
 
-def _warm_tushare_cache(ds, symbol: str, dates: List[str]):
+def _warm_tushare_cache(ds, symbol: str, dates: list[str]):
     """Warm the daily data cache by pre-fetching. Waits for Tushare rate limit if needed."""
     from ..data.abstract_data_source import DataSourceContext
     global _pipeline_orig_get_stock_daily, _pipeline_daily_cache
@@ -81,9 +81,10 @@ def _warm_tushare_cache(ds, symbol: str, dates: List[str]):
 
 def _ensure_ds():
     """Ensure DataSourceContext is initialized with EastMoney (avoids slow router/storage)."""
-    from ..data.abstract_data_source import DataSourceContext
     import importlib
-    mod = importlib.import_module('analysis_v2.data.eastmoney_adapter')
+
+    from ..data.abstract_data_source import DataSourceContext
+    mod = importlib.import_module("analysis_v2.data.eastmoney_adapter")
     ds = mod.EastMoneyDataSource()
     DataSourceContext.set_data_source(ds)
     return ds
@@ -94,8 +95,8 @@ def _get_engine():
     return TimingEngine()
 
 
-def _collect_minute(engine, ds, dates: List[str], max_days: int,
-                    symbol: str = "000001") -> Tuple[List[SignalEvent], List[dict]]:
+def _collect_minute(engine, ds, dates: list[str], max_days: int,
+                    symbol: str = "000001") -> tuple[list[SignalEvent], list[dict]]:
     """Collect minute signal events from historical data."""
     from .config import MINUTE_SIGNALS
     all_events = []
@@ -106,26 +107,26 @@ def _collect_minute(engine, ds, dates: List[str], max_days: int,
     for date in dates:
         if done >= max_days:
             break
-        iso = f'{date[:4]}-{date[4:6]}-{date[6:8]}'
+        iso = f"{date[:4]}-{date[4:6]}-{date[6:8]}"
         try:
             sr = engine.scan(symbol, date=iso, run_minute=True, run_daily=False,
                              minute_signal_names=list(MINUTE_SIGNALS))
-            mdf = ds.get_stock_minute(symbol, iso, '5min')
+            mdf = ds.get_stock_minute(symbol, iso, "5min")
             if isinstance(mdf.index, pd.DatetimeIndex):
                 mdf = mdf[mdf.index.date == pd.Timestamp(iso).date()]
             if mdf.empty:
                 continue
-            day_bars = [{'time': idx.to_pydatetime(), 'close': float(row['close']),
-                         'high': float(row.get('high', row['close'])),
-                         'low': float(row.get('low', row['close']))}
+            day_bars = [{"time": idx.to_pydatetime(), "close": float(row["close"]),
+                         "high": float(row.get("high", row["close"])),
+                         "low": float(row.get("low", row["close"]))}
                         for idx, row in mdf.iterrows()]
             for sig in sr.minute_signals:
-                t = sig.date if hasattr(sig, 'date') and sig.date else day_bars[0]['time']
-                if hasattr(t, 'to_pydatetime'):
+                t = sig.date if hasattr(sig, "date") and sig.date else day_bars[0]["time"]
+                if hasattr(t, "to_pydatetime"):
                     t = t.to_pydatetime()
                 elif isinstance(t, str):
                     t = pd.Timestamp(t).to_pydatetime()
-                c = next((b['close'] for b in day_bars if b['time'] <= t), day_bars[0]['close'])
+                c = next((b["close"] for b in day_bars if b["time"] <= t), day_bars[0]["close"])
                 all_events.append(SignalEvent(sig.signal_name, sig.direction, sig.strength, t, c))
             if bars is None:
                 bars = day_bars
@@ -139,11 +140,10 @@ def _collect_minute(engine, ds, dates: List[str], max_days: int,
     return all_events, bars
 
 
-def _collect_daily(engine, ds, dates: List[str], max_days: int,
-                   symbol: str = "000001") -> Tuple[List[SignalEvent], List[dict]]:
+def _collect_daily(engine, ds, dates: list[str], max_days: int,
+                   symbol: str = "000001") -> tuple[list[SignalEvent], list[dict]]:
     """Collect daily signal events from historical data."""
     from .config import INTRADAY_SIGNALS
-    from ..data.abstract_data_source import DataSourceContext
     all_events = []
     bars = None
     done = 0
@@ -154,7 +154,7 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
     for date in dates:
         if done >= max_days:
             break
-        iso = f'{date[:4]}-{date[4:6]}-{date[6:8]}'
+        iso = f"{date[:4]}-{date[4:6]}-{date[6:8]}"
         try:
             # Fetch daily data ONCE (all 66 signal calls share this via cache wrapper)
             ddf = ds.get_stock_daily(symbol, end_date=iso, count=60)
@@ -167,15 +167,15 @@ def _collect_daily(engine, ds, dates: List[str], max_days: int,
                              daily_signal_names=list(INTRADAY_SIGNALS))
 
             n_signals = len(sr.daily_signals)
-            bars = [{'time': idx.to_pydatetime(), 'close': float(row['close'])}
+            bars = [{"time": idx.to_pydatetime(), "close": float(row["close"])}
                     for idx, row in ddf.iterrows()]
             for sig in sr.daily_signals:
-                t = sig.date if hasattr(sig, 'date') and sig.date else bars[-1]['time']
-                if hasattr(t, 'to_pydatetime'):
+                t = sig.date if hasattr(sig, "date") and sig.date else bars[-1]["time"]
+                if hasattr(t, "to_pydatetime"):
                     t = t.to_pydatetime()
                 elif isinstance(t, str):
                     t = pd.Timestamp(t).to_pydatetime()
-                c = next((b['close'] for b in bars if b['time'] <= t), bars[-1]['close'])
+                c = next((b["close"] for b in bars if b["time"] <= t), bars[-1]["close"])
                 all_events.append(SignalEvent(sig.signal_name, sig.direction, sig.strength, t, c))
             done += 1
             _report_progress("daily", date, n_signals, done, max_days, t0)
@@ -203,7 +203,7 @@ def _calibrate(events, bars, label: str, min_events: int = 5) -> dict:
         if len(evs) < min_events:
             continue
 
-        def _eval(ev_list) -> Tuple[float, int]:
+        def _eval(ev_list) -> tuple[float, int]:
             v = SignalValidator()
             for e in ev_list:
                 v.add_signal(e)
@@ -231,12 +231,12 @@ def _calibrate(events, bars, label: str, min_events: int = 5) -> dict:
             use_inverted = inv_hr > orig_hr
 
         results[name] = {
-            'original_hit_rate': round(orig_hr, 4),
-            'inverted_hit_rate': round(inv_hr, 4),
-            'n_events': orig_n,
-            'use_inverted': use_inverted,
-            'effective_hit_rate': round(inv_hr if use_inverted else orig_hr, 4),
-            'direction': 'inv' if use_inverted else 'orig',
+            "original_hit_rate": round(orig_hr, 4),
+            "inverted_hit_rate": round(inv_hr, 4),
+            "n_events": orig_n,
+            "use_inverted": use_inverted,
+            "effective_hit_rate": round(inv_hr if use_inverted else orig_hr, 4),
+            "direction": "inv" if use_inverted else "orig",
         }
 
     return results
@@ -262,12 +262,12 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
 
     # 1. Generate dates
     if quick:
-        dates = trading_days('20260420', '20260430')
+        dates = trading_days("20260420", "20260430")
         max_min = 5
         max_daily = 3
     else:
-        today = datetime.now().strftime('%Y%m%d')
-        past = (datetime.now() - timedelta(days=days * 2)).strftime('%Y%m%d')
+        today = datetime.now().strftime("%Y%m%d")
+        past = (datetime.now() - timedelta(days=days * 2)).strftime("%Y%m%d")
         dates = trading_days(past, today)
         max_min = days
         max_daily = min(days, 10)
@@ -300,28 +300,28 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
     # 6. Build golden signal list
     golden_minute = []
     for name, r in sorted(min_results.items()):
-        sig_type = "predictive" if r['effective_hit_rate'] >= 0.55 else \
-                   ("anti" if r['effective_hit_rate'] < 0.45 else "noise")
+        sig_type = "predictive" if r["effective_hit_rate"] >= 0.55 else \
+                   ("anti" if r["effective_hit_rate"] < 0.45 else "noise")
         golden_minute.append({
-            'name': name, 'hit_rate': r['effective_hit_rate'],
-            'use_inverted': r['use_inverted'],
-            'direction': r['direction'],
-            'n_events': r['n_events'],
-            'tier': sig_type,
-            'weight': 1.5 if sig_type == "predictive" else (0.5 if sig_type == "anti" else 1.0),
+            "name": name, "hit_rate": r["effective_hit_rate"],
+            "use_inverted": r["use_inverted"],
+            "direction": r["direction"],
+            "n_events": r["n_events"],
+            "tier": sig_type,
+            "weight": 1.5 if sig_type == "predictive" else (0.5 if sig_type == "anti" else 1.0),
         })
 
     golden_daily = []
     for name, r in sorted(day_results.items()):
-        sig_type = "predictive" if r['effective_hit_rate'] >= 0.55 else \
-                   ("anti" if r['effective_hit_rate'] < 0.45 else "noise")
+        sig_type = "predictive" if r["effective_hit_rate"] >= 0.55 else \
+                   ("anti" if r["effective_hit_rate"] < 0.45 else "noise")
         golden_daily.append({
-            'name': name, 'hit_rate': r['effective_hit_rate'],
-            'use_inverted': r['use_inverted'],
-            'direction': r['direction'],
-            'n_events': r['n_events'],
-            'tier': sig_type,
-            'weight': 1.5 if sig_type == "predictive" else (0.5 if sig_type == "anti" else 1.0),
+            "name": name, "hit_rate": r["effective_hit_rate"],
+            "use_inverted": r["use_inverted"],
+            "direction": r["direction"],
+            "n_events": r["n_events"],
+            "tier": sig_type,
+            "weight": 1.5 if sig_type == "predictive" else (0.5 if sig_type == "anti" else 1.0),
         })
 
     # 7. Parameter calibration (grid search on daily signals)
@@ -340,32 +340,32 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
 
     # 8. Save
     output = {
-        'symbol': symbol,
-        'pipeline_version': '2.0',
-        'timestamp': datetime.now().isoformat(),
-        'parameters': {'days_minute': max_min, 'days_daily': max_daily, 'quick': quick},
-        'collection': {
-            'minute_events': len(min_events),
-            'daily_events': len(day_events),
-            'regime': regime.regime.value,
-            'regime_adx': round(regime.adx, 1),
-            'regime_atr_pct': round(regime.atr_pct, 2),
+        "symbol": symbol,
+        "pipeline_version": "2.0",
+        "timestamp": datetime.now().isoformat(),
+        "parameters": {"days_minute": max_min, "days_daily": max_daily, "quick": quick},
+        "collection": {
+            "minute_events": len(min_events),
+            "daily_events": len(day_events),
+            "regime": regime.regime.value,
+            "regime_adx": round(regime.adx, 1),
+            "regime_atr_pct": round(regime.atr_pct, 2),
         },
-        'golden_minute': golden_minute,
-        'golden_daily': golden_daily,
-        'param_calibration': param_results,
-        'summary': {
-            'predictive_minute': sum(1 for g in golden_minute if g['tier'] == 'predictive'),
-            'anti_minute': sum(1 for g in golden_minute if g['tier'] == 'anti'),
-            'predictive_daily': sum(1 for g in golden_daily if g['tier'] == 'predictive'),
-            'anti_daily': sum(1 for g in golden_daily if g['tier'] == 'anti'),
-            'param_signals_calibrated': sum(1 for r in param_results.values() if "best_params" in r),
-            'total_time_s': round(time.time() - t_start, 1),
+        "golden_minute": golden_minute,
+        "golden_daily": golden_daily,
+        "param_calibration": param_results,
+        "summary": {
+            "predictive_minute": sum(1 for g in golden_minute if g["tier"] == "predictive"),
+            "anti_minute": sum(1 for g in golden_minute if g["tier"] == "anti"),
+            "predictive_daily": sum(1 for g in golden_daily if g["tier"] == "predictive"),
+            "anti_daily": sum(1 for g in golden_daily if g["tier"] == "anti"),
+            "param_signals_calibrated": sum(1 for r in param_results.values() if "best_params" in r),
+            "total_time_s": round(time.time() - t_start, 1),
         },
     }
 
-    path = os.path.join(output_dir, 'pipeline_result.json')
-    with open(path, 'w') as f:
+    path = os.path.join(output_dir, "pipeline_result.json")
+    with open(path, "w") as f:
         json.dump(output, f, indent=2)
     logger.info("Saved pipeline result to %s", path)
 
@@ -374,15 +374,15 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
 
     # 9. Generate engine-compatible golden config (directly usable by TimingEngine)
     logger.info("Generating engine config from calibration...")
-    golden_path = os.path.join(output_dir, 'golden_config.json')
+    golden_path = os.path.join(output_dir, "golden_config.json")
     golden = build_golden_config(pipeline_result=output, output_path=golden_path)
     # Also save a dated copy under calibration/ pattern for auto-detection
-    safe_sym = symbol.replace('.', '_')
+    safe_sym = symbol.replace(".", "_")
     date_str = datetime.now().strftime("%Y%m%d_%H%M%S")
     cal_dir = DEFAULT_CALIBRATION_DIR
     os.makedirs(cal_dir, exist_ok=True)
-    cal_path = os.path.join(cal_dir, f'{safe_sym}_timing_config_{date_str}.json')
-    with open(cal_path, 'w') as f:
+    cal_path = os.path.join(cal_dir, f"{safe_sym}_timing_config_{date_str}.json")
+    with open(cal_path, "w") as f:
         json.dump(golden, f, indent=2, ensure_ascii=False)
     logger.info("Saved dated config to %s", cal_path)
     print_golden_config(golden)
@@ -393,7 +393,7 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
 
 def _print_report(data: dict, output_dir: str = DEFAULT_OUTPUT_DIR):
     print(f"\n{'='*70}")
-    print(f"  Signal Calibration Pipeline Report")
+    print("  Signal Calibration Pipeline Report")
     print(f"  {data['symbol']}  |  {data['timestamp'][:10]}")
     print(f"{'='*70}")
     print(f"  Collection: {data['collection']['minute_events']} min + "
@@ -401,24 +401,24 @@ def _print_report(data: dict, output_dir: str = DEFAULT_OUTPUT_DIR):
     print(f"  Regime: {data['collection']['regime'].upper()}  "
           f"ADX={data['collection']['regime_adx']}  "
           f"ATR={data['collection']['regime_atr_pct']}%")
-    print(f"")
+    print()
 
-    for freq, gold in [("MINUTE", data['golden_minute']), ("DAILY", data['golden_daily'])]:
+    for freq, gold in [("MINUTE", data["golden_minute"]), ("DAILY", data["golden_daily"])]:
         if not gold:
             continue
         print(f"  ── {freq} Signals ──")
         print(f"  {'Signal':<28s} {'HR':>6s} {'Dir':>4s} {'N':>5s} {'Tier':>12s} {'Wt':>4s}")
         print(f"  {'-'*26:<28s} {'-'*4:>6s} {'-'*2:>4s} {'-'*3:>5s} {'-'*10:>12s} {'-'*2:>4s}")
         for g in gold:
-            if g['n_events'] < 5:
+            if g["n_events"] < 5:
                 continue
-            flag = "✅" if g['tier'] == 'predictive' else ("❌" if g['tier'] == 'anti' else "⚡")
+            flag = "✅" if g["tier"] == "predictive" else ("❌" if g["tier"] == "anti" else "⚡")
             print(f"  {flag} {g['name']:<26s} {g['hit_rate']:>5.1%} "
                   f"{g['direction']:>4s} {g['n_events']:>4d} {g['tier']:>12s} {g['weight']:>3.1f}")
-        print(f"")
+        print()
 
-    s = data['summary']
-    print(f"  ── Summary ──")
+    s = data["summary"]
+    print("  ── Summary ──")
     print(f"  Minute: {s['predictive_minute']} predictive, {s['anti_minute']} anti")
     print(f"  Daily:  {s['predictive_daily']} predictive, {s['anti_daily']} anti")
     print(f"  Params calibrated: {s['param_signals_calibrated']} signals")
@@ -431,18 +431,18 @@ def _print_report(data: dict, output_dir: str = DEFAULT_OUTPUT_DIR):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Signal calibration pipeline — collect → calibrate → golden signals")
-    parser.add_argument('--symbol', default='000001', help='Stock code')
-    parser.add_argument('--days', type=int, default=20, help='Trading days to collect')
-    parser.add_argument('--quick', action='store_true', help='Quick test (5 days)')
-    parser.add_argument('--output', default=DEFAULT_OUTPUT_DIR, help='Output directory')
+    parser.add_argument("--symbol", default="000001", help="Stock code")
+    parser.add_argument("--days", type=int, default=20, help="Trading days to collect")
+    parser.add_argument("--quick", action="store_true", help="Quick test (5 days)")
+    parser.add_argument("--output", default=DEFAULT_OUTPUT_DIR, help="Output directory")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO,
-                        format='%(asctime)s [%(name)s] %(message)s')
+                        format="%(asctime)s [%(name)s] %(message)s")
 
     run_pipeline(symbol=args.symbol, days=args.days,
                  quick=args.quick, output_dir=args.output)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

@@ -4,18 +4,18 @@
 from __future__ import annotations
 
 import warnings
+
 warnings.filterwarnings("ignore")
 
-from pathlib import Path
 import logging
 import os
 import sys
 import time
-from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from pathlib import Path
 
 import duckdb
-import pandas as pd
 
 _project_root = str(Path(__file__).resolve().parent.parent.parent)
 if _project_root not in sys.path:
@@ -23,19 +23,19 @@ if _project_root not in sys.path:
 
 import pyarrow.parquet as pq
 
+from analysis_v2.core.cache import FactorStore
+from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.data.session_cache import SessionDataSource
+from analysis_v2.factor_compute.computer import FactorComputer
+from analysis_v2.factor_compute.config import POSTPROCESS
 from analysis_v2.factor_compute.data import init_data_source
+from analysis_v2.factor_compute.raw_formatter import format_raw_data
 from analysis_v2.factor_compute.runner import (
     FACTOR_CACHE_DIR,
-    get_commercial_symbols,
     _check_date_has_data,
+    get_commercial_symbols,
 )
-from analysis_v2.factor_compute.computer import FactorComputer
-from analysis_v2.core.cache import FactorStore
 from analysis_v2.factors.base import FactorRegistry
-from analysis_v2.factor_compute.raw_formatter import format_raw_data
-from analysis_v2.factor_compute.config import POSTPROCESS
-from analysis_v2.data.session_cache import SessionDataSource
-from analysis_v2.data.abstract_data_source import DataSourceContext
 
 logger = logging.getLogger("recompute")
 

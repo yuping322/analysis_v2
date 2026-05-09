@@ -1,7 +1,8 @@
 from __future__ import annotations
-import json, logging
+
+import json
+import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
 
 from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
 
@@ -24,19 +25,19 @@ class SignalSlot:
 
 @dataclass
 class GoldenSignals:
-    minute: List[SignalSlot] = field(default_factory=list)
-    daily: List[SignalSlot] = field(default_factory=list)
+    minute: list[SignalSlot] = field(default_factory=list)
+    daily: list[SignalSlot] = field(default_factory=list)
 
     @property
-    def active_minute(self) -> List[str]:
+    def active_minute(self) -> list[str]:
         return [s.name for s in self.minute if s.is_active]
 
     @property
-    def active_daily(self) -> List[str]:
+    def active_daily(self) -> list[str]:
         return [s.name for s in self.daily if s.is_active]
 
     @property
-    def weight_map(self) -> Dict[str, float]:
+    def weight_map(self) -> dict[str, float]:
         m = {}
         for s in self.minute + self.daily:
             m[s.name] = s.weight
@@ -54,13 +55,13 @@ def classify_tier(hr: float, n: int, min_events: int = 5) -> str:
 
 
 class SignalSelector:
-    def __init__(self, calibration_path: Optional[str] = None):
-        self._calibration: Dict = {}
+    def __init__(self, calibration_path: str | None = None):
+        self._calibration: dict = {}
         if calibration_path:
             with open(calibration_path) as f:
                 self._calibration = json.load(f)
 
-    def load_calibration(self, data: Dict) -> None:
+    def load_calibration(self, data: dict) -> None:
         self._calibration = data
 
     def select(self, min_events: int = 5) -> GoldenSignals:
@@ -94,7 +95,7 @@ class SignalSelector:
     def print_golden(gs: GoldenSignals) -> None:
         lines = [
             f"\n{'='*70}",
-            f"  Golden Signal List",
+            "  Golden Signal List",
             f"{'='*70}",
             f"  {'信号名':<28s} {'级别':>10s} {'命中率':>8s} {'事件数':>8s} {'权重':>6s}",
             f"  {'-'*26:<28s} {'-'*8:>10s} {'-'*6:>8s} {'-'*6:>8s} {'-'*4:>6s}",

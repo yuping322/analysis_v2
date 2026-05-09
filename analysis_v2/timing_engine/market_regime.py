@@ -1,8 +1,8 @@
 from __future__ import annotations
+
 import logging
 from dataclasses import dataclass
 from enum import Enum
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -43,7 +43,7 @@ VOLATILE_SIGNALS = [
     "minute_volume_breakout", "minute_macd",
 ]
 
-REGIME_MAP: Dict[Regime, List[str]] = {
+REGIME_MAP: dict[Regime, list[str]] = {
     Regime.TRENDING: TRENDING_SIGNALS,
     Regime.RANGING: RANGING_SIGNALS,
     Regime.VOLATILE: VOLATILE_SIGNALS,
@@ -57,7 +57,7 @@ class RegimeDetector:
         self.bb_window = bb_window
         self.atr_window = atr_window
 
-    def detect(self, bars: List[dict], window: int = 14) -> RegimeResult:
+    def detect(self, bars: list[dict], window: int = 14) -> RegimeResult:
         if len(bars) < max(self.adx_window, self.bb_window, self.atr_window) + 5:
             return RegimeResult(Regime.RANGING, 0, 0, 0, window)
 
@@ -117,11 +117,11 @@ class RegimeDetector:
                             atr_pct=atr_pct, window=window)
 
     @staticmethod
-    def get_active_signals(regime: Regime) -> List[str]:
+    def get_active_signals(regime: Regime) -> list[str]:
         return REGIME_MAP.get(regime, [])
 
     @staticmethod
-    def print_regime(rr: RegimeResult, active: List[str]) -> None:
+    def print_regime(rr: RegimeResult, active: list[str]) -> None:
         print(
             f"  市场状态: {rr.regime.value.upper():>10s}  "
             f"ADX={rr.adx:.1f}  BB={rr.bb_width:.3f}  "

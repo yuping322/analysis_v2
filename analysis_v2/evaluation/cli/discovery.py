@@ -81,10 +81,8 @@ class FactorDiscovery:
                     }
                 else:
                     rec = records[col]
-                    if date_str < rec["first_date"]:
-                        rec["first_date"] = date_str
-                    if date_str > rec["last_date"]:
-                        rec["last_date"] = date_str
+                    rec["first_date"] = min(rec["first_date"], date_str)
+                    rec["last_date"] = max(rec["last_date"], date_str)
                     rec["n_dates"] += 1
 
         # 如果采样不够密集，补充扫描尾部(最新)文件确保全量发现

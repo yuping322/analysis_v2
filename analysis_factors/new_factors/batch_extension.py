@@ -1,7 +1,6 @@
 """
 Batch 计算扩展 — MAC比值, ATR原始值, 商业名别名映射
 """
-import numpy as np
 import pandas as pd
 
 
@@ -25,7 +24,7 @@ def compute_atr_raw_batch(daily: pd.DataFrame) -> dict:
     结果: {"ATR6_raw": Series, "ATR14_raw": Series}
     """
     result = {}
-    
+
     def _atr_raw(group, window):
         high = group["high"]
         low = group["low"]
@@ -37,7 +36,7 @@ def compute_atr_raw_batch(daily: pd.DataFrame) -> dict:
             (low - prev_close).abs()
         ], axis=1).max(axis=1)
         return tr.ewm(span=window, adjust=False, min_periods=window).mean()
-    
+
     for w, name in [(6, "ATR6_raw"), (14, "ATR14_raw")]:
         result[name] = daily.groupby("symbol", group_keys=False).apply(
             lambda g, ww=w: _atr_raw(g, ww), include_groups=False

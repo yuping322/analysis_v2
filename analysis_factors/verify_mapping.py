@@ -5,9 +5,9 @@
     python3 analysis_factors/verify_mapping.py 2024-06-04
 """
 import sys
-import pandas as pd
-import numpy as np
 
+import numpy as np
+import pandas as pd
 from factor_mapping import ALL_MAPPINGS, FactorMapping
 
 
@@ -29,11 +29,11 @@ def load_data(date_str: str):
         return None, None, None
 
     comm = pd.read_csv(comm_path)
-    comm['symbol'] = comm['instrument'].str.replace('.XSHE', '.SZ').str.replace('.XSHG', '.SH')
+    comm["symbol"] = comm["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
 
     our = pd.read_parquet(our_path)
 
-    common_stocks = set(comm['symbol']) & set(our['symbol'])
+    common_stocks = set(comm["symbol"]) & set(our["symbol"])
     print(f"日期: {date_str}")
     print(f"商业源: {comm.shape[0]} 股, {comm.shape[1]} 列")
     print(f"我  方: {our.shape[0]} 股, {our.shape[1]} 列")
@@ -54,19 +54,19 @@ def compare_factor(comm: pd.DataFrame, our: pd.DataFrame,
     if cc not in comm.columns or oc not in our.columns:
         return {"factor": cc, "status": "missing_column"}
 
-    comm_sub = comm[comm['symbol'].isin(common_stocks)][['symbol', cc]].copy()
-    comm_sub.columns = ['symbol', 'comm_val']
-    our_sub = our[our['symbol'].isin(common_stocks)][['symbol', oc]].copy()
-    our_sub.columns = ['symbol', 'our_val']
+    comm_sub = comm[comm["symbol"].isin(common_stocks)][["symbol", cc]].copy()
+    comm_sub.columns = ["symbol", "comm_val"]
+    our_sub = our[our["symbol"].isin(common_stocks)][["symbol", oc]].copy()
+    our_sub.columns = ["symbol", "our_val"]
 
-    merged = comm_sub.merge(our_sub, on='symbol', how='inner')
+    merged = comm_sub.merge(our_sub, on="symbol", how="inner")
     valid = merged.dropna()
 
     if len(valid) < 3:
         return {"factor": cc, "status": "too_few_valid", "n": len(valid)}
 
-    cvals = valid['comm_val'].values.astype(float)
-    ovals = valid['our_val'].values.astype(float)
+    cvals = valid["comm_val"].values.astype(float)
+    ovals = valid["our_val"].values.astype(float)
 
     abs_diff = np.abs(cvals - ovals)
     denom = np.maximum(np.abs(cvals), np.abs(ovals))
@@ -109,19 +109,19 @@ def main():
     print(f"{'因子':<30s} {'N':>5s} {'精确':>6s} {'相近':>5s} {'差异':>5s} {'精确%':>6s} {'商源均值':>11s} {'我方均值':>11s} {'|diff|':>8s}")
     print("-" * 95)
 
-    sorted_results = sorted(results, key=lambda x: x['exact_pct'], reverse=True)
+    sorted_results = sorted(results, key=lambda x: x["exact_pct"], reverse=True)
     for r in sorted_results:
         print(f"{r['factor']:<30s} {r['n']:>5d} {r['exact']:>6d} {r['near']:>5d} {r['diff']:>5d} {r['exact_pct']:>5.1%} {r['comm_mean']:>11.4f} {r['our_mean']:>11.4f} {r['mean_ad']:>8.4f}")
 
-    total = sum(r['n'] for r in results)
-    t_exact = sum(r['exact'] for r in results)
-    t_near = sum(r['near'] for r in results)
-    t_diff = sum(r['diff'] for r in results)
+    total = sum(r["n"] for r in results)
+    t_exact = sum(r["exact"] for r in results)
+    t_near = sum(r["near"] for r in results)
+    t_diff = sum(r["diff"] for r in results)
 
     print(f"\n总计: {total} 数据点, 精确 {t_exact} ({t_exact/total*100:.1f}%), 相近 {t_near} ({t_near/total*100:.1f}%), 差异 {t_diff} ({t_diff/total*100:.1f}%)")
 
     # 差异因子列表
-    bad = [r for r in sorted_results if r['exact_pct'] < 0.5]
+    bad = [r for r in sorted_results if r["exact_pct"] < 0.5]
     if bad:
         print(f"\n⚠ 差异 >50% 的因子 ({len(bad)}):")
         for r in bad:

@@ -44,10 +44,10 @@ def _expr_is_safe(expr: str) -> bool:
         ast.Call, ast.Subscript, ast.Slice,
         ast.Tuple, ast.List,
     }
-    if hasattr(ast, 'Index'):
+    if hasattr(ast, "Index"):
         _ALLOWED.add(ast.Index)
     try:
-        tree = ast.parse(expr, mode='eval')
+        tree = ast.parse(expr, mode="eval")
     except SyntaxError:
         return False
     for node in ast.walk(tree):
@@ -140,7 +140,7 @@ def print_table(rows: list[dict], cols: list[str]) -> None:
     print(f"  {'Name':<40} {' '.join(f'{c:>8}' for c in cols)}")
     print(f"  {'─'*40} {'─'*len(cols)*9}")
     for r in sorted(rows, key=lambda x: x.get(cols[0], 0) if cols else 0, reverse=True):
-        vals = " ".join(f"{str(r.get(c, '')):>8}" for c in cols)
+        vals = " ".join(f"{r.get(c, '')!s:>8}" for c in cols)
         print(f"  {r.get('name',''):<40} {vals}")
 
 
@@ -180,7 +180,7 @@ def run_ensemble_backtest(
     print(f"  Close: {close.shape}")
 
     print(f"\n{'─'*70}")
-    print(f"  Computing signals...")
+    print("  Computing signals...")
     print(f"{'─'*70}")
 
     factor_map = {}
@@ -202,7 +202,7 @@ def run_ensemble_backtest(
         print(f"  {desc:<40} {fw.notna().sum().sum():>7} valid values")
 
     print(f"\n{'─'*70}")
-    print(f"  Building ensemble (average rank across members)...")
+    print("  Building ensemble (average rank across members)...")
     print(f"{'─'*70}")
 
     rank_sum = None
@@ -222,7 +222,7 @@ def run_ensemble_backtest(
     print(f"  = ENSEMBLE: average rank of {n_ensemble} factors")
 
     print(f"\n{'─'*70}")
-    print(f"  Backtesting all factors across 3 years...")
+    print("  Backtesting all factors across 3 years...")
     print(f"{'─'*70}")
 
     results = []
@@ -237,7 +237,7 @@ def run_ensemble_backtest(
                   f"回撤={bt['max_drawdown']:<7.2f}%")
 
     print(f"\n{'='*70}")
-    print(f"  RESULTS — Sorted by Sharpe")
+    print("  RESULTS — Sorted by Sharpe")
     print(f"{'='*70}")
     print_table(results, ["sharpe", "annual_return", "max_drawdown", "win_rate", "calmar"])
 
@@ -256,7 +256,7 @@ def run_ensemble_backtest(
             ),
         }
         print(f"\n  {'─'*70}")
-        print(f"  ENSEMBLE vs BEST INDIVIDUAL")
+        print("  ENSEMBLE vs BEST INDIVIDUAL")
         print(f"  {'─'*70}")
         print(f"  {'':<25} {'Sharpe':<10} {'年化%':<10} {'回撤%':<10}")
         print(f"  {'ENSEMBLE':<25} {ensemble_res.get('sharpe', 0):<10.3f} "
@@ -266,7 +266,7 @@ def run_ensemble_backtest(
 
     # Yearly breakdown
     print(f"\n  {'─'*70}")
-    print(f"  ENSEMBLE — Yearly Breakdown")
+    print("  ENSEMBLE — Yearly Breakdown")
     print(f"  {'─'*70}")
 
     es = ensemble_signal

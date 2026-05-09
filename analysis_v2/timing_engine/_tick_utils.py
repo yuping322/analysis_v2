@@ -4,10 +4,8 @@ Extracted from replay_verifier.py and runner.py to eliminate code duplication.
 """
 from __future__ import annotations
 
-
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
@@ -16,7 +14,7 @@ from ..core.types import BarEvent, TickEvent
 logger = logging.getLogger(__name__)
 
 
-def fetch_ticks(client, symbol: str, date: str, max_ticks: int = 800) -> Optional[pd.DataFrame]:
+def fetch_ticks(client, symbol: str, date: str, max_ticks: int = 800) -> pd.DataFrame | None:
     """Fetch tick data from mootdx client with pagination.
 
     Args:
@@ -28,9 +26,9 @@ def fetch_ticks(client, symbol: str, date: str, max_ticks: int = 800) -> Optiona
     Returns:
         DataFrame with tick data, or None if no data available.
     """
-    code = symbol.split(".")[0]
+    code = symbol.split(".", maxsplit=1)[0]
     page_size = 2000
-    all_frames: List[pd.DataFrame] = []
+    all_frames: list[pd.DataFrame] = []
     start = 0
     total = 0
 
@@ -77,7 +75,7 @@ def row_to_tick(row, symbol: str) -> TickEvent:
     Returns:
         TickEvent populated from the row data.
     """
-    code = symbol.split(".")[0]
+    code = symbol.split(".", maxsplit=1)[0]
     time_val = str(row.get("time", "0")).strip()
     if ":" in time_val:
         parts = time_val.split(":")
@@ -120,7 +118,7 @@ def bar_to_dataframe(bar: BarEvent) -> pd.DataFrame:
     )
 
 
-def _find_bar_index(bars: List[dict], target_time) -> Optional[int]:
+def _find_bar_index(bars: list[dict], target_time) -> int | None:
     """Binary search to find the first bar index where bar['time'] >= target_time.
 
     Replaces O(n) linear scans with O(log n) bisect for signal event matching.

@@ -4,13 +4,11 @@
 这些因子可通过现有财务报表数据计算。
 """
 from __future__ import annotations
-from typing import Optional
+
 import pandas as pd
-import numpy as np
 
+from analysis_v2.core.utils import calc_ttm, safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
-from analysis_v2.core.utils import safe_divide, calc_ttm
-
 
 # ============================================================================
 # 内部辅助函数
@@ -123,7 +121,7 @@ def _get_financial_data(symbol: str, end_date: str, data_source) -> tuple:
     return income, balance, cashflow
 
 
-def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
+def _get_col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
     if df is None or df.empty:
         return None
     for col in candidates:
@@ -132,11 +130,11 @@ def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
     return None
 
 
-def _get_revenue(income: pd.DataFrame) -> Optional[pd.Series]:
+def _get_revenue(income: pd.DataFrame) -> pd.Series | None:
     return _get_col(income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
 
 
-def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> Optional[pd.Series]:
+def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> pd.Series | None:
     col = _get_col(income, ["total_shares", "总股本", "期末总股本"])
     if col is not None and col.notna().any():
         return col
@@ -152,7 +150,7 @@ def _calc_yoy(series: pd.Series) -> pd.Series:
     return safe_divide(series - series.shift(4), series.shift(4).abs())
 
 
-def _apply_filter(result: pd.Series, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+def _apply_filter(result: pd.Series, end_date: str | None = None, **kwargs) -> pd.Series:
     if result.empty:
         return result
     if end_date:
@@ -176,7 +174,7 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
     category = "financial"
     description = "营业利润/营业总收入 = 营业利润 / 营业总收入"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -207,7 +205,7 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
     category = "financial"
     description = "营业利润/利润总额 = 营业利润 / 利润总额"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -238,7 +236,7 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
     category = "financial"
     description = "营业总收入/总股本 = 营业总收入 / 总股本"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, balance, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -269,7 +267,7 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
     category = "financial"
     description = "营业总收入TTM/总股本 = 营业总收入TTM / 总股本"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, balance, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -301,7 +299,7 @@ class TotalOperatingCostTTMFactor(FactorBase):
     category = "financial"
     description = "营业总成本TTM = 最近4个季度营业成本之和"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -327,7 +325,7 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
     category = "financial"
     description = "营业成本/营业总收入 = 营业成本 / 营业总收入"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -358,7 +356,7 @@ class NetProfitToTotalOperateRevenueTTMFactor(FactorBase):
     category = "financial"
     description = "净利润TTM/营业总收入TTM = 净利润TTM / 营业总收入TTM"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -391,7 +389,7 @@ class TotalProfitToCostRatioFactor(FactorBase):
     category = "financial"
     description = "利润总额/营业总成本 = 利润总额 / 营业成本"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -422,7 +420,7 @@ class SalesToPriceRatioFactor(FactorBase):
     category = "financial"
     description = "营业收入TTM/总市值 = 营业收入TTM / 总市值"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -461,7 +459,7 @@ class TotalAssetGrowthRateFactor(FactorBase):
     category = "financial"
     description = "总资产增长率(同比) = (本期总资产 - 去年同期总资产) / |去年同期总资产|"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         _, balance, _ = _get_financial_data(symbol, end_date, self.data_source)
         if balance.empty:
             return pd.Series(dtype=float)
@@ -487,7 +485,7 @@ class OperatingProfitGrowthRateFactor(FactorBase):
     category = "financial"
     description = "营业利润增长率(同比) = (本期营业利润 - 去年同期营业利润) / |去年同期营业利润|"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -513,7 +511,7 @@ class SalesGrowthFactor(FactorBase):
     category = "financial"
     description = "营收增长率(同比) = (本期营业收入 - 去年同期营业收入) / |去年同期营业收入|"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -539,7 +537,7 @@ class NonCurrentAssetRatioFactor(FactorBase):
     category = "financial"
     description = "非流动资产/总资产 = 非流动资产 / 总资产"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         _, balance, _ = _get_financial_data(symbol, end_date, self.data_source)
         if balance.empty:
             return pd.Series(dtype=float)
@@ -570,7 +568,7 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
     category = "financial"
     description = "销售费用/营业总收入 = 销售费用 / 营业总收入"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -601,7 +599,7 @@ class AverageShareTurnoverQuarterlyFactor(FactorBase):
     category = "financial"
     description = "季均换手率 = 60日换手率均值"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 60, 300) if count else 300
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")

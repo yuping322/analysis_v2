@@ -12,32 +12,27 @@
 """
 from __future__ import annotations
 
-
 import atexit
 import logging
 import threading
 import time
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from enum import Enum
-from typing import Optional, List, Dict, Any
+from typing import Any
 
 import pandas as pd
 
+from ..core.cache.memory import DataCache, make_cache_key
 from .abstract_data_source import (
     AbstractDataSource,
-    AdjustType,
-    FinancialTable,
-    ReportPeriod,
-    MinuteFreq,
-    IndustryLevel,
     DataSourceContext,
 )
-from ..core.cache.memory import DataCache, make_cache_key
 
 logger = logging.getLogger(__name__)
 
-_SOURCE_CALL_TIMEOUT = 10.0
+_SOURCE_CALL_TIMEOUT = 8.0
 _INFLIGHT_RETRY_DELAY = 0.5
 _INFLIGHT_MAX_WAIT = 30.0
 
@@ -55,7 +50,8 @@ def get_default_timeout() -> float:
 # Per-method timeout overrides (seconds).
 # Methods that make multiple sequential HTTP requests (e.g., financial reports)
 # need more time than the default _SOURCE_CALL_TIMEOUT.
-_SOURCE_CALL_TIMEOUT_OVERRIDES: Dict[str, float] = {
+_SOURCE_CALL_TIMEOUT_OVERRIDES: dict[str, float] = {
+    "get_stock_daily": 10.0,
     "get_financial": 180.0,
     "get_limit_list": 120.0,
     "get_institutional_research": 30.0,
@@ -78,12 +74,11 @@ def classify_error(e: Exception) -> ErrorType:
     msg = str(e)
     if isinstance(e, RETRYABLE_EXCEPTIONS):
         return ErrorType.RETRYABLE
-    elif isinstance(e, API_ERROR_EXCEPTIONS):
+    if isinstance(e, API_ERROR_EXCEPTIONS):
         return ErrorType.API_ERROR
-    elif "频率超限" in msg or "rate limit" in msg.lower():
+    if "频率超限" in msg or "rate limit" in msg.lower():
         return ErrorType.RETRYABLE
-    else:
-        return ErrorType.FATAL
+    return ErrorType.FATAL
 
 
 class CircuitBreaker:
@@ -91,8 +86,8 @@ class CircuitBreaker:
     recovery_timeout = 60.0
 
     def __init__(self):
-        self._failures: Dict[str, int] = defaultdict(int)
-        self._last_failure: Dict[str, float] = {}
+        self._failures: dict[str, int] = defaultdict(int)
+        self._last_failure: dict[str, float] = {}
 
     def is_open(self, source: str) -> bool:
         if self._failures[source] < self.failure_threshold:
@@ -112,7 +107,7 @@ class CircuitBreaker:
 
 
 _RETRY_CONFIG = {
-    "get_stock_daily": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.0},
+    "get_stock_daily": {"max_retries": 0, "backoff": 0.5, "backoff_factor": 1.0},
     "get_index_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_valuation": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_financial": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
@@ -226,7 +221,7 @@ _METHOD_PRIORITY = {
 # - primary: the trusted source for production (first tried)
 # - backup: fallback sources used only when primary fails
 # - degrade_gracefully: if True, log warning but continue when primary fails
-_METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
+_METHOD_SOURCE_STRATEGY: dict[str, dict] = {
     "get_stock_daily": {
         "primary": ["akshare", "tushare", "eastmoney"],
         "backup": ["tickflow", "efinance"],
@@ -342,14 +337,111 @@ _METHOD_SOURCE_STRATEGY: Dict[str, dict] = {
 }
 
 # Secondary table mapping: methods that share a table but have different provider_method
-_METHOD_ALIAS_TABLE: Dict[str, str] = {
+_METHOD_ALIAS_TABLE: dict[str, str] = {
     "get_limit_up_pool": "limit_data",
     "get_limit_down_pool": "limit_data",
 }
 
+_ROUTER_CATEGORY: dict[str, tuple] = {
+    "get_stock_daily": ("daily_ohlcv", {}),
+    "get_stock_minute": ("daily_ohlcv", {}),
+    "get_call_auction": ("trading_events", {}),
+    "get_valuation": ("valuation", {}),
+    "get_index_valuation": ("valuation", {}),
+    "get_financial": ("financials", {}),
+    "get_finance_indicators": ("financials", {}),
+    "get_dividend": ("financials", {}),
+    "get_index_daily": ("daily_ohlcv", {}),
+    "get_index_components": ("auxiliary", {}),
+    "get_index_spot": ("auxiliary", {}),
+    "get_index_minute": ("daily_ohlcv", {}),
+    "get_industry_daily": ("industry", {}),
+    "get_industry_list": ("industry", {}),
+    "get_industry_classification": ("industry", {}),
+    "get_bond_yield": ("macro", {}),
+    "get_market_spot": ("auxiliary", {}),
+    "get_money_flow": ("northbound", {}),
+    "get_north_money": ("northbound", {}),
+    "get_north_money_holdings": ("northbound", {}),
+    "get_analyst_forecast": ("financials", {}),
+    "get_shareholder_data": ("auxiliary", {}),
+    "get_macro_indicator": ("macro", {}),
+    "get_trading_calendar": ("auxiliary", {}),
+    "get_stock_info": ("auxiliary", {"_result_type": dict}),
+    "get_ah_premium": ("auxiliary", {}),
+    "get_margin_trading": ("auxiliary", {}),
+    "get_dragon_tiger_list": ("trading_events", {}),
+    "get_dragon_tiger_summary": ("trading_events", {}),
+    "get_limit_up_pool": ("trading_events", {}),
+    "get_limit_down_pool": ("trading_events", {}),
+    "get_limit_stats": ("trading_events", {}),
+    "get_limit_list": ("trading_events", {}),
+    "get_block_deal": ("trading_events", {}),
+    "get_block_deal_summary": ("trading_events", {}),
+    "get_equity_pledge": ("auxiliary", {}),
+    "get_restricted_release": ("auxiliary", {}),
+    "get_goodwill_data": ("financials", {}),
+    "get_repurchase_data": ("auxiliary", {}),
+    "get_performance_forecast": ("financials", {}),
+    "get_performance_express": ("financials", {}),
+    "get_institutional_research": ("auxiliary", {}),
+    "get_concept_list": ("industry", {}),
+    "get_concept_constituents": ("industry", {}),
+    "get_stock_industry": ("auxiliary", {"_result_type": dict}),
+    "get_name_history": ("auxiliary", {}),
+    "get_st_stocks": ("auxiliary", {"_result_type": list}),
+    "get_etf_list": ("funds", {}),
+    "get_etf_hist": ("funds", {}),
+    "get_fund_nav": ("funds", {}),
+    "get_convert_bond_list": ("funds", {}),
+    "get_convert_bond_hist": ("funds", {}),
+    "get_fund_portfolio": ("funds", {}),
+    "get_lof_list": ("funds", {}),
+    "get_cpi_data": ("macro", {}),
+    "get_ppi_data": ("macro", {}),
+    "get_pmi_index": ("macro", {}),
+    "get_m2_supply": ("macro", {}),
+    "get_gdp": ("macro", {}),
+    "get_gold_price": ("macro", {}),
+    "get_crude_oil": ("macro", {}),
+    "get_shibor_rate": ("macro", {}),
+    "get_social_financing": ("macro", {}),
+    "get_foreign_trade": ("macro", {}),
+    "get_currency_exchange_rate": ("macro", {}),
+    "get_macro_series": ("macro", {}),
+    "get_top_shareholders": ("auxiliary", {}),
+    "get_top10_float_shareholders": ("auxiliary", {}),
+    "get_institution_holdings": ("auxiliary", {}),
+    "get_shareholder_changes": ("auxiliary", {}),
+    "get_news_data": ("news", {"_result_type": pd.DataFrame}),
+    "get_news_sources": ("news", {"_result_type": pd.DataFrame}),
+    "get_dividend_plan": ("financials", {}),
+    "get_peer_comparison": ("valuation", {}),
+    "get_management_holdings": ("auxiliary", {}),
+    "get_share_structure": ("auxiliary", {}),
+    "get_new_high_low_stat": ("auxiliary", {}),
+    "get_below_net_asset_stat": ("auxiliary", {}),
+    "get_market_anomalies": ("trading_events", {}),
+    "get_esg_rating": ("auxiliary", {}),
+    "get_stock_hot_rank": ("auxiliary", {}),
+    "get_stock_comment": ("auxiliary", {}),
+    "get_technical_ranking": ("auxiliary", {}),
+}
+
 # Track primary source failure rates for monitoring
-_PRIMARY_FAILURE_COUNTS: Dict[str, int] = {}
-_PRIMARY_SUCCESS_COUNTS: Dict[str, int] = {}
+_PRIMARY_FAILURE_COUNTS: dict[str, int] = {}
+_PRIMARY_SUCCESS_COUNTS: dict[str, int] = {}
+_PRIMARY_HEALTH_MAX_KEYS = 2048
+
+
+def _trim_primary_health_counters() -> None:
+    """Prevent unbounded growth of process-global health dicts."""
+    for store in (_PRIMARY_FAILURE_COUNTS, _PRIMARY_SUCCESS_COUNTS):
+        if len(store) <= _PRIMARY_HEALTH_MAX_KEYS:
+            continue
+        drop = len(store) - _PRIMARY_HEALTH_MAX_KEYS // 2
+        for k in list(store.keys())[:drop]:
+            store.pop(k, None)
 
 
 def _record_source_outcome(method_name: str, source_name: str, success: bool):
@@ -359,9 +451,10 @@ def _record_source_outcome(method_name: str, source_name: str, success: bool):
         _PRIMARY_SUCCESS_COUNTS[key] = _PRIMARY_SUCCESS_COUNTS.get(key, 0) + 1
     else:
         _PRIMARY_FAILURE_COUNTS[key] = _PRIMARY_FAILURE_COUNTS.get(key, 0) + 1
+    _trim_primary_health_counters()
 
 
-def get_source_health(method_name: str) -> Dict[str, dict]:
+def get_source_health(method_name: str) -> dict[str, dict]:
     """Return source health summary for a method. Used by trust matrix."""
     health = {}
     for key in set(list(_PRIMARY_SUCCESS_COUNTS.keys()) + list(_PRIMARY_FAILURE_COUNTS.keys())):
@@ -380,7 +473,7 @@ def get_source_health(method_name: str) -> Dict[str, dict]:
 
 
 class AutoDataSource(AbstractDataSource):
-    _shared_call_pool: Optional[ThreadPoolExecutor] = None
+    _shared_call_pool: ThreadPoolExecutor | None = None
 
     @classmethod
     def _get_call_pool(cls) -> ThreadPoolExecutor:
@@ -394,15 +487,15 @@ class AutoDataSource(AbstractDataSource):
             cls._shared_call_pool.shutdown(wait=True)
             cls._shared_call_pool = None
 
-    def __init__(self, priority: Optional[Dict[str, List[str]]] = None, cache_ttl: int = 7200):
+    def __init__(self, priority: dict[str, list[str]] | None = None, cache_ttl: int = 7200):
         self._priority = priority or _DEFAULT_PRIORITY
-        self._sources: Dict[str, AbstractDataSource] = {}
+        self._sources: dict[str, AbstractDataSource] = {}
         self._circuit_breaker = CircuitBreaker()
         self._init_errors = {}
         self._cache = DataCache(max_items=10000, ttl_seconds=cache_ttl)
-        self._first_working_source: Dict[tuple, str] = {}
+        self._first_working_source: dict[tuple, str] = {}
         self._in_flight_lock = threading.Lock()
-        self._in_flight: Dict[str, tuple] = {}
+        self._in_flight: dict[str, tuple] = {}
         self._init_sources()
 
     def is_available(self) -> bool:
@@ -410,10 +503,10 @@ class AutoDataSource(AbstractDataSource):
         return any(
             src.is_available()
             for src in self._sources.values()
-            if hasattr(src, 'is_available')
+            if hasattr(src, "is_available")
         ) or len(self._sources) > 0
 
-    def warm(self, entries: Dict[str, Any]) -> None:
+    def warm(self, entries: dict[str, Any]) -> None:
         """批量预热缓存
 
         Args:
@@ -428,7 +521,7 @@ class AutoDataSource(AbstractDataSource):
                 count += 1
         logger.info("Warmed %d cache entries", count)
 
-    def invalidate_cache(self, key: Optional[str] = None) -> int:
+    def invalidate_cache(self, key: str | None = None) -> int:
         """清除缓存"""
         self._first_working_source.clear()
         return self._cache.invalidate(key)
@@ -470,13 +563,14 @@ class AutoDataSource(AbstractDataSource):
                     from .jk2bt_data_adapter import Jk2btDataAdapter
                     self._sources[source_name] = Jk2btDataAdapter()
                 elif source_name == "newsnow":
-                    from .newsnow_adapter import NewsNowDataSource
                     import os
+
+                    from .newsnow_adapter import NewsNowDataSource
                     newsnow_url = os.environ.get("NEWSNOW_BASE_URL", "http://localhost:3000")
                     self._sources[source_name] = NewsNowDataSource(base_url=newsnow_url)
                 elif source_name == "mootdx":
-                    from .mootdx_adapter import MootdxDataSource
                     from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
+                    from .mootdx_adapter import MootdxDataSource
                     self._sources[source_name] = MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT)
             except Exception as e:
                 logger.warning("Failed to initialize %s: %s", source_name, e)
@@ -484,16 +578,16 @@ class AutoDataSource(AbstractDataSource):
 
         # Always initialize storage source for local-first read + auto-save
         try:
+            from ..core.schemas import TABLES
             from .storage import StorageDataSource
-            from ..data_fetch.schemas import TABLES
             self._sources["storage"] = StorageDataSource(table_registry=TABLES)
             # Build method→table(s) mapping; one method may map to multiple tables (e.g., get_financial → 3 tables)
-            _method_to_table_raw: Dict[str, List[str]] = {}
+            _method_to_table_raw: dict[str, list[str]] = {}
             for _name, _t in TABLES.list_all().items():
                 if _t is not None and _t.provider_method:
                     _method_to_table_raw.setdefault(_t.provider_method, []).append(_name)
             # Single table → str, multiple tables → list (skip auto-save for ambiguous case)
-            self._method_to_table: Dict[str, Any] = {}
+            self._method_to_table: dict[str, Any] = {}
             for _method, _tables in _method_to_table_raw.items():
                 self._method_to_table[_method] = _tables[0] if len(_tables) == 1 else _tables
         except Exception as e:
@@ -504,7 +598,7 @@ class AutoDataSource(AbstractDataSource):
     def init_errors(self):
         return self._init_errors
 
-    def _get_sources_for_method(self, method_name: str, data_type: str) -> List[str]:
+    def _get_sources_for_method(self, method_name: str, data_type: str) -> list[str]:
         # Use explicit strategy if defined
         strategy = _METHOD_SOURCE_STRATEGY.get(method_name)
         if strategy:
@@ -535,11 +629,17 @@ class AutoDataSource(AbstractDataSource):
         return True
 
     def _empty_result(self, result_type: Any):
+        """Return canonical empty value for the declared _result_type.
+
+        Convention: DataFrame -> empty DataFrame; list -> []; dict -> {};
+        otherwise None. Call sites should set ``_result_type`` on routed methods
+        so empties stay consistent with success-path return types.
+        """
         if result_type == pd.DataFrame:
             return pd.DataFrame()
-        elif result_type == list:
+        if result_type == list:
             return []
-        elif result_type == dict:
+        if result_type == dict:
             return {}
         return None
 
@@ -724,12 +824,11 @@ class AutoDataSource(AbstractDataSource):
                             )
                             time.sleep(delay)
                             continue
-                        else:
-                            logger.error(
-                                f"{source_name}.{method_name} failed after {max_retries} retries: {e}"
-                            )
-                            if method_name == func_name:
-                                break
+                        logger.error(
+                            f"{source_name}.{method_name} failed after {max_retries} retries: {e}"
+                        )
+                        if method_name == func_name:
+                            break
 
                     elif error_type == ErrorType.API_ERROR:
                         logger.error(f"{source_name}.{method_name} failed (api_error): {e}")
@@ -744,19 +843,30 @@ class AutoDataSource(AbstractDataSource):
         return None
 
     def _call_with_timeout(self, method, args, kwargs, source_name, method_name):
-        """Call a method with a timeout using the shared thread pool."""
+        """Call a method with a timeout using a daemon thread."""
         timeout = _SOURCE_CALL_TIMEOUT_OVERRIDES.get(method_name, _SOURCE_CALL_TIMEOUT)
-        future = self._get_call_pool().submit(method, *args, **kwargs)
-        try:
-            return future.result(timeout=timeout)
-        except FutureTimeoutError:
-            cancelled = future.cancel()
-            if not cancelled:
-                logger.warning(
-                    "%s.%s timed out (%.1fs) and could not be cancelled — thread still running",
-                    source_name, method_name, timeout,
-                )
-            raise
+        result_holder = {"result": None, "error": None}
+
+        def _wrapper():
+            try:
+                result_holder["result"] = method(*args, **kwargs)
+            except Exception as e:
+                result_holder["error"] = e
+
+        t = threading.Thread(target=_wrapper, daemon=True)
+        t.start()
+        t.join(timeout=timeout)
+
+        if t.is_alive():
+            logger.warning(
+                "%s.%s timed out (%.1fs) and could not be cancelled — thread still running",
+                source_name, method_name, timeout,
+            )
+            raise FutureTimeoutError(f"{source_name}.{method_name} timed out")
+
+        if result_holder["error"] is not None:
+            raise result_holder["error"]
+        return result_holder["result"]
 
     def _populate_individual_caches(self, func_name: str, result: Any, args: tuple, kwargs: dict):
         """When a batch call returns dict or DataFrame with symbol column, also cache individual symbol entries."""
@@ -816,7 +926,7 @@ class AutoDataSource(AbstractDataSource):
                                 if pk_col in _date_pks:
                                     context[pk_col] = val
                                     break
-            from ..data_fetch.normalizers import DataNormalizer
+            from ..data_download.normalizers import DataNormalizer
             df = DataNormalizer.normalize(table_name, df, context=context)
             if df is None or df.empty:
                 return
@@ -855,254 +965,32 @@ class AutoDataSource(AbstractDataSource):
             return pd.DataFrame({"symbol": result})
         return None
 
-    def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
-        return self._try_sources("daily_ohlcv", "get_stock_daily", symbol, start_date, end_date, count, adjust)
-
-    def get_stock_minute(self, symbol, date, freq="5min"):
-        return self._try_sources("daily_ohlcv", "get_stock_minute", symbol, date, freq)
-
-    def get_call_auction(self, symbol, date):
-        return self._try_sources("trading_events", "get_call_auction", symbol, date)
-
-    def get_valuation(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("valuation", "get_valuation", symbol, start_date, end_date)
-
-    def get_index_valuation(self, index_symbol, start_date=None, end_date=None):
-        return self._try_sources("valuation", "get_index_valuation", index_symbol, start_date, end_date)
-
-    def get_financial(self, symbol, table, period="quarterly"):
-        return self._try_sources("financials", "get_financial", symbol, table, period)
-
-    def get_finance_indicators(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("financials", "get_finance_indicators", symbol, start_date, end_date)
-
-    def get_dividend(self, symbol):
-        return self._try_sources("financials", "get_dividend", symbol)
-
-    def get_index_daily(self, symbol, start_date=None, end_date=None, count=None):
-        return self._try_sources("daily_ohlcv", "get_index_daily", symbol, start_date, end_date, count)
-
-    def get_index_components(self, index_symbol, date):
-        return self._try_sources("auxiliary", "get_index_components", index_symbol, date)
-
-    def get_index_spot(self, symbol=None):
-        return self._try_sources("auxiliary", "get_index_spot", symbol)
-
-    def get_index_minute(self, symbol, freq="5min", start_date=None, end_date=None):
-        return self._try_sources("daily_ohlcv", "get_index_minute", symbol, freq, start_date, end_date)
-
-    def get_industry_daily(self, industry_name, start_date=None, end_date=None):
-        return self._try_sources("industry", "get_industry_daily", industry_name, start_date, end_date)
-
-    def get_industry_list(self, level="sw_l1"):
-        return self._try_sources("industry", "get_industry_list", level)
-
-    def get_industry_classification(self, symbols, level="sw_l1"):
-        return self._try_sources("industry", "get_industry_classification", symbols, level)
-
-    def get_bond_yield(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_bond_yield", start_date, end_date)
-
-    def get_market_spot(self, date):
-        return self._try_sources("auxiliary", "get_market_spot", date)
-
-    def get_money_flow(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("northbound", "get_money_flow", symbol, start_date, end_date)
-
-    def get_north_money(self, start_date=None, end_date=None):
-        return self._try_sources("northbound", "get_north_money", start_date, end_date)
-
-    def get_north_money_holdings(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("northbound", "get_north_money_holdings", symbol, start_date, end_date)
-
-    def get_analyst_forecast(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("financials", "get_analyst_forecast", symbol, start_date, end_date)
-
-    def get_shareholder_data(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_shareholder_data", symbol, start_date, end_date)
-
-    def get_macro_indicator(self, indicator_type, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_macro_indicator", indicator_type, start_date, end_date)
-
-    def get_trading_calendar(self, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_trading_calendar", start_date, end_date)
-
-    def get_stock_info(self, symbol):
-        return self._try_sources("auxiliary", "get_stock_info", symbol, _result_type=dict)
-
-    def get_ah_premium(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_ah_premium", symbol, start_date, end_date)
-
-    def get_margin_trading(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_margin_trading", symbol, start_date, end_date)
-
-    def get_dragon_tiger_list(self, date):
-        return self._try_sources("trading_events", "get_dragon_tiger_list", date)
-
-    def get_dragon_tiger_summary(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("trading_events", "get_dragon_tiger_summary", symbol, start_date, end_date)
-
-    def get_limit_up_pool(self, date, pool_type="today"):
-        return self._try_sources("trading_events", "get_limit_up_pool", date, pool_type)
-
-    def get_limit_down_pool(self, date):
-        return self._try_sources("trading_events", "get_limit_down_pool", date)
-
-    def get_limit_stats(self, start_date=None, end_date=None):
-        return self._try_sources("trading_events", "get_limit_stats", start_date, end_date)
-
-    def get_limit_list(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("trading_events", "get_limit_list", symbol, start_date, end_date)
-
-    def get_block_deal(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("trading_events", "get_block_deal", symbol, start_date, end_date)
-
-    def get_block_deal_summary(self, date):
-        return self._try_sources("trading_events", "get_block_deal_summary", date)
-
-    def get_equity_pledge(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_equity_pledge", symbol, start_date, end_date)
-
-    def get_restricted_release(self, symbol=None, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_restricted_release", symbol, start_date, end_date)
-
-    def get_goodwill_data(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("financials", "get_goodwill_data", symbol, start_date, end_date)
-
-    def get_repurchase_data(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_repurchase_data", symbol, start_date, end_date)
-
-    def get_performance_forecast(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("financials", "get_performance_forecast", symbol, start_date, end_date)
-
-    def get_performance_express(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("financials", "get_performance_express", symbol, start_date, end_date)
-
-    def get_institutional_research(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_institutional_research", symbol, start_date, end_date)
-
-    def get_concept_list(self):
-        return self._try_sources("industry", "get_concept_list")
-
-    def get_concept_constituents(self, concept_code):
-        return self._try_sources("industry", "get_concept_constituents", concept_code)
-
-    def get_stock_industry(self, symbol):
-        return self._try_sources("auxiliary", "get_stock_industry", symbol, _result_type=dict)
-
-    def get_name_history(self, symbol):
-        return self._try_sources("auxiliary", "get_name_history", symbol)
-
-    def get_st_stocks(self):
-        return self._try_sources("auxiliary", "get_st_stocks", _result_type=list)
-
-    def get_etf_list(self):
-        return self._try_sources("funds", "get_etf_list")
-
-    def get_etf_hist(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("funds", "get_etf_hist", symbol, start_date, end_date)
-
-    def get_fund_nav(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("funds", "get_fund_nav", symbol, start_date, end_date)
-
-    def get_convert_bond_list(self):
-        return self._try_sources("funds", "get_convert_bond_list")
-
-    def get_convert_bond_hist(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("funds", "get_convert_bond_hist", symbol, start_date, end_date)
-
-    def get_fund_portfolio(self, fund_code):
-        return self._try_sources("funds", "get_fund_portfolio", fund_code)
-
-    def get_lof_list(self):
-        return self._try_sources("funds", "get_lof_list")
-
-    def get_cpi_data(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_cpi_data", start_date, end_date)
-
-    def get_ppi_data(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_ppi_data", start_date, end_date)
-
-    def get_pmi_index(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_pmi_index", start_date, end_date)
-
-    def get_m2_supply(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_m2_supply", start_date, end_date)
-
-    def get_gdp(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_gdp", start_date, end_date)
-
-    def get_gold_price(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_gold_price", start_date, end_date)
-
-    def get_crude_oil(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_crude_oil", start_date, end_date)
-
-    def get_shibor_rate(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_shibor_rate", start_date, end_date)
-
-    def get_social_financing(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_social_financing", start_date, end_date)
-
-    def get_foreign_trade(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_foreign_trade", start_date, end_date)
-
-    def get_currency_exchange_rate(self, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_currency_exchange_rate", start_date, end_date)
-
-    def get_macro_series(self, indicators, start_date=None, end_date=None):
-        return self._try_sources("macro", "get_macro_series", indicators, start_date, end_date)
-
-    def get_top_shareholders(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_top_shareholders", symbol, start_date, end_date)
-
-    def get_top10_float_shareholders(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_top10_float_shareholders", symbol, start_date, end_date)
-
-    def get_institution_holdings(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_institution_holdings", symbol, start_date, end_date)
-
-    def get_shareholder_changes(self, symbol, start_date=None, end_date=None):
-        return self._try_sources("auxiliary", "get_shareholder_changes", symbol, start_date, end_date)
-
-    def get_news_data(self, source_id, limit=50):
-        return self._try_sources("news", "get_news_data", source_id, limit, _result_type=pd.DataFrame)
-
-    def get_news_sources(self):
-        return self._try_sources("news", "get_news_sources", _result_type=pd.DataFrame)
-
-    def get_dividend_plan(self, symbol=None, year=None):
-        return self._try_sources("financials", "get_dividend_plan", symbol, year)
-
-    def get_peer_comparison(self, symbol, comparison_type="growth"):
-        return self._try_sources("valuation", "get_peer_comparison", symbol, comparison_type)
-
-    def get_management_holdings(self, symbol):
-        return self._try_sources("auxiliary", "get_management_holdings", symbol)
-
-    def get_share_structure(self, symbol):
-        return self._try_sources("auxiliary", "get_share_structure", symbol)
-
-    def get_new_high_low_stat(self):
-        return self._try_sources("auxiliary", "get_new_high_low_stat")
-
-    def get_below_net_asset_stat(self):
-        return self._try_sources("auxiliary", "get_below_net_asset_stat")
-
-    def get_market_anomalies(self):
-        return self._try_sources("trading_events", "get_market_anomalies")
-
-    def get_esg_rating(self, source="sina"):
-        return self._try_sources("auxiliary", "get_esg_rating", source)
-
-    def get_stock_hot_rank(self):
-        return self._try_sources("auxiliary", "get_stock_hot_rank")
-
-    def get_stock_comment(self, symbol=None):
-        return self._try_sources("auxiliary", "get_stock_comment", symbol)
-
-    def get_technical_ranking(self, ranking_type="cxg"):
-        return self._try_sources("auxiliary", "get_technical_ranking", ranking_type)
+    def __getattr__(self, name):
+        if name not in _ROUTER_CATEGORY:
+            raise AttributeError(name)
+        cat, extra = _ROUTER_CATEGORY[name]
+        def _dispatch(*args, **kwargs):
+            merged = {**extra, **kwargs}
+            return self._try_sources(cat, name, *args, **merged)
+        return _dispatch
+
+
+def _auto_generate_router_methods():
+    for method_name, (cat, extra) in _ROUTER_CATEGORY.items():
+        def _make_dispatch(name, category, extra_kwargs):
+            def _dispatch(self, *args, **kwargs):
+                merged = {**extra_kwargs, **kwargs}
+                return self._try_sources(category, name, *args, **merged)
+            return _dispatch
+        setattr(AutoDataSource, method_name, _make_dispatch(method_name, cat, extra))
+    if hasattr(AutoDataSource, "__abstractmethods__"):
+        AutoDataSource.__abstractmethods__ = frozenset(
+            m for m in AutoDataSource.__abstractmethods__
+            if m not in _ROUTER_CATEGORY
+        )
+
+
+_auto_generate_router_methods()
 
 
 atexit.register(AutoDataSource._shutdown_call_pool)

@@ -7,15 +7,15 @@ from typing import Any
 
 import pandas as pd
 
+from analysis_v2.core.types import MiningResult
 from analysis_v2.mining.champion_registry import ChampionRegistry
 from analysis_v2.mining.discovery import dedup_by_correlation, evaluate_ic
 from analysis_v2.mining.genetic import GeneticMiner
 from analysis_v2.mining.pipeline import mine_and_evaluate, mine_with_fdr
-from analysis_v2.core.types import MiningResult
 
 try:
-    from analysis_v2.evaluation.quality_gate import QualityGateResult
     from analysis_v2.evaluation.fdr import FDRController
+    from analysis_v2.evaluation.quality_gate import QualityGateResult
     EVALUATION_AVAILABLE = True
 except ImportError:
     EVALUATION_AVAILABLE = False
@@ -203,6 +203,7 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
     factor_registry_registered = 0
     try:
         from pathlib import Path
+
         from analysis_v2.factors.champion_factors import sync_champions_to_factors
 
         champions_file = Path(storage_path) / "champions_registry.json"

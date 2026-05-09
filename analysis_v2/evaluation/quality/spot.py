@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import random
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pandas as pd
 
@@ -22,13 +22,12 @@ from analysis_v2.evaluation.data_quality import (
     fetch_from_sources,
     get_all_stock_symbols,
     get_index_constituents,
-    get_random_symbols,
 )
 
 logger = logging.getLogger(__name__)
 
 
-def _pick_spot_check_sources() -> List[str]:
+def _pick_spot_check_sources() -> list[str]:
     all_src = available_sources()
     preferred = ["eastmoney", "baostock", "akshare"]
     return [s for s in preferred if s in all_src] or all_src[:3]
@@ -41,14 +40,14 @@ def _guess_recent_date() -> str:
 
 
 def spot_check_daily(
-    symbols: List[str],
-    sources: List[str],
+    symbols: list[str],
+    sources: list[str],
     end_date: str,
     count: int = 5,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Spot check: compare stock daily data across sources."""
-    results: List[ComparisonSummary] = []
-    anomalies: List[str] = []
+    results: list[ComparisonSummary] = []
+    anomalies: list[str] = []
     config = ALL_CONFIGS["stock_daily"]()
 
     for sym in symbols:
@@ -69,13 +68,13 @@ def spot_check_daily(
 
 
 def spot_check_valuation(
-    symbols: List[str],
-    sources: List[str],
+    symbols: list[str],
+    sources: list[str],
     date: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Spot check: compare valuation data across sources."""
-    results: List[ComparisonSummary] = []
-    anomalies: List[str] = []
+    results: list[ComparisonSummary] = []
+    anomalies: list[str] = []
     config = ALL_CONFIGS["valuation"]()
 
     for sym in symbols:
@@ -96,12 +95,12 @@ def spot_check_valuation(
 
 
 def spot_check_finance(
-    symbols: List[str],
-    sources: List[str],
-) -> Dict[str, Any]:
+    symbols: list[str],
+    sources: list[str],
+) -> dict[str, Any]:
     """Spot check: compare financial indicators across sources."""
-    results: List[ComparisonSummary] = []
-    anomalies: List[str] = []
+    results: list[ComparisonSummary] = []
+    anomalies: list[str] = []
     config = ALL_CONFIGS["finance_indicators"]()
 
     for sym in symbols:
@@ -123,9 +122,9 @@ def spot_check_finance(
 def spot_check_index_coverage(
     index_symbol: str,
     date: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Check that all index constituents have recent daily data."""
-    anomalies: List[str] = []
+    anomalies: list[str] = []
     constituents = get_index_constituents(index_symbol, date)
     if not constituents:
         return {"title": f"{index_symbol} 成分股覆盖检查",
@@ -153,12 +152,12 @@ def spot_check_index_coverage(
 
 
 def spot_check_timeseries_completeness(
-    symbols: List[str],
+    symbols: list[str],
     end_date: str,
     required_days: int = 60,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Check that symbols have continuous data for the last N days."""
-    anomalies: List[str] = []
+    anomalies: list[str] = []
     try:
         from analysis_v2.data import DataSourceContext
         ds = DataSourceContext.get_data_source()
@@ -184,11 +183,11 @@ def spot_check_timeseries_completeness(
 
 
 def spot_check_extreme_symbols(
-    sources: List[str],
+    sources: list[str],
     date: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Check extreme cases: ST stocks, newly listed, micro-cap."""
-    anomalies: List[str] = []
+    anomalies: list[str] = []
     all_symbols = get_all_stock_symbols()
     if not all_symbols:
         return {"title": "极端标的检查", "results": [], "anomalies": ["无法获取股票列表"]}
@@ -206,7 +205,7 @@ def spot_check_extreme_symbols(
         except Exception:
             pass
 
-        test_symbols = st_symbols if st_symbols else random.sample(all_symbols, min(5, len(all_symbols)))
+        test_symbols = st_symbols or random.sample(all_symbols, min(5, len(all_symbols)))
         config = ALL_CONFIGS["stock_daily"]()
         for sym in test_symbols:
             fr = fetch_from_sources(sources, config.method, sym,

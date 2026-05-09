@@ -181,6 +181,9 @@ def deduplicate_by_key(df: pd.DataFrame, primary_key: list[str]) -> pd.DataFrame
 
 
 __all__ = [
-    "SchemaValidationError", "SchemaValidator",
-    "infer_schema", "normalize_date_columns", "deduplicate_by_key",
+    "SchemaValidationError",
+    "SchemaValidator",
+    "deduplicate_by_key",
+    "infer_schema",
+    "normalize_date_columns",
 ]

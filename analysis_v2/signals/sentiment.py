@@ -11,22 +11,20 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional, Dict
-from datetime import datetime
 import logging
+from datetime import datetime
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 from scipy import stats
 
 logger = logging.getLogger(__name__)
 
-from .base import SignalBase
 from ..core.utils import safe_divide
+from .base import SignalBase
 
 
-def _normalize_date(date: Optional[str]) -> str:
+def _normalize_date(date: str | None) -> str:
     """统一日期格式为 YYYY-MM-DD"""
     if date is None:
         return datetime.now().strftime("%Y-%m-%d")
@@ -37,9 +35,9 @@ def _normalize_date(date: Optional[str]) -> str:
 
 def compute_crowding_ratio(
     data_source,
-    date: Optional[str] = None,
+    date: str | None = None,
     threshold_pct: float = 0.05,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     计算拥挤率指标（成交额前5%股票的成交额占比）。
 
@@ -91,15 +89,14 @@ def compute_crowding_ratio(
             }
     except Exception as e:
         logger.debug("compute_crowding_ratio failed: %s", e)
-        pass
 
     return {"crowding_ratio": 0.0, "description": "计算失败"}
 
 
 def compute_gisi(
     data_source,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
     window: int = 35,
     pct_window: int = 15,
     index_code: str = "000300",
@@ -211,17 +208,16 @@ def compute_gisi(
 
     except Exception as e:
         logger.debug("compute_gisi: main calculation failed: %s", e)
-        pass
 
     return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
 
 def compute_fed_model(
     data_source,
-    date: Optional[str] = None,
+    date: str | None = None,
     index_code: str = "000300",
-    bond_rate: Optional[float] = None,
-) -> Dict[str, float]:
+    bond_rate: float | None = None,
+) -> dict[str, float]:
     """
     计算 FED 模型（股债性价比）。
 
@@ -289,17 +285,16 @@ def compute_fed_model(
         }
     except Exception as e:
         logger.debug("compute_fed_model failed: %s", e)
-        pass
 
     return {"fed_value": 0.0, "description": "计算失败"}
 
 
 def compute_graham_index(
     data_source,
-    date: Optional[str] = None,
+    date: str | None = None,
     index_code: str = "000300",
-    bond_rate: Optional[float] = None,
-) -> Dict[str, float]:
+    bond_rate: float | None = None,
+) -> dict[str, float]:
     """
     计算格雷厄姆指数。
 
@@ -344,8 +339,8 @@ def compute_graham_index(
 
 def compute_below_net_ratio(
     data_source,
-    date: Optional[str] = None,
-) -> Dict[str, float]:
+    date: str | None = None,
+) -> dict[str, float]:
     """
     计算破净股占比（股价低于净资产的股票比例）。
 
@@ -384,17 +379,16 @@ def compute_below_net_ratio(
             }
     except Exception as e:
         logger.debug("compute_below_net_ratio failed: %s", e)
-        pass
 
     return {"below_net_ratio": 0.0, "description": "计算失败"}
 
 
 def compute_new_high_ratio(
     data_source,
-    date: Optional[str] = None,
+    date: str | None = None,
     window: int = 60,
     max_sample: int = 200,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     计算创新高股票占比。
 
@@ -468,15 +462,14 @@ def compute_new_high_ratio(
             }
     except Exception as e:
         logger.debug("compute_new_high_ratio: main calculation failed: %s", e)
-        pass
 
     return {"new_high_ratio": 0.0, "description": "计算失败"}
 
 
 def get_all_sentiment_indicators(
     data_source,
-    date: Optional[str] = None,
-) -> Dict[str, Dict[str, float]]:
+    date: str | None = None,
+) -> dict[str, dict[str, float]]:
     """
     获取所有市场情绪指标。
 
@@ -517,7 +510,7 @@ class CrowdingRatioSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测拥挤率信号"""
         date = _normalize_date(end_date)
@@ -568,7 +561,7 @@ class GISISignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测GSISI信号"""
         result = compute_gisi(
@@ -614,7 +607,7 @@ class FedModelSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测FED模型信号"""
         date = _normalize_date(end_date)
@@ -669,7 +662,7 @@ class GrahamIndexSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测格雷厄姆指数信号"""
         date = _normalize_date(end_date)
@@ -716,7 +709,7 @@ class BelowNetRatioSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测破净占比信号"""
         date = _normalize_date(end_date)
@@ -763,7 +756,7 @@ class NewHighRatioSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测创新高占比信号"""
         date = _normalize_date(end_date)
@@ -793,17 +786,17 @@ class NewHighRatioSignal(SignalBase):
 
 
 __all__ = [
-    "compute_crowding_ratio",
-    "compute_gisi",
-    "compute_fed_model",
-    "compute_graham_index",
+    "BelowNetRatioSignal",
+    "CrowdingRatioSignal",
+    "FedModelSignal",
+    "GISISignal",
+    "GrahamIndexSignal",
+    "NewHighRatioSignal",
     "compute_below_net_ratio",
+    "compute_crowding_ratio",
+    "compute_fed_model",
+    "compute_gisi",
+    "compute_graham_index",
     "compute_new_high_ratio",
     "get_all_sentiment_indicators",
-    "CrowdingRatioSignal",
-    "GISISignal",
-    "FedModelSignal",
-    "GrahamIndexSignal",
-    "BelowNetRatioSignal",
-    "NewHighRatioSignal",
 ]

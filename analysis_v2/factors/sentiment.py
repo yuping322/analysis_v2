@@ -17,12 +17,11 @@
 """
 from __future__ import annotations
 
-from typing import Optional, List, Dict, Any
-import pandas as pd
 import numpy as np
+import pandas as pd
 
+from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
-from ..core.utils import safe_divide, trim_result as _trim_result
 
 
 @FactorRegistry.register("ar", aliases=["AR", "ar_indicator"])
@@ -39,15 +38,15 @@ class ARFactor(FactorBase):
         "使用场景/局限：适用于震荡行情，单边趋势中参考价值下降；分母最小0.0001避免除零"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
-        ho = df['high'] - df['open']
-        ol = np.maximum(df['open'] - df['low'], 0.0001)
+        ho = df["high"] - df["open"]
+        ol = np.maximum(df["open"] - df["low"], 0.0001)
         result = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
         return _trim_result(result, count)
 
@@ -65,19 +64,19 @@ class ARBRFactor(FactorBase):
         "使用场景/局限：AR与BR结合使用可识别情绪背离；计算依赖前收盘价，上市首日数据不可用"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
-        ho = df['high'] - df['open']
-        ol = np.maximum(df['open'] - df['low'], 0.0001)
+        ho = df["high"] - df["open"]
+        ol = np.maximum(df["open"] - df["low"], 0.0001)
         ar = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
-        prev_close = df['close'].shift(1)
-        hc = np.maximum(df['high'] - prev_close, 0)
-        cl = np.maximum(prev_close - df['low'], 0)
+        prev_close = df["close"].shift(1)
+        hc = np.maximum(df["high"] - prev_close, 0)
+        cl = np.maximum(prev_close - df["low"], 0)
         cl_safe = cl.replace(0, 1e-12)
         br = hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
         result = ar - br
@@ -97,15 +96,15 @@ class AverageTurnover120dFactor(FactorBase):
         "使用场景/局限：长期平均对短期活跃度变化不敏感；适合作为风格因子或风险因子使用"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        if 'turnover_rate' not in df.columns:
+        if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
-        result = df['turnover_rate'].rolling(window=120).mean()
+        result = df["turnover_rate"].rolling(window=120).mean()
         return _trim_result(result, count)
 
 @FactorRegistry.register("average_turnover_20d", aliases=["AVERAGE_TURNOVER_20D", "avg_turnover_20d"])
@@ -122,15 +121,15 @@ class AverageTurnover20dFactor(FactorBase):
         "使用场景/局限：短期指标对事件驱动型放量敏感，可用于捕捉短期热度变化"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        if 'turnover_rate' not in df.columns:
+        if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
-        result = df['turnover_rate'].rolling(window=20).mean()
+        result = df["turnover_rate"].rolling(window=20).mean()
         return _trim_result(result, count)
 
 @FactorRegistry.register("average_turnover_60d", aliases=["AVERAGE_TURNOVER_60D", "avg_turnover_60d"])
@@ -147,15 +146,15 @@ class AverageTurnover60dFactor(FactorBase):
         "使用场景/局限：介于20日和120日之间，适合中期交易活跃度评估"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        if 'turnover_rate' not in df.columns:
+        if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
-        result = df['turnover_rate'].rolling(window=60).mean()
+        result = df["turnover_rate"].rolling(window=60).mean()
         return _trim_result(result, count)
 
 @FactorRegistry.register("br", aliases=["BR", "br_indicator"])
@@ -172,16 +171,16 @@ class BRFactor(FactorBase):
         "使用场景/局限：与AR配合使用(ARBR)；依赖前收盘价，新股首个交易日不可用"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
-        prev_close = df['close'].shift(1)
-        hc = np.maximum(df['high'] - prev_close, 0)
-        cl = np.maximum(prev_close - df['low'], 0)
+        prev_close = df["close"].shift(1)
+        hc = np.maximum(df["high"] - prev_close, 0)
+        cl = np.maximum(prev_close - df["low"], 0)
         cl_safe = cl.replace(0, 1e-12)
         result = hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
         return _trim_result(result, count)
@@ -192,7 +191,7 @@ class BRFactor(FactorBase):
 #     name = "share_turnover_20d"
 #     category = "sentiment"
 #     description = "20日股份换手率"
-# 
+#
 #     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
 #         count = kwargs.get("count")
 #         fetch_count = max(count + 50, 250) if count else 250
@@ -210,7 +209,7 @@ class BRFactor(FactorBase):
 #     name = "share_turnover_60d"
 #     category = "sentiment"
 #     description = "60日股份换手率"
-# 
+#
 #     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
 #         count = kwargs.get("count")
 #         fetch_count = max(count + 50, 250) if count else 250
@@ -236,15 +235,15 @@ class TurnoverVolatilityFactor(FactorBase):
         "使用场景/局限：可用于识别资金进出异常放量/缩量的时期；不反映换手率方向"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        if 'turnover_rate' not in df.columns:
+        if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
-        result = df['turnover_rate'].rolling(window=20).std()
+        result = df["turnover_rate"].rolling(window=20).std()
         return _trim_result(result, count)
 
 @FactorRegistry.register("psy", aliases=["PSY", "psy_indicator"])
@@ -261,13 +260,13 @@ class PSYFactor(FactorBase):
         "使用场景/局限：简单直观的情绪指标，适合与其他技术指标结合使用；周期可调整"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        up_days = (df['close'] > df['close'].shift(1)).astype(int)
+        up_days = (df["close"] > df["close"].shift(1)).astype(int)
         result = up_days.rolling(window=12).sum() / 12 * 100
         return _trim_result(result, count)
 
@@ -286,17 +285,17 @@ class VRFactor(FactorBase):
         "使用场景/局限：适合中期趋势判断；平盘日成交量折半处理"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
-        prev_close = df['close'].shift(1)
-        avs = (df['close'] > prev_close).astype(int) * df['volume']
-        bvs = (df['close'] < prev_close).astype(int) * df['volume']
-        cvs = (df['close'] == prev_close).astype(int) * df['volume']
+        prev_close = df["close"].shift(1)
+        avs = (df["close"] > prev_close).astype(int) * df["volume"]
+        bvs = (df["close"] < prev_close).astype(int) * df["volume"]
+        cvs = (df["close"] == prev_close).astype(int) * df["volume"]
         numerator = avs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
         denominator = bvs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
         result = (numerator / denominator.replace(0, np.nan)) * 100
@@ -316,16 +315,16 @@ class WVADFactor(FactorBase):
         "使用场景/局限：综合价格与成交量的离散指标；需避免极低波动日导致的异常值"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 6
-        hl = df['high'] - df['low']
+        hl = df["high"] - df["low"]
         hl_safe = hl.replace(0, np.nan)
-        co_vol = (df['close'] - df['open']) / hl_safe * df['volume']
+        co_vol = (df["close"] - df["open"]) / hl_safe * df["volume"]
         result = co_vol.rolling(window=window).sum()
         return _trim_result(result, count)
 
@@ -343,16 +342,16 @@ class MAWVADFactor(FactorBase):
         "使用场景/局限：双平滑导致信号滞后；适合识别中期资金流向趋势而非短期拐点"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
         window = 6
-        hl = df['high'] - df['low']
+        hl = df["high"] - df["low"]
         hl_safe = hl.replace(0, np.nan)
-        co_vol = (df['close'] - df['open']) / hl_safe * df['volume']
+        co_vol = (df["close"] - df["open"]) / hl_safe * df["volume"]
         wvad = co_vol.rolling(window=window).sum()
         result = wvad.rolling(window=6).mean()
         return _trim_result(result, count)
@@ -371,14 +370,14 @@ class VDIFFFactor(FactorBase):
         "使用场景/局限：VMACD的中间变量，通常与VDEA、VMACD配合使用；不宜单独作为交易信号"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        vema12 = df['volume'].ewm(span=12, adjust=False).mean()
-        vema26 = df['volume'].ewm(span=26, adjust=False).mean()
+        vema12 = df["volume"].ewm(span=12, adjust=False).mean()
+        vema26 = df["volume"].ewm(span=26, adjust=False).mean()
         result = vema12 - vema26
         return _trim_result(result, count)
 
@@ -396,14 +395,14 @@ class VDEAFactor(FactorBase):
         "使用场景/局限：VMACD的中间变量，用于与VDIFF交叉判断成交量变化趋势"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        vema12 = df['volume'].ewm(span=12, adjust=False).mean()
-        vema26 = df['volume'].ewm(span=26, adjust=False).mean()
+        vema12 = df["volume"].ewm(span=12, adjust=False).mean()
+        vema26 = df["volume"].ewm(span=26, adjust=False).mean()
         vdiff = vema12 - vema26
         result = vdiff.ewm(span=9, adjust=False).mean()
         return _trim_result(result, count)
@@ -422,14 +421,14 @@ class VMACDFactor(FactorBase):
         "使用场景/局限：与价格MACD结合使用可判断量价配合情况；EMA参数固定(12,26,9)"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        vema12 = df['volume'].ewm(span=12, adjust=False).mean()
-        vema26 = df['volume'].ewm(span=26, adjust=False).mean()
+        vema12 = df["volume"].ewm(span=12, adjust=False).mean()
+        vema26 = df["volume"].ewm(span=26, adjust=False).mean()
         vdiff = vema12 - vema26
         vdea = vdiff.ewm(span=9, adjust=False).mean()
         result = vdiff - vdea
@@ -437,11 +436,11 @@ class VMACDFactor(FactorBase):
 
 
 __all__ = [
-    "ARFactor",
     "ARBRFactor",
-    "AverageTurnover120dFactor",
+    "ARFactor",
     "AverageTurnover20dFactor",
     "AverageTurnover60dFactor",
+    "AverageTurnover120dFactor",
     "BRFactor",
     "MAWVADFactor",
     "TurnoverVolatilityFactor",

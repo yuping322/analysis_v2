@@ -11,7 +11,6 @@ import os
 import tempfile
 import time
 from multiprocessing import Pool
-from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -256,8 +255,11 @@ class EvaluationEngine:
             discovery = FactorDiscovery(self.config.data.factor_dir)
             factor_names = discovery.get_all_factor_names()
 
-        close_panel = self.loader.load_close_panel()
-        factor_panels = self.loader.load_factor_panels(factor_names)
+        start = getattr(self.config.data, "start_date", None)
+        end = getattr(self.config.data, "end_date", None)
+
+        close_panel = self.loader.load_close_panel(start_date=start, end_date=end)
+        factor_panels = self.loader.load_factor_panels(factor_names, start_date=start, end_date=end)
 
         evaluator = Evaluator(config=self.config.get_evaluator_config())
 

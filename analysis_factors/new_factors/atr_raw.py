@@ -3,7 +3,6 @@ ATR 原始值因子 — 匹配商业数据源 ATR6_raw, ATR14_raw 系列
 
 与现有 atr_14 (ATR/close 归一化) 不同，ATR_raw 是绝对价格波幅。
 """
-import numpy as np
 import pandas as pd
 
 
@@ -25,16 +24,16 @@ def compute_atr_raw(daily: pd.DataFrame, window: int) -> pd.Series:
         high = group["high"]
         low = group["low"]
         close = group["close"]
-        
+
         prev_close = close.shift(1)
         tr = pd.concat([
             (high - low).abs(),
             (high - prev_close).abs(),
             (low - prev_close).abs()
         ], axis=1).max(axis=1)
-        
+
         return tr.ewm(span=window, adjust=False, min_periods=window).mean()
-    
+
     return daily.groupby("symbol", group_keys=False).apply(_atr_raw)
 
 

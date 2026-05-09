@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import concurrent.futures
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -17,33 +16,48 @@ import pandas as pd
 from ..indicators.indicators import (
     adx,
     atr,
-    atr_norm as atr_norm_func,
     bias,
     boll,
     cci,
-    cmf as cmf_func,
-    downside_risk as downside_risk_func,
-    efficiency_ratio as efficiency_ratio_func,
     ema,
     garman_klass_volatility,
     highest,
-    kama as kama_func,
     kdj,
     lowest,
     ma,
     macd,
-    momentum,
     obv,
     parkinson_volatility,
     roc,
     rogers_satchell_volatility,
     rsi,
-    sortino_ratio as sortino_ratio_func,
-    var_95 as var_95_func,
-    volatility as vol_func,
     vwma,
 )
+from ..indicators.indicators import (
+    atr_norm as atr_norm_func,
+)
+from ..indicators.indicators import (
+    cmf as cmf_func,
+)
+from ..indicators.indicators import (
+    downside_risk as downside_risk_func,
+)
+from ..indicators.indicators import (
+    efficiency_ratio as efficiency_ratio_func,
+)
+from ..indicators.indicators import (
+    kama as kama_func,
+)
 from ..indicators.indicators import momentum as momentum_func
+from ..indicators.indicators import (
+    sortino_ratio as sortino_ratio_func,
+)
+from ..indicators.indicators import (
+    var_95 as var_95_func,
+)
+from ..indicators.indicators import (
+    volatility as vol_func,
+)
 
 
 def _apply_per_symbol(grouped, func, parallel=True, max_workers=None):
@@ -59,8 +73,7 @@ def _apply_per_symbol(grouped, func, parallel=True, max_workers=None):
         sample = func(obj.iloc[:0]) if len(obj) == 0 else func(obj.iloc[:1])
         if isinstance(sample, pd.DataFrame):
             return pd.DataFrame(columns=sample.columns)
-        else:
-            return pd.Series(dtype=float)
+        return pd.Series(dtype=float)
 
     groups = list(grouped)
     if not parallel or len(groups) == 1:
@@ -71,25 +84,24 @@ def _apply_per_symbol(grouped, func, parallel=True, max_workers=None):
             result.index = group.index
             parts.append(result)
         return pd.concat(parts).reindex(grouped.obj.index)
-    else:
-        # Parallel processing via threads (nested functions + ThreadPoolExecutor
-        # avoid the PicklingError that ProcessPoolExecutor would cause;
-        # pandas/numpy C extensions release the GIL during compute)
-        def process_group(name_group):
-            name, group = name_group
-            result = func(group)
-            result.index = group.index
-            return result
+    # Parallel processing via threads (nested functions + ThreadPoolExecutor
+    # avoid the PicklingError that ProcessPoolExecutor would cause;
+    # pandas/numpy C extensions release the GIL during compute)
+    def process_group(name_group):
+        name, group = name_group
+        result = func(group)
+        result.index = group.index
+        return result
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-            parts = list(executor.map(process_group, groups))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        parts = list(executor.map(process_group, groups))
 
-        return pd.concat(parts).reindex(grouped.obj.index)
+    return pd.concat(parts).reindex(grouped.obj.index)
 
 def compute_ma(df: pd.DataFrame, window: int = None, price_col: str = "close", windows: list = None) -> pd.DataFrame:
     """计算移动平均，支持单个窗口或多个窗口"""
     result = df[["date", "symbol"]].copy()
-    
+
     if df.empty:
         if windows:
             for w in windows:
@@ -97,11 +109,11 @@ def compute_ma(df: pd.DataFrame, window: int = None, price_col: str = "close", w
         elif window:
             result[f"ma_{window}"] = pd.Series(dtype=float)
         return result
-    
+
     # 确定要计算的窗口列表
     if windows is None:
         windows = [window] if window else [5, 10, 20, 60]
-    
+
     for w in windows:
         result[f"ma_{w}"] = df.groupby("symbol")[price_col].transform(
             lambda x: ma(x, w)
@@ -126,7 +138,7 @@ def compute_rsi(
 ) -> pd.DataFrame:
     """计算RSI，支持单个窗口或多个窗口"""
     result = df[["date", "symbol"]].copy()
-    
+
     if df.empty:
         if windows:
             for w in windows:
@@ -134,11 +146,11 @@ def compute_rsi(
         elif window:
             result[f"rsi_{window}"] = pd.Series(dtype=float)
         return result
-    
+
     # 确定要计算的窗口列表
     if windows is None:
         windows = [window] if window else [14]
-    
+
     for w in windows:
         result[f"rsi_{w}"] = df.groupby("symbol")[price_col].transform(
             lambda x: rsi(x, w)
@@ -231,13 +243,13 @@ def compute_atr(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
     if df.empty:
         result[f"atr_{window}"] = pd.Series(dtype=float)
         return result
-        
+
     # 检查必需的列是否存在
     required_cols = ["high", "low", "close"]
     missing_cols = [col for col in required_cols if col not in df.columns]
     if missing_cols:
         raise ValueError(f"compute_atr 缺少必需的列: {', '.join(missing_cols)}")
-        
+
     grouped = df.groupby("symbol")
 
     def _atr_group(g):
@@ -755,7 +767,7 @@ def compute_aroon(df: pd.DataFrame, window: int = 25) -> pd.DataFrame:
 
 
 def compute_all_technical(
-    df: pd.DataFrame, target_date: Optional[pd.Timestamp] = None, **kwargs
+    df: pd.DataFrame, target_date: pd.Timestamp | None = None, **kwargs
 ) -> pd.DataFrame:
     """计算所有技术指标（批量）
     
@@ -809,7 +821,7 @@ def compute_all_technical(
         )
 
     # RSI
-    merged[f"rsi_14"] = df.groupby("symbol")["close"].transform(
+    merged["rsi_14"] = df.groupby("symbol")["close"].transform(
         lambda x: rsi(x, 14)
     )
 
@@ -893,11 +905,10 @@ def compute_all_technical(
     # 过滤到目标日期：使用每个 symbol 自己的最新日期，避免不同 row counts 时丢失数据
     if date_is_int:
         merged = merged.sort_values(["symbol", "date"]).groupby("symbol").tail(1)
+    elif target_date is not None:
+        merged = merged[merged["date"] == pd.Timestamp(target_date)]
     else:
-        if target_date is not None:
-            merged = merged[merged["date"] == pd.Timestamp(target_date)]
-        else:
-            merged = merged.sort_values(["symbol", "date"]).groupby("symbol").tail(1)
+        merged = merged.sort_values(["symbol", "date"]).groupby("symbol").tail(1)
 
     return merged
 
@@ -1020,143 +1031,6 @@ def compute_max_drawdown(df: pd.DataFrame, window: int = 20, price_col: str = "c
     result[f"max_drawdown_{window}"] = df.groupby("symbol")[price_col].transform(
         lambda x: max_drawdown(x, window)
     )
-    return result
-
-
-def compute_parkinson_vol(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
-    """Parkinson波动率"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"parkinson_vol_{window}"] = pd.Series(dtype=float)
-        return result
-    grouped = df.groupby("symbol")
-    result[f"parkinson_vol_{window}"] = grouped.apply(
-        lambda g: pd.Series(parkinson_vol(g["high"], g["low"], window).values, index=g.index)
-    ).reset_index(level=0, drop=True)
-    return result
-
-
-def compute_garman_klass_vol(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
-    """Garman-Klass波动率"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"garman_klass_vol_{window}"] = pd.Series(dtype=float)
-        return result
-    grouped = df.groupby("symbol")
-    result[f"garman_klass_vol_{window}"] = grouped.apply(
-        lambda g: pd.Series(garman_klass_vol(g["open"], g["high"], g["low"], g["close"], window).values, index=g.index)
-    ).reset_index(level=0, drop=True)
-    return result
-
-
-def compute_downside_risk(df: pd.DataFrame, window: int = 20, price_col: str = "close") -> pd.DataFrame:
-    """下行风险"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result["downside_risk"] = pd.Series(dtype=float)
-        return result
-    result["downside_risk"] = df.groupby("symbol")[price_col].transform(
-        lambda x: downside_risk(x, window)
-    )
-    return result
-
-
-def compute_var_95(df: pd.DataFrame, window: int = 20, price_col: str = "close") -> pd.DataFrame:
-    """95% VaR"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"var_95_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"var_95_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: var_95(x, window)
-    )
-    return result
-
-
-def compute_variance(df: pd.DataFrame, window: int = 20, price_col: str = "close") -> pd.DataFrame:
-    """方差"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"variance_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"variance_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: variance(x, window)
-    )
-    return result
-
-
-def compute_skewness(df: pd.DataFrame, window: int = 20, price_col: str = "close") -> pd.DataFrame:
-    """偏度"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"skewness_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"skewness_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: skewness(x, window)
-    )
-    return result
-
-
-def compute_kurtosis(df: pd.DataFrame, window: int = 20, price_col: str = "close") -> pd.DataFrame:
-    """峰度"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"kurtosis_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"kurtosis_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: kurtosis(x, window)
-    )
-    return result
-
-
-def compute_force_index(df: pd.DataFrame, price_col: str = "close", vol_col: str = "volume") -> pd.DataFrame:
-    """力量指数"""
-    from ..indicators.indicators import force_index
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result["force_index"] = pd.Series(dtype=float)
-        return result
-    grouped = df.groupby("symbol")
-    result["force_index"] = grouped.apply(
-        lambda g: pd.Series(force_index(g[price_col], g[vol_col]).values, index=g.index),
-        include_groups=False,
-    ).reset_index(level=0, drop=True).squeeze()
-    return result
-
-
-def compute_force_index_ma(df: pd.DataFrame, ma_window: int = 13) -> pd.DataFrame:
-    """力量指数均线"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result["force_index_ma"] = pd.Series(dtype=float)
-        return result
-    from ..indicators.indicators import force_index, ma
-    grouped = df.groupby("symbol")
-    def _fi_ma(g):
-        fi = force_index(g["close"], g["volume"])
-        return pd.Series(ma(fi, ma_window).values, index=g.index)
-    result["force_index_ma"] = grouped.apply(_fi_ma, include_groups=False).reset_index(level=0, drop=True).squeeze()
-    return result
-
-
-def compute_cmf(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
-    """Chaikin Money Flow"""
-    from ..indicators.indicators import cmf_20
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"cmf_{window}"] = pd.Series(dtype=float)
-        return result
-    grouped = df.groupby("symbol")
-    cmf_vals = grouped.apply(
-        lambda g: pd.Series(cmf_20(g["high"], g["low"], g["close"], g["volume"]).values, index=g.index),
-        include_groups=False,
-    )
-    if isinstance(cmf_vals, pd.DataFrame):
-        cmf_vals = cmf_vals.stack().dropna()
-        cmf_vals = cmf_vals.reset_index(level=0, drop=True)
-    else:
-        cmf_vals = cmf_vals.reset_index(level=0, drop=True)
-    result[f"cmf_{window}"] = cmf_vals
     return result
 
 
@@ -1300,24 +1174,6 @@ def compute_garman_klass_vol(df, window=20):
     result[f"garman_klass_vol_{window}"] = df.groupby("symbol").apply(_func).reset_index(level=0, drop=True)
     return result
 
-def compute_downside_risk(df, window=20):
-    from ..indicators.indicators import downside_risk
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"downside_risk"] = pd.Series(dtype=float)
-        return result
-    result["downside_risk"] = df.groupby("symbol")["close"].transform(lambda x: downside_risk(x, window))
-    return result
-
-def compute_var_95(df, window=20):
-    from ..indicators.indicators import var_95
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"var_95_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"var_95_{window}"] = df.groupby("symbol")["close"].transform(lambda x: var_95(x, window))
-    return result
-
 def compute_variance(df, window=20, annualize=True):
     from ..indicators.indicators import variance
     result = df[["date", "symbol"]].copy()
@@ -1357,8 +1213,14 @@ def compute_volatility_ext(df, window=20, annualize=True):
 
 # ===== Candlestick Group =====
 def compute_candlestick(df):
-    from ..indicators.indicators import body_ratio, upper_shadow_ratio, lower_shadow_ratio
-    from ..indicators.indicators import close_location_value, high_low_ratio, close_open_ratio
+    from ..indicators.indicators import (
+        body_ratio,
+        close_location_value,
+        close_open_ratio,
+        high_low_ratio,
+        lower_shadow_ratio,
+        upper_shadow_ratio,
+    )
     result = df[["date", "symbol"]].copy()
     if df.empty:
         for col in ["body_ratio","upper_shadow_ratio","lower_shadow_ratio","close_location_value","high_low_ratio","close_open_ratio"]:
@@ -1380,61 +1242,6 @@ def compute_percentile(df, window=20):
         result[f"percentile_{window}"] = pd.Series(dtype=float)
         return result
     result[f"percentile_{window}"] = df.groupby("symbol")["close"].transform(lambda x: percentile_rank(x, window))
-    return result
-
-def compute_distance_to_high(df, window=20):
-    from ..indicators.indicators import distance_to_high
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"distance_to_high_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"distance_to_high_{window}"] = df.groupby("symbol")["close"].transform(lambda x: distance_to_high(x, window))
-    return result
-
-def compute_distance_to_low(df, window=20):
-    from ..indicators.indicators import distance_to_low
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"distance_to_low_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"distance_to_low_{window}"] = df.groupby("symbol")["close"].transform(lambda x: distance_to_low(x, window))
-    return result
-
-def compute_breakout_strength(df, window=20):
-    from ..indicators.indicators import breakout_strength
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"breakout_strength_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"breakout_strength_{window}"] = df.groupby("symbol")["close"].transform(lambda x: breakout_strength(x, window))
-    return result
-
-def compute_max_drawdown(df, window=20):
-    from ..indicators.indicators import max_drawdown
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"max_drawdown_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"max_drawdown_{window}"] = df.groupby("symbol")["close"].transform(lambda x: max_drawdown(x, window))
-    return result
-
-# ===== Volume/Money Flow Group =====
-def compute_volume_zscore(df, window=20):
-    from ..indicators.indicators import volume_zscore
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"volume_zscore_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"volume_zscore_{window}"] = df.groupby("symbol")["volume"].transform(lambda x: volume_zscore(x, window))
-    return result
-
-def compute_volume_ma_ratio(df, window=20):
-    from ..indicators.indicators import volume_ma_ratio
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"volume_ma_ratio"] = pd.Series(dtype=float)
-        return result
-    result["volume_ma_ratio"] = df.groupby("symbol")["volume"].transform(lambda x: volume_ma_ratio(x, window))
     return result
 
 

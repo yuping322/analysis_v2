@@ -5,12 +5,11 @@ K线特征因子
 """
 from __future__ import annotations
 
-from typing import Optional
 import pandas as pd
-import numpy as np
 
+from ..core.utils import safe_divide
+from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
-from ..core.utils import trim_result as _trim_result, safe_divide
 
 
 @FactorRegistry.register("body_ratio", aliases=["BODY_RATIO"])
@@ -33,16 +32,16 @@ class BodyRatioFactor(FactorBase):
         "缺失处理：振幅为0时返回NaN（由safe_divide处理）\n"
         "使用场景/局限：用于K线形态识别和单日多空力量对比分析"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        body = df['close'] - df['open']
-        amplitude = df['high'] - df['low']
+
+        body = df["close"] - df["open"]
+        amplitude = df["high"] - df["low"]
         result = safe_divide(body, amplitude).clip(lower=-1, upper=1)
         return _trim_result(result, count)
 
@@ -65,16 +64,16 @@ class UpperShadowRatioFactor(FactorBase):
         "缺失处理：振幅为0时返回NaN\n"
         "使用场景/局限：用于判断日内冲高回落压力和顶部形态识别"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        upper_shadow = df['high'] - df[['open', 'close']].max(axis=1)
-        amplitude = df['high'] - df['low']
+
+        upper_shadow = df["high"] - df[["open", "close"]].max(axis=1)
+        amplitude = df["high"] - df["low"]
         result = safe_divide(upper_shadow, amplitude)
         return _trim_result(result, count)
 
@@ -97,16 +96,16 @@ class LowerShadowRatioFactor(FactorBase):
         "缺失处理：振幅为0时返回NaN\n"
         "使用场景/局限：用于判断日内探底回升力度和底部形态识别"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        lower_shadow = df[['open', 'close']].min(axis=1) - df['low']
-        amplitude = df['high'] - df['low']
+
+        lower_shadow = df[["open", "close"]].min(axis=1) - df["low"]
+        amplitude = df["high"] - df["low"]
         result = safe_divide(lower_shadow, amplitude)
         return _trim_result(result, count)
 
@@ -129,16 +128,16 @@ class CloseLocationValueFactor(FactorBase):
         "缺失处理：振幅为0时返回NaN\n"
         "使用场景/局限：用于衡量日内多空优势和次交易日方向判断，也是计算OBV等指标的基础"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        amplitude = df['high'] - df['low']
-        numerator = df['close'] - df['low']
+
+        amplitude = df["high"] - df["low"]
+        numerator = df["close"] - df["low"]
         result = safe_divide(numerator, amplitude)
         return _trim_result(result, count)
 
@@ -159,15 +158,15 @@ class HighLowRatioFactor(FactorBase):
         "缺失处理：最低价为0时返回NaN\n"
         "使用场景/局限：用于衡量日内波动率和市场情绪剧烈程度"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        result = safe_divide(df['high'], df['low']) - 1
+
+        result = safe_divide(df["high"], df["low"]) - 1
         return _trim_result(result, count)
 
 
@@ -186,13 +185,13 @@ class CloseOpenRatioFactor(FactorBase):
         "缺失处理：开盘价为0时返回NaN\n"
         "使用场景/局限：用于日内涨跌幅分析和K线形态识别"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        result = safe_divide(df['close'], df['open']) - 1
+
+        result = safe_divide(df["close"], df["open"]) - 1
         return _trim_result(result, count)

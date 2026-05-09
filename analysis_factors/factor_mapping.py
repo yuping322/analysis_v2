@@ -2,15 +2,14 @@
 
 商业数据源 (data_cache/ml_data/factors/) vs 我方 (data_cache/factors/)
 """
-from dataclasses import dataclass, field
-from typing import Optional
+from dataclasses import dataclass
 
 
 @dataclass
 class FactorMapping:
     comm_name: str          # 商业数据源因子名
     comm_formula: str       # 推断的商业源计算公式
-    our_name: Optional[str] # 我方等价因子名 (None = 无等价)
+    our_name: str | None # 我方等价因子名 (None = 无等价)
     our_formula: str        # 我方计算公式或备注
     match_type: str         # "exact" | "semantic" | "comm_only" | "our_only"
     priority: str           # "high" | "medium" | "low"

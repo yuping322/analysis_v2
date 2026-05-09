@@ -13,13 +13,13 @@ from __future__ import annotations
 import ast
 import logging
 import re
-from typing import Any, Optional
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
-from .base import ExpressionFactor, FactorBase, FactorRegistry
+from .base import ExpressionFactor, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ _BUILTIN_NAMES: set[str] = {
     "np_log", "np_sqrt", "np_abs", "np_power", "np_maximum", "np_minimum",
     "np_exp", "np_sign", "np_clip", "np_mean", "np_std", "np_sum", "np_prod",
     "np_where", "np_nan", "np_inf", "np_isnan", "np_isinf", "np_pi",
-    "int", "float", "bool", "str", "list", "tuple", "dict", "set",
+    "int", "float", "bool", "str", "list", "tuple",
     "len", "range", "abs", "min", "max", "sum", "any", "all", "round", "pow",
 }
 
@@ -104,9 +104,6 @@ def _try_derive_indicator(name: str, df: pd.DataFrame) -> pd.Series | None:
     func = _get_expression_func(base)
     if func is None:
         return None
-
-    all_cols = {"open": df["open"], "high": df["high"], "low": df["low"],
-                "close": df["close"], "volume": df["volume"]}
 
     # Try single-arg signature first: INDICATOR(close, window)
     try:
@@ -195,7 +192,7 @@ def register_missing_dependency(name: str) -> bool:
         FactorRegistry.register_expression(
             name=name,
             expression=expr,
-            description=f"Auto-registered for champion dependency",
+            description="Auto-registered for champion dependency",
             category="technical",
         )
         logger.info("Auto-registered dependency '%s' → %s", name, expr)
@@ -230,6 +227,8 @@ class CompoundExpressionFactor(ExpressionFactor):
     """
 
     category = "compound"
+    name = "compound_expression"
+    description = "复合表达式因子"
     detail = (
         "数据来源：get_stock_daily（个股日线OHLCV） + 通过FactorRegistry引用其他已注册因子\n"
         "构造/计算方法：解析数学表达式字符串，提取变量引用，通过6种策略解析（注册因子/DataFrame列/衍生列模式/因子子列/GA滚动算子/指标+窗口模式），构建上下文字典后安全eval求值\n"
@@ -246,7 +245,7 @@ class CompoundExpressionFactor(ExpressionFactor):
         expression: str,
         description: str = "",
         category: str = "compound",
-        dependencies: Optional[list[str]] = None,
+        dependencies: list[str] | None = None,
     ):
         super().__init__(name, expression, description, category=category)
         self.dependencies = (
@@ -280,7 +279,7 @@ class CompoundExpressionFactor(ExpressionFactor):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         count: int = DEFAULT_COUNT,
         **kwargs,
     ) -> pd.Series:
@@ -298,13 +297,9 @@ class CompoundExpressionFactor(ExpressionFactor):
             return pd.Series(dtype=float)
 
         self._validate_ast(tree)
-        code = compile(tree, "<expression>", "eval")
-        restricted_globals: dict[str, Any] = {"__builtins__": {}}
-        restricted_globals.update(context)
-
         try:
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                result = eval(code, restricted_globals, context)
+                result = self._safe_eval(tree, context)
         except (NameError, KeyError, TypeError, ZeroDivisionError) as e:
             logger.debug(
                 "CompoundExpression '%s' eval failed (%s): %s",
@@ -334,7 +329,7 @@ class CompoundExpressionFactor(ExpressionFactor):
     def _build_compound_context(
         self,
         symbol: str,
-        end_date: Optional[str],
+        end_date: str | None,
         df: pd.DataFrame,
     ) -> dict[str, Any]:
         context = super()._build_context(df)
@@ -414,7 +409,7 @@ class CompoundExpressionFactor(ExpressionFactor):
     def compute_batch(
         self,
         symbols: list[str],
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
         return super().compute_batch(symbols, end_date=end_date, **kwargs)

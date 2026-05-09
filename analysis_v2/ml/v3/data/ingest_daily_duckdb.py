@@ -19,8 +19,8 @@ v3 天级数据摄取：从 DuckDB 行情 + OSS 因子文件构建天级面板�
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -49,9 +49,9 @@ def duckdb_to_jq(db_code: str) -> str:
     """DuckDB 格式 → 聚宽格式。sh600000 → 600000.XSHG"""
     if db_code.startswith("sh"):
         return f"{db_code[2:]}.XSHG"
-    elif db_code.startswith("sz"):
+    if db_code.startswith("sz"):
         return f"{db_code[2:]}.XSHE"
-    elif db_code.startswith("bj"):
+    if db_code.startswith("bj"):
         return f"{db_code[2:]}.XBSE"
     return db_code
 
@@ -149,7 +149,7 @@ def load_market_from_duckdb(
 def load_factors_for_date(
     trade_date: str,
     factors_dir: str = DEFAULT_FACTORS_DIR,
-) -> Optional[pd.DataFrame]:
+) -> pd.DataFrame | None:
     """读取单日因子文件（parquet 或 csv）。
 
     返回 DataFrame，index 或第一列为聚宽格式股票代码。

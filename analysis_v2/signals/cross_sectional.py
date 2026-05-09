@@ -10,23 +10,21 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
-from datetime import datetime, timedelta
 import logging
+from datetime import datetime, timedelta
 
 import pandas as pd
 
-from .base import SignalBase
 from ..core.utils import safe_divide
+from .base import SignalBase
 
 logger = logging.getLogger(__name__)
 
 
-_EMPTY_SIGNAL = pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+_EMPTY_SIGNAL = pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
 
-def _normalize_date(date: Optional[str]) -> str:
+def _normalize_date(date: str | None) -> str:
     if date is None:
         return datetime.now().strftime("%Y-%m-%d")
     if "-" not in date:
@@ -52,7 +50,7 @@ class IndustryMomentumSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         end_date = _normalize_date(end_date)
         try:
@@ -134,7 +132,7 @@ class SectorRelativeSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         end_date = _normalize_date(end_date)
         try:
@@ -206,7 +204,7 @@ class LimitUpDownSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         end_date = _normalize_date(end_date)
         try:
@@ -293,7 +291,7 @@ class NorthFlowSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         end_date = _normalize_date(end_date)
         try:
@@ -357,7 +355,7 @@ class InstitutionalFlowSignal(SignalBase):
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         end_date = _normalize_date(end_date)
         try:
@@ -394,8 +392,8 @@ class InstitutionalFlowSignal(SignalBase):
 
 __all__ = [
     "IndustryMomentumSignal",
-    "SectorRelativeSignal",
+    "InstitutionalFlowSignal",
     "LimitUpDownSignal",
     "NorthFlowSignal",
-    "InstitutionalFlowSignal",
+    "SectorRelativeSignal",
 ]

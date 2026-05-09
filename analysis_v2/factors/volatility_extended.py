@@ -6,8 +6,6 @@ Parkinson、Garman-Klass 等高效波动率估计，以及下行风险、VaR、�
 """
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
@@ -37,7 +35,7 @@ class ATRNormFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -74,7 +72,7 @@ class ParkinsonVol20Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -113,7 +111,7 @@ class GarmanKlassVol20Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -154,7 +152,7 @@ class DownsideRiskFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -200,7 +198,7 @@ class VaR95_20Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -214,7 +212,7 @@ class VaR95_20Factor(FactorBase):
         with np.errstate(divide="ignore", invalid="ignore"):
             log_returns = np.log(returns)
         returns = pd.Series(log_returns, index=df.index)
-        
+
         def _safe_quantile(x):
             valid = x[~pd.isna(x)]
             if len(valid) < 2:
@@ -222,7 +220,7 @@ class VaR95_20Factor(FactorBase):
             if valid.nunique() <= 1:
                 return np.nan
             return pd.Series(valid).quantile(0.05)
-        
+
         result = returns.rolling(window=20, min_periods=20).apply(_safe_quantile, raw=False)
         return _trim_result(result, count)
 
@@ -247,7 +245,7 @@ class Volatility20Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -280,7 +278,7 @@ class Volatility60Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -313,7 +311,7 @@ class Volatility120Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -346,7 +344,7 @@ class Volatility250Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
@@ -361,9 +359,9 @@ class Volatility250Factor(FactorBase):
 
 __all__ = [
     "ATRNormFactor",
-    "ParkinsonVol20Factor",
-    "GarmanKlassVol20Factor",
     "DownsideRiskFactor",
+    "GarmanKlassVol20Factor",
+    "ParkinsonVol20Factor",
     "VaR95_20Factor",
     "Volatility20Factor",
     "Volatility60Factor",

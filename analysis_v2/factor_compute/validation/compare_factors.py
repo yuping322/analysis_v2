@@ -7,10 +7,8 @@ from __future__ import annotations
 import logging
 import os
 import re
-import time
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
 
 import numpy as np
 import pandas as pd
@@ -22,8 +20,8 @@ ANSI = {
     "CYAN": "\033[96m", "BOLD": "\033[1m", "GRAY": "\033[90m", "RESET": "\033[0m",
 }
 
-A_DIR = os.environ.get("COMPARE_A_DIR", "data_cache/factors/2026")
-B_DIR = os.environ.get("COMPARE_B_DIR", "data_cache/ml_data/factors/2026")
+A_DIR = os.environ.get("ANALYSIS_COMPARE_A_DIR", "data_cache/factors/2026")
+B_DIR = os.environ.get("ANALYSIS_COMPARE_B_DIR", "data_cache/ml_data/factors/2026")
 
 
 def _color_corr(val):
@@ -32,10 +30,9 @@ def _color_corr(val):
     absv = abs(val)
     if absv >= 0.95:
         return f'{ANSI["GREEN"]}{val:+.4f}{ANSI["RESET"]}'
-    elif absv >= 0.5:
+    if absv >= 0.5:
         return f'{ANSI["YELLOW"]}{val:+.4f}{ANSI["RESET"]}'
-    else:
-        return f'{ANSI["RED"]}{val:+.4f}{ANSI["RESET"]}'
+    return f'{ANSI["RED"]}{val:+.4f}{ANSI["RESET"]}'
 
 
 def _color_grade(grade):
@@ -112,7 +109,7 @@ def _load_commercial(date_str: str, clean: bool = True) -> pd.DataFrame:
     return df
 
 
-def _discover_common_dates() -> List[str]:
+def _discover_common_dates() -> list[str]:
     dates_a = set(os.listdir(A_DIR))
     dates_b = set()
     for f in os.listdir(B_DIR):
@@ -289,8 +286,8 @@ def _analyze_date(date_str: str, verbose: bool = True) -> tuple:
 
 
 def run_factor_comparison(
-    dates: Optional[List[str]] = None,
-    output_path: Optional[str] = None,
+    dates: list[str] | None = None,
+    output_path: str | None = None,
     verbose: bool = True,
 ) -> pd.DataFrame:
     """Compare own-computed factors against commercial (BigQuant) baseline.

@@ -12,10 +12,9 @@
 """
 from __future__ import annotations
 
-
 import logging
 import re
-from typing import Any, List, Optional
+from typing import Any
 
 import pandas as pd
 
@@ -24,37 +23,30 @@ logger = logging.getLogger(__name__)
 
 class StockCodeFormatError(Exception):
     """股票代码格式错误"""
-    pass
 
 
 class IndexCodeFormatError(Exception):
     """指数代码格式错误"""
-    pass
 
 
 class DateFormatError(Exception):
     """日期格式错误"""
-    pass
 
 
 class DateRangeError(Exception):
     """日期范围错误"""
-    pass
 
 
 class ReturnTypeError(Exception):
     """返回类型错误"""
-    pass
 
 
 class RequiredColumnsError(Exception):
     """必需列缺失错误"""
-    pass
 
 
 class EmptyDataError(Exception):
     """返回数据为空错误"""
-    pass
 
 
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -146,7 +138,7 @@ def validate_index_code(code: Any) -> str:
     return code
 
 
-def validate_date(date_str: Any, param_name: str) -> Optional[str]:
+def validate_date(date_str: Any, param_name: str) -> str | None:
     """验证日期格式
 
     Args:
@@ -191,8 +183,8 @@ def validate_date(date_str: Any, param_name: str) -> Optional[str]:
 
 
 def validate_date_range(
-    start_date: Optional[str],
-    end_date: Optional[str],
+    start_date: str | None,
+    end_date: str | None,
 ) -> None:
     """验证日期范围
 
@@ -261,7 +253,7 @@ def validate_required_columns(df: pd.DataFrame, required_columns: set) -> None:
         >>> df = pd.DataFrame({"open": [1.0], "high": [2.0], "low": [1.5], "close": [2.0]})
         >>> validate_required_columns(df, {"open", "high", "low", "close"})
     """
-    if df is None or (hasattr(df, 'empty') and df.empty):
+    if df is None or (hasattr(df, "empty") and df.empty):
         return
 
     missing_columns = required_columns - set(df.columns)
@@ -271,7 +263,7 @@ def validate_required_columns(df: pd.DataFrame, required_columns: set) -> None:
         )
 
 
-def validate_not_all_nan(df: pd.DataFrame, columns: List[str]) -> None:
+def validate_not_all_nan(df: pd.DataFrame, columns: list[str]) -> None:
     """验证指定列不全部为 NaN
 
     Args:
@@ -289,7 +281,7 @@ def validate_not_all_nan(df: pd.DataFrame, columns: List[str]) -> None:
             ...
         EmptyDataError: 列 ['open', 'close'] 全部为NaN或空值
     """
-    if df is None or (hasattr(df, 'empty') and df.empty):
+    if df is None or (hasattr(df, "empty") and df.empty):
         raise EmptyDataError("返回数据为空")
 
     all_nan_cols = []
@@ -318,7 +310,7 @@ def validate_index_is_datetime(df: pd.DataFrame) -> None:
         >>> df = pd.DataFrame({"open": [1.0]}, index=pd.to_datetime(["2024-01-01"]))
         >>> validate_index_is_datetime(df)
     """
-    if df is None or (hasattr(df, 'empty') and df.empty):
+    if df is None or (hasattr(df, "empty") and df.empty):
         return
 
     if not isinstance(df.index, pd.DatetimeIndex):
@@ -336,8 +328,8 @@ if __name__ == "__main__":
 # InterfaceBuilder — generates standard validate_* functions for simple interfaces
 # ---------------------------------------------------------------------------
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional as _Opt, Tuple as _Tuple
 
 
 @dataclass(frozen=True)
@@ -367,7 +359,7 @@ class InterfaceBuilder:
     name: str
     base_exception: type[Exception]
     required_columns: frozenset[str] | None = None
-    nan_check_columns: _Tuple[str, ...] | None = None
+    nan_check_columns: tuple[str, ...] | None = None
     has_symbol: bool = True
     has_dates: bool = True
     check_datetime_index: bool = True

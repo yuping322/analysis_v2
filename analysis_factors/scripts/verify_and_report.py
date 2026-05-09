@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-os.environ['OPCODE_CONCURRENCY'] = '2'
+os.environ["OPCODE_CONCURRENCY"] = "2"
 
 
 def verify_factors_registered():
@@ -104,7 +104,7 @@ def verify_factors_registered():
     for f in key_factors:
         try:
             fac = FactorRegistry.get(f)
-            cat = getattr(fac, 'category', 'unknown') if fac is not None else 'unknown'
+            cat = getattr(fac, "category", "unknown") if fac is not None else "unknown"
             found += 1
         except ValueError:
             missing += 1
@@ -143,8 +143,9 @@ def verify_commercial_aliases():
 def check_parquet_status(date_str):
     """检查指定日期的 parquet 中因子存在性"""
     import pandas as pd
-    from analysis_v2.core.config import CACHE_DIR
+
     from analysis_v2.core.cache import FactorStore
+    from analysis_v2.core.config import CACHE_DIR
 
     store = FactorStore(CACHE_DIR / "factors")
     if not store.exists(date_str, "factors"):
@@ -187,16 +188,15 @@ def report():
 
     # 3. Parquet 状态（dry run complete_financial_risk）
     print("\n[3/4] 检查 Parquet 数据状态...")
-    import analysis_v2.factors  # noqa: F401
-    import analysis_factors.new_factors.financial_ratios  # noqa: F401
-    import analysis_factors.new_factors.financial_ratios_extra  # noqa: F401
+    import analysis_factors.commercial_aliases
+    import analysis_factors.new_factors.financial_ratios
+    import analysis_factors.new_factors.financial_ratios_extra
     import analysis_factors.new_factors.risk_extra  # noqa: F401
-    import analysis_factors.commercial_aliases  # noqa: F401
-
-    from analysis_v2.factors.base import FactorRegistry
+    import analysis_v2.factors  # noqa: F401
 
     # Check how many of ALL_FACTORS are registered
     from analysis_factors.scripts.complete_financial_risk import ALL_FACTORS
+    from analysis_v2.factors.base import FactorRegistry
     reg = 0
     not_reg = 0
     for f in ALL_FACTORS:
@@ -225,19 +225,19 @@ def report():
     print("\n" + "=" * 70)
     print("  总结")
     print("=" * 70)
-    print(f"  P1 (财务/风险补全): complete_financial_risk.py 已创建")
+    print("  P1 (财务/风险补全): complete_financial_risk.py 已创建")
     print(f"     - {reg} 个因子已注册, 只需运行 --dry-run 验证数据源")
-    print(f"     - 运行: python3 scripts/complete_financial_risk.py --date 2026-04-29 --dry-run")
-    print(f"     - 验证后: python3 scripts/complete_financial_risk.py --date 2026-04-29")
-    print(f"     - 全量: python3 scripts/complete_financial_risk.py --all-april --workers 4")
+    print("     - 运行: python3 scripts/complete_financial_risk.py --date 2026-04-29 --dry-run")
+    print("     - 验证后: python3 scripts/complete_financial_risk.py --date 2026-04-29")
+    print("     - 全量: python3 scripts/complete_financial_risk.py --all-april --workers 4")
     print(f"  P2 (别名映射): commercial_aliases.py 已更新, {ok} 个别名生效")
-    print(f"  P3 (公式修复): final_augment.py 已更新")
-    print(f"     - DAVOL: min_periods=window ✓")
-    print(f"     - VSTD/TVSTD: ddof=0 ✓")
-    print(f"  P4 (向量化): final_augment.py 已更新")
-    print(f"     - CCI (4窗口): 向量化 ✓")
-    print(f"     - PLRC (3窗口): 向量化 ✓")
-    print(f"     - Aroon (2方向): 向量化 ✓")
+    print("  P3 (公式修复): final_augment.py 已更新")
+    print("     - DAVOL: min_periods=window ✓")
+    print("     - VSTD/TVSTD: ddof=0 ✓")
+    print("  P4 (向量化): final_augment.py 已更新")
+    print("     - CCI (4窗口): 向量化 ✓")
+    print("     - PLRC (3窗口): 向量化 ✓")
+    print("     - Aroon (2方向): 向量化 ✓")
 
 
 if __name__ == "__main__":

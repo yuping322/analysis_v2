@@ -6,7 +6,6 @@ from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
-
 Weights = dict[str, float]
 
 

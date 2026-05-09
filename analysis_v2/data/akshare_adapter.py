@@ -5,32 +5,30 @@
 """
 from __future__ import annotations
 
-
 import logging
-import os
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from datetime import datetime
-from typing import Optional, List, Dict
 
-import pandas as pd
 import akshare as ak
+import pandas as pd
 import requests as requests_module
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
+from ..core.utils import normalize_chinese_date
 from .abstract_data_source import (
     AbstractDataSource,
-    ESGMixin,
     AdjustType,
+    ESGMixin,
     FinancialTable,
-    ReportPeriod,
-    MinuteFreq,
     IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
 )
 from .utils import bypass_proxy
-from ..core.utils import safe_divide, normalize_chinese_date
-from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
 
 logger = logging.getLogger(__name__)
 
@@ -89,16 +87,14 @@ def _classify_error(e: Exception) -> str:
     """
     if isinstance(e, RETRYABLE_EXCEPTIONS):
         return "retryable"
-    elif isinstance(e, (KeyError, ValueError, TypeError, IndexError)):
+    if isinstance(e, (KeyError, ValueError, TypeError, IndexError)):
         return "api_error"
-    else:
-        return "unknown"
+    return "unknown"
 
 
 def _log_api_error(action: str, e: Exception, level: str = "error") -> None:
     log_fn = getattr(logging, level)
     try:
-        import akshare as ak
         if "429" in str(e):
             log_fn("%s failed (rate limit): %s", action, e)
         elif "timeout" in str(e).lower() or "timed out" in str(e).lower():
@@ -179,7 +175,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         if not self._available:
             raise RuntimeError("akshare is not available, please install it: pip install akshare")
 
-    def _estimate_start_date(self, count: int) -> Optional[str]:
+    def _estimate_start_date(self, count: int) -> str | None:
         """用实际交易日历估算回溯起始日期，替代 BDay 估算。
 
         先尝试从 get_trading_calendar 获取交易日历，按 count*2 取起始日期；
@@ -192,11 +188,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 target_count = count * 2
                 if len(cal) >= target_count:
                     return cal[-target_count].strftime("%Y-%m-%d")
-                elif len(cal) > 0:
+                if len(cal) > 0:
                     return cal[0].strftime("%Y-%m-%d")
         except Exception as e:
             logger.debug("_estimate_start_date: calendar check failed: %s", e)
-            pass
         start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
         return start_dt.strftime("%Y-%m-%d")
 
@@ -226,7 +221,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         if symbol is None:
             return None
         if "." in symbol:
-            return symbol.split(".")[0]
+            return symbol.split(".", maxsplit=1)[0]
         return symbol
 
     def _normalize_date(self, date) -> str:
@@ -246,24 +241,22 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             date = datetime.strptime(date, "%Y-%m-%d")
         elif not isinstance(date, datetime):
             date = pd.Timestamp(date)
-        
+
         today = pd.Timestamp.today().normalize()
         date = pd.Timestamp(date).normalize()
-        if date > today:
-            date = today
-            
+        date = min(date, today)
+
         year = date.year
         month = date.month
         # 返回上一个已完成的报告期
         # 报表截止日：Q1=4/30, Q2=8/31, Q3=10/31, 年报=次年4/30
         if month <= 3:
             return f"{year-1}0930"
-        elif month <= 6:
+        if month <= 6:
             return f"{year}0331"
-        elif month <= 9:
+        if month <= 9:
             return f"{year}0630"
-        else:
-            return f"{year}0930"
+        return f"{year}0930"
 
     def _get_market_code(self, symbol: str) -> str:
         """获取市场代码：6开头=sh，其他=sz"""
@@ -272,7 +265,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             return "sh"
         return "sz"
 
-    def _normalize_df_columns(self, df: pd.DataFrame, col_map: Dict[str, str]) -> pd.DataFrame:
+    def _normalize_df_columns(self, df: pd.DataFrame, col_map: dict[str, str]) -> pd.DataFrame:
         """标准化 DataFrame 列名"""
         if df is None or df.empty:
             return pd.DataFrame()
@@ -292,7 +285,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         df.index = pd.DatetimeIndex(df.index)
         return df.sort_index()
 
-    def _to_numeric_cols(self, df: pd.DataFrame, cols: List[str]) -> pd.DataFrame:
+    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
         """将指定列转换为数值类型"""
         for col in cols:
             if col in df.columns:
@@ -412,12 +405,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """获取日线行情
 
         内部 fallback 链：东方财富 → 腾讯 → 新浪
@@ -503,10 +496,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     def get_valuation(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """获取单只股票的估值数据
 
         使用 stock_value_em 获取 PE/PB/PS/PCF/市值等指标。
@@ -584,8 +577,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取指数的估值数据
 
@@ -917,8 +910,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取单只股票的财务指标数据
 
@@ -929,11 +922,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         try:
             # Normalize symbol for East Money format (add .SZ or .SH suffix)
             ak_symbol = self._normalize_symbol(symbol)
-            if not ak_symbol.endswith('.SZ') and not ak_symbol.endswith('.SH'):
-                if ak_symbol.startswith('6'):
-                    ak_symbol = ak_symbol + '.SH'
+            if not ak_symbol.endswith(".SZ") and not ak_symbol.endswith(".SH"):
+                if ak_symbol.startswith("6"):
+                    ak_symbol = ak_symbol + ".SH"
                 else:
-                    ak_symbol = ak_symbol + '.SZ'
+                    ak_symbol = ak_symbol + ".SZ"
 
             # Use East Money API which has better data coverage
             with bypass_proxy():
@@ -1063,7 +1056,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_dividend for {symbol}", e)
             return pd.DataFrame()
 
-    def get_dividend_plan(self, symbol: Optional[str] = None, year: Optional[str] = None) -> pd.DataFrame:
+    def get_dividend_plan(self, symbol: str | None = None, year: str | None = None) -> pd.DataFrame:
         try:
             self._require_available()
             if symbol is not None:
@@ -1085,9 +1078,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         """获取指数的日线行情数据
 
@@ -1147,7 +1140,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self,
         index_symbol: str,
         date: str,
-    ) -> List[str]:
+    ) -> list[str]:
         """获取指数在指定日期的成分股列表"""
         self._require_available()
         try:
@@ -1177,7 +1170,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     def get_index_spot(
         self,
-        symbol: Optional[str] = None,
+        symbol: str | None = None,
     ) -> pd.DataFrame:
         """获取指数实时行情
 
@@ -1210,15 +1203,15 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df.set_index("symbol")
             return df
         except Exception as e:
-            _log_api_error(f"get_index_spot", e)
+            _log_api_error("get_index_spot", e)
             return pd.DataFrame()
 
     def get_index_minute(
         self,
         symbol: str,
         freq: MinuteFreq = "5min",
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取指数分时行情
 
@@ -1257,8 +1250,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取行业指数的日线行情数据
 
@@ -1332,7 +1325,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_industry_list(
         self,
         level: IndustryLevel = "sw_l1",
-    ) -> List[str]:
+    ) -> list[str]:
         """获取行业分类列表
 
         使用同花顺行业分类。
@@ -1352,7 +1345,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     def get_industry_classification(
         self,
-        symbols: List[str],
+        symbols: list[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         """获取股票的行业分类信息
@@ -1404,8 +1397,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     def get_bond_yield(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取国债收益率曲线数据"""
         self._require_available()
@@ -1503,8 +1496,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取单只股票的资金流向数据"""
         self._require_available()
@@ -1551,8 +1544,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     def get_north_money(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取北向资金的每日净流入数据"""
         self._require_available()
@@ -1592,8 +1585,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取北向资金对单只股票的持仓数据"""
         self._require_available()
@@ -1646,7 +1639,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_stock_hot_rank", e)
             return pd.DataFrame()
 
-    def get_stock_comment(self, symbol: Optional[str] = None) -> pd.DataFrame:
+    def get_stock_comment(self, symbol: str | None = None) -> pd.DataFrame:
         try:
             self._require_available()
             if symbol is not None:
@@ -1709,9 +1702,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         """获取交易日历（使用 exchange_calendars，包含真实 A 股休市日）"""
         try:
@@ -1734,7 +1727,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_stock_info(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         """获取单只股票的基本信息
 
         使用巨潮资讯 stock_profile_cninfo。
@@ -1779,8 +1772,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取AH股溢价数据
 
@@ -1832,8 +1825,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取单只股票的融资融券数据
 
@@ -1878,7 +1871,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
             if "symbol" in df.columns:
-                code = symbol.split(".")[-1] if "." in symbol else symbol
+                code = symbol.rsplit(".", maxsplit=1)[-1] if "." in symbol else symbol
                 code = code.zfill(6)
                 df = df[df["symbol"].astype(str).str.zfill(6) == code]
 
@@ -1913,8 +1906,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取分析师盈利预测数据（一致预期）"""
         self._require_available()
@@ -1946,8 +1939,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取股东人数及户均持股数据"""
         self._require_available()
@@ -2001,8 +1994,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取宏观经济指标数据"""
         self._require_available()
@@ -2115,7 +2108,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_dragon_tiger_list for {date}", e)
             return pd.DataFrame()
 
-    def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_dragon_tiger_summary(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """龙虎榜经纪商明细
 
         东方财富页面: https://data.eastmoney.com/stock/tradedetail.html
@@ -2225,7 +2218,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_limit_down_pool for {date}", e)
             return pd.DataFrame()
 
-    def get_limit_stats(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_limit_stats(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """涨跌停统计数据"""
         self._require_available()
         try:
@@ -2238,11 +2231,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_limit_stats for {start_date}-{end_date}", e)
             return pd.DataFrame()
 
-    def get_limit_list(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_limit_list(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """个股涨跌停历史列表"""
         return self.get_dragon_tiger_summary(symbol, start_date, end_date)
 
-    def get_block_deal(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_block_deal(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """个股大宗交易"""
         self._require_available()
         try:
@@ -2258,7 +2251,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     # ==================== 8. 公司事件 ====================
 
-    def get_equity_pledge(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_equity_pledge(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """股权质押
 
         东方财富页面: https://data.eastmoney.com/gpzy/pledgeDetail.aspx
@@ -2280,7 +2273,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_equity_pledge for {symbol}", e)
             return pd.DataFrame()
 
-    def get_restricted_release(self, symbol: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_restricted_release(self, symbol: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """限售解禁
 
         东方财富页面: https://data.eastmoney.com/dxf/q/600000.html
@@ -2299,7 +2292,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_restricted_release", e)
             return pd.DataFrame()
 
-    def get_goodwill_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_goodwill_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """商誉数据
 
         东方财富页面: https://data.eastmoney.com/gpzy/marketProfile.aspx
@@ -2323,7 +2316,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_goodwill_data for {symbol}", e)
             return pd.DataFrame()
 
-    def get_repurchase_data(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_repurchase_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """股票回购
 
         东方财富页面: https://data.eastmoney.com/gpzy/marketProfile.aspx
@@ -2347,7 +2340,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_repurchase_data for {symbol}", e)
             return pd.DataFrame()
 
-    def get_performance_forecast(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_performance_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """业绩预告
 
         东方财富页面: https://data.eastmoney.com/bbsj/202003/yjyg.html
@@ -2366,7 +2359,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_performance_forecast for {symbol}", e)
             return pd.DataFrame()
 
-    def get_performance_express(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_performance_express(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """业绩快报
 
         东方财富页面: https://data.eastmoney.com/bbsj/202003/yjkb.html
@@ -2390,7 +2383,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_performance_express for {symbol}", e)
             return pd.DataFrame()
 
-    def get_institutional_research(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_institutional_research(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """机构调研
 
         东方财富页面: https://data.eastmoney.com/hsgt/index.html#lssj
@@ -2452,7 +2445,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_concept_constituents for {concept_code}", e)
             return pd.DataFrame()
 
-    def get_stock_industry(self, symbol: str) -> Dict:
+    def get_stock_industry(self, symbol: str) -> dict:
         """个股行业信息
 
         使用同花顺行业板块成分股获取个股所属行业。
@@ -2500,7 +2493,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            code = symbol.split(".")[-1] if "." in symbol else symbol
+            code = symbol.rsplit(".", maxsplit=1)[-1] if "." in symbol else symbol
             code = code.zfill(6)
 
             df = _call_ak_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
@@ -2535,7 +2528,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_name_history for {symbol}", e)
             return pd.DataFrame()
 
-    def get_st_stocks(self) -> List[str]:
+    def get_st_stocks(self) -> list[str]:
         """ST股票列表
 
         东方财富页面: https://quote.eastmoney.com/center/gridlist.html#hs_a_board
@@ -2579,7 +2572,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_etf_list", e)
             return pd.DataFrame()
 
-    def get_etf_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None, count: Optional[int] = None) -> pd.DataFrame:
+    def get_etf_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
         """ETF历史行情
 
         东方财富页面: https://quote.eastmoney.com/sz159707.html
@@ -2589,8 +2582,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            sd = start_date if start_date else "20200101"
-            ed = end_date if end_date else pd.Timestamp.today().strftime("%Y-%m-%d")
+            sd = start_date or "20200101"
+            ed = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
 
             df = ak.fund_etf_hist_em(symbol=ak_symbol, period="daily", start_date=sd, end_date=ed)
 
@@ -2629,7 +2622,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_etf_hist for {symbol}", e)
             return pd.DataFrame()
 
-    def get_fund_nav(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_fund_nav(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """基金净值
 
         东方财富页面: https://fundf10.eastmoney.com/jjjz_511280.html
@@ -2679,7 +2672,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_convert_bond_list", e)
             return pd.DataFrame()
 
-    def get_convert_bond_hist(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_convert_bond_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """可转债历史行情"""
         self._require_available()
         try:
@@ -2730,11 +2723,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     # ==================== 11. 宏观扩展 ====================
 
-    def get_cpi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_cpi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """CPI数据"""
         return self.get_macro_indicator("cpi", start_date, end_date)
 
-    def get_ppi_data(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_ppi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """PPI数据"""
         self._require_available()
         try:
@@ -2749,7 +2742,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_ppi_data", e)
             return pd.DataFrame()
 
-    def get_pmi_index(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_pmi_index(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """PMI指数"""
         self._require_available()
         try:
@@ -2765,7 +2758,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_pmi_index", e)
             return pd.DataFrame()
 
-    def get_m2_supply(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_m2_supply(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """M2货币供应量"""
         self._require_available()
         try:
@@ -2780,7 +2773,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_m2_supply", e)
             return pd.DataFrame()
 
-    def get_gdp(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_gdp(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """GDP数据"""
         self._require_available()
         try:
@@ -2796,7 +2789,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_gdp", e)
             return pd.DataFrame()
 
-    def get_gold_price(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_gold_price(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """黄金价格 - 使用上海黄金交易所基准价"""
         self._require_available()
         try:
@@ -2819,7 +2812,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_gold_price", e)
             return pd.DataFrame()
 
-    def get_crude_oil(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_crude_oil(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         self._require_available()
         try:
             df = ak.energy_oil_hist()
@@ -2841,11 +2834,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_crude_oil", e)
             return pd.DataFrame()
 
-    def get_shibor_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_shibor_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """Shibor利率"""
         return self.get_macro_indicator("shibor", start_date, end_date)
 
-    def get_social_financing(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_social_financing(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """社会融资规模"""
         self._require_available()
         try:
@@ -2857,7 +2850,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_social_financing", e)
             return pd.DataFrame()
 
-    def get_foreign_trade(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_foreign_trade(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """外贸数据"""
         self._require_available()
         try:
@@ -2869,7 +2862,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_foreign_trade", e)
             return pd.DataFrame()
 
-    def get_currency_exchange_rate(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_currency_exchange_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         self._require_available()
         try:
             df = ak.currency_boc_sina()
@@ -2891,7 +2884,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error("get_currency_exchange_rate", e)
             return pd.DataFrame()
 
-    def get_macro_series(self, indicators: List[str], start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_macro_series(self, indicators: list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """批量宏观数据"""
         result = pd.DataFrame()
         for indicator in indicators:
@@ -2904,12 +2897,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                         result = result.join(df, how="outer")
             except Exception as e:
                 logger.debug("get_financial_indicator_ttm: failed for %s: %s", indicator, e)
-                pass
         return result
 
     # ==================== 12. 股东深度 ====================
 
-    def get_top_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_top_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """前十大股东
 
         东方财富页面: https://data.eastmoney.com/gpzy/shareholderData.aspx
@@ -2963,7 +2955,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_top_shareholders for {symbol}", e)
             return pd.DataFrame()
 
-    def get_top10_float_shareholders(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_top10_float_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """前十大流通股东
 
         东方财富页面: https://data.eastmoney.com/gpzy/shareholderData.aspx
@@ -3017,7 +3009,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_top10_float_shareholders for {symbol}", e)
             return pd.DataFrame()
 
-    def get_institution_holdings(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_institution_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """机构持仓
 
         东方财富页面: https://data.eastmoney.com/gpzy/shareholderData.aspx
@@ -3068,7 +3060,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_institution_holdings for {symbol}", e)
             return pd.DataFrame()
 
-    def get_shareholder_changes(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
+    def get_shareholder_changes(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """股东变化
 
         东方财富页面: https://data.eastmoney.com/gpzy/shareholderData.aspx
@@ -3210,9 +3202,9 @@ def get_market_spot_em(
 
 def get_index_daily_tx(
     symbol: str,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    count: Optional[int] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    count: int | None = None,
 ) -> pd.DataFrame:
     """通过腾讯 API 获取指数日线数据（备用）
 
@@ -3221,7 +3213,7 @@ def get_index_daily_tx(
     - 无 volume (成交量) 字段
     """
     try:
-        code = symbol.split(".")[0] if "." in symbol else symbol
+        code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
         prefix = "sh" if code.startswith("000") else "sz"
         tx_symbol = f"{prefix}{code}"
 
@@ -3264,13 +3256,13 @@ def get_index_daily_tx(
 def get_index_components_sina(
     index_symbol: str,
     date: str,
-) -> List[str]:
+) -> list[str]:
     """通过新浪获取指数成分股列表（主流指数专用）
 
     比通用 index_stock_cons 更稳定，覆盖沪深300/上证50/中证500等主流指数。
     """
     try:
-        ak_symbol = index_symbol.split(".")[0] if "." in index_symbol else index_symbol
+        ak_symbol = index_symbol.split(".", maxsplit=1)[0] if "." in index_symbol else index_symbol
 
         df = ak.index_stock_cons_sina(symbol=ak_symbol)
 
@@ -3297,13 +3289,13 @@ def get_index_components_sina(
 def get_index_components_csindex(
     index_symbol: str,
     date: str,
-) -> List[str]:
+) -> list[str]:
     """通过中证指数获取指数成分股列表
 
     比新浪版本更可靠，尤其对中证系列指数。
     """
     try:
-        ak_symbol = index_symbol.split(".")[0] if "." in index_symbol else index_symbol
+        ak_symbol = index_symbol.split(".", maxsplit=1)[0] if "." in index_symbol else index_symbol
 
         df = ak.index_stock_cons_csindex(symbol=ak_symbol)
 
@@ -3329,8 +3321,8 @@ def get_index_components_csindex(
 
 def get_industry_daily_em(
     industry_name: str,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ) -> pd.DataFrame:
     """通过东方财富获取行业指数日线数据
 
@@ -3363,8 +3355,8 @@ def get_industry_daily_em(
         if not board_code:
             return pd.DataFrame()
 
-        sd = start_date if start_date else "20200101"
-        ed = end_date if end_date else "20500101"
+        sd = start_date or "20200101"
+        ed = end_date or "20500101"
 
         df_hist = ak.stock_board_industry_hist_em(symbol=board_code, start_date=sd, end_date=ed, period="日k", adjust="")
 
@@ -3406,7 +3398,7 @@ def get_industry_daily_em(
         return pd.DataFrame()
 
 
-def get_industry_list_em() -> List[str]:
+def get_industry_list_em() -> list[str]:
     """通过东方财富获取行业分类列表"""
     try:
         df = ak.stock_board_industry_name_em()
@@ -3455,8 +3447,8 @@ def get_dragon_tiger_list_sina(date: str) -> pd.DataFrame:
 
 
 def get_restricted_release_sina(
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ) -> pd.DataFrame:
     """通过新浪获取限售解禁数据"""
     try:
@@ -3493,8 +3485,8 @@ def get_etf_list_em() -> pd.DataFrame:
 
 def get_etf_hist_sina(
     symbol: str,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ) -> pd.DataFrame:
     """通过新浪获取ETF历史行情
 
@@ -3502,7 +3494,7 @@ def get_etf_hist_sina(
     注意: 新浪ETF历史没有amount字段，volume单位是手
     """
     try:
-        ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
+        ak_symbol = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
         prefix = "sh" if ak_symbol.startswith("5") or ak_symbol.startswith("1") else "sz"
         sina_symbol = f"{prefix}{ak_symbol}"
 
@@ -3557,7 +3549,7 @@ def get_name_history_sina(symbol: str) -> pd.DataFrame:
     返回字段: date, old_name, new_name, symbol
     """
     try:
-        ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
+        ak_symbol = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
         code = ak_symbol.zfill(6)
 
         df_all = _call_ak_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
@@ -3614,8 +3606,8 @@ def get_concept_list_ths() -> pd.DataFrame:
 
 def get_margin_trading_detail(
     symbol: str,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ) -> pd.DataFrame:
     """通过交易所明细获取融资融券数据
 
@@ -3624,7 +3616,7 @@ def get_margin_trading_detail(
               short_balance, short_sell, short_buy, short_repay
     """
     try:
-        ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
+        ak_symbol = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
         is_sh = ak_symbol.startswith("6")
 
         if start_date and end_date:
@@ -3696,8 +3688,8 @@ def get_margin_trading_detail(
 
 def get_top_shareholders_top10(
     symbol: str,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ) -> pd.DataFrame:
     """通过东方财富十大股东接口获取股东数据
 
@@ -3705,7 +3697,7 @@ def get_top_shareholders_top10(
     返回字段: date, shareholder_name, hold_shares, hold_ratio, hold_change
     """
     try:
-        symbol_code = symbol.split(".")[0] if "." in symbol else symbol
+        symbol_code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
 
         if end_date:
             date_str = end_date.replace("-", "")
@@ -3749,15 +3741,15 @@ def get_top_shareholders_top10(
 
 def get_top10_float_shareholders_top10(
     symbol: str,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ) -> pd.DataFrame:
     """通过东方财富十大流通股东接口获取股东数据
 
     返回字段: date, shareholder_name, hold_shares, hold_ratio, hold_change
     """
     try:
-        symbol_code = symbol.split(".")[0] if "." in symbol else symbol
+        symbol_code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
 
         if end_date:
             date_str = end_date.replace("-", "")
@@ -3799,13 +3791,13 @@ def get_top10_float_shareholders_top10(
         return pd.DataFrame()
 
 
-def get_stock_info_em(symbol: str) -> Dict:
+def get_stock_info_em(symbol: str) -> dict:
     """通过东方财富获取股票基本信息
 
     返回字段: name, industry, list_date, delist_date, special_name
     """
     try:
-        ak_symbol = symbol.split(".")[0] if "." in symbol else symbol
+        ak_symbol = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
 
         df = ak.stock_individual_info_em(symbol=ak_symbol)
 
@@ -3841,8 +3833,8 @@ def get_stock_info_em(symbol: str) -> Dict:
 
 
 def get_social_financing_shrzgm(
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
 ) -> pd.DataFrame:
     """通过社会融资规模接口获取社融数据
 
@@ -3899,9 +3891,9 @@ _PY_MINI_RACER_BROKEN = None
 
 def get_stock_daily_sina(
     symbol: str,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    count: Optional[int] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    count: int | None = None,
     adjust: AdjustType = "qfq",
 ) -> pd.DataFrame:
     """通过新浪获取股票日线行情（get_stock_daily 备用）
@@ -3915,7 +3907,7 @@ def get_stock_daily_sina(
     if _PY_MINI_RACER_BROKEN is None:
         _PY_MINI_RACER_BROKEN = _is_py_mini_racer_broken()
 
-    code = symbol.split(".")[0] if "." in symbol else symbol
+    code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
 
     # 1. 先尝试新浪（仅在 py_mini_racer 正常时）
     if not _PY_MINI_RACER_BROKEN:
@@ -3992,9 +3984,9 @@ def get_stock_daily_sina(
 
 def get_stock_daily_tx(
     symbol: str,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    count: Optional[int] = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    count: int | None = None,
     adjust: AdjustType = "qfq",
 ) -> pd.DataFrame:
     """通过腾讯获取股票日线行情（get_stock_daily 备用）
@@ -4005,7 +3997,7 @@ def get_stock_daily_tx(
     - volume: 通过 amount / close 推算（腾讯不直接提供成交量）
     """
     try:
-        code = symbol.split(".")[0] if "." in symbol else symbol
+        code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
         prefix = "sh" if code.startswith("6") else "sz"
         sym = f"{prefix}{code}"
 

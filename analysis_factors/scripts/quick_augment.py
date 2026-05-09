@@ -8,8 +8,11 @@ Strategy:
 Usage:
     python3 analysis_factors/scripts/quick_augment.py [date]
 """
-import sys, glob, logging, time
+import glob
+import sys
+import time
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -43,9 +46,9 @@ for c in sorted(missing):
         df[c] = df[our_lower[cl]]
         alias_added += 1
     else:
-        cl_ns = cl.replace('_', '')
+        cl_ns = cl.replace("_", "")
         for ok, ov in our_lower.items():
-            if ok.replace('_', '') == cl_ns:
+            if ok.replace("_", "") == cl_ns:
                 df[c] = df[ov]
                 alias_added += 1
                 break
@@ -122,7 +125,6 @@ batch_cols_to_compute = {
     "average_share_turnover_annual", "share_turnover_monthly",
     "turnover_volatility",
     "CCI10", "CCI15", "CCI20", "CCI88",
-    "sharpe_ratio_20", "sharpe_ratio_60", "sharpe_ratio_120",
 }
 
 actually_compute = [c for c in still_missing if c in batch_cols_to_compute]
@@ -141,7 +143,7 @@ for sym in target_symbols:
         continue
     sym_data = sym_data.set_index("date")
     row = {"symbol": sym}
-    
+
     # Close series
     c = sym_data["close"].astype(float)
     h = sym_data["high"].astype(float)
@@ -150,69 +152,69 @@ for sym in target_symbols:
     v = sym_data["volume"].astype(float)
     amt = sym_data["amount"].astype(float)
     tr = sym_data["turnover_rate"].astype(float) if "turnover_rate" in sym_data.columns else v
-    
+
     latest = sym_data.iloc[-1]
-    
+
     # BIAS
     for w in [5, 10, 20, 60]:
         sma = c.rolling(w, min_periods=w).mean()
         row[f"BIAS{w}"] = (c.iloc[-1] - sma.iloc[-1]) / sma.iloc[-1] * 100 if not np.isnan(sma.iloc[-1]) and sma.iloc[-1] != 0 else np.nan
-    
+
     # ROC
     for w in [6, 12, 20, 60, 120]:
         shifted = c.shift(w)
         row[f"ROC{w}"] = (c.iloc[-1] - shifted.iloc[-1]) / shifted.iloc[-1] * 100 if not np.isnan(shifted.iloc[-1]) and shifted.iloc[-1] != 0 else np.nan
-    
+
     # MAC
     for w in [5, 10, 20, 60, 120]:
         sma = c.rolling(w, min_periods=w).mean()
         row[f"MAC{w}"] = sma.iloc[-1] / c.iloc[-1] if not np.isnan(sma.iloc[-1]) and c.iloc[-1] != 0 else np.nan
-    
+
     # VOL
     for w in [5, 10, 20, 60, 120, 240]:
         ma = tr.rolling(w, min_periods=1).mean()
         row[f"VOL{w}"] = ma.iloc[-1]
-    
+
     # DAVOL
     vol120 = tr.rolling(120, min_periods=1).mean()
     for w in [5, 10, 20]:
         vw = tr.rolling(w, min_periods=1).mean()
         row[f"DAVOL{w}"] = vw.iloc[-1] / vol120.iloc[-1] if vol120.iloc[-1] != 0 else np.nan
-    
+
     # VROC
     for w in [6, 12]:
         shifted = tr.shift(w)
         row[f"VROC{w}"] = (tr.iloc[-1] - shifted.iloc[-1]) / shifted.iloc[-1] * 100 if not np.isnan(shifted.iloc[-1]) and shifted.iloc[-1] != 0 else np.nan
-    
+
     # VSTD
     for w in [10, 20]:
         row[f"VSTD{w}"] = v.rolling(w, min_periods=2).std().iloc[-1]
-    
+
     # VEMA
     for w in [5, 10, 12, 26]:
         row[f"VEMA{w}"] = tr.ewm(span=w, adjust=False).mean().iloc[-1]
-    
+
     # VOSC
     v12 = tr.ewm(span=12, adjust=False).mean()
     v26 = tr.ewm(span=26, adjust=False).mean()
     row["VOSC"] = (v12.iloc[-1] - v26.iloc[-1]) / v26.iloc[-1] * 100 if v26.iloc[-1] != 0 else np.nan
-    
+
     # TVMA / TVSTD
     for w in [6, 20]:
         row[f"TVMA{w}"] = amt.rolling(w, min_periods=1).mean().iloc[-1]
         row[f"TVSTD{w}"] = amt.rolling(w, min_periods=2).std().iloc[-1]
-    
+
     # Price series
     for d, name in [(21, "Price1M"), (63, "Price3M")]:
         sma = c.rolling(d, min_periods=d).mean()
         row[name] = c.iloc[-1] / sma.iloc[-1] - 1 if not np.isnan(sma.iloc[-1]) else np.nan
     c252 = c.shift(252)
     row["Price1Y"] = (c.iloc[-1] - c252.iloc[-1]) / c252.iloc[-1] * 100 if not np.isnan(c252.iloc[-1]) and c252.iloc[-1] != 0 else np.nan
-    
+
     # Rank1M
     ret_21 = c / c.shift(21) - 1
     row["Rank1M"] = 1 - ret_21.iloc[-1] if not np.isnan(ret_21.iloc[-1]) else np.nan  # simplified: cross-sectional would need all symbols
-    
+
     # Variance, Skewness, Kurtosis, Sharpe
     ret = c.pct_change()
     rf = 0.03 / 252
@@ -223,27 +225,27 @@ for sym in target_symbols:
             row[f"Skewness{w}"] = rw.skew()
             row[f"Kurtosis{w}"] = rw.kurtosis()
             row[f"sharpe_ratio_{w}"] = (rw.mean() - rf) / rw.std() * np.sqrt(252) if rw.std() != 0 else np.nan
-    
+
     # Momentum
     c126 = c.shift(126)
     row["momentum"] = (c.iloc[-1] - c126.iloc[-1]) / c126.iloc[-1] if not np.isnan(c126.iloc[-1]) and c126.iloc[-1] != 0 else np.nan
-    
+
     # Cumulative Range
     prev_c = c.shift(1)
     dr = (h - l) / prev_c
     row["cumulative_range"] = dr.rolling(20, min_periods=1).mean().iloc[-1]
-    
+
     # Historical Sigma
     row["historical_sigma"] = ret.rolling(126, min_periods=2).std().iloc[-1] * np.sqrt(252)
-    
+
     # 52-week rank
     c_min = c.rolling(252, min_periods=1).min()
     c_max = c.rolling(252, min_periods=1).max()
     row["fifty_two_week_close_rank"] = (c.iloc[-1] - c_min.iloc[-1]) / (c_max.iloc[-1] - c_min.iloc[-1]) if (c_max.iloc[-1] - c_min.iloc[-1]) != 0 else np.nan
-    
+
     # Money Flow
     row["money_flow_20"] = amt.rolling(20, min_periods=1).sum().iloc[-1]
-    
+
     # OHLCV raw
     row["close"] = latest["close"]
     row["open"] = latest["open"]
@@ -251,17 +253,17 @@ for sym in target_symbols:
     row["low"] = latest["low"]
     row["volume"] = latest["volume"]
     row["amount"] = latest["amount"]
-    
+
     # Volume 1M
     row["Volume1M"] = v.rolling(21, min_periods=1).sum().iloc[-1]
-    
+
     # Single day VPT
     pc = c.pct_change()
     vpt = pc * v
     row["single_day_VPT"] = vpt.iloc[-1]
     row["single_day_VPT_6"] = vpt.rolling(6, min_periods=1).mean().iloc[-1]
     row["single_day_VPT_12"] = vpt.rolling(12, min_periods=1).mean().iloc[-1]
-    
+
     # VDIFF/VDEA/VMACD
     vema12_s = tr.ewm(span=12, adjust=False).mean()
     vema26_s = tr.ewm(span=26, adjust=False).mean()
@@ -270,7 +272,7 @@ for sym in target_symbols:
     row["VDIFF"] = vdiff_s.iloc[-1]
     row["VDEA"] = vdea_s.iloc[-1]
     row["VMACD"] = vdiff_s.iloc[-1] - vdea_s.iloc[-1]
-    
+
     # AR/BR/ARBR
     ho = (h - o).rolling(26, min_periods=1).sum()
     ol = (o - l).rolling(26, min_periods=1).sum()
@@ -282,57 +284,57 @@ for sym in target_symbols:
     br_val = br_num.iloc[-1] / br_den.iloc[-1] * 100 if br_den.iloc[-1] != 0 else np.nan
     row["BR"] = br_val
     row["ARBR"] = row["AR"] - br_val if not np.isnan(row.get("AR", np.nan)) and not np.isnan(br_val) else np.nan
-    
+
     # PSY
     up_count = c.diff().gt(0).rolling(12, min_periods=1).sum()
     row["PSY"] = up_count.iloc[-1] / 12 * 100
-    
+
     # VR
     vup = v.where(c.diff() > 0, 0).rolling(26, min_periods=1).sum()
     vdn = v.where(c.diff() < 0, 0).rolling(26, min_periods=1).sum()
     row["VR"] = vup.iloc[-1] / vdn.iloc[-1] * 100 if vdn.iloc[-1] != 0 else np.nan
-    
+
     # MASS
     hl = h - l
     ema1_s = hl.ewm(span=9, adjust=False).mean()
     ema2_s = ema1_s.ewm(span=9, adjust=False).mean()
     row["MASS"] = (ema1_s / ema2_s).rolling(25, min_periods=1).sum().iloc[-1]
-    
+
     # WVAD / MAWVAD
     cr_s = (c - o) / (h - l).replace(0, np.nan)
     wvad_s = (cr_s * v).rolling(6, min_periods=1).sum()
     row["WVAD"] = wvad_s.iloc[-1]
     row["MAWVAD"] = wvad_s.rolling(6, min_periods=1).mean().iloc[-1]
-    
+
     # Bear/Bull Power
     ema13_s = c.ewm(span=13, adjust=False).mean()
     row["bear_power"] = (l.iloc[-1] - ema13_s.iloc[-1]) / c.iloc[-1] if c.iloc[-1] != 0 else np.nan
     row["bull_power"] = (h.iloc[-1] - ema13_s.iloc[-1]) / c.iloc[-1] if c.iloc[-1] != 0 else np.nan
-    
+
     # Bollinger
     sma20_s = c.rolling(20, min_periods=1).mean()
     std20_s = c.rolling(20, min_periods=2).std()
     row["boll_up"] = sma20_s.iloc[-1] + 2 * std20_s.iloc[-1]
     row["boll_down"] = sma20_s.iloc[-1] - 2 * std20_s.iloc[-1]
     row["BBIC"] = (c.iloc[-1] - sma20_s.iloc[-1]) / (std20_s.iloc[-1] * 2) if std20_s.iloc[-1] != 0 else np.nan
-    
+
     # CR20
     prev_mid_s = (h.shift(1) + l.shift(1)) / 2
     rise_s = (h - prev_mid_s).clip(lower=0)
     fall_s = (prev_mid_s - l).clip(lower=0)
     row["CR20"] = rise_s.rolling(20).sum().iloc[-1] / fall_s.rolling(20).sum().iloc[-1] * 100 if fall_s.rolling(20).sum().iloc[-1] != 0 else np.nan
-    
+
     # MACDC
     ema12_s = c.ewm(span=12, adjust=False).mean()
     ema26_s = c.ewm(span=26, adjust=False).mean()
     dif_s = ema12_s - ema26_s
     dea_s = dif_s.ewm(span=9, adjust=False).mean()
     row["MACDC"] = (dif_s.iloc[-1] - dea_s.iloc[-1]) * 2 / c.iloc[-1] if c.iloc[-1] != 0 else np.nan
-    
+
     # EMAC120
     ema120_s = c.ewm(span=120, adjust=False).mean()
     row["EMAC120"] = ema120_s.iloc[-1] / c.iloc[-1] if c.iloc[-1] != 0 else np.nan
-    
+
     # ATR / ATR_raw (EMA-based)
     def _atr_ema(c, h, l, window):
         prev_c = c.shift(1)
@@ -341,7 +343,7 @@ for sym in target_symbols:
     for w, name in [(6, "ATR6"), (14, "ATR14"), (6, "ATR6_raw"), (14, "ATR14_raw")]:
         atr_s = _atr_ema(c, h, l, w)
         row[name] = atr_s.iloc[-1]
-    
+
     # PLRC
     for w in [6, 12, 24]:
         c_vals = c.iloc[-min(w, len(c)):]
@@ -355,7 +357,7 @@ for sym in target_symbols:
                 row[f"PLRC{w}"] = np.nan
         else:
             row[f"PLRC{w}"] = np.nan
-    
+
     # Aroon
     for w, name in [(25, "arron_up_25")]:
         if len(c) >= w:
@@ -365,19 +367,19 @@ for sym in target_symbols:
         if len(c) >= w:
             ll_idx = l.iloc[-w:].values.argmin()
             row[name] = (w - 1 - ll_idx) / w * 100
-    
+
     # CCI
     for w in [10, 15, 20, 88]:
         tp_s = (h + l + c) / 3
         sma_tp = tp_s.rolling(w, min_periods=w).mean()
         mad_tp = tp_s.rolling(w, min_periods=w).apply(lambda x: np.abs(x - x.mean()).mean(), raw=False)
         row[f"CCI{w}"] = (tp_s.iloc[-1] - sma_tp.iloc[-1]) / (0.015 * mad_tp.iloc[-1]) if mad_tp.iloc[-1] != 0 else np.nan
-    
+
     # Turnover
     row["average_share_turnover_annual"] = tr.rolling(252, min_periods=1).mean().iloc[-1]
     row["share_turnover_monthly"] = tr.rolling(21, min_periods=1).mean().iloc[-1]
     row["turnover_volatility"] = tr.rolling(20, min_periods=2).std().iloc[-1]
-    
+
     result_rows.append(row)
 
 # Build result DataFrame

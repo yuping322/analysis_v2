@@ -7,17 +7,18 @@
 """
 from __future__ import annotations
 
-
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 
 from ..factors.base import FactorRegistry
+from ..factors.industry import (
+    INDUSTRY_FACTORS,
+    SKIP_NEUTRALIZE_FACTORS,
+)
 from ..factors.preprocess import Preprocessor, neutralize_cross_section
-from ..factors.industry import INDUSTRY_FACTORS, NEUTRALIZE_SKIP_FACTORS, SKIP_NEUTRALIZE_FACTORS
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +199,7 @@ class _BatchCollector:
 
     def __init__(self, base_df: pd.DataFrame):
         self._base = base_df
-        self._data: Dict[str, np.ndarray] = {}
+        self._data: dict[str, np.ndarray] = {}
         self._idx = base_df.index
 
     @property
@@ -246,8 +247,8 @@ class _BatchCollector:
 class FactorResult:
     """因子计算结果"""
     df: pd.DataFrame
-    errors: List[dict] = field(default_factory=list)
-    postprocess: Dict[str, str] = field(default_factory=dict)
+    errors: list[dict] = field(default_factory=list)
+    postprocess: dict[str, str] = field(default_factory=dict)
 
 
 class FactorComputer:
@@ -264,10 +265,10 @@ class FactorComputer:
 
     def __init__(
         self,
-        factor_names: Optional[List[str]] = None,
-        postprocess: Optional[dict] = None,
+        factor_names: list[str] | None = None,
+        postprocess: dict | None = None,
         lookback_days: int = 250,
-        adjust: Optional[str] = None,
+        adjust: str | None = None,
     ):
         """初始化
 
@@ -278,7 +279,7 @@ class FactorComputer:
             adjust: 复权类型 ("qfq"/"hfq"/"none")，None 则使用 config 默认值
         """
         # 确保所有因子模块都已注册
-        from .config import get_dynamic_factors, POSTPROCESS, BATCH_ADJUST
+        from .config import BATCH_ADJUST, POSTPROCESS, get_dynamic_factors
 
         self._qlib_loaded = False
 
@@ -300,7 +301,7 @@ class FactorComputer:
     def compute(
         self,
         date: str,
-        symbols: List[str],
+        symbols: list[str],
     ) -> FactorResult:
         """计算所有因子
 
@@ -420,10 +421,10 @@ class FactorComputer:
 
     def _compute_batch_factors(
         self,
-        factor_names: List[str],
-        symbols: List[str],
+        factor_names: list[str],
+        symbols: list[str],
         date: str,
-    ) -> Optional[pd.DataFrame]:
+    ) -> pd.DataFrame | None:
         """用 batch_compute 向量化计算因子
 
         加载所有股票的日线行情，用 groupby + transform 一次算出所有技术因子。
@@ -436,7 +437,6 @@ class FactorComputer:
             return None
 
         # 加载日线数据（Price1Y 需要 >252 个交易日，用 550 个自然日确保足够）
-        import datetime
         cal_days = max(int(self.lookback_days * 1.5), 550)
         start = (pd.Timestamp(date) - pd.Timedelta(days=cal_days)).strftime("%Y-%m-%d")
         try:
@@ -487,24 +487,49 @@ class FactorComputer:
 
         # 用 batch_compute
         from ..factors.batch_compute import (
-            compute_ma, compute_ema, compute_rsi, compute_macd, compute_volatility,
-            compute_momentum, compute_roc, compute_bias, compute_kdj,
-            compute_boll, compute_atr, compute_cci, compute_obv,
-            compute_parkinson_volatility, compute_garman_klass_volatility,
-            compute_rogers_satchell_volatility, compute_downside_risk,
-            compute_var_95, compute_efficiency_ratio, compute_kama,
-            compute_kama_ratio, compute_ma_multi_align, compute_cmf,
-            compute_force_index, compute_force_index_ma, compute_obv_slope,
-            compute_sortino_ratio, compute_atr_norm,
-            compute_vwap, compute_candlestick,
-            compute_volume_zscore, compute_volume_ma_ratio,
-            compute_log_return, compute_price_change, compute_reversal,
-            compute_momentum_acceleration, compute_price_momentum_strength,
-            compute_percentile, compute_distance_to_high, compute_distance_to_low,
-            compute_breakout_strength, compute_max_drawdown, compute_volatility_ext,
-            compute_rolling_beta, compute_zscore,
+            compute_atr,
+            compute_atr_norm,
+            compute_bias,
+            compute_boll,
+            compute_breakout_strength,
+            compute_candlestick,
+            compute_cmf,
+            compute_distance_to_high,
+            compute_distance_to_low,
+            compute_downside_risk,
+            compute_efficiency_ratio,
+            compute_ema,
+            compute_force_index,
+            compute_force_index_ma,
+            compute_garman_klass_volatility,
+            compute_kama_ratio,
+            compute_kdj,
+            compute_log_return,
+            compute_ma,
+            compute_ma_multi_align,
+            compute_macd,
+            compute_max_drawdown,
+            compute_momentum,
+            compute_momentum_acceleration,
+            compute_obv_slope,
+            compute_parkinson_volatility,
+            compute_percentile,
+            compute_price_change,
+            compute_price_momentum_strength,
+            compute_reversal,
+            compute_roc,
+            compute_rogers_satchell_volatility,
+            compute_rolling_beta,
+            compute_rsi,
+            compute_sortino_ratio,
+            compute_var_95,
+            compute_volatility,
+            compute_volatility_ext,
+            compute_volume_ma_ratio,
+            compute_volume_zscore,
+            compute_vwap,
+            compute_zscore,
         )
-        from ..indicators.indicators import atr as atr_func
 
         result = _BatchCollector(daily[["date", "symbol"]].copy())
 
@@ -644,7 +669,8 @@ class FactorComputer:
             result["garman_klass_vol_20"] = gk_df["garman_klass_vol_20"]
 
         # ── Extended ROC / BIAS ──
-        from ..factors.batch_compute import compute_roc as _batch_roc, compute_bias as _batch_bias
+        from ..factors.batch_compute import compute_bias as _batch_bias
+        from ..factors.batch_compute import compute_roc as _batch_roc
         for w in [60, 120]:
             rdf = _batch_roc(daily, window=w)
             if f"roc_{w}" in rdf.columns:
@@ -854,7 +880,7 @@ class FactorComputer:
         # ── Rank 1M ── 1 - pct_rank(ret_21), cross-sectional percentile rank
         ret_21 = daily.groupby("symbol")["close"].transform(lambda x: x / x.shift(21) - 1)
         result["rank_1m"] = 1.0 - ret_21.groupby(daily["date"]).transform(
-            lambda x: x.rank(pct=True, na_option='bottom')
+            lambda x: x.rank(pct=True, na_option="bottom")
         )
 
         # ── EMAC ── EMA / close (commercial standard: ratio of EMA to current price)
@@ -1282,7 +1308,7 @@ class FactorComputer:
         missing = [name for name in factor_names if name not in result.columns]
         if missing:
             missing_df = pd.DataFrame(
-                {name: np.nan for name in missing},
+                dict.fromkeys(missing, np.nan),
                 index=result.index,
             )
             result = pd.concat([result, missing_df], axis=1)
@@ -1292,7 +1318,7 @@ class FactorComputer:
                     len(result), date)
         return result
 
-    def _merge_results(self, results: dict, date: str, symbols: List[str]) -> pd.DataFrame:
+    def _merge_results(self, results: dict, date: str, symbols: list[str]) -> pd.DataFrame:
         """将 FactorRegistry 返回的 dict 合并为一个合并为一个 DataFrame
 
         FactorRegistry.compute_factors_batch 返回:
@@ -1356,7 +1382,7 @@ class FactorComputer:
 
         return pd.DataFrame(list(all_data.values()))
 
-    def _detect_multi_column(self, columns: List[str], symbol_set: set) -> bool:
+    def _detect_multi_column(self, columns: list[str], symbol_set: set) -> bool:
         """判断是否为多列因子（如 macd → macd_dif, macd_dea, macd_hist）
 
         多列因子的列名格式为: {subcol}_{symbol}
@@ -1375,10 +1401,10 @@ class FactorComputer:
 
     def _compute_size_derived_factors(
         self,
-        factor_names: List[str],
-        symbols: List[str],
+        factor_names: list[str],
+        symbols: list[str],
         date: str,
-    ) -> Optional[pd.DataFrame]:
+    ) -> pd.DataFrame | None:
         """Compute size-derived factors with cross-sectional orthogonalization.
 
         These factors (cube_of_size, non_linear_size) require all stocks'
@@ -1470,15 +1496,15 @@ class FactorComputer:
         for symbol in symbol_set:
             if col.endswith(f"_{symbol}"):
                 return col[:-len(f"_{symbol}")], symbol
-                
+
         return col, None
 
     def _apply_postprocess(
         self,
         df: pd.DataFrame,
-        symbols: List[str],
+        symbols: list[str],
         date: str,
-    ) -> Dict[str, str]:
+    ) -> dict[str, str]:
         """应用后处理（winsorize → neutralize → standardize）
 
         标准流程:
@@ -1490,7 +1516,7 @@ class FactorComputer:
             Dict with postprocessing status per step
         """
         factor_cols = self._get_factor_cols(df)
-        status: Dict[str, str] = {}
+        status: dict[str, str] = {}
 
         skip_postprocess = SKIP_NEUTRALIZE_FACTORS
 
@@ -1529,8 +1555,8 @@ class FactorComputer:
     def _neutralize_cs(
         self,
         df: pd.DataFrame,
-        factor_cols: List[str],
-        symbols: List[str],
+        factor_cols: list[str],
+        symbols: list[str],
         date: str,
     ) -> tuple:
         """截面中性化（行业+市值）
@@ -1572,7 +1598,7 @@ class FactorComputer:
 
         return long, "applied"
 
-    def _get_industry_data(self, symbols: List[str]) -> Optional[pd.Series]:
+    def _get_industry_data(self, symbols: list[str]) -> pd.Series | None:
         """获取行业分类数据"""
         try:
             from ..data.abstract_data_source import DataSourceContext
@@ -1592,7 +1618,7 @@ class FactorComputer:
             logger.warning("Failed to load industry classification: %s", e)
             return None
 
-    def _get_size_data(self, symbols: List[str]) -> Optional[pd.DataFrame]:
+    def _get_size_data(self, symbols: list[str]) -> pd.DataFrame | None:
         """获取市值数据"""
         try:
             from ..data.abstract_data_source import DataSourceContext
@@ -1612,7 +1638,7 @@ class FactorComputer:
             logger.warning("Failed to load market cap data: %s", e)
             return None
 
-    def _winsorize_cs(self, df: pd.DataFrame, factor_cols: List[str]) -> pd.DataFrame:
+    def _winsorize_cs(self, df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
         """截面 winsorize，使用 Preprocessor.winsorize_cs 批量处理"""
         n = self.postprocess.get("winsorize", {}).get("n", 3.0)
 
@@ -1635,7 +1661,7 @@ class FactorComputer:
 
         return long
 
-    def _standardize_cs(self, df: pd.DataFrame, factor_cols: List[str]) -> pd.DataFrame:
+    def _standardize_cs(self, df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
         """截面 standardize，使用 Preprocessor.standardize_cs 批量处理"""
         method = self.postprocess.get("standardize", {}).get("method", "zscore")
         winsorize_first = self.postprocess.get("winsorize", {}).get("enabled", True)
@@ -1666,7 +1692,7 @@ class FactorComputer:
 
         return long
 
-    def _get_factor_cols(self, df: pd.DataFrame) -> List[str]:
+    def _get_factor_cols(self, df: pd.DataFrame) -> list[str]:
         """获取因子列（排除 date, symbol 和 raw_ 前缀列）"""
         return [
             c for c in df.columns

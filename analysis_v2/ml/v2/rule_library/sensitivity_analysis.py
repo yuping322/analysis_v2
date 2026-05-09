@@ -18,12 +18,10 @@
 """
 from __future__ import annotations
 
-
 import argparse
 import logging
 import sys
 from pathlib import Path
-from typing import List
 
 import pandas as pd
 
@@ -50,16 +48,17 @@ logger = logging.getLogger("sensitivity")
 def load_panel(data_path: str, date_start: str = None, date_end: str = None):
     """加载周频数据面板"""
     import glob
+
     import numpy as np
-    
+
     p = Path(data_path)
     if not p.is_dir():
         raise ValueError(f"数据路径不存在: {data_path}")
-    
+
     files = sorted(glob.glob(str(p / "factors_*_all.csv")))
     if not files:
         raise FileNotFoundError(f"未找到数据文件: {data_path}/factors_*.csv")
-    
+
     dfs = []
     for fp in files:
         stem = Path(fp).stem
@@ -80,24 +79,22 @@ def load_panel(data_path: str, date_start: str = None, date_end: str = None):
             df = df.rename(columns={"Unnamed: 0": "stock_id"})
         df["date"] = date
         dfs.append(df)
-    
+
     if not dfs:
         raise ValueError("没有符合条件的数据文件")
-    
+
     panel = pd.concat(dfs, ignore_index=True)
-    
+
     # 过滤异常周
     bad = []
     for d, g in panel.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5:
-            bad.append(d)
-        elif np.isinf(valid).any():
+        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
             bad.append(d)
     if bad:
         logger.warning("过滤 %d 个异常周", len(bad))
         panel = panel[~panel["date"].isin(bad)]
-    
+
     logger.info("加载数据: %d 行, %d 周, %d 只股票",
                 len(panel), panel["date"].nunique(), panel["stock_id"].nunique())
     return panel
@@ -106,10 +103,10 @@ def load_panel(data_path: str, date_start: str = None, date_end: str = None):
 def run_sensitivity_analysis(
     panel: pd.DataFrame,
     param_name: str,
-    param_values: List[float],
-    base_filters: List[Rule],
+    param_values: list[float],
+    base_filters: list[Rule],
     aliases: dict,
-    fixed_conditions: List[dict] = None,
+    fixed_conditions: list[dict] = None,
     sort_by: dict = None,
     n_stocks: int = 30,
 ) -> pd.DataFrame:
@@ -142,17 +139,17 @@ def run_sensitivity_analysis(
     """
     # 解析列名
     real_column = aliases.get(param_name, param_name)
-    
+
     results = []
     for value in param_values:
         logger.info("测试 %s > %.3f", param_name, value)
-        
+
         # 构建策略
         soft_filters = [Rule(op="gt", column=real_column, value=value)]
         if fixed_conditions:
             for cond in fixed_conditions:
                 soft_filters.append(Rule(**cond))
-        
+
         sort_rule = None
         if sort_by:
             sort_rule = Rule(
@@ -160,7 +157,7 @@ def run_sensitivity_analysis(
                 column=aliases.get(sort_by["column"], sort_by["column"]),
                 params={"ascending": sort_by.get("ascending", False)}
             )
-        
+
         strategy = Strategy(
             name=f"{param_name}_{value:.3f}",
             hard_filters=base_filters,
@@ -169,10 +166,10 @@ def run_sensitivity_analysis(
             n_stocks=n_stocks,
             rebalance_weeks=1,
         )
-        
+
         # 回测
         result = run_backtest(panel, strategy)
-        
+
         # 记录结果
         row = {
             "param_name": param_name,
@@ -191,10 +188,10 @@ def run_sensitivity_analysis(
             "hard_rollback": result.hard_rollback,
         }
         results.append(row)
-        
+
         logger.info("  → 年化: %.2f%%, Sortino: %.2f, 持仓: %.1f只",
                     row["ann_return"] * 100, row["sortino"], row["avg_holdings"])
-    
+
     return pd.DataFrame(results)
 
 
@@ -215,31 +212,31 @@ def main():
     parser.add_argument("--date-start", default=None)
     parser.add_argument("--date-end", default=None)
     parser.add_argument("--out", required=True, help="输出CSV路径")
-    
+
     args = parser.parse_args()
-    
+
     # 加载配置
     aliases = load_aliases(args.aliases) if args.aliases else {}
     base = load_base_filters(args.base, aliases) if args.base else []
-    
+
     # 解析参数值
     param_values = [float(v.strip()) for v in args.values.split(",")]
-    
+
     # 解析固定条件
     fixed_conditions = None
     if args.fixed:
         import json
         fixed_conditions = json.loads(args.fixed)
-    
+
     # 加载数据
     panel = load_panel(args.data, args.date_start, args.date_end)
-    
+
     # 运行分析
     logger.info("=" * 70)
     logger.info("参数敏感性分析: %s", args.param)
     logger.info("测试值: %s", param_values)
     logger.info("=" * 70)
-    
+
     results = run_sensitivity_analysis(
         panel=panel,
         param_name=args.param,
@@ -250,20 +247,20 @@ def main():
         sort_by={"column": args.sort, "ascending": False},
         n_stocks=args.n_stocks,
     )
-    
+
     # 保存结果
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     results.to_csv(out_path, index=False, encoding="utf-8-sig")
     logger.info("结果已保存: %s", out_path)
-    
+
     # 打印摘要
     logger.info("\n" + "=" * 70)
     logger.info("敏感性分析结果摘要:")
     logger.info("=" * 70)
-    print(results[["param_value", "ann_return", "sortino", "max_drawdown", 
+    print(results[["param_value", "ann_return", "sortino", "max_drawdown",
                    "avg_holdings", "composite_score"]].to_string(index=False))
-    
+
     # 找出最优值
     best_idx = results["composite_score"].idxmax()
     best_row = results.iloc[best_idx]
@@ -271,7 +268,7 @@ def main():
     logger.info("  年化收益: %.2f%%", best_row["ann_return"] * 100)
     logger.info("  Sortino: %.2f", best_row["sortino"])
     logger.info("  综合得分: %.2f", best_row["composite_score"])
-    
+
     # 分析稳定带
     good_results = results[results["composite_score"] > 0]
     if len(good_results) > 0:

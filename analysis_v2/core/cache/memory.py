@@ -57,7 +57,7 @@ class DataCache:
             count = len(self._cache)
             self._cache.clear()
             return count
-    
+
     def invalidate_prefix(self, prefix: str) -> int:
         """Invalidate all cached keys that start with the given prefix."""
         with self._lock:
@@ -119,6 +119,7 @@ def get_data_cache() -> DataCache:
 
 
 import functools
+
 
 def cached_fetch(func):
     """装饰器：缓存数据获取函数的结果"""

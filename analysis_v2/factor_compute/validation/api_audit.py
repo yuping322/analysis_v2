@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import logging
-import time
 import random
+import time
 
 import pandas as pd
 
@@ -16,9 +16,9 @@ def run_api_audit() -> str:
     Queries random factors for random symbols and measures response time,
     data completeness, and value sanity.
     """
-    from analysis_v2.factors import FactorRegistry, FactorAPI
+    from analysis_v2.data import _ensure_initialized
     from analysis_v2.factor_compute.config import get_dynamic_factors
-    from analysis_v2.data import _ensure_initialized, get_stock_daily
+    from analysis_v2.factors import FactorAPI
 
     _ensure_initialized()
 

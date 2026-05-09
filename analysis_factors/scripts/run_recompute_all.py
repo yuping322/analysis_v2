@@ -1,7 +1,12 @@
 """Full recompute: run _compute_batch_factors for ALL symbols and merge into parquet."""
+import glob
+import logging
+import sys
+import time
+
 from analysis_v2.factor_compute.runner import get_commercial_symbols
-import sys, glob, logging, time
-sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
+
+sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 logging.basicConfig(level=logging.WARNING)
 
 import numpy as np
@@ -40,8 +45,12 @@ print(f"Historical: {len(daily)} rows, {daily['date'].nunique()} days, {daily['s
 
 # Set up data source
 from analysis_v2.data.abstract_data_source import DataSourceContext
-from analysis_v2.factor_compute.computer import FactorComputer, _BATCH_COMPUTABLE_FACTORS
+from analysis_v2.factor_compute.computer import (
+    _BATCH_COMPUTABLE_FACTORS,
+    FactorComputer,
+)
 from analysis_v2.factor_compute.config import POSTPROCESS
+
 
 class QuickDataSource:
     def get_stock_daily(self, symbols, start_date=None, end_date=None, adjust=None):
@@ -74,19 +83,20 @@ if result_df is None or result_df.empty:
 print(f"Result: {len(result_df)} rows, {len(result_df.columns)} cols")
 
 # Check
-batch_ok = sum(1 for c in _BATCH_COMPUTABLE_FACTORS 
+batch_ok = sum(1 for c in _BATCH_COMPUTABLE_FACTORS
                if c in result_df.columns and not result_df[c].isna().all())
 print(f"Batch factors with data: {batch_ok}/{len(_BATCH_COMPUTABLE_FACTORS)}")
 
 # Find NaN batch factors
-nan_factors = [c for c in _BATCH_COMPUTABLE_FACTORS 
+nan_factors = [c for c in _BATCH_COMPUTABLE_FACTORS
                if c not in result_df.columns or result_df[c].isna().all()]
 if nan_factors:
     print(f"NaN factors ({len(nan_factors)}): {nan_factors[:20]}...")
 
 # Merge into parquet
-from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.cache import FactorStore
+from analysis_v2.core.config import CACHE_DIR
+
 store = FactorStore(CACHE_DIR / "factors")
 meta = {"note": "final_recompute_20240604", "batch_ok": batch_ok}
 merged, _ = store.merge_and_write(DATE, result_df, meta=meta, force=False,

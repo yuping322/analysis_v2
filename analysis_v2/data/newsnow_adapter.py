@@ -13,11 +13,10 @@ API 端点参考:
 """
 from __future__ import annotations
 
-
 import json
 import logging
 import os
-from typing import Optional, Dict, Any
+from typing import Any
 
 import pandas as pd
 import requests
@@ -44,8 +43,8 @@ class NewsNowDataSource(NewsMixin):
 
     def __init__(self, base_url: str = "http://localhost:3000"):
         self.base_url = base_url.rstrip("/")
-        self._sources_cache: Optional[pd.DataFrame] = None
-        self._raw_config: Optional[Dict[str, Any]] = None
+        self._sources_cache: pd.DataFrame | None = None
+        self._raw_config: dict[str, Any] | None = None
 
     # ── 健康检查 ──────────────────────────────────────────────────────
 
@@ -63,10 +62,10 @@ class NewsNowDataSource(NewsMixin):
 
     # ── 新闻源列表 ─────────────────────────────────────────────────────
 
-    def _load_raw_config(self) -> Dict[str, Any]:
+    def _load_raw_config(self) -> dict[str, Any]:
         if self._raw_config is not None:
             return self._raw_config
-        with open(_SOURCES_JSON_PATH, "r", encoding="utf-8") as f:
+        with open(_SOURCES_JSON_PATH, encoding="utf-8") as f:
             self._raw_config = json.load(f)
         return self._raw_config
 

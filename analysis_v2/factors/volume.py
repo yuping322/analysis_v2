@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from typing import Optional
-import pandas as pd
 import numpy as np
+import pandas as pd
 
+from ..core.field_mapping import require_columns, resolve_volume_or_amount
+from ..core.utils import safe_divide
+from ..core.utils import trim_result as _trim_result
+from ..indicators import ema, ma
 from .base import FactorBase, FactorRegistry
-from ..indicators import ma, ema
-from ..core.utils import safe_divide, trim_result as _trim_result
-from ..core.field_mapping import resolve_volume_or_amount, require_columns
 
 
 def _get_money_series(df, data_source, symbol, end_date, kwargs):
@@ -34,13 +34,13 @@ class VOL5Factor(FactorBase):
         "使用场景/局限：短期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ma(series, 5)
         return _trim_result(result, count)
 
@@ -63,13 +63,13 @@ class VOL10Factor(FactorBase):
         "使用场景/局限：中期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ma(series, 10)
         return _trim_result(result, count)
 
@@ -92,13 +92,13 @@ class VOL20Factor(FactorBase):
         "使用场景/局限：中长期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ma(series, 20)
         return _trim_result(result, count)
 
@@ -121,13 +121,13 @@ class VOL60Factor(FactorBase):
         "使用场景/局限：长期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ma(series, 60)
         return _trim_result(result, count)
 
@@ -150,13 +150,13 @@ class VOL120Factor(FactorBase):
         "使用场景/局限：长期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ma(series, 120)
         return _trim_result(result, count)
 
@@ -179,14 +179,14 @@ class VOL240Factor(FactorBase):
         "使用场景/局限：超长期趋势判断，作为成交量基准线参考；与短期均线配合使用效果更佳\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         # 需要额外获取240天数据用于warmup
         fetch_count = max(count + 240, 490) if count else 490
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ma(series, 240)
         return _trim_result(result, count)
 
@@ -209,13 +209,13 @@ class DAVOL5Factor(FactorBase):
         "使用场景/局限：识别成交量异常放量或缩量，辅助判断趋势转折；分母为零时以NaN处理\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         vol_ma_long = ma(series, 120).replace(0, np.nan)
         result = ma(series, 5) / vol_ma_long
         return _trim_result(result, count)
@@ -239,13 +239,13 @@ class DAVOL10Factor(FactorBase):
         "使用场景/局限：识别成交量异常放量或缩量，辅助判断趋势转折；分母为零时以NaN处理\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         vol_ma_long = ma(series, 120).replace(0, np.nan)
         result = ma(series, 10) / vol_ma_long
         return _trim_result(result, count)
@@ -269,13 +269,13 @@ class DAVOL20Factor(FactorBase):
         "使用场景/局限：识别成交量异常放量或缩量，辅助判断趋势转折；分母为零时以NaN处理\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         vol_ma_long = ma(series, 120).replace(0, np.nan)
         result = ma(series, 20) / vol_ma_long
         return _trim_result(result, count)
@@ -299,13 +299,13 @@ class VSTD10Factor(FactorBase):
         "使用场景/局限：判断成交量稳定性，辅助识别突破或变盘信号；仅使用原始成交量，不涉及换手率\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = df['volume'].rolling(window=10).std()
+        result = df["volume"].rolling(window=10).std()
         return _trim_result(result, count)
 
 
@@ -327,13 +327,13 @@ class VSTD20Factor(FactorBase):
         "使用场景/局限：判断成交量稳定性，辅助识别突破或变盘信号；仅使用原始成交量，不涉及换手率\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        result = df['volume'].rolling(window=20).std()
+        result = df["volume"].rolling(window=20).std()
         return _trim_result(result, count)
 
 
@@ -355,13 +355,13 @@ class VROC6Factor(FactorBase):
         "使用场景/局限：短期量能变化监测，捕捉突然放量/缩量信号；前值接近零时可能产生极端值\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series6 = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series6 = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = safe_divide(series6 - series6.shift(5), series6.shift(5)) * 100
         return _trim_result(result, count)
 
@@ -384,13 +384,13 @@ class VROC12Factor(FactorBase):
         "使用场景/局限：中期量能变化监测，捕捉放量/缩量趋势；前值接近零时可能产生极端值\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = safe_divide(series - series.shift(11), series.shift(11)) * 100
         return _trim_result(result, count)
 
@@ -413,13 +413,13 @@ class VEMA5Factor(FactorBase):
         "使用场景/局限：短期量能趋势判断，适合捕捉快速变化的量能信号；指数加权特性使滞后性较MA更小\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ema(series, 5)
         return _trim_result(result, count)
 
@@ -442,13 +442,13 @@ class VEMA10Factor(FactorBase):
         "使用场景/局限：中期量能趋势判断，适合捕捉快速变化的量能信号；指数加权特性使滞后性较MA更小\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ema(series, 10)
         return _trim_result(result, count)
 
@@ -471,13 +471,13 @@ class VEMA12Factor(FactorBase):
         "使用场景/局限：中期量能趋势判断，常用于与26日EMA配合计算量能指标（如VOSC）\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ema(series, 12)
         return _trim_result(result, count)
 
@@ -500,13 +500,13 @@ class VEMA26Factor(FactorBase):
         "使用场景/局限：中长期量能趋势判断，常用于与12日EMA配合计算量能指标（如VOSC）\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         result = ema(series, 26)
         return _trim_result(result, count)
 
@@ -529,13 +529,13 @@ class VOSCFactor(FactorBase):
         "使用场景/局限：判断成交量趋势方向和强度，辅助识别量能拐点；分母为零时以NaN处理\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        series = df['turnover_rate'] if 'turnover_rate' in df.columns else df['volume']
+        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
         vema12 = ema(series, 12)
         vema26 = ema(series, 26)
         vema26_safe = vema26.replace(0, np.nan)
@@ -561,7 +561,7 @@ class TVMA6Factor(FactorBase):
         "使用场景/局限：与成交量因子互补，成交额 = 成交量 × 价格，同时反映量价信息；适合大市值股票分析\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
@@ -592,7 +592,7 @@ class TVMA20Factor(FactorBase):
         "使用场景/局限：与成交量因子互补，成交额 = 成交量 × 价格，同时反映量价信息；适合大市值股票分析\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
@@ -623,7 +623,7 @@ class TVSTD6Factor(FactorBase):
         "使用场景/局限：判断资金参与稳定性，辅助识别资金异动；结合成交额均值使用效果更佳\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
@@ -654,7 +654,7 @@ class TVSTD20Factor(FactorBase):
         "使用场景/局限：判断资金参与稳定性，辅助识别资金异动；结合成交额均值使用效果更佳\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
@@ -685,7 +685,7 @@ class MoneyFlow20Factor(FactorBase):
         "使用场景/局限：中长期资金趋势判断，适合大资金流向分析；需注意资金流数据可能存在口径差异\n"
     )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")

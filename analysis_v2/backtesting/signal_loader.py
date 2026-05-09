@@ -1,11 +1,10 @@
 """Signal loading from CSV files for backtesting."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import pandas as pd
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +56,7 @@ class SignalLoader:
         self.encoding = encoding
         self.code_converter = code_converter
 
-    def load(self) -> Dict[str, List[str]]:
+    def load(self) -> dict[str, list[str]]:
         """Load all signal files.
 
         Returns
@@ -65,7 +64,7 @@ class SignalLoader:
         Dict[str, List[str]]
             ``{date_str: [symbol1, symbol2, ...]}``
         """
-        signals: Dict[str, List[str]] = {}
+        signals: dict[str, list[str]] = {}
         files = sorted(self.signal_dir.glob(self.file_pattern))
 
         if not files:
@@ -107,7 +106,7 @@ class SignalLoader:
         if not raw:
             return pd.DataFrame()
 
-        all_stocks: List[str] = []
+        all_stocks: list[str] = []
         for stocks in raw.values():
             all_stocks.extend(stocks)
         all_stocks = sorted(set(all_stocks))
@@ -121,7 +120,7 @@ class SignalLoader:
         mask.index.name = "date"
         return mask
 
-    def _clean_symbols(self, series: pd.Series) -> List[str]:
+    def _clean_symbols(self, series: pd.Series) -> list[str]:
         symbols = [str(c).strip() for c in series]
         symbols = [
             s.zfill(6) if s.isdigit() else s for s in symbols
@@ -162,9 +161,9 @@ class SignalLoaderWithFilter(SignalLoader):
         self,
         signal_dir: str,
         symbol_col: str = "股票代码",
-        filter_col: Optional[str] = None,
-        filter_min: Optional[float] = None,
-        filter_top_pct: Optional[float] = None,
+        filter_col: str | None = None,
+        filter_min: float | None = None,
+        filter_top_pct: float | None = None,
         **kwargs,
     ):
         super().__init__(signal_dir, symbol_col, **kwargs)
@@ -172,8 +171,8 @@ class SignalLoaderWithFilter(SignalLoader):
         self.filter_min = filter_min
         self.filter_top_pct = filter_top_pct
 
-    def load(self) -> Dict[str, List[str]]:
-        raw_signals: Dict[str, List[str]] = {}
+    def load(self) -> dict[str, list[str]]:
+        raw_signals: dict[str, list[str]] = {}
         files = sorted(self.signal_dir.glob(self.file_pattern))
 
         for f in files:

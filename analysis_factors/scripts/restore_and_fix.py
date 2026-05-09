@@ -1,6 +1,8 @@
 """Quick restore parquet from internal names, then apply targeted Phase 1-2 fixes."""
-import sys, glob, time
+import glob
+import time
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -15,7 +17,7 @@ print(f"Processing {len(TARGET_DATES)} dates: {TARGET_DATES[0]} ~ {TARGET_DATES[
 
 # ─── Load OHLCV once ──────────────────────────────────────
 comm_sample = pd.read_csv(sorted(glob.glob("data_cache/ml_data/factors/2026/factors_*.csv"))[0])
-syms = sorted(set(comm_sample['instrument'].str.replace('.XSHE','.SZ').str.replace('.XSHG','.SH')))
+syms = sorted(set(comm_sample["instrument"].str.replace(".XSHE",".SZ").str.replace(".XSHG",".SH")))
 
 base = "data_cache/market_data/daily/stock_daily"
 start = (pd.Timestamp(TARGET_DATES[0]) - pd.Timedelta(days=600)).strftime("%Y-%m-%d")
@@ -251,16 +253,16 @@ for date_str in TARGET_DATES:
     parquet_path = OUR_DIR / date_str / "factors.parquet"
     df = pd.read_parquet(parquet_path)
     our_cols = set(df.columns) - {"date", "symbol"}
-    
+
     target_mask = daily["date"] == date_str
     res = pd.DataFrame({"date": date_str, "symbol": daily.loc[target_mask, "symbol"].values})
     for col_name, col_vals in C.items():
         res[col_name] = col_vals[target_mask.values]
-    
+
     # Cross-sectional factors (computed per-date)
     ret_21 = g_close.transform(lambda x: x / x.shift(21) - 1)[target_mask.values]
     res["Rank1M"] = (1 - ret_21.rank(pct=True)).values
-    
+
     # ATR from HFQ data (mapped by symbol+date)
     if _atr_lookup is not None:
         atr_date = _atr_lookup[_atr_lookup.index.get_level_values("date") == date_str]
@@ -269,7 +271,7 @@ for date_str in TARGET_DATES:
             atr14_map = atr_date["_atr14"].droplevel("date").to_dict()
             res["ATR6"] = res["symbol"].map(atr6_map)
             res["ATR14"] = res["symbol"].map(atr14_map)
-    
+
     # Step 1: Restore overwritten columns from internal names
     restored = 0
     for internal, camel in RESTORE_MAP.items():
@@ -277,7 +279,7 @@ for date_str in TARGET_DATES:
             vals = df[internal]
             df[camel] = vals.where(vals.notna(), df[camel])
             restored += 1
-    
+
     # Step 2: Overwrite target factors with newly computed values
     overwritten = 0
     added = 0
@@ -292,9 +294,9 @@ for date_str in TARGET_DATES:
         else:
             df[col] = new_vals
             added += 1
-    
+
     df.to_parquet(parquet_path, index=False)
-    
+
     # Report
     final_cols = set(df.columns) - {"date", "symbol"}
     try:

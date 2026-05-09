@@ -1,17 +1,16 @@
 """Tests for ReplayVerifier."""
 from __future__ import annotations
 
-
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
 
-from analysis_v2.timing_engine.replay_verifier import ComparisonReport, ReplayVerifier
 from analysis_v2.core.types import BarEvent, TickEvent
 from analysis_v2.timing_engine.engine import ScanResult
 from analysis_v2.timing_engine.orchestrator import SignalResult
+from analysis_v2.timing_engine.replay_verifier import ComparisonReport, ReplayVerifier
 
 
 @pytest.fixture

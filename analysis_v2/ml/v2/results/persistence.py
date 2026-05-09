@@ -11,11 +11,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import pickle
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import pandas as pd
 
@@ -155,7 +154,7 @@ class RunSnapshot:
     package_versions: dict | None = None
 
 
-def compute_data_version(csv_path: Union[str, Path]) -> str:
+def compute_data_version(csv_path: str | Path) -> str:
     """计算数据文件的 MD5 哈希，作为数据版本标识。
 
     Parameters
@@ -292,7 +291,7 @@ def save_run_snapshot(
     return filepath
 
 
-def load_run_snapshot(snapshot_path: Union[str, Path]) -> RunSnapshot:
+def load_run_snapshot(snapshot_path: str | Path) -> RunSnapshot:
     """加载运行参数快照。
 
     Parameters
@@ -305,6 +304,6 @@ def load_run_snapshot(snapshot_path: Union[str, Path]) -> RunSnapshot:
     RunSnapshot
         运行参数快照对象。
     """
-    with open(snapshot_path, "r", encoding="utf-8") as f:
+    with open(snapshot_path, encoding="utf-8") as f:
         data = json.load(f)
     return RunSnapshot(**data)

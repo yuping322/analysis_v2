@@ -19,7 +19,6 @@ import pandas as pd
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-
 from v2.family.family_map import (
     ALL_FACTORS,
     FACTOR_TO_FAMILY,
@@ -32,10 +31,8 @@ from v2.family.family_map import (
 from v2.family.redundancy import (
     FactorAdmissionManager,
     compute_effective_dimension,
-    compute_family_effective_dimensions,
     detect_redundant_pairs,
 )
-
 
 # ===========================================================================
 # PBT 测试 P5：家族完备性

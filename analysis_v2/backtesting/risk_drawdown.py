@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
@@ -146,8 +144,7 @@ def calculate_ulcer_index(
         return 0.0
     dd = compute_drawdown(prices)
     dd_sq = dd ** 2
-    if len(dd_sq) < window:
-        window = len(dd_sq)
+    window = min(window, len(dd_sq))
     mean_sq = dd_sq.rolling(window).mean().dropna()
     if mean_sq.empty:
         return 0.0
@@ -168,7 +165,7 @@ def calculate_ulcer_index_series(
 def monitor_drawdown(
     symbol: str,
     threshold: float = 0.1,
-    end_date: Optional[str] = None,
+    end_date: str | None = None,
 ) -> dict:
     df = get_stock_daily(symbol, end_date=end_date, count=250)
 

@@ -8,18 +8,17 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pandas as pd
 
-from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
-from .engine import ScanResult, TimingEngine
-
+from ..core.types import BarEvent, TickEvent
+from ._tick_utils import fetch_ticks as _fetch_ticks
+from ._tick_utils import row_to_tick as _row_to_tick
 from .accumulating_data_source import AccumulatingDataSource
 from .bar_builder import BarBuilder
-from ..core.types import BarEvent, TickEvent
-from ._tick_utils import fetch_ticks as _fetch_ticks, row_to_tick as _row_to_tick
+from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
+from .engine import ScanResult, TimingEngine
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +34,7 @@ class ComparisonReport:
     mismatched: int
     missing_in_baseline: int
     missing_in_replay: int
-    details: List[Dict[str, Any]] = field(default_factory=list)
+    details: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ReplayVerifier:
@@ -67,11 +66,11 @@ class ReplayVerifier:
         self._bar_builder = BarBuilder(freqs=["1min", "5min"])
         self._bar_builder.on_bar_completed = self._on_bar
 
-        self._baseline: Optional[ScanResult] = None
-        self._replay_daily: Optional[ScanResult] = None
-        self._incremental_results: List[ScanResult] = []
-        self._bar_timeline: List[BarEvent] = []
-        self._daily_bar: Optional[BarEvent] = None
+        self._baseline: ScanResult | None = None
+        self._replay_daily: ScanResult | None = None
+        self._incremental_results: list[ScanResult] = []
+        self._bar_timeline: list[BarEvent] = []
+        self._daily_bar: BarEvent | None = None
 
     # ── 生命周期 ────────────────────────────────────────
 
@@ -217,7 +216,7 @@ class ReplayVerifier:
                 "signal_type": sr.signal_type,
             }
 
-        details: List[Dict[str, Any]] = []
+        details: list[dict[str, Any]] = []
         matched = mismatched = missing_bl = missing_rp = 0
 
         for source, bl_list, rp_list in [
@@ -265,7 +264,7 @@ class ReplayVerifier:
     def print_report(report: ComparisonReport):
         lines = [
             "", "=" * 60,
-            f"  实时因子验证对比报告",
+            "  实时因子验证对比报告",
             f"  {report.symbol}  {report.date}",
             "=" * 60, "",
             f"  Baseline 信号数: {report.baseline_count}",
@@ -333,11 +332,12 @@ class ReplayVerifier:
 
     def _create_data_source(self):
         """用于信号检测的数据源 — baostock 优先，避免 akshare/py_mini_racer 慢速。"""
-        from ..data.router import AutoDataSource
         import pandas as pd
-        ds = AutoDataSource(priority={'daily_ohlcv': ['baostock'], 'minute': ['baostock']})
+
+        from ..data.router import AutoDataSource
+        ds = AutoDataSource(priority={"daily_ohlcv": ["baostock"], "minute": ["baostock"]})
         for src in ds._sources.values():
-            if hasattr(src, 'get_trading_calendar'):
+            if hasattr(src, "get_trading_calendar"):
                 src.get_trading_calendar = lambda **kw: pd.DatetimeIndex([])
         return ds
 
@@ -349,7 +349,7 @@ class ReplayVerifier:
             server=("110.41.147.114", 7709),
         )
 
-    def _fetch_ticks(self) -> Optional[pd.DataFrame]:
+    def _fetch_ticks(self) -> pd.DataFrame | None:
         client = self._tick_ds._get_client()
         return _fetch_ticks(client, self.symbol, self.replay_date, self.max_ticks)
 

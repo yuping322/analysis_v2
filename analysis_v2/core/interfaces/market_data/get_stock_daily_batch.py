@@ -1,19 +1,23 @@
 """get_stock_daily_batch interface."""
 from __future__ import annotations
 
-
-from typing import Any, Dict, List
+from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.interfaces._shared import (
-    validate_symbol, validate_date, validate_date_range,
-    validate_return_type, validate_required_columns,
-    validate_index_is_datetime, EmptyDataError,
+    EmptyDataError,
+    validate_date,
+    validate_date_range,
+    validate_index_is_datetime,
+    validate_required_columns,
+    validate_return_type,
+    validate_symbol,
 )
 from analysis_v2.core.interfaces.exceptions import StockDailyBatchValidationError
 from analysis_v2.core.interfaces.market_data.get_stock_daily import (
-    validate_adjust, validate_count, CountValueError, AdjustTypeError,
+    validate_adjust,
+    validate_count,
 )
 
 REQUIRED_COLUMNS = frozenset({"open", "high", "low", "close"})
@@ -39,7 +43,7 @@ class ReturnDictItemError(StockDailyBatchValidationError):
     pass
 
 
-def validate_symbols(symbols: Any) -> List[str]:
+def validate_symbols(symbols: Any) -> list[str]:
     if symbols is None:
         raise SymbolsTypeError("symbols 不能为 None")
     if not isinstance(symbols, (list, tuple)):
@@ -85,14 +89,14 @@ def validate_get_stock_daily_batch_params(
     }
 
 
-def validate_get_stock_daily_batch_result(result: Any) -> Dict[str, pd.DataFrame]:
+def validate_get_stock_daily_batch_result(result: Any) -> dict[str, pd.DataFrame]:
     if not isinstance(result, dict):
         raise ReturnDictTypeError(f"返回类型必须为 dict，实际：{type(result).__name__}")
     if not result:
         raise EmptyDataError("返回字典为空")
     non_empty = 0
     for sym, df in result.items():
-        if df is None or (hasattr(df, 'empty') and df.empty):
+        if df is None or (hasattr(df, "empty") and df.empty):
             continue
         try:
             validate_return_type(df)
@@ -119,7 +123,7 @@ def validate_params(params: dict) -> dict:
     )
 
 
-def validate_result(result: Any) -> Dict[str, pd.DataFrame]:
+def validate_result(result: Any) -> dict[str, pd.DataFrame]:
     return validate_get_stock_daily_batch_result(result)
 
 

@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 import base64
+import html
 import io
-import json
-import textwrap
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -13,8 +12,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.metrics import BacktestMetrics
-from analysis_v2.evaluation.types import EvaluationResult
 from analysis_v2.core.types import BacktestResult, MiningResult
 
 
@@ -77,25 +74,28 @@ class FactorTearSheet:
 
     def generate_html(self, output_path: str | None = None) -> str:
         charts = self._build_charts()
+        esc_name = html.escape(str(self.factor_name), quote=True)
         metrics_html = "".join(
-            f"<tr><td>{k}</td><td>{v:.4f}</td></tr>\n"
+            f"<tr><td>{html.escape(str(k))}</td><td>{v:.4f}</td></tr>\n"
             for k, v in sorted(self.metrics.items())
             if isinstance(v, (int, float))
         )
         chart_sections = ""
         for name, b64 in charts.items():
+            title = html.escape(name.replace("_", " ").title(), quote=True)
+            alt = html.escape(name, quote=True)
             chart_sections += (
                 f'<div class="chart">\n'
-                f"  <h3>{name.replace('_', ' ').title()}</h3>\n"
-                f'  <img src="data:image/png;base64,{b64}" alt="{name}" style="max-width:100%;">\n'
+                f"  <h3>{title}</h3>\n"
+                f'  <img src="data:image/png;base64,{b64}" alt="{alt}" style="max-width:100%;">\n'
                 f"</div>\n"
             )
 
-        html = f"""<!DOCTYPE html>
+        html_out = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>Factor Report - {self.factor_name}</title>
+<title>Factor Report - {esc_name}</title>
 <style>
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 20px; color: #333; }}
   h1 {{ color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 8px; }}
@@ -110,8 +110,8 @@ class FactorTearSheet:
 </style>
 </head>
 <body>
-<h1>{self.factor_name}</h1>
-<p class="summary">Generated at: {self._generated_at}</p>
+<h1>{esc_name}</h1>
+<p class="summary">Generated at: {html.escape(self._generated_at, quote=True)}</p>
 
 <h2>Performance Summary</h2>
 <table>
@@ -124,28 +124,28 @@ class FactorTearSheet:
 </body>
 </html>"""
         if output_path:
-            Path(output_path).write_text(html, encoding="utf-8")
-        return html
+            Path(output_path).write_text(html_out, encoding="utf-8")
+        return html_out
 
     def generate_markdown(self, output_path: str | None = None) -> str:
         lines = [
             f"# {self.factor_name}",
-            f"",
+            "",
             f"**Generated at:** {self._generated_at}",
-            f"",
-            f"## Performance Summary",
-            f"",
-            f"| Metric | Value |",
-            f"| ------ | ----- |",
+            "",
+            "## Performance Summary",
+            "",
+            "| Metric | Value |",
+            "| ------ | ----- |",
         ]
         for k, v in sorted(self.metrics.items()):
             if isinstance(v, (int, float)):
                 lines.append(f"| {k} | {v:.4f} |")
 
         lines.extend([
-            f"",
-            f"## Key Metrics",
-            f"",
+            "",
+            "## Key Metrics",
+            "",
         ])
         ic_mean = self.metrics.get("ic_mean", 0)
         ic_ir = self.metrics.get("ic_ir", 0)
@@ -155,21 +155,21 @@ class FactorTearSheet:
         lines.append(f"- **Sharpe Ratio:** {sharpe:.4f}")
 
         lines.extend([
-            f"",
-            f"## Interpretation",
-            f"",
+            "",
+            "## Interpretation",
+            "",
         ])
         if ic_mean > 0.02:
-            lines.append(f"- The factor shows a **strong positive IC**, indicating good predictive power.")
+            lines.append("- The factor shows a **strong positive IC**, indicating good predictive power.")
         elif ic_mean > 0:
-            lines.append(f"- The factor shows a **weak positive IC**.")
+            lines.append("- The factor shows a **weak positive IC**.")
         else:
-            lines.append(f"- The factor shows a **negative IC**, consider inverting the signal.")
+            lines.append("- The factor shows a **negative IC**, consider inverting the signal.")
 
         if ic_ir > 0.5:
-            lines.append(f"- High IC IR suggests the predictive signal is **consistent** over time.")
+            lines.append("- High IC IR suggests the predictive signal is **consistent** over time.")
         else:
-            lines.append(f"- Low IC IR suggests the predictive signal is **noisy**.")
+            lines.append("- Low IC IR suggests the predictive signal is **noisy**.")
 
         q_returns = self.group_returns
         if len(q_returns) >= 5:
@@ -198,12 +198,12 @@ class FactorTearSheet:
 def generate_mining_report(mining_result: MiningResult) -> str:
     """Generate a Markdown report from a MiningResult."""
     lines = [
-        f"# Factor Mining Report",
-        f"",
+        "# Factor Mining Report",
+        "",
         f"**Generated at:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        f"",
-        f"## Mining Configuration",
-        f"",
+        "",
+        "## Mining Configuration",
+        "",
     ]
     stats = mining_result.generation_stats or {}
     for k, v in stats.items():
@@ -214,22 +214,22 @@ def generate_mining_report(mining_result: MiningResult) -> str:
             lines.append(f"- **{k}:** {v}")
 
     lines.extend([
-        f"",
-        f"## Evolution Progress",
-        f"",
-        f"| Generation | Max Fitness | Avg Fitness |",
-        f"| ---------- | ----------- | ----------- |",
+        "",
+        "## Evolution Progress",
+        "",
+        "| Generation | Max Fitness | Avg Fitness |",
+        "| ---------- | ----------- | ----------- |",
     ])
     for gen_idx, fits in enumerate(mining_result.fitness_history):
         if fits:
             lines.append(f"| {gen_idx} | {max(fits):.6f} | {np.mean(fits):.6f} |")
 
     lines.extend([
-        f"",
-        f"## Top-10 Discovered Factors",
-        f"",
-        f"| Rank | Expression | Fitness |",
-        f"| ---- | ---------- | ------- |",
+        "",
+        "## Top-10 Discovered Factors",
+        "",
+        "| Rank | Expression | Fitness |",
+        "| ---- | ---------- | ------- |",
     ])
     for i, factor in enumerate(mining_result.best_factors[:10]):
         expr = factor.get("expression", factor.get("expr", "N/A"))
@@ -238,17 +238,17 @@ def generate_mining_report(mining_result: MiningResult) -> str:
 
     if "diversity" in stats:
         lines.extend([
-            f"",
-            f"## Diversity Trend",
-            f"",
+            "",
+            "## Diversity Trend",
+            "",
             f"Diversity metric: {stats['diversity']:.4f}",
         ])
 
     if "early_stop_generation" in stats:
         lines.extend([
-            f"",
-            f"## Early Stopping",
-            f"",
+            "",
+            "## Early Stopping",
+            "",
             f"Training stopped early at generation {stats['early_stop_generation']} due to convergence.",
         ])
 
@@ -277,12 +277,12 @@ def generate_comparison_report(
     df = pd.DataFrame(rows).set_index("Strategy")
 
     lines = [
-        f"# Strategy Comparison Report",
-        f"",
+        "# Strategy Comparison Report",
+        "",
         f"**Generated at:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        f"",
-        f"## Performance Comparison",
-        f"",
+        "",
+        "## Performance Comparison",
+        "",
     ]
 
     header = "| Strategy | " + " | ".join(metric_names) + " |"
@@ -306,18 +306,18 @@ def generate_comparison_report(
         lines.append(" ".join(parts))
 
     lines.extend([
-        f"",
-        f"## Rankings",
-        f"",
+        "",
+        "## Rankings",
+        "",
     ])
     for metric in metric_names:
         lines.append(f"- **Best {metric}:** {rankings[metric]} ({df[metric].max() if metric not in ('max_drawdown', 'volatility') else df[metric].min():.4f})")
 
     overall = df.mean(axis=1).sort_values(ascending=False)
     lines.extend([
-        f"",
-        f"## Overall Rank",
-        f"",
+        "",
+        "## Overall Rank",
+        "",
     ])
     for rank, (strategy, _) in enumerate(overall.items(), 1):
         lines.append(f"{rank}. {strategy}")
@@ -499,11 +499,11 @@ tr:hover {{ background:#f8f9fa; }}
             try:
                 img_data = base64.b64encode(path.read_bytes()).decode()
                 ext = path.suffix.lower().replace(".", "").replace("jpg", "jpeg")
-                html += f'''
+                html += f"""
                 <div class="chart-item">
                 <h3>{path.stem}</h3>
                 <img src="data:image/{ext};base64,{img_data}" alt="{path.stem}">
-                </div>'''
+                </div>"""
             except Exception:
                 continue
         html += "</div>"

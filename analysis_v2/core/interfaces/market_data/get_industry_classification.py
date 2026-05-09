@@ -1,25 +1,27 @@
 """get_industry_classification interface."""
 from __future__ import annotations
 
-
-from typing import Any, List
+from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.interfaces._shared import (
-    validate_symbol, validate_return_type, validate_required_columns,
-    validate_not_all_nan, EmptyDataError,
+    EmptyDataError,
+    validate_not_all_nan,
+    validate_required_columns,
+    validate_return_type,
+    validate_symbol,
 )
 from analysis_v2.core.interfaces.exceptions import (
-    IndustryClassificationValidationError, SymbolsFormatError, LevelError,
-    ReturnTypeError, RequiredColumnsError,
+    LevelError,
+    SymbolsFormatError,
 )
 
 VALID_LEVELS = ("sw_l1", "sw_l2", "sw_l3")
 REQUIRED_COLUMNS = frozenset({"symbol", "industry", "industry_code"})
 
 
-def validate_symbols(symbols: Any) -> List[str]:
+def validate_symbols(symbols: Any) -> list[str]:
     if not isinstance(symbols, list):
         raise SymbolsFormatError(f"symbols必须为List[str]类型，实际：{type(symbols).__name__}")
     if not symbols:

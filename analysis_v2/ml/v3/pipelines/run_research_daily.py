@@ -7,7 +7,7 @@ from typing import Any
 import pandas as pd
 
 from analysis_v2.ml.v3.backtest.engine_daily import run_daily_backtest
-from analysis_v2.ml.v3.common.config import DailyConfig, DEFAULT_DAILY_CONFIG
+from analysis_v2.ml.v3.common.config import DEFAULT_DAILY_CONFIG, DailyConfig
 from analysis_v2.ml.v3.common.schema import validate_required_columns
 from analysis_v2.ml.v3.ml.model_inference import score_cross_section
 from analysis_v2.ml.v3.portfolio.optimizer import build_long_only_portfolio

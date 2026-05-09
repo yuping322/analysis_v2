@@ -1,11 +1,9 @@
 """Signal detection subcommands — extracted from timing.py."""
 from __future__ import annotations
 
-
 import argparse
 import logging
 import sys
-from datetime import date
 
 import pandas as pd
 
@@ -54,7 +52,7 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         logger.error("Signal not found: %s", e)
         return 1
 
-    if hasattr(args, 'timeout') and args.timeout:
+    if hasattr(args, "timeout") and args.timeout:
         from analysis_v2.data.router import set_default_timeout
         set_default_timeout(float(args.timeout))
 
@@ -74,7 +72,6 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         print(f"No signals detected for {args.name} on {args.symbol}")
         return 0
     if args.json:
-        import json
         print(result.to_json(orient="records", indent=2, date_format="iso"))
     else:
         _print_table(result)
@@ -82,7 +79,7 @@ def _cmd_detect(args: argparse.Namespace) -> int:
 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
-    from analysis_v2.signals.base import SignalRegistry, SignalDetector
+    from analysis_v2.signals.base import SignalDetector, SignalRegistry
 
     symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else [args.symbol] if args.symbol else []
 
@@ -90,7 +87,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         print("Error: --symbol or --symbols required")
         return 1
 
-    if hasattr(args, 'timeout') and args.timeout:
+    if hasattr(args, "timeout") and args.timeout:
         from analysis_v2.data.router import set_default_timeout
         set_default_timeout(float(args.timeout))
 

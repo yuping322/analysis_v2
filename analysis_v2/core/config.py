@@ -1,7 +1,7 @@
 """核心配置 - 全局共享的基础配置
 
 只保留被多处引用的基础配置。
-各业务模块（factor_compute, data_fetch, signals, risk, factors）的参数在各自模块中管理。
+各业务模块（factor_compute, data_download, signals, risk, factors）的参数在各自模块中管理。
 
 配置分类:
 - 路径与存储: 项目路径、缓存目录
@@ -16,7 +16,6 @@
          ANALYSIS_DUCKDB_THREADS=8
 """
 from __future__ import annotations
-
 
 import os
 from pathlib import Path
@@ -215,6 +214,7 @@ WINSORIZE_FIRST = True
 
 # Qlib 支持（Python < 3.13）
 import sys
+
 QLIB_ENABLED = sys.version_info < (3, 13) and get_env("QLIB_ENABLED", "true").lower() == "true"
 
 # =====================================================================
@@ -292,7 +292,27 @@ DEFAULT_EARLIEST_DATE = get_env("DEFAULT_EARLIEST_DATE", "2024-01-01")
 DEFAULT_EARLIEST_DATE_YMD = get_env("DEFAULT_EARLIEST_DATE_YMD", "20240101")
 
 # 因子重算默认起始日期
-DEFAULT_RECOMPUTE_START = get_env("DEFAULT_RECOMPUTE_START", "2024-01-01")
+DEFAULT_RECOMPUTE_START = get_env("DEFAULT_RECOMPUTE_START", "2022-06-01")
+
+# 因子重算默认结束日期
+DEFAULT_RECOMPUTE_END = get_env("DEFAULT_RECOMPUTE_END", "2026-05-04")
+
+# 默认回测结束日期
+DEFAULT_BACKTEST_END = get_env("DEFAULT_BACKTEST_END", "2025-12-31")
+
+# 默认因子池/研究评估起止日期
+DEFAULT_POOL_START = get_env("DEFAULT_POOL_START", "2025-05-01")
+DEFAULT_POOL_END = get_env("DEFAULT_POOL_END", "2026-04-30")
+
+# 默认因子校验/审计日期（通常是最近交易日）
+DEFAULT_VERIFY_DATE = get_env("DEFAULT_VERIFY_DATE", "2026-04-29")
+
+# 默认回看起始日期（用于 compare/lookback 场景）
+DEFAULT_LOOKBACK_DATE = get_env("DEFAULT_LOOKBACK_DATE", "2025-06-01")
+
+# 默认批量回填起止日期
+DEFAULT_BATCH_BACKFILL_START = get_env("DEFAULT_BATCH_BACKFILL_START", "2026-02-08")
+DEFAULT_BATCH_BACKFILL_END = get_env("DEFAULT_BATCH_BACKFILL_END", "2026-05-08")
 
 # 基金持仓默认年份
 DEFAULT_FUND_PORTFOLIO_YEAR = get_env("DEFAULT_FUND_PORTFOLIO_YEAR", "2024")
@@ -346,5 +366,10 @@ __all__ = [
     "LOOKBACK_DAYS", "DEFAULT_COUNT", "FACTOR_FALLBACK_COUNT", "MAX_FETCH_COUNT", "MAX_WORKERS",
     # 默认时间
     "DEFAULT_EARLIEST_DATE", "DEFAULT_EARLIEST_DATE_YMD",
-    "DEFAULT_RECOMPUTE_START", "DEFAULT_FUND_PORTFOLIO_YEAR", "DEFAULT_COMPUTE_DATE",
+    "DEFAULT_RECOMPUTE_START", "DEFAULT_RECOMPUTE_END",
+    "DEFAULT_BACKTEST_END",
+    "DEFAULT_POOL_START", "DEFAULT_POOL_END",
+    "DEFAULT_VERIFY_DATE", "DEFAULT_LOOKBACK_DATE",
+    "DEFAULT_BATCH_BACKFILL_START", "DEFAULT_BATCH_BACKFILL_END",
+    "DEFAULT_FUND_PORTFOLIO_YEAR", "DEFAULT_COMPUTE_DATE",
 ]

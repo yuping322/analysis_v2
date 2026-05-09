@@ -3,14 +3,17 @@ Fast factor pool evaluation — vectorised computation & rank-IC assessment.
 """
 from __future__ import annotations
 
-import os, time, glob, logging
+import glob
+import logging
+import os
+import time
 from pathlib import Path
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 from scipy import stats
 
-logger = logging.getLogger('factor_pool')
+logger = logging.getLogger("factor_pool")
 
 
 def load_raw_data(cache_dir, start, end):
@@ -91,118 +94,118 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         return a.div(b.replace(0, np.nan)).fillna(0)
 
     if mc is not None:
-        reg('size', np.log(mc.replace(0, np.nan)).fillna(0))
-    reg('vwap_rat', (c / safe_div(a, v) - 1).fillna(0))
-    reg('ma20_bias', (c / c.rolling(20).mean() - 1).fillna(0))
-    reg('vol_20', rets.rolling(20, min_periods=10).std().fillna(0))
-    reg('skew_60', rets.rolling(60, min_periods=20).skew().fillna(0))
-    reg('kurt_60', rets.rolling(60, min_periods=20).kurt().fillna(0))
-    reg('dvol_20', (a / a.rolling(20, min_periods=10).mean()).fillna(0))
-    reg('vma_20', (v / v.rolling(20, min_periods=10).mean()).fillna(0))
-    reg('mom_20', c.pct_change(20).fillna(0))
+        reg("size", np.log(mc.replace(0, np.nan)).fillna(0))
+    reg("vwap_rat", (c / safe_div(a, v) - 1).fillna(0))
+    reg("ma20_bias", (c / c.rolling(20).mean() - 1).fillna(0))
+    reg("vol_20", rets.rolling(20, min_periods=10).std().fillna(0))
+    reg("skew_60", rets.rolling(60, min_periods=20).skew().fillna(0))
+    reg("kurt_60", rets.rolling(60, min_periods=20).kurt().fillna(0))
+    reg("dvol_20", (a / a.rolling(20, min_periods=10).mean()).fillna(0))
+    reg("vma_20", (v / v.rolling(20, min_periods=10).mean()).fillna(0))
+    reg("mom_20", c.pct_change(20).fillna(0))
     gain14 = rets.where(rets > 0, 0).rolling(14).mean()
     loss14 = (-rets.where(rets < 0, 0)).rolling(14).mean().replace(0, np.nan)
-    reg('rsi_14', (100 - 100 / (1 + safe_div(gain14, loss14))).fillna(50))
-    reg('body', safe_div(abs(c - o), (h - l)))
+    reg("rsi_14", (100 - 100 / (1 + safe_div(gain14, loss14))).fillna(50))
+    reg("body", safe_div(abs(c - o), (h - l)))
     if pe is not None:
-        reg('ep', (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
-    reg('mf_net', (-rets * v).fillna(0))
+        reg("ep", (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
+    reg("mf_net", (-rets * v).fillna(0))
 
     for w in [5, 10, 20, 60, 120]:
         ma = c.rolling(w).mean()
-        reg(f'ma_{w}', ma)
-        reg(f'bias_{w}', (c / ma - 1).fillna(0))
-        reg(f'ema_{w}', c.ewm(span=w, adjust=False).mean())
-        reg(f'vol_ma_{w}', v.rolling(w).mean())
-        reg(f'amount_ma_{w}', a.rolling(w).mean())
+        reg(f"ma_{w}", ma)
+        reg(f"bias_{w}", (c / ma - 1).fillna(0))
+        reg(f"ema_{w}", c.ewm(span=w, adjust=False).mean())
+        reg(f"vol_ma_{w}", v.rolling(w).mean())
+        reg(f"amount_ma_{w}", a.rolling(w).mean())
 
     for w in [5, 10, 20, 60, 120]:
-        reg(f'volatility_{w}', rets.rolling(w, min_periods=max(5, w//4)).std().fillna(0))
+        reg(f"volatility_{w}", rets.rolling(w, min_periods=max(5, w//4)).std().fillna(0))
     tr1 = h.values - l.values
     tr2 = np.abs(h.values - c.shift(1).values)
     tr3 = np.abs(l.values - c.shift(1).values)
     tr = pd.DataFrame(np.maximum(np.maximum(tr1, tr2), tr3), index=h.index, columns=h.columns)
-    reg('atr_14', tr.ewm(alpha=1/14, adjust=False).mean().fillna(0))
-    reg('atr_6', tr.ewm(alpha=1/6, adjust=False).mean().fillna(0))
+    reg("atr_14", tr.ewm(alpha=1/14, adjust=False).mean().fillna(0))
+    reg("atr_6", tr.ewm(alpha=1/6, adjust=False).mean().fillna(0))
 
     for w in [3, 5, 10, 20, 60, 120]:
-        reg(f'momentum_{w}', c.pct_change(w).fillna(0))
+        reg(f"momentum_{w}", c.pct_change(w).fillna(0))
     for w in [6, 12, 20, 60]:
-        reg(f'roc_{w}', c.pct_change(w).fillna(0))
+        reg(f"roc_{w}", c.pct_change(w).fillna(0))
 
     for w in [6, 14, 20]:
         g = rets.where(rets > 0, 0).rolling(w).mean()
         l2 = (-rets.where(rets < 0, 0)).rolling(w).mean().replace(0, np.nan)
-        reg(f'rsi_{w}', (100 - 100 / (1 + safe_div(g, l2))).fillna(50))
+        reg(f"rsi_{w}", (100 - 100 / (1 + safe_div(g, l2))).fillna(50))
 
-    for w, name in [(9, '9'), (14, '14')]:
+    for w, name in [(9, "9"), (14, "14")]:
         hh, ll = h.rolling(w).max(), l.rolling(w).min()
         rsv = safe_div(c - ll, hh - ll) * 100
         k = rsv.ewm(com=2).mean().fillna(50)
         d = k.ewm(com=2).mean().fillna(50)
-        reg(f'kdj_k_{name}', k); reg(f'kdj_d_{name}', d)
-        reg(f'kdj_j_{name}', (3 * k - 2 * d).fillna(50))
+        reg(f"kdj_k_{name}", k); reg(f"kdj_d_{name}", d)
+        reg(f"kdj_j_{name}", (3 * k - 2 * d).fillna(50))
 
     for w in [20, 60]:
         ma = c.rolling(w).mean()
         std = c.rolling(w).std()
-        reg(f'boll_upper_{w}', ma + 2 * std)
-        reg(f'boll_mid_{w}', ma)
-        reg(f'boll_lower_{w}', ma - 2 * std)
+        reg(f"boll_upper_{w}", ma + 2 * std)
+        reg(f"boll_mid_{w}", ma)
+        reg(f"boll_lower_{w}", ma - 2 * std)
 
     e12, e26 = c.ewm(span=12).mean(), c.ewm(span=26).mean()
     dif = e12 - e26; dea = dif.ewm(span=9).mean()
-    reg('macd_dif', dif); reg('macd_dea', dea)
-    reg('macd_hist', (2 * (dif - dea)))
+    reg("macd_dif", dif); reg("macd_dea", dea)
+    reg("macd_hist", (2 * (dif - dea)))
 
-    reg('vwap', safe_div(a, v))
-    reg('volume_ratio', safe_div(v, v.rolling(5).mean()))
-    reg('amount_ratio', safe_div(a, a.rolling(5).mean()))
+    reg("vwap", safe_div(a, v))
+    reg("volume_ratio", safe_div(v, v.rolling(5).mean()))
+    reg("amount_ratio", safe_div(a, a.rolling(5).mean()))
     for w in [60, 120]:
-        reg(f'dvol_{w}', safe_div(a, a.rolling(w, min_periods=max(10, w//6)).mean()))
+        reg(f"dvol_{w}", safe_div(a, a.rolling(w, min_periods=max(10, w//6)).mean()))
 
     tp = (h + l + c) / 3
     raw_mf = tp * v
     pos_mf = raw_mf.where(rets > 0, 0).rolling(14).sum()
     neg_mf = raw_mf.where(rets < 0, 0).rolling(14).sum()
-    reg('mfi_14', (100 - 100 / (1 + safe_div(pos_mf, neg_mf))).fillna(50))
-    reg('cmf_20', ((tp - tp.rolling(20).mean()) * v).rolling(20).sum().div(v.rolling(20).sum().replace(0, np.nan)).fillna(0))
+    reg("mfi_14", (100 - 100 / (1 + safe_div(pos_mf, neg_mf))).fillna(50))
+    reg("cmf_20", ((tp - tp.rolling(20).mean()) * v).rolling(20).sum().div(v.rolling(20).sum().replace(0, np.nan)).fillna(0))
 
     obv = (v * np.sign(rets.fillna(0))).cumsum()
-    reg('obv', obv); reg('obv_ma_20', obv.rolling(20).mean())
+    reg("obv", obv); reg("obv_ma_20", obv.rolling(20).mean())
 
     hl = h - l
     hl_s = hl.replace(0, np.nan)
     body = abs(c - o)
-    reg('body_ratio', safe_div(body, hl))
-    reg('upper_shadow', safe_div(h - np.maximum(c, o), hl))
-    reg('lower_shadow', safe_div(np.minimum(c, o) - l, hl))
-    reg('close_location', safe_div(c - l, hl))
+    reg("body_ratio", safe_div(body, hl))
+    reg("upper_shadow", safe_div(h - np.maximum(c, o), hl))
+    reg("lower_shadow", safe_div(np.minimum(c, o) - l, hl))
+    reg("close_location", safe_div(c - l, hl))
 
     for w in [1, 5, 10, 20]:
-        reg(f'log_return_{w}', log_ret.rolling(w).sum())
-        reg(f'return_{w}', c.pct_change(w))
+        reg(f"log_return_{w}", log_ret.rolling(w).sum())
+        reg(f"return_{w}", c.pct_change(w))
 
     for w in [20, 60, 120]:
-        reg(f'skew_{w}', rets.rolling(w, min_periods=max(10, w//3)).skew())
-        reg(f'kurt_{w}', rets.rolling(w, min_periods=max(10, w//3)).kurt())
+        reg(f"skew_{w}", rets.rolling(w, min_periods=max(10, w//3)).skew())
+        reg(f"kurt_{w}", rets.rolling(w, min_periods=max(10, w//3)).kurt())
 
     for w in [20, 60]:
         trend = (c - c.shift(w)).abs()
         noise = c.diff().abs().rolling(w).sum()
-        reg(f'efficiency_ratio_{w}', safe_div(trend, noise))
+        reg(f"efficiency_ratio_{w}", safe_div(trend, noise))
 
     tp2 = (h + l + c) / 3
     sma_tp = tp2.rolling(20).mean()
     mad_tp = tp2.rolling(20).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
-    reg('cci_20', safe_div(tp2 - sma_tp, 0.015 * mad_tp))
+    reg("cci_20", safe_div(tp2 - sma_tp, 0.015 * mad_tp))
 
     vol_chg = np.log(v / v.shift(1)).fillna(0)
-    reg('corr_cv_20', log_ret.rolling(20).corr(vol_chg))
-    reg('corr_cv_60', log_ret.rolling(60).corr(vol_chg))
+    reg("corr_cv_20", log_ret.rolling(20).corr(vol_chg))
+    reg("corr_cv_60", log_ret.rolling(60).corr(vol_chg))
 
     for w in [20, 60, 120]:
-        reg(f'sharpe_{w}', safe_div(rets.rolling(w).mean(), rets.rolling(w).std()))
+        reg(f"sharpe_{w}", safe_div(rets.rolling(w).mean(), rets.rolling(w).std()))
 
     def aroon(high, low, w):
         up = high.rolling(w).apply(lambda x: (w - 1 - x.values.argmax()) / (w - 1) * 100 if len(x) == w else np.nan, raw=False)
@@ -210,28 +213,28 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         return up, dn
     for w in [14, 25]:
         au, ad = aroon(c, c, w)
-        reg(f'aroon_up_{w}', au); reg(f'aroon_down_{w}', ad)
-        reg(f'aroon_osc_{w}', (au - ad).fillna(0))
+        reg(f"aroon_up_{w}", au); reg(f"aroon_down_{w}", ad)
+        reg(f"aroon_osc_{w}", (au - ad).fillna(0))
 
     t1 = c.ewm(span=12).mean(); t2 = t1.ewm(span=12).mean(); t3 = t2.ewm(span=12).mean()
-    reg('trix', t3.pct_change())
+    reg("trix", t3.pct_change())
 
     for w in [14, 20]:
         hh = h.rolling(w).max(); ll = l.rolling(w).min()
-        reg(f'williams_r_{w}', safe_div(hh - c, hh - ll) * -100)
+        reg(f"williams_r_{w}", safe_div(hh - c, hh - ll) * -100)
 
     for w in [20, 60, 120]:
         hh = c.rolling(w).max(); ll = c.rolling(w).min()
-        reg(f'dist_high_{w}', safe_div(hh - c, c))
-        reg(f'dist_low_{w}', safe_div(c - ll, ll))
+        reg(f"dist_high_{w}", safe_div(hh - c, c))
+        reg(f"dist_low_{w}", safe_div(c - ll, ll))
 
     avg_v = v.rolling(20).mean()
-    reg('vol_ratio_20', safe_div(v, avg_v))
-    reg('turnover_ratio', safe_div(v, v.rolling(252).mean()))
+    reg("vol_ratio_20", safe_div(v, avg_v))
+    reg("turnover_ratio", safe_div(v, v.rolling(252).mean()))
 
     if pe is not None:
-        reg('pe_inv', (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
-        reg('pe_log', np.log(pe.replace(0, np.nan).clip(lower=1)).fillna(0))
+        reg("pe_inv", (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
+        reg("pe_log", np.log(pe.replace(0, np.nan).clip(lower=1)).fillna(0))
 
     logger.info(f"Built {len(panels)} factor panels ({time.time()-t0:.1f}s)")
     return panels
@@ -289,12 +292,12 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
         ))
 
         records.append({
-            'factor': name, 'n_dates': len(rank_ic), 'n_stocks': f.shape[1],
-            'ic_mean': ic_mean, 'ic_std': ic_std, 'ic_ir': ic_ir,
-            'ic_pos_ratio': ic_pos, 'ic_pvalue': round(ic_pval, 6),
-            'ic_decay': ic_decay, 'spread_return': spr_mean,
-            'annualized_spread': spr_ann, 'spread_t_stat': spr_t,
-            'max_drawdown': max_dd, 'turnover': turnover, 'score': score,
+            "factor": name, "n_dates": len(rank_ic), "n_stocks": f.shape[1],
+            "ic_mean": ic_mean, "ic_std": ic_std, "ic_ir": ic_ir,
+            "ic_pos_ratio": ic_pos, "ic_pvalue": round(ic_pval, 6),
+            "ic_decay": ic_decay, "spread_return": spr_mean,
+            "annualized_spread": spr_ann, "spread_t_stat": spr_t,
+            "max_drawdown": max_dd, "turnover": turnover, "score": score,
         })
 
         if (idx + 1) % 50 == 0:
@@ -302,7 +305,7 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
 
     df = pd.DataFrame(records)
     if len(df) > 0:
-        df = df.sort_values('score', ascending=False).reset_index(drop=True)
+        df = df.sort_values("score", ascending=False).reset_index(drop=True)
     logger.info(f"Evaluated {len(df)} factors ({time.time()-t0:.1f}s total)")
     return df
 
@@ -375,10 +378,10 @@ def run_factor_pool(
 
     result = fast_ic_eval(panels, rets, min_dates, min_stocks)
 
-    result.to_csv(f'{out_dir}/all_factors_ic.csv', index=False)
+    result.to_csv(f"{out_dir}/all_factors_ic.csv", index=False)
     logger.info(f"Saved to {out_dir}/all_factors_ic.csv")
 
     candidates = result[result.ic_ir.abs() > 0.05].copy()
-    candidates.to_csv(f'{out_dir}/candidates_icir_0.05.csv', index=False)
+    candidates.to_csv(f"{out_dir}/candidates_icir_0.05.csv", index=False)
 
     return result

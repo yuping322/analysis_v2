@@ -9,7 +9,6 @@ GBDT 拟合线性主模型残差，提供非线性边际增益。
 from __future__ import annotations
 
 import logging
-import warnings
 
 import numpy as np
 import pandas as pd
@@ -53,7 +52,7 @@ class ResidualGBDTOverlay:
         X_train: pd.DataFrame,
         alpha_linear_train: pd.Series,
         y_train: pd.Series,
-    ) -> "ResidualGBDTOverlay":
+    ) -> ResidualGBDTOverlay:
         """拟合 GBDT 残差模型（OOF）。
 
         Parameters

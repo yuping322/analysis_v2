@@ -1,6 +1,7 @@
 """Genetic algorithm factor mining engine — DEAP-based factor discovery."""
 from __future__ import annotations
 
+import logging
 import random
 import re
 from typing import Any
@@ -10,6 +11,8 @@ import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.core.types import MiningResult
+
+logger = logging.getLogger(__name__)
 
 try:
     from deap import base, creator, tools
@@ -41,10 +44,15 @@ def _safe_sqrt(x: pd.Series) -> pd.Series:
 
 
 def _safe_rank(x: pd.Series) -> pd.Series:
+    if x.notna().sum() < 2:
+        return pd.Series(np.nan, index=x.index)
     return x.rank(pct=True)
 
 
 def _safe_zscore(x: pd.Series) -> pd.Series:
+    valid = x.notna().sum()
+    if valid < 2:
+        return pd.Series(np.nan, index=x.index)
     return (x - x.mean()) / (x.std() + 1e-12)
 
 
@@ -116,6 +124,12 @@ class GeneticMiner:
         self.early_stop_patience = early_stop_patience
         self.eval_sample_ratio = eval_sample_ratio
         self.return_values = data[return_column] if return_column in data.columns else None
+        self._returns_panel = None
+        if self.return_values is not None and self._is_multi_stock():
+            try:
+                self._returns_panel = self.return_values.unstack()
+            except Exception:
+                pass
 
         self._setup_deap()
         self._population = None
@@ -221,12 +235,22 @@ class GeneticMiner:
                 return_values = self.return_values
 
             factor_values = self._compute_expr(expr, data=data)
-            if factor_values is None or factor_values.dropna().shape[0] < 10:
+            if factor_values is None:
                 individual.ic_mean = 0.0
                 individual.ic_ir = 0.0
                 individual.ic_positive_ratio = 0.0
                 individual.complexity = 0
                 individual.depth = 0
+                return (0.0,)
+
+            total_len = len(factor_values)
+            valid_count = factor_values.notna().sum()
+            if valid_count < max(20, int(total_len * 0.05)):
+                individual.ic_mean = 0.0
+                individual.ic_ir = 0.0
+                individual.ic_positive_ratio = 0.0
+                individual.complexity = count_nodes(expr)
+                individual.depth = expr_depth(expr)
                 return (0.0,)
 
             n_nodes = count_nodes(expr)
@@ -278,7 +302,11 @@ class GeneticMiner:
             + COMPOSITE_WEIGHTS["ic_pos_ratio"] * ic_pos_ratio
             + COMPOSITE_WEIGHTS["complexity"] * (1.0 - complexity_penalty)
         )
-        return score if not pd.isna(score) else -1e-6
+        if not pd.isna(score):
+            return score
+        logger.debug("Composite score NaN for ic_mean=%.4f ic_ir=%.4f ic_pos=%.3f penalty=%.3f",
+                     ic_mean_val, ic_ir_val, ic_pos_ratio, complexity_penalty)
+        return -1e-6
 
     def _evaluate_multi_stock(
         self, factor_values: pd.Series, data: pd.DataFrame, return_values: pd.Series | None
@@ -287,7 +315,10 @@ class GeneticMiner:
             return None, None, None
         try:
             factor_panel = factor_values.unstack()
-            returns_panel = return_values.unstack()
+            if self._returns_panel is not None:
+                returns_panel = self._returns_panel
+            else:
+                returns_panel = return_values.unstack()
             ic_series = cross_sectional_ic(factor_panel, returns_panel)
         except Exception:
             return None, None, None

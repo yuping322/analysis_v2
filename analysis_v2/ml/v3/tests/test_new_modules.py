@@ -5,7 +5,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-
 # ── 测试数据 ──────────────────────────────────────────────────────────────────
 
 def _make_panel(n_dates: int = 5, n_stocks: int = 10) -> pd.DataFrame:
@@ -144,7 +143,7 @@ class TestBuildBasePanel:
             "is_st": [0, 1, 0],
         })
         mask = build_tradable_mask(df, new_stock_cooldown_days=0)
-        assert mask["B" == df["instrument"]].values[0] == False  # noqa: E712
+        assert mask[df["instrument"] == "B"].values[0] == False  # noqa: E712
         assert mask.sum() == 2
 
     def test_future_returns_built_from_close(self):

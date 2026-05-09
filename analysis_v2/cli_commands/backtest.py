@@ -1,13 +1,18 @@
 """Backtest domain — backtesting, portfolio optimization, risk analysis, strategy management."""
 from __future__ import annotations
 
-
 import argparse
 import json
 import logging
 from pathlib import Path
 
 import pandas as pd
+
+from analysis_v2.core.config import (
+    DEFAULT_BACKTEST_END,
+    DEFAULT_EARLIEST_DATE,
+    DEFAULT_RECOMPUTE_START,
+)
 
 from ._utils import _print_table
 
@@ -18,21 +23,24 @@ logger = logging.getLogger(__name__)
 
 def _cmd_backtest_single(args: argparse.Namespace) -> int:
     from analysis_v2.backtesting import single_factor_backtest
+    from analysis_v2.data import get_index_daily, get_stock_daily
     from analysis_v2.factors import FactorAPI
-    from analysis_v2.data import get_stock_daily, get_index_daily
 
     if args.output_dir:
         output_dir = Path(args.output_dir)
     else:
         proj_root = Path(__file__).parent.parent.parent
         output_dir = proj_root / "data_cache" / "temp" / "backtest"
+    if not output_dir.is_absolute():
+        proj_root = Path(__file__).parent.parent.parent
+        output_dir = proj_root / output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
     try:
         api = FactorAPI()
         if not args.symbols:
             print("Error: --symbols required (e.g. --symbols 000001.SZ,600519.SH)"); return 1
         symbols = [s.strip() for s in args.symbols.split(",")]
-        start, end = args.start or "2024-01-01", args.end or "2025-12-31"
+        start, end = args.start or DEFAULT_EARLIEST_DATE, args.end or DEFAULT_BACKTEST_END
         factor_data = api.get_factors(securities=symbols, factors=[args.factor], start_date=start, end_date=end).data[args.factor]
         close_dfs = []
         for sym in (symbols or []):
@@ -49,6 +57,12 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
                                          initial_capital=args.capital, commission=args.commission,
                                          n_quantiles=args.n_quantiles, direction=args.direction, benchmark=benchmark)
         result.save(str(output_dir / f"{args.factor}_result.json"))
+        returns_csv_path = output_dir / f"{args.factor}_returns.csv"
+        equity = pd.Series(result.equity_curve)
+        if len(equity) > 1:
+            rets = equity.pct_change().dropna()
+            rets.to_csv(str(returns_csv_path), index=True, header=["return"])
+            print(f"  Saved returns: {returns_csv_path}")
         from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
         report = MarkdownReportGenerator(result)
         report.add_overview().add_benchmark_comparison().add_period_breakdown().add_risk_metrics()
@@ -62,18 +76,23 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
 
 def _cmd_backtest_batch(args: argparse.Namespace) -> int:
     from analysis_v2.backtesting import single_factor_backtest
-    from analysis_v2.factors import FactorAPI
     from analysis_v2.data import get_stock_daily
+    from analysis_v2.factors import FactorAPI
 
     factors = [f.strip() for f in args.factors.split(",")]
     symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
-    start, end = args.start or "2024-01-01", args.end or "2025-12-31"
+    start, end = args.start or DEFAULT_EARLIEST_DATE, args.end or DEFAULT_BACKTEST_END
     try:
         api = FactorAPI()
         result = api.get_factors(securities=symbols, factors=factors, start_date=start, end_date=end)
+        ohlcv_cache: dict[str, pd.DataFrame] = {}
         close_dfs = []
         for sym in (symbols or []):
-            df = get_stock_daily(sym, start_date=start, end_date=end)
+            if sym in ohlcv_cache:
+                df = ohlcv_cache[sym]
+            else:
+                df = get_stock_daily(sym, start_date=start, end_date=end)
+                ohlcv_cache[sym] = df
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = pd.concat(close_dfs, axis=1).dropna(how="all") if close_dfs else pd.DataFrame()
@@ -81,7 +100,8 @@ def _cmd_backtest_batch(args: argparse.Namespace) -> int:
         for f in factors:
             if f in result.data:
                 r = single_factor_backtest(ohlcv=ohlcv, factor=result.data[f], factor_name=f,
-                                            n_quantiles=args.n_quantiles, direction=args.direction)
+                                            n_quantiles=args.n_quantiles, direction=args.direction,
+                                            bootstrap_samples=100)
                 results[f] = r
         if args.json:
             print(json.dumps({k: v.to_dict() for k, v in results.items()}, indent=2))
@@ -94,12 +114,12 @@ def _cmd_backtest_batch(args: argparse.Namespace) -> int:
 
 def _cmd_backtest_compare(args: argparse.Namespace) -> int:
     from analysis_v2.backtesting import compare_strategies, strategies_to_dataframe
-    from analysis_v2.factors import FactorAPI
     from analysis_v2.data import get_stock_daily
+    from analysis_v2.factors import FactorAPI
 
     symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
     factor_names = [args.factor1, args.factor2]
-    start, end = args.start or "2024-01-01", args.end or "2025-12-31"
+    start, end = args.start or DEFAULT_EARLIEST_DATE, args.end or DEFAULT_BACKTEST_END
     try:
         api = FactorAPI()
         result = api.get_factors(securities=symbols, factors=factor_names, start_date=start, end_date=end)
@@ -111,7 +131,8 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
         ohlcv = pd.concat(close_dfs, axis=1).dropna(how="all") if close_dfs else pd.DataFrame()
         factors_dict = {name: result.data[name] for name in factor_names if name in result.data}
         strategies = {name: {"factor_names": [name], "direction": "long"} for name in factors_dict}
-        results = compare_strategies(ohlcv=ohlcv, factors=factors_dict, strategies=strategies)
+        results = compare_strategies(ohlcv=ohlcv, factors=factors_dict, strategies=strategies,
+                                     bootstrap_samples=100)
         df = strategies_to_dataframe(results)
         if args.json: print(df.to_json(orient="records", indent=2))
         else: print("\n=== Comparison ==="); _print_table(df)
@@ -120,13 +141,16 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
 
 
 def _cmd_backtest_walk_forward(args: argparse.Namespace) -> int:
-    from analysis_v2.backtesting.walk_forward import walk_forward_backtest, WalkForwardConfig
     from analysis_v2.backtesting import single_factor_backtest
-    from analysis_v2.factors import FactorAPI
+    from analysis_v2.backtesting.walk_forward import (
+        WalkForwardConfig,
+        walk_forward_backtest,
+    )
     from analysis_v2.data import get_stock_daily
+    from analysis_v2.factors import FactorAPI
 
     symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
-    start, end = args.start or "2020-01-01", args.end or "2025-12-31"
+    start, end = args.start or DEFAULT_RECOMPUTE_START, args.end or DEFAULT_BACKTEST_END
     try:
         api = FactorAPI()
         result = api.get_factors(securities=symbols, factors=[args.factor], start_date=start, end_date=end)
@@ -159,8 +183,13 @@ def _cmd_backtest_walk_forward(args: argparse.Namespace) -> int:
 
 def _cmd_optimize(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.backtesting import mean_variance_optimization, risk_parity_optimization, \
-            black_litterman_optimization, compute_efficient_frontier, OptimizationConstraints
+        from analysis_v2.backtesting import (
+            OptimizationConstraints,
+            black_litterman_optimization,
+            compute_efficient_frontier,
+            mean_variance_optimization,
+            risk_parity_optimization,
+        )
 
         if not args.returns:
             print("Error: --returns required (path to returns CSV, not factor name)")
@@ -187,9 +216,8 @@ def _cmd_optimize(args: argparse.Namespace) -> int:
         else:
             result = mean_variance_optimization(returns=returns, constraints=constraints)
         if args.json: print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))
-        else:
-            if hasattr(result, "weights"): _print_table(pd.DataFrame([{"asset": k, "weight": v} for k, v in result.weights.items()]))
-            else: print(result)
+        elif hasattr(result, "weights"): _print_table(pd.DataFrame([{"asset": k, "weight": v} for k, v in result.weights.items()]))
+        else: print(result)
         return 0
     except ImportError as e:
         print(f"Error: backtesting module not available: {e}")
@@ -202,8 +230,12 @@ def _cmd_optimize(args: argparse.Namespace) -> int:
 
 def _cmd_analyze(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.backtesting import calculate_industry_exposure, calculate_factor_exposure, \
-            calculate_concentration, calculate_diversification_metrics
+        from analysis_v2.backtesting import (
+            calculate_concentration,
+            calculate_diversification_metrics,
+            calculate_factor_exposure,
+            calculate_industry_exposure,
+        )
         try:
             holdings = pd.read_csv(args.holdings)
         except FileNotFoundError:
@@ -213,7 +245,7 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         elif args.concentration: result = calculate_concentration(holdings)
         else: result = calculate_diversification_metrics(holdings)
         if args.json: print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))
-        else: print(f"\n=== Analysis ==="); _print_table(result) if isinstance(result, pd.DataFrame) else print(result)
+        else: print("\n=== Analysis ==="); _print_table(result) if isinstance(result, pd.DataFrame) else print(result)
         return 0
     except ImportError as e:
         print(f"Error: backtesting module not available: {e}")
@@ -225,8 +257,12 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
 
 
 def _cmd_risk(args: argparse.Namespace) -> int:
-    from analysis_v2.backtesting import compute_volatility_summary, compute_drawdown, compute_max_drawdown, \
-        kelly_criterion, calculate_benchmark_comparison
+    from analysis_v2.backtesting import (
+        calculate_benchmark_comparison,
+        compute_max_drawdown,
+        compute_volatility_from_prices,
+        kelly_criterion,
+    )
     from analysis_v2.backtesting.risk_drawdown import calculate_ulcer_index
 
     def _load_csv(path, label="file"):
@@ -234,52 +270,96 @@ def _cmd_risk(args: argparse.Namespace) -> int:
             return pd.read_csv(path)
         except FileNotFoundError:
             print(f"Error: {label} not found: {path}")
-            print(f"  Hint: Use 'backtest' command to generate returns, e.g.:")
-            print(f"    analysis-v2 backtest --factor rsi_14 --symbols 000001.SZ --output-dir backtest_results/")
-            print(f"  Then export returns with: analysis-v2 backtest result --extract-returns ...")
+            return None
+        except Exception as e:
+            print(f"Error loading {label} from {path}: {e}")
+            return None
+
+    def _load_returns(path):
+        p = Path(path)
+        if not p.exists():
+            print(f"Error: returns file not found: {path}")
+            return None
+        suffix = p.suffix.lower()
+        if suffix == ".json":
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                eq = pd.Series(data.get("equity_curve", []))
+                if len(eq) > 1:
+                    rets = eq.pct_change().dropna()
+                    rets.index.name = "date"
+                    return rets.reset_index(drop=True)
+                print("Error: JSON file has no usable equity_curve data")
+                return None
+            except (json.JSONDecodeError, KeyError) as e:
+                print(f"Error reading JSON returns from {path}: {e}")
+                return None
+        elif suffix == ".csv":
+            rets = _load_csv(path, "returns file")
+            if rets is None:
+                return None
+            col = rets.columns[0] if len(rets.columns) == 1 else "return"
+            if col in rets.columns:
+                return pd.Series(rets[col].dropna().values)
+            return pd.Series(rets.iloc[:, 0].dropna().values)
+        else:
+            print(f"Error: unsupported returns file format: {suffix}")
+            print("  Supported formats: .csv, .json")
+            print("  Hint: Run 'backtest run' first to generate a result JSON/returns CSV")
             return None
 
     if args.type in ("volatility", "drawdown", "benchmark"):
         if not args.returns:
-            print(f"Error: --returns required for risk type '{args.type}'"); return 1
+            print(f"Error: --returns required for risk type '{args.type}'")
+            print("  Hint: Use 'backtest run --factor <name> --symbols <syms>' first")
+            print("  Then pass the result JSON file: --returns data_cache/temp/backtest/<factor>_result.json")
+            print("  Or pass a returns CSV: --returns data_cache/temp/backtest/<factor>_returns.csv")
+            return 1
     if args.type == "benchmark" and not args.benchmark:
         print("Error: --benchmark-csv required for 'benchmark' risk type"); return 1
 
     if args.type == "volatility":
-        returns = _load_csv(args.returns, "returns file")
+        returns = _load_returns(args.returns)
         if returns is None: return 1
-        result = compute_volatility_summary(returns)
+        prices = (1 + returns).cumprod()
+        result = compute_volatility_from_prices(prices)
     elif args.type == "drawdown":
-        returns = _load_csv(args.returns, "returns file")
+        returns = _load_returns(args.returns)
         if returns is None: return 1
-        result = compute_max_drawdown(returns)
-        print(f"  Ulcer Index: {calculate_ulcer_index(returns):.4f}")
+        prices = (1 + returns).cumprod()
+        result = compute_max_drawdown(prices)
+        print(f"  Ulcer Index: {calculate_ulcer_index(prices):.4f}")
     elif args.type == "size":
         if args.win_rate is None or args.avg_win is None or args.avg_loss is None:
             print("Error: --win-rate, --avg-win, --avg-loss required for 'size' risk type"); return 1
         result = kelly_criterion(win_rate=args.win_rate, avg_win=args.avg_win, avg_loss=args.avg_loss)
     elif args.type == "benchmark":
-        returns = _load_csv(args.returns, "returns file")
+        returns = _load_returns(args.returns)
         if returns is None: return 1
         benchmark = _load_csv(args.benchmark, "benchmark file")
         if benchmark is None: return 1
-        result = calculate_benchmark_comparison(returns, benchmark)
+        bench_col = benchmark.columns[0] if len(benchmark.columns) == 1 else "return"
+        bench_series = pd.Series(benchmark[bench_col].dropna().values)
+        result = calculate_benchmark_comparison(returns, bench_series)
     else:
-        returns = _load_csv(args.returns, "returns file") if args.returns else pd.DataFrame()
+        if args.returns:
+            returns = _load_returns(args.returns)
+        else:
+            returns = pd.Series(dtype=float)
         if returns is None: return 1
-        result = compute_volatility_summary(returns)
+        prices = (1 + returns).cumprod()
+        result = compute_volatility_from_prices(prices)
     if args.json: print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))
-    else:
-        if isinstance(result, dict):
-            for k, v in result.items(): print(f"  {k}: {v}")
-        else: print(result)
+    elif isinstance(result, dict):
+        for k, v in result.items(): print(f"  {k}: {v}")
+    else: print(result)
     return 0
 
 
 def _cmd_strategy(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.mining import strategy_registry
         from analysis_v2.data import _ensure_initialized
+        from analysis_v2.mining import strategy_registry
 
         if args.list:
             strategies = strategy_registry.list()
@@ -294,10 +374,9 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
             strategy = strategy_registry.get(args.name)(symbols=symbols, start=args.start, end=args.end)
             result = strategy.run()
             if args.json: print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))
-            else:
-                if hasattr(result, "metrics"):
-                    for k, v in result.metrics.items(): print(f"  {k}: {v}")
-                else: print(result)
+            elif hasattr(result, "metrics"):
+                for k, v in result.metrics.items(): print(f"  {k}: {v}")
+            else: print(result)
             return 0
         return 0
     except ImportError as e:
@@ -328,7 +407,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.add_argument("--direction", type=str, default="long", choices=["long", "short", "both"])
     pr.add_argument("--commission", type=float, default=0.0003)
     pr.add_argument("--capital", type=float, default=1_000_000)
-    pr.add_argument("--output-dir", type=str, default="backtest_results")
+    pr.add_argument("--output-dir", type=str, default="data_cache/temp")
     pr.set_defaults(handler=_cmd_backtest_single)
 
     # ── batch ──

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from .sources import available_sources, fetch_from_sources
 from .comparator import ALL_CONFIGS, compare_sources
+from .sources import available_sources, fetch_from_sources
 
 TRUST_DATA_TYPES = [
     "stock_daily", "valuation", "finance_indicators",
@@ -26,7 +26,7 @@ TRUST_GRADE_MAP = {
     "N/A": 0.0,
 }
 
-_SOURCE_RELIABILITY: Dict[str, Dict[str, dict]] = {
+_SOURCE_RELIABILITY: dict[str, dict[str, dict]] = {
     "akshare": {
         "get_stock_daily": {
             "status": "reliable",
@@ -64,11 +64,11 @@ _SOURCE_RELIABILITY: Dict[str, Dict[str, dict]] = {
 }
 
 
-def get_source_reliability(source: str, method: str) -> Optional[dict]:
+def get_source_reliability(source: str, method: str) -> dict | None:
     return _SOURCE_RELIABILITY.get(source, {}).get(method)
 
 
-def check_source_warnings(sources: List[str], method: str) -> List[str]:
+def check_source_warnings(sources: list[str], method: str) -> list[str]:
     warnings = []
     for s in sources:
         info = get_source_reliability(s, method)
@@ -92,9 +92,9 @@ def grade_from_score(score: float) -> str:
 
 
 def generate_trust_matrix(
-    test_symbols: Optional[Dict[str, List[str]]] = None,
+    test_symbols: dict[str, list[str]] | None = None,
     n_samples: int = 5,
-) -> Dict[str, dict]:
+) -> dict[str, dict]:
     sources = available_sources()
     default_symbols = {
         "stock_daily": ["000001.SZ", "600519.SH", "000002.SZ"],
@@ -110,7 +110,7 @@ def generate_trust_matrix(
     }
     test_symbols = test_symbols or default_symbols
 
-    matrix: Dict[str, Dict[str, Any]] = {}
+    matrix: dict[str, dict[str, Any]] = {}
 
     for dt_name, config_ctor in ALL_CONFIGS.items():
         if dt_name not in TRUST_DATA_TYPES:
@@ -118,7 +118,7 @@ def generate_trust_matrix(
         config = config_ctor()
         syms = test_symbols.get(dt_name, ["000001.SZ"])
 
-        source_scores: Dict[str, Dict] = {}
+        source_scores: dict[str, dict] = {}
         for src_name in sources:
             source_scores[src_name] = {
                 "total_checks": 0, "passed_checks": 0,
@@ -176,7 +176,7 @@ def generate_trust_matrix(
     return matrix
 
 
-def format_trust_matrix(matrix: Dict[str, dict]) -> str:
+def format_trust_matrix(matrix: dict[str, dict]) -> str:
     sources = sorted({s for dt in matrix.values() for s in dt.get("grades", {})})
     lines = [
         "# 数据源可信度矩阵\n",

@@ -6,7 +6,6 @@ by comparing against known results and scipy ground truth.
 
 import numpy as np
 import pandas as pd
-import pytest
 from scipy import stats
 
 from analysis_v2.evaluation import QualityGate, ic_half_life

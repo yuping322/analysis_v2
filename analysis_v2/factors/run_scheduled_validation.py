@@ -4,17 +4,19 @@ from __future__ import annotations
 """
 因子随机抽样验证 - 定时任务执行脚本
 """
-import sys
 import os
-from datetime import datetime
 import random
-import pandas as pd
+import sys
+from datetime import datetime
+
 import numpy as np
+import pandas as pd
 
 # Add parent directory to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from analysis_v2.factors import FactorRegistry
+
 
 def main():
     # Set random seed
@@ -98,10 +100,10 @@ def main():
             results.append({
                 "factor": factor_name,
                 "status": "FAIL",
-                "issues": f"Exception: {str(e)}",
+                "issues": f"Exception: {e!s}",
                 "category": factor_info.get("category", "unknown")
             })
-            issues.append({"priority": "P0", "factor": factor_name, "issue": f"Exception: {str(e)}"})
+            issues.append({"priority": "P0", "factor": factor_name, "issue": f"Exception: {e!s}"})
 
     # Generate report
     report_name = f"factor-validation-{datetime.now().strftime('%Y-%m-%d-%H%M')}.md"
@@ -113,7 +115,7 @@ def main():
         f.write(f"- 执行时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
         f.write(f"- 抽样因子数: {len(sampled_factors)}\n")
         f.write(f"- 测试标的: {test_symbol}\n")
-        f.write(f"- 测试日期范围: 2019-12-01 ~ 2021-01-31\n\n")
+        f.write("- 测试日期范围: 2019-12-01 ~ 2021-01-31\n\n")
 
         f.write("## 验证结果统计\n\n")
         df_results = pd.DataFrame(results)

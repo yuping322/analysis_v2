@@ -16,15 +16,12 @@ mootdx 文档: https://github.com/mootdx/mootdx
 """
 from __future__ import annotations
 
-
 import logging
 import threading
-import time
+from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Callable, Optional, List, Dict
 
 import pandas as pd
-import numpy as np
 
 from .abstract_data_source import (
     AbstractDataSource,
@@ -68,7 +65,7 @@ def _get_market_code(symbol: str) -> int:
 def _normalize_symbol(symbol: str) -> str:
     """标准化股票代码：去掉交易所后缀"""
     if "." in symbol:
-        return symbol.split(".")[0]
+        return symbol.split(".", maxsplit=1)[0]
     return symbol
 
 
@@ -84,14 +81,14 @@ class MootdxClient:
     """
 
     def __init__(self, bestip: bool = True, timeout: int = 15, multithread: bool = True,
-                 server: Optional[tuple] = None):
+                 server: tuple | None = None):
         self._client = None
         self._bestip = bestip
         self._server = server
         self._timeout = timeout
         self._multithread = multithread
         self._available = False
-        self._init_error: Optional[str] = None
+        self._init_error: str | None = None
 
     def ensure(self):
         if self._client is not None:
@@ -137,14 +134,14 @@ class MootdxClient:
         return self._available
 
     @property
-    def init_error(self) -> Optional[str]:
+    def init_error(self) -> str | None:
         return self._init_error
 
     def close(self):
         """关闭底层 mootdx 连接，停止心跳线程。"""
         if self._client is not None:
             try:
-                api = getattr(self._client, 'client', None)
+                api = getattr(self._client, "client", None)
                 if api is not None:
                     api.disconnect()
             except Exception:
@@ -168,7 +165,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         bestip: bool = True,
         timeout: int = 15,
         multithread: bool = True,
-        server: Optional[tuple] = None,
+        server: tuple | None = None,
     ):
         self._client_mgr = MootdxClient(
             bestip=bestip,
@@ -182,14 +179,14 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         # Real-time polling state
         self._connected = False
         self._max_poll_workers = 20
-        self._tick_callbacks: Dict[str, List[Callable]] = {}
-        self._quote_callbacks: Dict[str, List[Callable]] = {}
-        self._tick_last_ts: Dict[str, str] = {}
+        self._tick_callbacks: dict[str, list[Callable]] = {}
+        self._quote_callbacks: dict[str, list[Callable]] = {}
+        self._tick_last_ts: dict[str, str] = {}
         self._poll_lock = threading.Lock()
         self._poll_interval = 1.5  # seconds between polls
         self._quote_interval = 3.0  # seconds between quote polls
         self._poll_stop = threading.Event()
-        self._poll_workers: List[threading.Thread] = []
+        self._poll_workers: list[threading.Thread] = []
         for i in range(self._max_poll_workers):
             t = threading.Thread(target=self._poll_worker_loop, args=(i,), daemon=True, name=f"poll-worker-{i}")
             t.start()
@@ -224,7 +221,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         df.index = pd.DatetimeIndex(df.index)
         return df.sort_index()
 
-    def _to_numeric_cols(self, df: pd.DataFrame, cols: List[str]) -> pd.DataFrame:
+    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
         for col in cols:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
@@ -264,12 +261,12 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """获取股票日线行情数据
 
         通过 mootdx Quotes.bars(frequency=9) 获取日线数据，
@@ -304,9 +301,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def _fetch_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
     ) -> pd.DataFrame:
         client = self._get_client()
@@ -409,10 +406,10 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
 
     def get_valuation(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         raise NotImplementedError("mootdx does not support valuation data")
 
     def get_index_valuation(self, index_symbol: str, start_date=None, end_date=None) -> pd.DataFrame:
@@ -438,9 +435,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         """获取指数日线行情数据
 
@@ -486,13 +483,13 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         return pd.DataFrame(df)
 
 
-    def get_index_components(self, index_symbol: str, date: str) -> List[str]:
+    def get_index_components(self, index_symbol: str, date: str) -> list[str]:
         raise NotImplementedError("mootdx does not support index components")
 
     def get_industry_daily(self, industry_name, start_date=None, end_date=None) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support industry data")
 
-    def get_industry_list(self, level="sw_l1") -> List[str]:
+    def get_industry_list(self, level="sw_l1") -> list[str]:
         raise NotImplementedError("mootdx does not support industry list")
 
     def get_industry_classification(self, symbols, level="sw_l1") -> pd.DataFrame:
@@ -584,9 +581,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         """获取交易日历
 
@@ -604,7 +601,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         cal = pd.bdate_range(start=start_date, end=end_date)
         return cal
 
-    def get_stock_info(self, symbol: str) -> Dict:
+    def get_stock_info(self, symbol: str) -> dict:
         """获取股票基本信息
 
         通过 mootdx Quotes.quotes() 获取实时行情信息中包含的基本数据。
@@ -702,13 +699,13 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_concept_constituents(self, concept_code) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support concept constituents")
 
-    def get_stock_industry(self, symbol) -> Dict:
+    def get_stock_industry(self, symbol) -> dict:
         raise NotImplementedError("mootdx does not support stock industry")
 
     def get_name_history(self, symbol) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support name history")
 
-    def get_st_stocks(self) -> List[str]:
+    def get_st_stocks(self) -> list[str]:
         raise NotImplementedError("mootdx does not support ST stock list")
 
     # =====================================================================
@@ -777,7 +774,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     # 实时行情扩展方法 (非 AbstractDataSource 标配，但对实时场景很有用)
     # =====================================================================
 
-    def get_quotes(self, symbols: List[str]) -> pd.DataFrame:
+    def get_quotes(self, symbols: list[str]) -> pd.DataFrame:
         """批量获取多只股票的实时行情
 
         直连通达信服务器获取当前行情快照。
@@ -919,7 +916,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
 
     def subscribe_ticks(
         self,
-        symbols: List[str],
+        symbols: list[str],
         on_tick: Callable[[str, pd.DataFrame], None],
     ) -> None:
         """订阅逐笔成交数据
@@ -1008,7 +1005,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
 
     def subscribe_quotes(
         self,
-        symbols: List[str],
+        symbols: list[str],
         on_quote: Callable[[str, pd.DataFrame], None],
     ) -> None:
         """订阅实时快照（5档行情）
@@ -1029,7 +1026,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
                     self._quote_callbacks[code].append(on_quote)
                     logger.info("Subscribed quote polling for %s", code)
 
-    def unsubscribe(self, symbols: Optional[List[str]] = None) -> None:
+    def unsubscribe(self, symbols: list[str] | None = None) -> None:
         """取消订阅
 
         Args:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .base import CacheTable, TABLES
+from .base import TABLES, CacheTable
 
 FINANCE_INDICATORS = CacheTable(
     name="finance_indicators",
@@ -35,6 +35,9 @@ FINANCE_INDICATORS = CacheTable(
     concurrent_fetch=True,
     fetch_workers=8,
     fetch_batch_size=500,
+    session_cache_enabled=True,
+    session_cache_flat_file=True,
+    flatten_enabled=True,
 )
 
 FINANCIAL_INCOME = CacheTable(
@@ -80,6 +83,10 @@ FINANCIAL_INCOME = CacheTable(
     concurrent_fetch=True,
     fetch_workers=8,
     fetch_batch_size=500,
+    custom_storage=True,
+    session_cache_enabled=True,
+    session_cache_extra_where="(report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))",
+    flatten_enabled=True,
 )
 
 FINANCIAL_BALANCE = CacheTable(
@@ -125,6 +132,10 @@ FINANCIAL_BALANCE = CacheTable(
     concurrent_fetch=True,
     fetch_workers=8,
     fetch_batch_size=500,
+    custom_storage=True,
+    session_cache_enabled=True,
+    session_cache_extra_where="(report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))",
+    flatten_enabled=True,
 )
 
 FINANCIAL_CASHFLOW = CacheTable(
@@ -151,6 +162,10 @@ FINANCIAL_CASHFLOW = CacheTable(
     concurrent_fetch=True,
     fetch_workers=8,
     fetch_batch_size=500,
+    custom_storage=True,
+    session_cache_enabled=True,
+    session_cache_extra_where="(report_type IS NULL OR report_type IN ('quarterly', 'nan', 'None'))",
+    flatten_enabled=True,
 )
 
 SHAREHOLDER = CacheTable(
@@ -172,6 +187,8 @@ SHAREHOLDER = CacheTable(
     concurrent_fetch=True,
     fetch_workers=8,
     fetch_batch_size=500,
+    session_cache_enabled=True,
+    flatten_enabled=True,
 )
 
 ANALYST_FORECAST = CacheTable(
@@ -192,6 +209,10 @@ ANALYST_FORECAST = CacheTable(
     concurrent_fetch=True,
     fetch_workers=8,
     fetch_batch_size=500,
+    session_cache_enabled=True,
+    flatten_enabled=True,
+    flatten_max_lag=0,
+    flatten_fields=["eps_mean", "num_analysts"],
 )
 
 GOODWILL = CacheTable(
@@ -261,3 +282,25 @@ TABLES.register(ANALYST_FORECAST)
 TABLES.register(GOODWILL)
 TABLES.register(TOP_SHAREHOLDERS)
 TABLES.register(INSTITUTION_HOLDINGS)
+
+TOP10_FLOAT_SHAREHOLDERS = CacheTable(
+    name="top10_float_shareholders",
+    partition_by="report_date",
+    ttl_hours=2160,
+    schema={
+        "symbol": "string",
+        "report_date": "date",
+        "rank": "int64",
+        "shareholder_name": "string",
+        "holding_shares": "float64",
+        "holding_ratio": "float64",
+        "change": "float64",
+    },
+    primary_key=["symbol", "report_date", "rank"],
+    priority="P2",
+    storage_layer="quarterly",
+    frequency="quarterly",
+    provider_method="get_top10_float_shareholders",
+)
+
+TABLES.register(TOP10_FLOAT_SHAREHOLDERS)

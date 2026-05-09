@@ -3,9 +3,9 @@
 """
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
-from typing import Dict, List, Optional, Type
 import logging
+from abc import ABC, abstractmethod
+
 import pandas as pd
 
 from ..data.abstract_data_source import AbstractDataSource
@@ -23,51 +23,51 @@ class SignalRegistry:
     所有继承 SignalBase 的类自动注册到此注册表。
     支持按名称、时间框架、标签等条件查询。
     """
-    _registry: Dict[str, Type["SignalBase"]] = {}
+    _registry: dict[str, type[SignalBase]] = {}
 
     @classmethod
-    def register(cls, signal_cls: Type["SignalBase"]) -> Type["SignalBase"]:
-        name = getattr(signal_cls, 'name', None)
+    def register(cls, signal_cls: type[SignalBase]) -> type[SignalBase]:
+        name = getattr(signal_cls, "name", None)
         if name:
             cls._registry[name] = signal_cls
         return signal_cls
 
     @classmethod
-    def get(cls, name: str) -> Type["SignalBase"]:
+    def get(cls, name: str) -> type[SignalBase]:
         if name not in cls._registry:
             raise KeyError(f"Signal '{name}' not registered. "
                            f"Available: {', '.join(sorted(cls._registry.keys()))}")
         return cls._registry[name]
 
     @classmethod
-    def list_all(cls) -> List[str]:
+    def list_all(cls) -> list[str]:
         return sorted(cls._registry.keys())
 
     @classmethod
-    def list_by_type(cls, signal_type: str) -> List[str]:
+    def list_by_type(cls, signal_type: str) -> list[str]:
         return sorted(
             n for n, c in cls._registry.items()
-            if getattr(c, 'signal_type', '') == signal_type
+            if getattr(c, "signal_type", "") == signal_type
         )
 
     @classmethod
-    def list_by_timeframe(cls, timeframe: str) -> List[str]:
+    def list_by_timeframe(cls, timeframe: str) -> list[str]:
         return sorted(
             n for n, c in cls._registry.items()
-            if getattr(c, 'timeframe', 'daily') == timeframe
+            if getattr(c, "timeframe", "daily") == timeframe
         )
 
     @classmethod
-    def list_by_tags(cls, *tags: str) -> List[str]:
+    def list_by_tags(cls, *tags: str) -> list[str]:
         return sorted(
             n for n, c in cls._registry.items()
-            if set(tags).issubset(set(getattr(c, 'tags', [])))
+            if set(tags).issubset(set(getattr(c, "tags", [])))
         )
 
     @classmethod
-    def by_timeframe(cls, timeframe: str) -> List[Type["SignalBase"]]:
+    def by_timeframe(cls, timeframe: str) -> list[type[SignalBase]]:
         return [c for c in cls._registry.values()
-                if getattr(c, 'timeframe', 'daily') == timeframe]
+                if getattr(c, "timeframe", "daily") == timeframe]
 
 
 # =====================================================================
@@ -86,29 +86,30 @@ class SignalBase(ABC):
     signal_type: str = ""
     description: str = ""
     timeframe: str = "daily"
-    tags: List[str] = []
-    param_grid: Dict[str, List] = {}
+    tags: list[str] = []
+    param_grid: dict[str, list] = {}
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
         SignalRegistry.register(cls)
 
-    def __init__(self, data_source: Optional[AbstractDataSource] = None):
+    def __init__(self, data_source: AbstractDataSource | None = None):
         self._data_source = data_source
 
     @abstractmethod
     def detect(
         self,
         symbol: str,
-        end_date: Optional[str] = None
+        end_date: str | None = None
     ) -> pd.DataFrame:
         pass
 
     @property
     def data_source(self) -> AbstractDataSource:
         if self._data_source is None:
-            from ..data.abstract_data_source import DataSourceContext
             import warnings
+
+            from ..data.abstract_data_source import DataSourceContext
             warnings.warn(
                 "SignalBase.data_source falling back to DataSourceContext. "
                 "Pass data_source explicitly via constructor.",
@@ -132,10 +133,10 @@ class SignalDetector:
         signals = detector.detect("ma_cross", "000001.SZ")
         all_signals = detector.detect_all("000001.SZ")
     """
-    
+
     def __init__(self):
-        self._signals: Dict[str, SignalBase] = {}
-    
+        self._signals: dict[str, SignalBase] = {}
+
     def register(self, signal: SignalBase) -> None:
         """
         注册信号
@@ -144,16 +145,16 @@ class SignalDetector:
             signal: 信号实例
         """
         self._signals[signal.name] = signal
-    
+
     def unregister(self, name: str) -> None:
         """取消注册信号"""
         self._signals.pop(name, None)
-    
+
     def detect(
         self,
         signal_name: str,
         symbol: str,
-        end_date: Optional[str] = None
+        end_date: str | None = None
     ) -> pd.DataFrame:
         """
         检测指定信号
@@ -170,11 +171,11 @@ class SignalDetector:
         if signal is None:
             raise ValueError(f"Unknown signal: {signal_name}")
         return signal.detect(symbol, end_date)
-    
+
     def detect_all(
         self,
         symbol: str,
-        end_date: Optional[str] = None
+        end_date: str | None = None
     ) -> pd.DataFrame:
         """
         检测所有已注册的信号
@@ -186,26 +187,39 @@ class SignalDetector:
         Returns:
             所有信号合并后的DataFrame
         """
+        if len(self._signals) == 1:
+            name, signal = next(iter(self._signals.items()))
+            try:
+                df = signal.detect(symbol, end_date)
+                if not df.empty:
+                    df = df.copy()
+                    df["signal_name"] = name
+                return df if not df.empty else pd.DataFrame()
+            except Exception as e:
+                logger.warning("Signal detection failed for %s on %s: %s", name, symbol, e)
+                return pd.DataFrame()
+
         results = []
         for name, signal in self._signals.items():
             try:
                 df = signal.detect(symbol, end_date)
                 if not df.empty:
-                    df['signal_name'] = name
+                    df = df.copy()
+                    df["signal_name"] = name
                     results.append(df)
             except Exception as e:
                 logger.warning("Signal detection failed for %s on %s: %s", name, symbol, e)
-        
+
         if results:
             return pd.concat(results, ignore_index=True)
         return pd.DataFrame()
-    
-    def list_signals(self) -> List[str]:
+
+    def list_signals(self) -> list[str]:
         """列出所有已注册的信号"""
         return list(self._signals.keys())
 
     @classmethod
-    def from_registry(cls, names: List[str], data_source=None) -> "SignalDetector":
+    def from_registry(cls, names: list[str], data_source=None) -> SignalDetector:
         """从 SignalRegistry 创建 SignalDetector 并注册指定名称的信号。
 
         Args:

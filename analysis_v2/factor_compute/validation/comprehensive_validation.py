@@ -11,7 +11,6 @@ import glob
 import logging
 import os
 import time
-from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -47,7 +46,7 @@ def _load_own(date_str: str) -> pd.DataFrame:
 def run_comprehensive_validation(
     date1: str = "2026-04-28",
     date2: str = "2026-04-29",
-) -> Dict:
+) -> dict:
     """Run comprehensive factor validation: stability, IC, distribution.
 
     Parameters

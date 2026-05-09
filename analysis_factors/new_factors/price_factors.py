@@ -1,5 +1,6 @@
-from typing import Optional
+
 import pandas as pd
+
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 
@@ -9,7 +10,7 @@ class PriceNoFQFactor(FactorBase):
     category = "technical"
     description = "不复权收盘价"
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 300)
         fetch_count = max(count + 10, 250) if count else 250
         df = self.data_source.get_stock_daily(

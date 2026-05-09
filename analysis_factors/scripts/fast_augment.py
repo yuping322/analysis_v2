@@ -9,12 +9,16 @@ This script:
 Usage:
     python3 analysis_factors/scripts/fast_augment.py
 """
-import sys, glob, logging, time
+import glob
+import logging
+import sys
+import time
 from pathlib import Path
+
 _proj = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_proj))
-logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
-logger = logging.getLogger('augment')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("augment")
 logger.setLevel(logging.INFO)
 
 import numpy as np
@@ -55,7 +59,7 @@ print(f"  {len(daily)} rows, {daily['date'].nunique()} days [{time.time()-t0:.0f
 # All commercial symbols
 comm_samples = sorted(glob.glob("data_cache/ml_data/factors/2026/factors_*.csv"))
 ref_comm = pd.read_csv(comm_samples[0])
-all_syms = set(ref_comm['instrument'].str.replace('.XSHE','.SZ').str.replace('.XSHG','.SH'))
+all_syms = set(ref_comm["instrument"].str.replace(".XSHE",".SZ").str.replace(".XSHG",".SH"))
 print(f"  {len(all_syms)} commercial symbols")
 
 def compute_missing_columns(daily: pd.DataFrame, date_str: str) -> pd.DataFrame:
@@ -66,11 +70,11 @@ def compute_missing_columns(daily: pd.DataFrame, date_str: str) -> pd.DataFrame:
     target = daily[daily["date"] == date_str].copy()
     if target.empty:
         return pd.DataFrame()
-    
+
     symbols = target["symbol"].values
     result = pd.DataFrame({"date": date_str, "symbol": symbols})
     grp = daily.groupby("symbol")
-    
+
     # ── VOL series (use turnover_rate to match commercial) ──
     _vol_base = daily["turnover_rate"] if "turnover_rate" in daily.columns else daily["volume"]
     _grp_v = _vol_base.groupby(daily["symbol"])
@@ -143,7 +147,7 @@ def compute_missing_columns(daily: pd.DataFrame, date_str: str) -> pd.DataFrame:
 
     # ── Rank1M ── 1 - pct_rank(ret_21)
     ret_21 = _grp_c.transform(lambda x: x / x.shift(21) - 1)
-    rank_1m = 1.0 - ret_21.groupby(daily["date"]).transform(lambda x: x.rank(pct=True, na_option='bottom'))
+    rank_1m = 1.0 - ret_21.groupby(daily["date"]).transform(lambda x: x.rank(pct=True, na_option="bottom"))
     result["Rank1M"] = rank_1m[target.index].values
 
     # ── MAC ratio ──
@@ -337,31 +341,31 @@ def compute_missing_columns(daily: pd.DataFrame, date_str: str) -> pd.DataFrame:
 for date_str in TARGET_DATES:
     t1 = time.time()
     parquet_path = Path(f"data_cache/factors/2026/{date_str}/factors.parquet")
-    
+
     # Check what's missing
     comm_path = Path(f"data_cache/ml_data/factors/2026/factors_{date_str.replace('-','')}.csv")
     if not comm_path.exists() or not parquet_path.exists():
         continue
-    
+
     # Load current parquet
     df = pd.read_parquet(parquet_path)
     our_cols = set(df.columns) - {"date", "symbol"}
-    
+
     # Load commercial to find missing
     cdf = pd.read_csv(comm_path)
     cdf["symbol"] = cdf["instrument"].str.replace(".XSHE",".SZ").str.replace(".XSHG",".SH")
     comm_cols = set(cdf.columns) - {"instrument","trade_date","symbol","is_suspended","is_st","risk_flag","future_return_1d","label"}
     missing_batch = comm_cols - our_cols
-    
+
     if not missing_batch:
         print(f"  {date_str}: nothing missing, skipping")
         continue
-    
+
     # Compute missing columns
     new_cols_df = compute_missing_columns(daily, date_str)
     if new_cols_df.empty:
         continue
-    
+
     # Add only columns that are missing
     added = 0
     for col in new_cols_df.columns:
@@ -369,10 +373,10 @@ for date_str in TARGET_DATES:
             merge_map = new_cols_df.set_index("symbol")[col].to_dict()
             df[col] = df["symbol"].map(merge_map)
             added += 1
-    
+
     if added > 0:
         df.to_parquet(parquet_path, index=False)
-    
+
     # Also add financial aliases
     alias_map = {
         "book_to_price_ratio": "book_to_price",
@@ -395,13 +399,13 @@ for date_str in TARGET_DATES:
         if our_name in df.columns and comm_name not in df.columns:
             df[comm_name] = df[our_name]
             alias_added += 1
-    
+
     if alias_added > 0:
         df.to_parquet(parquet_path, index=False)
-    
+
     # Report
     after_cols = set(df.columns) - {"date", "symbol"}
     still_missing = len(comm_cols - after_cols)
     print(f"  {date_str}: +{added} batch, +{alias_added} alias, {still_missing} still missing [{time.time()-t1:.0f}s]")
 
-print(f"\n✅ Done!")
+print("\n✅ Done!")

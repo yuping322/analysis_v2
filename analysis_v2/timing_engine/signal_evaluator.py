@@ -3,18 +3,18 @@
 Tests all 4 approaches on the 42-day dataset and outputs comparison.
 """
 from __future__ import annotations
-import bisect, json, logging
+
+import bisect
+import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-import pandas as pd
 
-from .signal_validator import SignalValidator, SignalEvent
 from ..core.utils import invert_direction
-from .voting import VotingAggregator
 from .config import VoteThresholds
+from .signal_validator import SignalEvent, SignalValidator
+from .voting import VotingAggregator
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ class ApproachResult:
 
 
 def evaluate_approach_a_invert(
-    events: List[SignalEvent], bars: List[dict], lookaheads: Tuple[int, ...] = (1, 3, 5)
+    events: list[SignalEvent], bars: list[dict], lookaheads: tuple[int, ...] = (1, 3, 5)
 ) -> ApproachResult:
     """Approach A: Invert signal directions (buy→sell, sell→buy)."""
     inverted = []
@@ -61,7 +61,7 @@ def evaluate_approach_a_invert(
 
 
 def evaluate_approach_b_vote(
-    events: List[SignalEvent], bars: List[dict], lookaheads: Tuple[int, ...] = (1, 3, 5)
+    events: list[SignalEvent], bars: list[dict], lookaheads: tuple[int, ...] = (1, 3, 5)
 ) -> ApproachResult:
     """Approach B: VotingAggregator combines per-bar signal groups."""
     from .orchestrator import SignalResult
@@ -71,7 +71,7 @@ def evaluate_approach_b_vote(
         idx = bisect.bisect_left(times, target)
         return idx if idx < len(bars) else None
 
-    bar_events: Dict[int, List[SignalResult]] = defaultdict(list)
+    bar_events: dict[int, list[SignalResult]] = defaultdict(list)
     for ev in events:
         trig_idx = _bar_idx(bars, ev.bar_time)
         if trig_idx is None:
@@ -131,7 +131,7 @@ def evaluate_approach_b_vote(
 
 
 def evaluate_approach_d_daily(
-    events: List[SignalEvent], bars: List[dict], lookaheads: Tuple[int, ...] = (1, 3, 5)
+    events: list[SignalEvent], bars: list[dict], lookaheads: tuple[int, ...] = (1, 3, 5)
 ) -> ApproachResult:
     """Approach D: Daily signal calibration (longer frequency)."""
     v = SignalValidator()
@@ -155,11 +155,11 @@ def evaluate_approach_d_daily(
 
 @dataclass
 class EvaluationReport:
-    results: Dict[str, ApproachResult] = field(default_factory=dict)
+    results: dict[str, ApproachResult] = field(default_factory=dict)
 
     def print(self):
         print(f"\n{'='*70}")
-        print(f"  Signal Evaluation Report")
+        print("  Signal Evaluation Report")
         print(f"{'='*70}")
         print(f"  {'Approach':<20s} {'HitRate':>8s} {'Sharpe':>8s} {'Events':>8s} {'Sigs':>5s} {'BestSig':>20s} {'BestHR':>8s}")
         print(f"  {'-'*18:<20s} {'-'*6:>8s} {'-'*6:>8s} {'-'*6:>8s} {'-'*3:>5s} {'-'*18:>20s} {'-'*6:>8s}")

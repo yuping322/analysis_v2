@@ -10,7 +10,10 @@ import pandas as pd
 import pytest
 
 from analysis_v2.evaluation import (
-    Evaluator, QualityGate, align_panels, build_factor_panel, build_returns_panel,
+    QualityGate,
+    align_panels,
+    build_factor_panel,
+    build_returns_panel,
 )
 
 

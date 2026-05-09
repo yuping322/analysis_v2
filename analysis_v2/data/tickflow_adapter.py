@@ -8,25 +8,21 @@
 """
 from __future__ import annotations
 
-
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Optional, List, Dict
 
 import pandas as pd
 
+from ..core.config import TICKFLOW_API_KEY
+from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
     FinancialTable,
-    ReportPeriod,
-    MinuteFreq,
     IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
 )
-from ..core.field_mapping import require_columns, get_optional_columns, VOLUME_ALIASES
-from ..core.config import TICKFLOW_API_KEY
-
 
 # ===========================================================================
 # TickFlow 会员级别与速率限制
@@ -50,7 +46,7 @@ TICKFLOW_TIER = TickFlowTier.FREE
 
 
 class TieredRateLimiter:
-    def __init__(self, tier: Optional[str] = None):
+    def __init__(self, tier: str | None = None):
         self.tier = tier or TICKFLOW_TIER
         self.delay = TICKFLOW_RATE_LIMITS.get(self.tier, 0.1)
 
@@ -70,9 +66,9 @@ class TickFlowClient:
     管理认证和 SDK 实例。
     """
 
-    _instance: Optional["TickFlowClient"] = None
+    _instance: TickFlowClient | None = None
 
-    def __new__(cls) -> "TickFlowClient":
+    def __new__(cls) -> TickFlowClient:
         if cls._instance is None:
             instance = super().__new__(cls)
             instance._init()
@@ -154,16 +150,13 @@ def _symbol_to_tickflow(symbol: str) -> str:
     if code.startswith("399"):
         return f"{code}.SZ"
     # 沪市股票: 6xxxxx = SH
-    elif code.startswith("6"):
+    if code.startswith("6"):
         return f"{code}.SH"
     # 深市股票: 0xxxxx = SZ (包括000001平安银行)
-    elif code.startswith("0"):
-        return f"{code}.SZ"
-    # 创业板: 3xxxxx = SZ
-    elif code.startswith("3"):
+    if code.startswith("0") or code.startswith("3"):
         return f"{code}.SZ"
     # 北交所: 8/4/9xxxxx = BJ
-    elif code.startswith("8") or code.startswith("4") or code.startswith("9"):
+    if code.startswith("8") or code.startswith("4") or code.startswith("9"):
         return f"{code}.BJ"
     return f"{code}.SZ"
 
@@ -185,7 +178,7 @@ class TickFlowDataSource(AbstractDataSource):
     通过 TickFlow SDK 获取 A 股、期货、美股、港股等行情、财务、估值数据。
     """
 
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self, api_key: str | None = None):
         self._client = TickFlowClient()
         self._available = self._client.is_available
         self._max_workers = 5
@@ -200,7 +193,7 @@ class TickFlowDataSource(AbstractDataSource):
     def _normalize_symbol(self, symbol: str) -> str:
         """标准化股票代码：去掉交易所后缀，只保留数字部分"""
         if "." in symbol:
-            return symbol.split(".")[0]
+            return symbol.split(".", maxsplit=1)[0]
         return symbol
 
     def _to_tickflow_symbol(self, symbol: str, is_index: bool = False) -> str:
@@ -217,10 +210,9 @@ class TickFlowDataSource(AbstractDataSource):
             # 指数: 000xxx=SH, 399xxx=SZ
             if code.startswith("000"):
                 return f"{code}.SH"
-            elif code.startswith("399"):
+            if code.startswith("399"):
                 return f"{code}.SZ"
-            else:
-                return _symbol_to_tickflow(symbol)
+            return _symbol_to_tickflow(symbol)
         return _symbol_to_tickflow(symbol)
 
     def _set_datetime_index(self, df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
@@ -234,7 +226,7 @@ class TickFlowDataSource(AbstractDataSource):
         df.index = pd.DatetimeIndex(df.index)
         return df.sort_index()
 
-    def _to_numeric_cols(self, df: pd.DataFrame, cols: List[str]) -> pd.DataFrame:
+    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
         """将指定列转换为数值类型"""
         for col in cols:
             if col in df.columns:
@@ -256,12 +248,12 @@ class TickFlowDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         self._require_available()
         if isinstance(symbol, list):
             tf_symbols = [self._to_tickflow_symbol(s) for s in symbol]
@@ -441,10 +433,10 @@ class TickFlowDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """获取单只股票的估值数据
 
         使用 TickFlow financials.metrics() 接口。
@@ -507,8 +499,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取指数的估值数据
 
@@ -600,8 +592,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取单只股票的财务指标数据
 
@@ -672,9 +664,9 @@ class TickFlowDataSource(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         """获取指数的日线行情数据
 
@@ -734,7 +726,7 @@ class TickFlowDataSource(AbstractDataSource):
         self,
         index_symbol: str,
         date: str,
-    ) -> List[str]:
+    ) -> list[str]:
         """获取指数在指定日期的成分股列表
 
         Note: TickFlow 不直接提供指数成分股，返回空列表。
@@ -745,8 +737,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取行业指数的日线行情数据
 
@@ -758,7 +750,7 @@ class TickFlowDataSource(AbstractDataSource):
     def get_industry_list(
         self,
         level: IndustryLevel = "sw_l1",
-    ) -> List[str]:
+    ) -> list[str]:
         """获取行业分类列表
 
         Note: TickFlow 不提供行业分类列表，返回空列表。
@@ -768,7 +760,7 @@ class TickFlowDataSource(AbstractDataSource):
 
     def get_industry_classification(
         self,
-        symbols: List[str],
+        symbols: list[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         """获取股票的行业分类信息
@@ -784,8 +776,8 @@ class TickFlowDataSource(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取国债收益率曲线数据
 
@@ -845,8 +837,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取单只股票的资金流向数据
 
@@ -857,8 +849,8 @@ class TickFlowDataSource(AbstractDataSource):
 
     def get_north_money(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取北向资金（沪深股通）的每日净流入数据
 
@@ -870,8 +862,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取北向资金对单只股票的持仓数据
 
@@ -883,8 +875,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取分析师盈利预测数据
 
@@ -896,8 +888,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取股东人数及户均持股数据
 
@@ -909,8 +901,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取宏观经济指标数据
 
@@ -925,9 +917,9 @@ class TickFlowDataSource(AbstractDataSource):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         """获取交易日历
 
@@ -966,7 +958,7 @@ class TickFlowDataSource(AbstractDataSource):
     def get_stock_info(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         """获取单只股票的基本信息
 
         使用 TickFlow instruments.get() 接口。
@@ -999,8 +991,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取AH股溢价数据
 
@@ -1012,8 +1004,8 @@ class TickFlowDataSource(AbstractDataSource):
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取单只股票的融资融券数据
 
@@ -1102,7 +1094,7 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support concept constituents")
         return pd.DataFrame()
 
-    def get_stock_industry(self, symbol: str) -> Dict:
+    def get_stock_industry(self, symbol: str) -> dict:
         logger.warning("TickFlow does not support stock industry info")
         return {}
 
@@ -1110,7 +1102,7 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support name history")
         return pd.DataFrame()
 
-    def get_st_stocks(self) -> List[str]:
+    def get_st_stocks(self) -> list[str]:
         logger.warning("TickFlow does not support ST stocks list")
         return []
 

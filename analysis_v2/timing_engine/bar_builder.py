@@ -8,22 +8,22 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import datetime
-from typing import Callable, Dict, List, Optional
 
 import pandas as pd
 
 from ..core.types import BarEvent, TickEvent
 from .config import (
-    MARKET_OPEN,
-    MARKET_MORNING_CLOSE,
     MARKET_AFTERNOON_OPEN,
     MARKET_CLOSE,
+    MARKET_MORNING_CLOSE,
+    MARKET_OPEN,
 )
 
 logger = logging.getLogger(__name__)
 
-FREQ_DURATIONS: Dict[str, int] = {
+FREQ_DURATIONS: dict[str, int] = {
     "1min": 1,
     "5min": 5,
 }
@@ -68,11 +68,11 @@ class BarBuilder:
         on_bar_completed: Callback receiving BarEvent.
     """
 
-    def __init__(self, freqs: Optional[List[str]] = None):
+    def __init__(self, freqs: list[str] | None = None):
         self.freqs = freqs or ["1min", "5min"]
-        self.on_bar_completed: Optional[Callable[[BarEvent], None]] = None
+        self.on_bar_completed: Callable[[BarEvent], None] | None = None
 
-        self._bars: Dict[str, Dict[str, dict]] = defaultdict(
+        self._bars: dict[str, dict[str, dict]] = defaultdict(
             lambda: {f: self._empty_bar() for f in self.freqs}
         )
 
@@ -180,7 +180,7 @@ class BarBuilder:
             except Exception as e:
                 logger.error("Bar callback error for %s %s: %s", symbol, freq, e)
 
-    def flush(self, symbol: Optional[str] = None) -> None:
+    def flush(self, symbol: str | None = None) -> None:
         """Force-emit all incomplete bars (e.g., at market close).
 
         Args:
@@ -197,7 +197,7 @@ class BarBuilder:
                     self._emit_bar(sym, freq, bar)
                     self._bars[sym][freq] = self._empty_bar()
 
-    def clear(self, symbol: Optional[str] = None) -> None:
+    def clear(self, symbol: str | None = None) -> None:
         """Reset bar state for a symbol or all symbols."""
         if symbol is None:
             self._bars.clear()

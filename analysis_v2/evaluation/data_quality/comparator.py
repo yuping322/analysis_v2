@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from .sources import FetchResult
-
 
 # ---------------------------------------------------------------------------
 # Comparison configuration
@@ -56,8 +56,8 @@ class Discrepancy:
 class ComparisonSummary:
     config: ComparisonConfig
     symbol: str
-    source_results: Dict[str, FetchResult]
-    discrepancies: List[Discrepancy] = field(default_factory=list)
+    source_results: dict[str, FetchResult]
+    discrepancies: list[Discrepancy] = field(default_factory=list)
     total_checks: int = 0
     passed_checks: int = 0
     failed_checks: int = 0
@@ -75,11 +75,11 @@ class ComparisonSummary:
 class ComparisonConfig:
     method: str
     label: str
-    fields: Dict[str, FieldRule]
+    fields: dict[str, FieldRule]
     index_col: str = "date"
     adjust_aware: bool = False
 
-    def __init__(self, method: str, label: str, fields: Dict[str, FieldRule],
+    def __init__(self, method: str, label: str, fields: dict[str, FieldRule],
                  index_col: str = "date", adjust_aware: bool = False):
         self.method = method
         self.label = label
@@ -234,7 +234,7 @@ class ComparisonConfig:
         )
 
 
-ALL_CONFIGS: Dict[str, Callable[[], ComparisonConfig]] = {
+ALL_CONFIGS: dict[str, Callable[[], ComparisonConfig]] = {
     "stock_daily": ComparisonConfig.for_stock_daily,
     "valuation": ComparisonConfig.for_valuation,
     "finance_indicators": ComparisonConfig.for_finance_indicators,
@@ -253,9 +253,9 @@ ALL_CONFIGS: Dict[str, Callable[[], ComparisonConfig]] = {
 # ---------------------------------------------------------------------------
 
 def align_dataframes(
-    results: Dict[str, FetchResult],
-) -> Dict[str, pd.DataFrame]:
-    aligned: Dict[str, pd.DataFrame] = {}
+    results: dict[str, FetchResult],
+) -> dict[str, pd.DataFrame]:
+    aligned: dict[str, pd.DataFrame] = {}
     for src, res in results.items():
         if res.data is not None and not res.data.empty:
             df = res.data.copy()
@@ -269,7 +269,7 @@ def compare_field(
     a: float,
     b: float,
     rule: FieldRule,
-) -> Tuple[float, float, bool]:
+) -> tuple[float, float, bool]:
     try:
         if isinstance(a, (pd.Series, pd.DataFrame)) or isinstance(b, (pd.Series, pd.DataFrame)):
             return float("nan"), 1.0, False
@@ -286,7 +286,7 @@ def compare_field(
         return float("nan"), 1.0, False
 
 
-def _find_date_col(df: pd.DataFrame) -> Optional[str]:
+def _find_date_col(df: pd.DataFrame) -> str | None:
     for col in ["date", "日期", "trade_date", "交易日"]:
         if col in df.columns:
             return col
@@ -306,7 +306,7 @@ def _to_float(v: Any) -> float:
 
 
 def compare_sources(
-    results: Dict[str, FetchResult],
+    results: dict[str, FetchResult],
     config: ComparisonConfig,
     symbol: str = "",
 ) -> ComparisonSummary:

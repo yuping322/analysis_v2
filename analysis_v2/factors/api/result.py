@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 import pandas as pd
 
@@ -28,10 +28,10 @@ class FactorResult:
 
     data: dict[str, pd.DataFrame] = field(default_factory=dict)
     securities: list[str] = field(default_factory=list)
-    factors: Optional[list[str]] = None
+    factors: list[str] | None = None
     dates: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
-    factor_names: Optional[list[str]] = None
+    factor_names: list[str] | None = None
 
     def __post_init__(self):
         # Convert dict-of-dict data to dict-of-DataFrame

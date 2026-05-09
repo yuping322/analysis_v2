@@ -4,13 +4,11 @@
 这些因子可通过现有财务报表数据计算。
 """
 from __future__ import annotations
-from typing import Optional
+
 import pandas as pd
-import numpy as np
 
+from analysis_v2.core.utils import calc_ttm, safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
-from analysis_v2.core.utils import safe_divide, calc_ttm
-
 
 # ============================================================================
 # 内部辅助函数
@@ -42,7 +40,7 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
         "利息净支出": "net_interest_expense",
     }
     for old, new in field_map.items():
-        if old in df.columns:
+        if old in df.columns and new not in df.columns:
             df[new] = pd.to_numeric(df[old], errors="coerce")
     return df.sort_index()
 
@@ -86,7 +84,7 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
         "应交税费": "tax_payable",
     }
     for old, new in field_map.items():
-        if old in df.columns:
+        if old in df.columns and new not in df.columns:
             df[new] = pd.to_numeric(df[old], errors="coerce")
     return df.sort_index()
 
@@ -105,7 +103,7 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
         "现金及现金等价物净增加额": "net_increase_cash",
     }
     for old, new in field_map.items():
-        if old in df.columns:
+        if old in df.columns and new not in df.columns:
             df[new] = pd.to_numeric(df[old], errors="coerce")
     return df.sort_index()
 
@@ -123,7 +121,7 @@ def _get_financial_data(symbol: str, end_date: str, data_source) -> tuple:
     return income, balance, cashflow
 
 
-def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
+def _get_col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
     if df is None or df.empty:
         return None
     for col in candidates:
@@ -132,11 +130,11 @@ def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
     return None
 
 
-def _get_revenue(income: pd.DataFrame) -> Optional[pd.Series]:
+def _get_revenue(income: pd.DataFrame) -> pd.Series | None:
     return _get_col(income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
 
 
-def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> Optional[pd.Series]:
+def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> pd.Series | None:
     col = _get_col(income, ["total_shares", "总股本", "期末总股本"])
     if col is not None and col.notna().any():
         return col
@@ -152,7 +150,7 @@ def _calc_yoy(series: pd.Series) -> pd.Series:
     return safe_divide(series - series.shift(4), series.shift(4).abs())
 
 
-def _apply_filter(result: pd.Series, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+def _apply_filter(result: pd.Series, end_date: str | None = None, **kwargs) -> pd.Series:
     if result.empty:
         return result
     if end_date:
@@ -175,8 +173,16 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
     name = "operating_profit_to_operating_revenue"
     category = "financial"
     description = "营业利润/营业总收入 = 营业利润 / 营业总收入"
+    detail = (
+        "数据来源：利润表（income）\n"
+        "构造/计算方法：营业利润 / 营业总收入\n"
+        "经济含义：衡量企业主营业务盈利能力，反映核心业务的利润产出效率\n"
+        "符号处理/解读：比值越高，表明主营业务盈利能力越强；负值表示主营业务亏损\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：适用于评估主业盈利能力，但需结合行业特性对比分析"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -206,8 +212,16 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
     name = "operating_profit_to_total_profit"
     category = "financial"
     description = "营业利润/利润总额 = 营业利润 / 利润总额"
+    detail = (
+        "数据来源：利润表（income）\n"
+        "构造/计算方法：营业利润 / 利润总额\n"
+        "经济含义：衡量营业利润在利润总额中的占比，反映企业盈利结构的健康度\n"
+        "符号处理/解读：比值接近1表明盈利主要来自主营业务；比值低可能表明依赖非营业损益\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：用于判断盈利质量，值过低需关注非经常损益来源"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -237,8 +251,16 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
     name = "total_operating_revenue_per_share"
     category = "financial"
     description = "营业总收入/总股本 = 营业总收入 / 总股本"
+    detail = (
+        "数据来源：利润表（income）、资产负债表（balance）\n"
+        "构造/计算方法：营业总收入 / 总股本\n"
+        "经济含义：衡量每股对应的营业收入规模，反映公司业务规模\n"
+        "符号处理/解读：数值越高，每股营业收入越大\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：需结合每股收益综合评估，避免因股本变动导致失真"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, balance, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -268,8 +290,16 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
     name = "total_operating_revenue_per_share_ttm"
     category = "financial"
     description = "营业总收入TTM/总股本 = 营业总收入TTM / 总股本"
+    detail = (
+        "数据来源：利润表（income）、资产负债表（balance）\n"
+        "构造/计算方法：营业总收入TTM（近4季度累计）/ 总股本\n"
+        "经济含义：剔除季节性影响后的每股营业收入，更准确反映业务规模\n"
+        "符号处理/解读：数值越高，每股营收规模越大\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：相比单季数据更稳定，但需注意股本变动影响"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, balance, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -300,8 +330,16 @@ class TotalOperatingCostTTMFactor(FactorBase):
     name = "total_operating_cost_ttm"
     category = "financial"
     description = "营业总成本TTM = 最近4个季度营业成本之和"
+    detail = (
+        "数据来源：利润表（income）\n"
+        "构造/计算方法：近4个季度营业成本之和（TTM）\n"
+        "经济含义：反映企业最近一年的运营成本总规模\n"
+        "符号处理/解读：与收入对比可评估成本控制能力；绝对值大小反映运营规模\n"
+        "缺失处理：成本数据为空时返回空序列\n"
+        "使用场景/局限：适合纵向成本趋势分析，行业间不可直接对比"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -326,8 +364,16 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
     name = "operating_cost_to_operating_revenue_ratio"
     category = "financial"
     description = "营业成本/营业总收入 = 营业成本 / 营业总收入"
+    detail = (
+        "数据来源：利润表（income）\n"
+        "构造/计算方法：营业成本 / 营业总收入\n"
+        "经济含义：衡量收入中用于覆盖成本的比例，反映成本控制能力\n"
+        "符号处理/解读：比值越低，盈利能力空间越大；高于1表示亏损\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：需结合行业平均水平对比，不同行业差异较大"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -357,8 +403,16 @@ class NetProfitToTotalOperateRevenueTTMFactor(FactorBase):
     name = "net_profit_to_total_operate_revenue_ttm"
     category = "financial"
     description = "净利润TTM/营业总收入TTM = 净利润TTM / 营业总收入TTM"
+    detail = (
+        "数据来源：利润表（income）\n"
+        "构造/计算方法：净利润TTM / 营业总收入TTM\n"
+        "经济含义：剔除季节性后的净利率，反映核心盈利能力\n"
+        "符号处理/解读：正值表示盈利，负值表示亏损；越高盈利能力越强\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：适合纵向趋势分析，跨行业对比需谨慎"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -390,8 +444,16 @@ class TotalProfitToCostRatioFactor(FactorBase):
     name = "total_profit_to_cost_ratio"
     category = "financial"
     description = "利润总额/营业总成本 = 利润总额 / 营业成本"
+    detail = (
+        "数据来源：利润表（income）\n"
+        "构造/计算方法：利润总额 / 营业成本\n"
+        "经济含义：衡量成本投入产出比，反映盈利效率\n"
+        "符号处理/解读：高于1表示盈利，低于1表示亏损；越高效率越好\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：需结合行业平均对比，成本结构差异会影响比值"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -421,8 +483,16 @@ class SalesToPriceRatioFactor(FactorBase):
     name = "sales_to_price_ratio"
     category = "financial"
     description = "营业收入TTM/总市值 = 营业收入TTM / 总市值"
+    detail = (
+        "数据来源：利润表（income）、估值数据（valuation）\n"
+        "构造/计算方法：营业收入TTM / 总市值\n"
+        "经济含义：市销率倒数，衡量每单位市值对应的收入规模\n"
+        "符号处理/解读：比值越高，相对估值越低；适合成长股估值比较\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：总市值波动较大，静态比值可能失真；适合行业内部对比"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -460,8 +530,16 @@ class TotalAssetGrowthRateFactor(FactorBase):
     name = "total_asset_growth_rate"
     category = "financial"
     description = "总资产增长率(同比) = (本期总资产 - 去年同期总资产) / |去年同期总资产|"
+    detail = (
+        "数据来源：资产负债表（balance）\n"
+        "构造/计算方法：(本期总资产 - 去年同期总资产) / |去年同期总资产|\n"
+        "经济含义：反映企业资产规模扩张速度，衡量成长性\n"
+        "符号处理/解读：正值为资产扩张，负值为收缩；高增长可能预示扩张或并购\n"
+        "缺失处理：数据为空时返回空序列\n"
+        "使用场景/局限：过高增长可能带来整合风险；金融类公司需谨慎使用"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         _, balance, _ = _get_financial_data(symbol, end_date, self.data_source)
         if balance.empty:
             return pd.Series(dtype=float)
@@ -486,8 +564,16 @@ class OperatingProfitGrowthRateFactor(FactorBase):
     name = "operating_profit_growth_rate"
     category = "financial"
     description = "营业利润增长率(同比) = (本期营业利润 - 去年同期营业利润) / |去年同期营业利润|"
+    detail = (
+        "数据来源：利润表（income）\n"
+        "构造/计算方法：(本期营业利润 - 去年同期营业利润) / |去年同期营业利润|\n"
+        "经济含义：反映主营业务盈利能力的变化趋势\n"
+        "符号处理/解读：正值为增长，负值为下降；高增长表明盈利改善\n"
+        "缺失处理：数据为空时返回空序列；去年同期为0时用绝对值处理\n"
+        "使用场景/局限：适合成长股筛选，但需注意基数效应导致的波动"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -512,8 +598,16 @@ class SalesGrowthFactor(FactorBase):
     name = "sales_growth"
     category = "financial"
     description = "营收增长率(同比) = (本期营业收入 - 去年同期营业收入) / |去年同期营业收入|"
+    detail = (
+        "数据来源：利润表（income）\n"
+        "构造/计算方法：(本期营业收入 - 去年同期营业收入) / |去年同期营业收入|\n"
+        "经济含义：反映收入规模的变化趋势，衡量企业成长性\n"
+        "符号处理/解读：正值为收入增长，负值为下降；高增长表明市场扩张\n"
+        "缺失处理：数据为空时返回空序列\n"
+        "使用场景/局限：适合成长股筛选，但需注意季节性和基数效应"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -538,8 +632,16 @@ class NonCurrentAssetRatioFactor(FactorBase):
     name = "non_current_asset_ratio"
     category = "financial"
     description = "非流动资产/总资产 = 非流动资产 / 总资产"
+    detail = (
+        "数据来源：资产负债表（balance）\n"
+        "构造/计算方法：非流动资产 / 总资产\n"
+        "经济含义：反映企业资产结构中固定资产、长期投资等占比\n"
+        "符号处理/解读：比值高表明资产较重（重资产行业）；低表明资产较轻（轻资产行业）\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：行业差异大，需行业对比；重资产公司折旧敏感"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         _, balance, _ = _get_financial_data(symbol, end_date, self.data_source)
         if balance.empty:
             return pd.Series(dtype=float)
@@ -569,8 +671,16 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
     name = "sale_expense_to_operating_revenue"
     category = "financial"
     description = "销售费用/营业总收入 = 销售费用 / 营业总收入"
+    detail = (
+        "数据来源：利润表（income）\n"
+        "构造/计算方法：销售费用 / 营业总收入\n"
+        "经济含义：衡量销售投入效率，反映营销成本占比\n"
+        "符号处理/解读：比值越低表明销售效率越高；需结合收入增长综合判断\n"
+        "缺失处理：分子或分母为空时返回空序列\n"
+        "使用场景/局限：不同行业销售费用率差异大，适合行业内部对比"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income, _, _ = _get_financial_data(symbol, end_date, self.data_source)
         if income.empty:
             return pd.Series(dtype=float)
@@ -600,8 +710,16 @@ class AverageShareTurnoverQuarterlyFactor(FactorBase):
     name = "average_share_turnover_quarterly"
     category = "financial"
     description = "季均换手率 = 60日换手率均值"
+    detail = (
+        "数据来源：股票日线数据（stock_daily）\n"
+        "构造/计算方法：60日换手率滚动均值\n"
+        "经济含义：反映股票流动性活跃程度，衡量交易热度\n"
+        "符号处理/解读：换手率高表明交易活跃；过低可能流动性不足\n"
+        "缺失处理：数据不足60日返回空序列\n"
+        "使用场景/局限：不适用于大盘股频繁发行赎回场景；结合市值综合判断"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 60, 300) if count else 300
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")

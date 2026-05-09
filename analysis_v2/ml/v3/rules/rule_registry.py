@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from analysis_v2.ml.v3.rules.tradability_rules import apply_tradability_rules
 from analysis_v2.ml.v3.rules.risk_guard_rules import apply_risk_guard_rules
+from analysis_v2.ml.v3.rules.tradability_rules import apply_tradability_rules
 
 
 def apply_all_rules(df: pd.DataFrame) -> pd.DataFrame:

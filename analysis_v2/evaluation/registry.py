@@ -5,12 +5,11 @@ Manages factor metadata, versioning, and registry for production deployment.
 """
 from __future__ import annotations
 
-
 import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import pandas as pd
 
@@ -24,7 +23,7 @@ class FactorRegistry:
     Production factor registry with versioning and metadata management
     """
 
-    def __init__(self, storage_path: Union[str, Path]):
+    def __init__(self, storage_path: str | Path):
         """
         Initialize factor registry
 

@@ -1,7 +1,6 @@
 """
 示例：使用 analysis_v2 BacktestFramework 进行回购信号回测
 """
-import sys
 from pathlib import Path
 
 import pandas as pd
@@ -91,7 +90,7 @@ def main():
         prefix="repurchase_",
     )
 
-    print(f"\n生成的文件:")
+    print("\n生成的文件:")
     for key, path in files.items():
         print(f"  {key}: {path}")
 

@@ -1,9 +1,12 @@
 """Tests for MyLanguage formula compiler."""
-import pytest
 
-from analysis_v2.factors.expression.compiler import compile_formula, validate_formula, get_available_functions
-from analysis_v2.factors.expression.lexer import tokenize
+from analysis_v2.factors.expression.compiler import (
+    compile_formula,
+    get_available_functions,
+    validate_formula,
+)
 from analysis_v2.factors.expression.compute import compute_formula
+from analysis_v2.factors.expression.lexer import tokenize
 from tests.fixtures_integration import sample_ohlcv_data
 
 

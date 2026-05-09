@@ -1,17 +1,19 @@
 """get_stock_minute interface."""
 from __future__ import annotations
 
-
 import re
-from typing import Any, Dict
+from typing import Any
 
 import pandas as pd
 
-from analysis_v2.core.interfaces._shared import validate_date, validate_return_type
 from analysis_v2.core.interfaces._quality import check_numeric_columns
+from analysis_v2.core.interfaces._shared import validate_date, validate_return_type
 from analysis_v2.core.interfaces.exceptions import (
-    StockMinuteValidationError, ParameterTypeError, FrequencyError,
-    StockCodeError, ColumnError, EmptyDataError,
+    ColumnError,
+    EmptyDataError,
+    FrequencyError,
+    ParameterTypeError,
+    StockCodeError,
 )
 
 VALID_FREQUENCIES = ("1min", "5min", "15min", "30min", "60min")
@@ -42,7 +44,7 @@ def validate_stock_minute_params(
     symbol: str,
     date: str,
     freq: str = "5min",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     return {
         "symbol": _validate_symbol(symbol),
         "date": validate_date(date),

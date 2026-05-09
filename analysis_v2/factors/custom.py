@@ -14,17 +14,16 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional, List
 import logging
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-from .base import FactorBase, FactorRegistry
 from ..core.config import FACTOR_FALLBACK_COUNT
 from ..core.utils import safe_divide, trim_result
+from .base import FactorBase, FactorRegistry
 
 
 def _compute_rolling_beta(
@@ -91,7 +90,7 @@ class ZScoreFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         window: int = 18,
         **kwargs,
     ) -> pd.Series:
@@ -156,7 +155,7 @@ class ZScoreSlopeFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         window: int = 18,
         slope_window: int = 5,
         **kwargs,
@@ -224,9 +223,9 @@ class ScoreFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
-        factors: Optional[List[str]] = None,
-        weights: Optional[List[float]] = None,
+        end_date: str | None = None,
+        factors: list[str] | None = None,
+        weights: list[float] | None = None,
         **kwargs,
     ) -> pd.Series:
         if factors is None:
@@ -243,7 +242,7 @@ class ScoreFactor(FactorBase):
         # 需要更多历史数据用于Z-Score标准化
         fetch_count = count if count is not None and count > 0 else 500
 
-        score: Optional[pd.Series] = None
+        score: pd.Series | None = None
 
         for factor_name, weight in zip(factors, weights):
             factor = FactorRegistry.get(factor_name)
@@ -304,9 +303,9 @@ class ScoreFactor(FactorBase):
 
 def get_single_factor_list(
     factor_name: str,
-    symbols: Optional[List[str]] = None,
-    end_date: Optional[str] = None,
-    count: Optional[int] = None,
+    symbols: list[str] | None = None,
+    end_date: str | None = None,
+    count: int | None = None,
     **kwargs,
 ) -> pd.DataFrame:
     """
@@ -370,21 +369,21 @@ class CombinedFactor(FactorBase):
         "缺失处理：所有子因子计算失败时返回空Series\n"
         "使用场景/局限：用于多因子信号融合和策略集成，可根据不同市场环境选择不同组合方法"
     )
-    
+
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
-        factors: Optional[List[str]] = None,
-        weights: Optional[List[float]] = None,
+        end_date: str | None = None,
+        factors: list[str] | None = None,
+        weights: list[float] | None = None,
         method: str = "weighted",
         **kwargs
     ) -> pd.Series:
         from .base import FactorRegistry
-        
+
         if factors is None:
             factors = ["rsi_14", "volatility_20", "momentum_10"]
-        
+
         factor_values = {}
         for factor_name in factors:
             factor = FactorRegistry.get(factor_name)
@@ -395,12 +394,12 @@ class CombinedFactor(FactorBase):
                         factor_values[factor_name] = value
                 except Exception as e:
                     logger.warning(f"CombinedFactor: {factor_name} failed: {e}")
-        
+
         if not factor_values:
             return pd.Series(dtype=float)
-        
+
         df_factors = pd.DataFrame(factor_values)
-        
+
         if method == "equal":
             result = df_factors.mean(axis=1)
         elif method == "rank":
@@ -414,14 +413,14 @@ class CombinedFactor(FactorBase):
         elif method == "weighted":
             if weights is None:
                 weights = [1.0 / len(df_factors.columns)] * len(df_factors.columns)
-            
+
             weights_array = np.array(weights[:len(df_factors.columns)])
             weights_array = weights_array / weights_array.sum()
-            
+
             result = (df_factors * weights_array).sum(axis=1)
         else:
             result = df_factors.mean(axis=1)
-        
+
         count = kwargs.get("count")
         return trim_result(result, count)
 
@@ -447,47 +446,47 @@ class FactorMomentumFactor(FactorBase):
         "缺失处理：底层因子计算失败时返回空Series；分母为0时设为NaN\n"
         "使用场景/局限：用于捕捉因子值的趋势变化，可作为因子择时和动态权重调整的依据"
     )
-    
+
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         factor_name: str = "rsi_14",
         lookback: int = 20,
         **kwargs
     ) -> pd.Series:
         from .base import FactorRegistry
-        
+
         factor = FactorRegistry.get(factor_name)
         if factor is None:
             return pd.Series(dtype=float)
-        
+
         try:
             count = kwargs.get("count")
             fetch_count = max(lookback + (count or 0) + 50, lookback + 100)
-            
+
             # Remove count from kwargs to avoid duplicate parameter conflict
             safe_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
             factor_values = factor.compute(symbol, end_date=end_date, count=fetch_count, **safe_kwargs)
-            
+
             if factor_values.empty:
                 return pd.Series(dtype=float)
-            
+
             factor_past = factor_values.shift(lookback)
-            
+
             result = safe_divide(factor_values - factor_past, factor_past.abs())
             result = result.replace([np.inf, -np.inf], np.nan)
-            
+
             return trim_result(result, count)
         except Exception as e:
             logger.debug("FactorMomentumFactor: compute failed: %s", e)
             return pd.Series(dtype=float)
 
 __all__ = [
-    "ZScoreFactor",
-    "ZScoreSlopeFactor",
-    "ScoreFactor",
     "CombinedFactor",
     "FactorMomentumFactor",
+    "ScoreFactor",
+    "ZScoreFactor",
+    "ZScoreSlopeFactor",
     "get_single_factor_list",
 ]

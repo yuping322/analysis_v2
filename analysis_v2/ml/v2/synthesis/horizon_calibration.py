@@ -57,7 +57,7 @@ class HorizonCalibrationModule:
         self,
         family_scores_oof: dict[str, pd.Series],
         decision_horizon_label: pd.Series,
-    ) -> "HorizonCalibrationModule":
+    ) -> HorizonCalibrationModule:
         """拟合校准器（仅基于 OOF 样本）。
 
         Parameters
@@ -143,15 +143,13 @@ class HorizonCalibrationModule:
             cal = IsotonicRegression(out_of_bounds="clip")
             cal.fit(x, y)
             return cal
-        elif self.method == "linear":
+        if self.method == "linear":
             from sklearn.linear_model import LinearRegression
             cal = LinearRegression()
             cal.fit(x.reshape(-1, 1), y)
             return cal
-        else:  # binning
-            from sklearn.preprocessing import KBinsDiscretizer
-            from sklearn.pipeline import Pipeline
-            from sklearn.linear_model import LinearRegression
-            cal = LinearRegression()
-            cal.fit(x.reshape(-1, 1), y)
-            return cal
+        # binning
+        from sklearn.linear_model import LinearRegression
+        cal = LinearRegression()
+        cal.fit(x.reshape(-1, 1), y)
+        return cal

@@ -1,12 +1,17 @@
 """VotingAggregator - 投票聚合决策引擎"""
 from __future__ import annotations
 
-
-from typing import Any, Dict, List, Optional, Set
 import logging
+from typing import Any
+
 import pandas as pd
 
-from ..core.types import TradingDecision, VoteSummary, VoteThresholds, WindowedVoteSummary
+from ..core.types import (
+    TradingDecision,
+    VoteSummary,
+    VoteThresholds,
+    WindowedVoteSummary,
+)
 from ..core.utils import invert_direction
 
 logger = logging.getLogger(__name__)
@@ -14,17 +19,17 @@ logger = logging.getLogger(__name__)
 
 class VotingAggregator:
 
-    def __init__(self, signal_weights: Optional[Dict[str, float]] = None,
-                 thresholds: Optional[VoteThresholds] = None,
-                 per_signal_min_strength: Optional[Dict[str, float]] = None,
-                 anti_signals: Optional[Set[str]] = None):
+    def __init__(self, signal_weights: dict[str, float] | None = None,
+                 thresholds: VoteThresholds | None = None,
+                 per_signal_min_strength: dict[str, float] | None = None,
+                 anti_signals: set[str] | None = None):
         from .config import SIGNAL_WEIGHTS
         self._weights = signal_weights or SIGNAL_WEIGHTS
         self._thresholds = thresholds or VoteThresholds()
         self._per_signal_min_strength = per_signal_min_strength or {}
         self._anti_signals = anti_signals or set()
 
-    def aggregate(self, results: List[Any]) -> VoteSummary:
+    def aggregate(self, results: list[Any]) -> VoteSummary:
         symbol = results[0].symbol if results else "unknown"
 
         buy_signals = []
@@ -126,7 +131,7 @@ class VotingAggregator:
             top_sell=sorted(summary.sell_signals, key=lambda x: x.get("weight", 0), reverse=True)[:5],
         )
 
-    def aggregate_windowed(self, results: List[Any], end_date: str) -> WindowedVoteSummary:
+    def aggregate_windowed(self, results: list[Any], end_date: str) -> WindowedVoteSummary:
         full = self.aggregate(results)
 
         end = pd.Timestamp(end_date)
@@ -134,12 +139,12 @@ class VotingAggregator:
         last_week_cutoff = end - pd.Timedelta(days=7)
         last_3m_cutoff = end - pd.Timedelta(days=90)
 
-        def filter_window(res_list: List[Any], cutoff: pd.Timestamp, exact: bool = False) -> List[Any]:
+        def filter_window(res_list: list[Any], cutoff: pd.Timestamp, exact: bool = False) -> list[Any]:
             if exact:
                 return [r for r in res_list if self._result_date(r) == cutoff]
             return [r for r in res_list if self._result_date(r) >= cutoff]
 
-        def to_signal_dicts(res_list: List[Any]) -> List[Dict[str, Any]]:
+        def to_signal_dicts(res_list: list[Any]) -> list[dict[str, Any]]:
             return [self._result_to_dict(r) for r in res_list]
 
         day_results = filter_window(results, last_day_cutoff, exact=True)
@@ -148,7 +153,7 @@ class VotingAggregator:
 
         symbol = results[0].symbol if results else "unknown"
 
-        def make_summary(res_list: List[Any]) -> VoteSummary:
+        def make_summary(res_list: list[Any]) -> VoteSummary:
             buy_signals = []
             sell_signals = []
             hold_signals = []
@@ -200,7 +205,7 @@ class VotingAggregator:
     def _get_weight(self, signal_name: str) -> float:
         return self._weights.get(signal_name, 1.0)
 
-    def _result_to_dict(self, result, weight: Optional[float] = None) -> Dict[str, object]:
+    def _result_to_dict(self, result, weight: float | None = None) -> dict[str, object]:
         d = {
             "signal_name": result.signal_name,
             "signal_type": result.signal_type,

@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import logging
 import time
-from pathlib import Path
 
 import pandas as pd
 
@@ -54,7 +53,7 @@ def main():
     print(f"    面板 shape={panel.shape}, 耗时={time.time()-t0:.1f}s")
 
     # 预处理
-    print(f"\n[2/3] 预处理...")
+    print("\n[2/3] 预处理...")
     t0 = time.time()
     df = preprocess(panel, all_factors)
     available = [c for c in all_factors if c in df.columns]
@@ -79,11 +78,11 @@ def main():
     )
     print(f"    耗时={time.time()-t0:.1f}s")
     print(f"\n结果已保存: {output_path}")
-    print(f"  训练脚本将自动从此文件读取 QualityGate 筛选结果。")
+    print("  训练脚本将自动从此文件读取 QualityGate 筛选结果。")
 
     # 加载结果并打印概况
     qg_df = pd.read_csv(output_path)
-    print(f"\n  概况:")
+    print("\n  概况:")
     print(f"    总因子: {len(qg_df)}")
     print(f"    通过 (score >= {args.min_score}): "
           f"{len(qg_df[qg_df['score'] >= args.min_score])}")

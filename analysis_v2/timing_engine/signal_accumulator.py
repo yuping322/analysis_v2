@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Dict, List, Optional, Tuple
 
 from ..core.types import SignalResult
 
@@ -53,11 +52,11 @@ class SignalAccumulator:
         self._decay = decay
         self._expire_strength = expire_strength
         # key: (symbol, signal_name, direction) -> SignalResult
-        self._signals: Dict[Tuple[str, str, str], SignalResult] = {}
-        self._ages: Dict[Tuple[str, str, str], int] = {}
+        self._signals: dict[tuple[str, str, str], SignalResult] = {}
+        self._ages: dict[tuple[str, str, str], int] = {}
         self._lock = threading.Lock()
 
-    def feed(self, symbol: str, new_signals: List[SignalResult]) -> List[SignalResult]:
+    def feed(self, symbol: str, new_signals: list[SignalResult]) -> list[SignalResult]:
         """加入新信号，返回当前 symbol 所有活跃（已衰减强度）信号列表。"""
         with self._lock:
             # 1. 已有信号 age +1
@@ -72,7 +71,7 @@ class SignalAccumulator:
                 self._ages[key] = 0
 
             # 3. 构建结果 + 清理过期
-            result: List[SignalResult] = []
+            result: list[SignalResult] = []
             for key, sig in list(self._signals.items()):
                 if key[0] != symbol:
                     continue
@@ -99,7 +98,7 @@ class SignalAccumulator:
 
         return result
 
-    def clear(self, symbol: Optional[str] = None) -> None:
+    def clear(self, symbol: str | None = None) -> None:
         """清空指定 symbol 或全部缓冲。"""
         with self._lock:
             if symbol is None:

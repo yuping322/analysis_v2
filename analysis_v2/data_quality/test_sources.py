@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import time
-import sys
-import os
-import signal
 import inspect
-from datetime import datetime
-from typing import Optional, List, Dict, Tuple, Any, Callable
+import os
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
+from typing import Any
 
 import pandas as pd
 
@@ -34,11 +34,11 @@ class TestResult:
     rows: int = 0
     cols: int = 0
     response_time: float = 0.0
-    fields: List[str] = field(default_factory=list)
+    fields: list[str] = field(default_factory=list)
     error_message: str = ""
     suggestion: str = ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "interface": self.interface,
             "data_source": self.data_source,
@@ -64,7 +64,6 @@ class IssueReport:
 
 class DataSourceTimeoutError(Exception):
     """自定义超时异常（避免覆盖内置 TimeoutError）"""
-    pass
 
 
 class DataSourceTester:
@@ -77,11 +76,11 @@ class DataSourceTester:
 
     def is_available(self) -> bool:
         try:
-            return getattr(self.adapter, 'is_available', lambda: True)()
+            return getattr(self.adapter, "is_available", lambda: True)()
         except Exception:
             return False
 
-    def _get_valid_args(self, method: Callable, method_name: str) -> Dict[str, Any]:
+    def _get_valid_args(self, method: Callable, method_name: str) -> dict[str, Any]:
         if method_name in self._test_args_cache:
             return self._test_args_cache[method_name]
 
@@ -89,152 +88,100 @@ class DataSourceTester:
             sig = inspect.signature(method)
             valid_params = set(sig.parameters.keys())
         except (ValueError, TypeError):
-            valid_params = {'symbol', 'start_date', 'end_date', 'count', 'date'}
+            valid_params = {"symbol", "start_date", "end_date", "count", "date"}
 
         test_args = {}
 
-        if 'stock_daily' in method_name and 'batch' not in method_name:
-            test_args = {'symbol': '000001.XSHE', 'count': 10}
-        elif 'stock_daily_batch' in method_name:
-            test_args = {'symbols': ['000001.XSHE'], 'count': 10}
-        elif 'stock_minute' in method_name:
-            test_args = {'symbol': '000001.XSHE', 'date': '2024-01-02', 'freq': '5min'}
-        elif 'call_auction' in method_name:
-            test_args = {'symbol': '000001.XSHE', 'date': '2024-01-02'}
-        elif 'valuation' in method_name and 'batch' not in method_name and 'index' not in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'valuation_batch' in method_name:
-            test_args = {'symbols': ['000001.XSHE']}
-        elif 'index_valuation' in method_name:
-            test_args = {'index_symbol': '000300.XSHG'}
-        elif 'financial' in method_name:
-            test_args = {'symbol': '000001.XSHE', 'table': 'income'}
-        elif 'finance_indicators' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'dividend' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'index_daily' in method_name:
-            test_args = {'symbol': '000300.XSHG', 'count': 10}
-        elif 'index_components' in method_name:
-            test_args = {'index_symbol': '000300.XSHG', 'date': '2024-01-02'}
-        elif 'industry_daily' in method_name:
-            test_args = {'industry_name': '银行'}
-        elif 'industry_list' in method_name:
-            test_args = {'level': 'sw_l1'}
-        elif 'industry_classification' in method_name:
-            test_args = {'symbols': ['000001.XSHE']}
-        elif 'bond_yield' in method_name:
+        if "stock_daily" in method_name and "batch" not in method_name:
+            test_args = {"symbol": "000001.XSHE", "count": 10}
+        elif "stock_daily_batch" in method_name:
+            test_args = {"symbols": ["000001.XSHE"], "count": 10}
+        elif "stock_minute" in method_name:
+            test_args = {"symbol": "000001.XSHE", "date": "2024-01-02", "freq": "5min"}
+        elif "call_auction" in method_name:
+            test_args = {"symbol": "000001.XSHE", "date": "2024-01-02"}
+        elif "valuation" in method_name and "batch" not in method_name and "index" not in method_name:
+            test_args = {"symbol": "000001.XSHE"}
+        elif "valuation_batch" in method_name:
+            test_args = {"symbols": ["000001.XSHE"]}
+        elif "index_valuation" in method_name:
+            test_args = {"index_symbol": "000300.XSHG"}
+        elif "financial" in method_name:
+            test_args = {"symbol": "000001.XSHE", "table": "income"}
+        elif "finance_indicators" in method_name or "dividend" in method_name:
+            test_args = {"symbol": "000001.XSHE"}
+        elif "index_daily" in method_name:
+            test_args = {"symbol": "000300.XSHG", "count": 10}
+        elif "index_components" in method_name:
+            test_args = {"index_symbol": "000300.XSHG", "date": "2024-01-02"}
+        elif "industry_daily" in method_name:
+            test_args = {"industry_name": "银行"}
+        elif "industry_list" in method_name:
+            test_args = {"level": "sw_l1"}
+        elif "industry_classification" in method_name:
+            test_args = {"symbols": ["000001.XSHE"]}
+        elif "bond_yield" in method_name:
             test_args = {}
-        elif 'market_spot' in method_name:
-            test_args = {'date': '2024-01-02'}
-        elif 'money_flow' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'north_money' in method_name and 'holdings' not in method_name:
+        elif "market_spot" in method_name:
+            test_args = {"date": "2024-01-02"}
+        elif "money_flow" in method_name:
+            test_args = {"symbol": "000001.XSHE"}
+        elif "north_money" in method_name and "holdings" not in method_name:
             test_args = {}
-        elif 'north_money_holdings' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'analyst_forecast' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'shareholder_data' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'macro_indicator' in method_name:
-            test_args = {'indicator_type': 'gdp'}
-        elif 'trading_calendar' in method_name:
+        elif "north_money_holdings" in method_name or "analyst_forecast" in method_name or "shareholder_data" in method_name:
+            test_args = {"symbol": "000001.XSHE"}
+        elif "macro_indicator" in method_name:
+            test_args = {"indicator_type": "gdp"}
+        elif "trading_calendar" in method_name:
             test_args = {}
-        elif 'stock_info' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'ah_premium' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'margin_trading' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'dragon_tiger_list' in method_name:
-            test_args = {'date': '2024-01-02'}
-        elif 'dragon_tiger_summary' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'limit_up_pool' in method_name:
-            test_args = {'date': '2024-01-02'}
-        elif 'limit_down_pool' in method_name:
-            test_args = {'date': '2024-01-15'}
-        elif 'limit_stats' in method_name:
+        elif "stock_info" in method_name or "ah_premium" in method_name or "margin_trading" in method_name:
+            test_args = {"symbol": "000001.XSHE"}
+        elif "dragon_tiger_list" in method_name:
+            test_args = {"date": "2024-01-02"}
+        elif "dragon_tiger_summary" in method_name:
+            test_args = {"symbol": "000001.XSHE"}
+        elif "limit_up_pool" in method_name:
+            test_args = {"date": "2024-01-02"}
+        elif "limit_down_pool" in method_name:
+            test_args = {"date": "2024-01-15"}
+        elif "limit_stats" in method_name:
             test_args = {}
-        elif 'limit_list' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'block_deal' in method_name and 'summary' not in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'block_deal_summary' in method_name:
-            test_args = {'date': '2024-01-02'}
-        elif 'equity_pledge' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'restricted_release' in method_name:
+        elif "limit_list" in method_name or ("block_deal" in method_name and "summary" not in method_name):
+            test_args = {"symbol": "000001.XSHE"}
+        elif "block_deal_summary" in method_name:
+            test_args = {"date": "2024-01-02"}
+        elif "equity_pledge" in method_name:
+            test_args = {"symbol": "000001.XSHE"}
+        elif "restricted_release" in method_name:
             test_args = {}
-        elif 'goodwill_data' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'repurchase_data' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'performance_forecast' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'performance_express' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'institutional_research' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'concept_list' in method_name:
+        elif "goodwill_data" in method_name or "repurchase_data" in method_name or "performance_forecast" in method_name or "performance_express" in method_name or "institutional_research" in method_name:
+            test_args = {"symbol": "000001.XSHE"}
+        elif "concept_list" in method_name:
             test_args = {}
-        elif 'concept_constituents' in method_name:
-            test_args = {'concept_code': 'BK0001'}
-        elif 'stock_industry' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'name_history' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'st_stocks' in method_name:
+        elif "concept_constituents" in method_name:
+            test_args = {"concept_code": "BK0001"}
+        elif "stock_industry" in method_name or "name_history" in method_name:
+            test_args = {"symbol": "000001.XSHE"}
+        elif "st_stocks" in method_name or "etf_list" in method_name:
             test_args = {}
-        elif 'etf_list' in method_name:
+        elif "etf_hist" in method_name:
+            test_args = {"symbol": "159919.XSHE"}
+        elif "fund_nav" in method_name:
+            test_args = {"symbol": "000001.OF"}
+        elif "convert_bond_list" in method_name:
             test_args = {}
-        elif 'etf_hist' in method_name:
-            test_args = {'symbol': '159919.XSHE'}
-        elif 'fund_nav' in method_name:
-            test_args = {'symbol': '000001.OF'}
-        elif 'convert_bond_list' in method_name:
+        elif "convert_bond_hist" in method_name:
+            test_args = {"symbol": "113009.XSHG"}
+        elif "fund_portfolio" in method_name:
+            test_args = {"fund_code": "000001.OF"}
+        elif "lof_list" in method_name or "cpi_data" in method_name or "ppi_data" in method_name or "pmi_index" in method_name or "m2_supply" in method_name or "gdp" in method_name or "gold_price" in method_name or "crude_oil" in method_name or "shibor_rate" in method_name or "social_financing" in method_name or "foreign_trade" in method_name or "currency_exchange_rate" in method_name:
             test_args = {}
-        elif 'convert_bond_hist' in method_name:
-            test_args = {'symbol': '113009.XSHG'}
-        elif 'fund_portfolio' in method_name:
-            test_args = {'fund_code': '000001.OF'}
-        elif 'lof_list' in method_name:
-            test_args = {}
-        elif 'cpi_data' in method_name:
-            test_args = {}
-        elif 'ppi_data' in method_name:
-            test_args = {}
-        elif 'pmi_index' in method_name:
-            test_args = {}
-        elif 'm2_supply' in method_name:
-            test_args = {}
-        elif 'gdp' in method_name:
-            test_args = {}
-        elif 'gold_price' in method_name:
-            test_args = {}
-        elif 'crude_oil' in method_name:
-            test_args = {}
-        elif 'shibor_rate' in method_name:
-            test_args = {}
-        elif 'social_financing' in method_name:
-            test_args = {}
-        elif 'foreign_trade' in method_name:
-            test_args = {}
-        elif 'currency_exchange_rate' in method_name:
-            test_args = {}
-        elif 'macro_series' in method_name:
-            test_args = {'indicators': ['gdp']}
-        elif 'top_shareholders' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'top10_float_shareholders' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'institution_holdings' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
-        elif 'shareholder_changes' in method_name:
-            test_args = {'symbol': '000001.XSHE'}
+        elif "macro_series" in method_name:
+            test_args = {"indicators": ["gdp"]}
+        elif "top_shareholders" in method_name or "top10_float_shareholders" in method_name or "institution_holdings" in method_name or "shareholder_changes" in method_name:
+            test_args = {"symbol": "000001.XSHE"}
         else:
-            test_args = {'symbol': '000001.XSHE'}
+            test_args = {"symbol": "000001.XSHE"}
 
         valid_args = {k: v for k, v in test_args.items() if k in valid_params}
         self._test_args_cache[method_name] = valid_args
@@ -254,18 +201,9 @@ class DataSourceTester:
 
         start_time = time.time()
         try:
-            def timeout_handler(signum, frame):
-                raise DataSourceTimeoutError(f"接口调用超时 ({timeout}s)")
-
-            if hasattr(signal, 'SIGALRM'):
-                signal.signal(signal.SIGALRM, timeout_handler)
-                signal.alarm(int(timeout))
-
-            try:
-                response = method(**args)
-            finally:
-                if hasattr(signal, 'SIGALRM'):
-                    signal.alarm(0)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(method, **args)
+                response = future.result(timeout=timeout)
 
             result.response_time = time.time() - start_time
 
@@ -339,11 +277,11 @@ class DataSourceTester:
             error_msg = str(e)
             result.response_time = time.time() - start_time
 
-            if any(keyword in error_msg.lower() for keyword in ['token', '权限', 'permission', 'unauthorized', '积分', '权限不足']):
+            if any(keyword in error_msg.lower() for keyword in ["token", "权限", "permission", "unauthorized", "积分", "权限不足"]):
                 result.status = FailureType.TOKEN_EXPIRED
                 result.error_message = error_msg[:100]
                 result.suggestion = "Token过期或权限不足，请更新Token"
-            elif 'NoneType' in error_msg and 'None' in error_msg:
+            elif "NoneType" in error_msg and "None" in error_msg:
                 result.status = FailureType.API_ERROR
                 result.error_message = error_msg[:100]
                 result.suggestion = "API返回None值，可能是数据不存在"
@@ -355,48 +293,48 @@ class DataSourceTester:
         return result
 
 
-def load_data_sources() -> Dict[str, DataSourceTester]:
+def load_data_sources() -> dict[str, DataSourceTester]:
     """加载所有数据源"""
     testers = {}
 
     try:
         from analysis_v2.data.akshare_adapter import AKShareDataSource
-        testers['AKShare'] = DataSourceTester('AKShare', AKShareDataSource())
+        testers["AKShare"] = DataSourceTester("AKShare", AKShareDataSource())
         print("  ✅ AKShare loaded")
     except ImportError as e:
         print(f"  ❌ AKShare not available: {e}")
 
     try:
         from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
-        testers['EastMoney'] = DataSourceTester('EastMoney', EastMoneyDataSource())
+        testers["EastMoney"] = DataSourceTester("EastMoney", EastMoneyDataSource())
         print("  ✅ EastMoney loaded")
     except ImportError as e:
         print(f"  ❌ EastMoney not available: {e}")
 
     try:
         from analysis_v2.data.baostock_adapter import BaoStockDataSource
-        testers['BaoStock'] = DataSourceTester('BaoStock', BaoStockDataSource())
+        testers["BaoStock"] = DataSourceTester("BaoStock", BaoStockDataSource())
         print("  ✅ BaoStock loaded")
     except ImportError as e:
         print(f"  ❌ BaoStock not available: {e}")
 
     try:
         from analysis_v2.data.tushare_adapter import TushareDataSource
-        testers['Tushare'] = DataSourceTester('Tushare', TushareDataSource())
+        testers["Tushare"] = DataSourceTester("Tushare", TushareDataSource())
         print("  ✅ Tushare loaded")
     except ImportError as e:
         print(f"  ❌ Tushare not available: {e}")
 
     try:
         from analysis_v2.data.efinance_adapter import EFinanceDataSource
-        testers['EFinance'] = DataSourceTester('EFinance', EFinanceDataSource())
+        testers["EFinance"] = DataSourceTester("EFinance", EFinanceDataSource())
         print("  ✅ EFinance loaded")
     except ImportError as e:
         print(f"  ❌ EFinance not available: {e}")
 
     try:
         from analysis_v2.data.lixinger_adapter import LixingerDataSource
-        testers['Lixinger'] = DataSourceTester('Lixinger', LixingerDataSource())
+        testers["Lixinger"] = DataSourceTester("Lixinger", LixingerDataSource())
         print("  ✅ Lixinger loaded")
     except ImportError as e:
         print(f"  ❌ Lixinger not available: {e}")
@@ -404,37 +342,37 @@ def load_data_sources() -> Dict[str, DataSourceTester]:
     return testers
 
 
-def get_all_interfaces() -> List[str]:
+def get_all_interfaces() -> list[str]:
     """获取所有接口列表"""
     try:
         from analysis_v2.data.abstract_data_source import AbstractDataSource
         interfaces = sorted([m for m in dir(AbstractDataSource)
-                            if m.startswith('get_') and not m.startswith('__')])
+                            if m.startswith("get_") and not m.startswith("__")])
         return interfaces
     except ImportError:
         return [
-            'get_stock_daily', 'get_stock_daily_batch', 'get_stock_minute', 'get_call_auction',
-            'get_valuation', 'get_valuation_batch', 'get_index_valuation',
-            'get_financial', 'get_finance_indicators', 'get_dividend',
-            'get_index_daily', 'get_index_components', 'get_industry_daily', 'get_industry_list', 'get_industry_classification',
-            'get_bond_yield', 'get_market_spot', 'get_money_flow', 'get_north_money', 'get_north_money_holdings',
-            'get_analyst_forecast', 'get_shareholder_data', 'get_macro_indicator',
-            'get_trading_calendar', 'get_stock_info', 'get_ah_premium', 'get_margin_trading',
-            'get_dragon_tiger_list', 'get_dragon_tiger_summary', 'get_limit_up_pool', 'get_limit_down_pool',
-            'get_limit_stats', 'get_limit_list', 'get_block_deal', 'get_block_deal_summary',
-            'get_equity_pledge', 'get_restricted_release', 'get_goodwill_data', 'get_repurchase_data',
-            'get_performance_forecast', 'get_performance_express', 'get_institutional_research',
-            'get_concept_list', 'get_concept_constituents', 'get_stock_industry', 'get_name_history', 'get_st_stocks',
-            'get_etf_list', 'get_etf_hist', 'get_fund_nav', 'get_convert_bond_list', 'get_convert_bond_hist',
-            'get_fund_portfolio', 'get_lof_list',
-            'get_cpi_data', 'get_ppi_data', 'get_pmi_index', 'get_m2_supply', 'get_gdp',
-            'get_gold_price', 'get_crude_oil', 'get_shibor_rate', 'get_social_financing',
-            'get_foreign_trade', 'get_currency_exchange_rate', 'get_macro_series',
-            'get_top_shareholders', 'get_top10_float_shareholders', 'get_institution_holdings', 'get_shareholder_changes',
+            "get_stock_daily", "get_stock_daily_batch", "get_stock_minute", "get_call_auction",
+            "get_valuation", "get_valuation_batch", "get_index_valuation",
+            "get_financial", "get_finance_indicators", "get_dividend",
+            "get_index_daily", "get_index_components", "get_industry_daily", "get_industry_list", "get_industry_classification",
+            "get_bond_yield", "get_market_spot", "get_money_flow", "get_north_money", "get_north_money_holdings",
+            "get_analyst_forecast", "get_shareholder_data", "get_macro_indicator",
+            "get_trading_calendar", "get_stock_info", "get_ah_premium", "get_margin_trading",
+            "get_dragon_tiger_list", "get_dragon_tiger_summary", "get_limit_up_pool", "get_limit_down_pool",
+            "get_limit_stats", "get_limit_list", "get_block_deal", "get_block_deal_summary",
+            "get_equity_pledge", "get_restricted_release", "get_goodwill_data", "get_repurchase_data",
+            "get_performance_forecast", "get_performance_express", "get_institutional_research",
+            "get_concept_list", "get_concept_constituents", "get_stock_industry", "get_name_history", "get_st_stocks",
+            "get_etf_list", "get_etf_hist", "get_fund_nav", "get_convert_bond_list", "get_convert_bond_hist",
+            "get_fund_portfolio", "get_lof_list",
+            "get_cpi_data", "get_ppi_data", "get_pmi_index", "get_m2_supply", "get_gdp",
+            "get_gold_price", "get_crude_oil", "get_shibor_rate", "get_social_financing",
+            "get_foreign_trade", "get_currency_exchange_rate", "get_macro_series",
+            "get_top_shareholders", "get_top10_float_shareholders", "get_institution_holdings", "get_shareholder_changes",
         ]
 
 
-def run_tests(testers: Dict[str, DataSourceTester], interfaces: List[str]) -> Tuple[List[TestResult], List[IssueReport]]:
+def run_tests(testers: dict[str, DataSourceTester], interfaces: list[str]) -> tuple[list[TestResult], list[IssueReport]]:
     """运行所有测试"""
     all_results = []
     all_issues = []
@@ -452,17 +390,17 @@ def run_tests(testers: Dict[str, DataSourceTester], interfaces: List[str]) -> Tu
             if result.status == FailureType.OK:
                 print(f"✅ {result.rows}r/{result.cols}c ({result.response_time:.2f}s)")
             elif result.status == FailureType.EMPTY:
-                print(f"⚠️  EMPTY")
+                print("⚠️  EMPTY")
             elif result.status == FailureType.NOT_IMPLEMENTED:
-                print(f"🚫 NOT_IMPL")
+                print("🚫 NOT_IMPL")
             elif result.status == FailureType.TOKEN_EXPIRED:
-                print(f"🔑 TOKEN_EXPIRED")
+                print("🔑 TOKEN_EXPIRED")
             elif result.status == FailureType.API_ERROR:
-                print(f"❌ API_ERROR")
+                print("❌ API_ERROR")
             elif result.status == FailureType.NETWORK_ERROR:
-                print(f"🌐 NETWORK_ERROR")
+                print("🌐 NETWORK_ERROR")
             elif result.status == FailureType.TIMEOUT:
-                print(f"⏱️  TIMEOUT")
+                print("⏱️  TIMEOUT")
             else:
                 print(f"❓ {result.status.value}")
 
@@ -480,7 +418,7 @@ def run_tests(testers: Dict[str, DataSourceTester], interfaces: List[str]) -> Tu
     return all_results, all_issues
 
 
-def generate_markdown_report(results: List[TestResult], issues: List[IssueReport],
+def generate_markdown_report(results: list[TestResult], issues: list[IssueReport],
                              timestamp: str) -> str:
     """生成 Markdown 格式报告"""
 
@@ -569,7 +507,7 @@ def generate_markdown_report(results: List[TestResult], issues: List[IssueReport
     return report
 
 
-def print_issues_summary(issues: List[IssueReport]):
+def print_issues_summary(issues: list[IssueReport]):
     if not issues:
         print("\n✅ 未发现明显问题！")
         return
@@ -623,7 +561,7 @@ def test_all_sources() -> dict:
     interfaces = get_all_interfaces()
     print(f"测试接口数: {len(interfaces)}")
 
-    timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     results, issues = run_tests(testers, interfaces)
 
     print_issues_summary(issues)
@@ -636,7 +574,7 @@ def test_all_sources() -> dict:
 
     os.makedirs(report_path.parent, exist_ok=True)
 
-    with open(report_path, 'w', encoding='utf-8') as f:
+    with open(report_path, "w", encoding="utf-8") as f:
         f.write(report)
 
     print(f"\n报告已保存到: {report_path}")

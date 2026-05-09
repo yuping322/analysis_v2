@@ -20,8 +20,8 @@ from pathlib import Path
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.ml.v2.data_download.download_oss import download_file, bucket
-from analysis_v2.ml.v3.data.local_market_store import LocalMarketStore, load_market_data
+from analysis_v2.ml.v2.data_download.download_oss import download_file
+from analysis_v2.ml.v3.data.local_market_store import LocalMarketStore
 
 logger = logging.getLogger(__name__)
 
@@ -356,7 +356,7 @@ def _add_future_returns(start: str, end: str, out_dir: str) -> None:
         try:
             df = pd.read_csv(f, low_memory=False)
             df["future_return_1d"] = df.apply(
-                lambda r: ret_map.get((str(pd.Timestamp(r["trade_date"]).date()), r["instrument"]), None),
+                lambda r: ret_map.get((str(pd.Timestamp(r["trade_date"]).date()), r["instrument"])),
                 axis=1,
             )
             df.to_csv(f, index=False)

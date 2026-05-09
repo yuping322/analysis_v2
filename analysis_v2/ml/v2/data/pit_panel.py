@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import logging
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Sequence
 
 import pandas as pd
 
@@ -856,7 +856,7 @@ def check_survivorship_bias(df: pd.DataFrame) -> dict:
     # 构建人类可读摘要
     # ------------------------------------------------------------------
     message_parts = [
-        f"存活偏差检查完成。",
+        "存活偏差检查完成。",
         f"总股票数：{n_total_stocks}，活跃（最后截面仍存在）：{n_active_stocks}，"
         f"潜在退市：{n_potentially_delisted}（{delisted_ratio:.1%}）。",
         f"风险等级：{survivorship_bias_risk.upper()}。",

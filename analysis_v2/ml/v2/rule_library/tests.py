@@ -7,7 +7,6 @@ rule_library 的快速 smoke tests。运行方式:
 """
 from __future__ import annotations
 
-
 import sys
 from pathlib import Path
 
@@ -27,10 +26,9 @@ from v2.rule_library import (
     load_search_space,
     run_backtest,
 )
-from v2.rule_library.loader import load_candidates, load_strategy
+from v2.rule_library.loader import load_candidates
 from v2.rule_library.operators import FILTER_OPS, apply_filter_op
 from v2.rule_library.schema import Rule, Strategy
-
 
 CFG = _HERE / "configs"
 

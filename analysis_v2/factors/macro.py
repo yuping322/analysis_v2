@@ -3,10 +3,7 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
 import pandas as pd
-import numpy as np
 
 from .base import FactorBase, FactorRegistry
 
@@ -34,7 +31,7 @@ class ShiborBetaFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         window: int = 60,
         **kwargs,
     ) -> pd.Series:

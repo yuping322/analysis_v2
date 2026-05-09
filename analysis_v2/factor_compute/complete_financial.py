@@ -5,13 +5,12 @@ import concurrent.futures
 import logging
 import os
 import time
-from typing import List, Optional
 
 import numpy as np
 import pandas as pd
 
 from ..core.cache import FactorStore
-from ..core.config import CACHE_DIR, ALL_SYMBOLS_FILE
+from ..core.config import ALL_SYMBOLS_FILE, CACHE_DIR
 from ..factors.base import FactorRegistry
 
 logger = logging.getLogger(__name__)
@@ -97,16 +96,16 @@ GROUPS = {
 ALL_FACTORS = [f for group in GROUPS.values() for f in group]
 
 
-def get_dates_for_month(year_month: str) -> List[str]:
+def get_dates_for_month(year_month: str) -> list[str]:
     store = FactorStore(CACHE_DIR / "factors")
     existing = store.list_dates()
     return sorted(d for d in existing if d.startswith(year_month))
 
 
 def _ensure_factors_registered():
-    import analysis_v2.factors  # noqa: F401
-    import analysis_v2.factors.commercial.financial_ratios  # noqa: F401
-    import analysis_v2.factors.commercial.financial_ratios_extra  # noqa: F401
+    import analysis_v2.factors
+    import analysis_v2.factors.commercial.financial_ratios
+    import analysis_v2.factors.commercial.financial_ratios_extra
     import analysis_v2.factors.commercial.risk_extra  # noqa: F401
 
 
@@ -155,9 +154,7 @@ def complete_date(date_str: str, workers: int = 2, dry_run: bool = False):
     existing_cols = set(existing.columns) - {"date", "symbol"}
     to_compute = []
     for f in ALL_FACTORS:
-        if f not in existing_cols:
-            to_compute.append(f)
-        elif existing[f].isna().all():
+        if f not in existing_cols or existing[f].isna().all():
             to_compute.append(f)
 
     if not to_compute:
@@ -225,7 +222,7 @@ def complete_date(date_str: str, workers: int = 2, dry_run: bool = False):
 
 
 def run_complete_financial(
-    dates: List[str],
+    dates: list[str],
     workers: int = 2,
     dry_run: bool = False,
 ):
@@ -251,7 +248,7 @@ def run_complete_financial(
 # Financial factor backfill — check missing cols in existing parquet
 # ══════════════════════════════════════════════════════════════════════════════
 
-def _detect_financial_factors() -> List[str]:
+def _detect_financial_factors() -> list[str]:
     """Return list of financial factor names by keyword matching."""
     from ..factors.base import FactorRegistry as _FR
     keywords = [
@@ -295,7 +292,7 @@ def _detect_financial_factors() -> List[str]:
     return result
 
 
-def _check_missing_factor_cols(date: str, factor_set: set) -> List[str]:
+def _check_missing_factor_cols(date: str, factor_set: set) -> list[str]:
     """Return factors that are missing or all-NaN in the existing parquet."""
     from ..core.config import CACHE_DIR as _CF
     fp = _CF / "factors" / date[:4] / date / "factors.parquet"
@@ -317,7 +314,7 @@ def _check_missing_factor_cols(date: str, factor_set: set) -> List[str]:
 
 
 def backfill_missing_financial(
-    date_filter: Optional[str] = None,
+    date_filter: str | None = None,
     dry_run: bool = False,
     lookback_days: int = 250,
 ) -> dict:
@@ -336,10 +333,10 @@ def backfill_missing_financial(
     -------
     dict with keys: ok, skip, fail
     """
-    from ..factor_compute.data import init_data_source as _init_ds
-    from ..data.session_cache import SessionDataSource as _SDS
-    from ..data.abstract_data_source import DataSourceContext as _DSC
     from ..core.config import CACHE_DIR as _CF
+    from ..data.abstract_data_source import DataSourceContext as _DSC
+    from ..data.session_cache import SessionDataSource as _SDS
+    from ..factor_compute.data import init_data_source as _init_ds
 
     base_ds = _init_ds()
     with open(ALL_SYMBOLS_FILE) as f:
@@ -592,11 +589,11 @@ def run_vectorized_financial(
     -------
     dict with keys: dates_processed, symbols_with_data, total_factors, total_values
     """
-    from ..factor_compute.data import init_data_source as _init_ds
-    from ..data.session_cache import SessionDataSource as _SDS
-    from ..data.abstract_data_source import DataSourceContext as _DSC
-    from ..core.config import CACHE_DIR as _CF
     from ..core.cache import FactorStore as _FStore
+    from ..core.config import CACHE_DIR as _CF
+    from ..data.abstract_data_source import DataSourceContext as _DSC
+    from ..data.session_cache import SessionDataSource as _SDS
+    from ..factor_compute.data import init_data_source as _init_ds
 
     base_ds = _init_ds()
     with open(ALL_SYMBOLS_FILE) as f:

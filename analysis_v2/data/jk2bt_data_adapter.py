@@ -12,10 +12,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Dict, List, Literal, Optional
+from typing import Literal
 
 
-def _str_to_datetime(s: Optional[str]) -> Optional[str]:
+def _str_to_datetime(s: str | None) -> str | None:
     if s is None:
         return None
     if isinstance(s, datetime):
@@ -65,12 +65,12 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: Literal["qfq", "hfq", "none"] = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             return {
                 s: self.get_stock_daily(s, start_date, end_date, count, adjust)
@@ -135,10 +135,10 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         """获取股票估值数据"""
@@ -188,8 +188,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取指数估值数据"""
         self._require_available()
@@ -234,8 +234,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取预计算的财务指标数据"""
         self._require_available()
@@ -276,9 +276,9 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         """获取指数日线数据"""
         self._require_available()
@@ -300,7 +300,7 @@ class Jk2btDataAdapter(AbstractDataSource):
         self,
         index_symbol: str,
         date: str,
-    ) -> List[str]:
+    ) -> list[str]:
         """获取指数成分股列表"""
         self._require_available()
 
@@ -309,8 +309,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取行业指数日线数据"""
         self._require_available()
@@ -327,7 +327,7 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_industry_list(
         self,
         level: Literal["sw_l1", "sw_l2", "sw_l3"] = "sw_l1",
-    ) -> List[str]:
+    ) -> list[str]:
         """获取行业列表"""
         self._require_available()
 
@@ -341,7 +341,7 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_industry_classification(
         self,
-        symbols: Optional[List[str]] = None,
+        symbols: list[str] | None = None,
         level: Literal["sw_l1", "sw_l2", "sw_l3"] = "sw_l1",
     ) -> pd.DataFrame:
         """获取股票行业分类"""
@@ -360,8 +360,8 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取国债收益率数据"""
         self._require_available()
@@ -380,7 +380,7 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_market_spot(
         self,
-        date: Optional[str] = None,
+        date: str | None = None,
     ) -> pd.DataFrame:
         """获取全市场实时行情快照"""
         self._require_available()
@@ -397,8 +397,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取个股资金流向数据"""
         self._require_available()
@@ -418,8 +418,8 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_north_money(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取北向资金数据"""
         self._require_available()
@@ -438,8 +438,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取北向资金持股数据"""
         self._require_available()
@@ -461,9 +461,9 @@ class Jk2btDataAdapter(AbstractDataSource):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         """获取交易日历"""
         self._require_available()
@@ -481,7 +481,7 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_stock_info(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         """获取股票基本信息"""
         self._require_available()
 
@@ -496,8 +496,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取AH股溢价数据"""
         self._require_available()
@@ -514,8 +514,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取融资融券数据"""
         self._require_available()
@@ -536,8 +536,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取分析师盈利预测数据"""
         self._require_available()
@@ -560,8 +560,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取股东人数及户均持股数据"""
         self._require_available()
@@ -584,8 +584,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取宏观经济指标数据"""
         self._require_available()
@@ -608,8 +608,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_limit_list(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取涨跌停数据"""
         self._require_available()
@@ -1072,8 +1072,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_dragon_tiger_summary(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
@@ -1084,15 +1084,15 @@ class Jk2btDataAdapter(AbstractDataSource):
         return pd.DataFrame()
 
     def get_limit_stats(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_block_deal(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
@@ -1102,53 +1102,53 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_equity_pledge(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_restricted_release(
-        self, symbol: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, symbol: str | None = None, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_goodwill_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_repurchase_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_performance_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_performance_express(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_institutional_research(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
@@ -1158,13 +1158,13 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_stock_industry(self, symbol: str) -> Dict:
+    def get_stock_industry(self, symbol: str) -> dict:
         return {}
 
     def get_name_history(self, symbol: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_st_stocks(self) -> List[str]:
+    def get_st_stocks(self) -> list[str]:
         return []
 
     def get_etf_list(self) -> pd.DataFrame:
@@ -1173,17 +1173,17 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_etf_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_fund_nav(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
@@ -1193,8 +1193,8 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_convert_bond_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
@@ -1205,97 +1205,97 @@ class Jk2btDataAdapter(AbstractDataSource):
         return pd.DataFrame()
 
     def get_cpi_data(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_ppi_data(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_pmi_index(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_m2_supply(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_gdp(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_gold_price(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_crude_oil(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_shibor_rate(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_social_financing(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_foreign_trade(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_currency_exchange_rate(
-        self, start_date: Optional[str] = None, end_date: Optional[str] = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_macro_series(
         self,
-        indicators: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        indicators: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_top_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_top10_float_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_institution_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_shareholder_changes(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 

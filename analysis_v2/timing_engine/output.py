@@ -7,13 +7,12 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Callable, List, Optional
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 
 from .engine import ScanResult
 from .formatter import OutputFormatter
-from .voting import TradingDecision, VoteSummary
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +23,7 @@ class OutputEvent:
     type: str                        # "scan" | "position" | "resonance" | "summary"
     symbol: str
     timestamp: str
-    scan_result: Optional[ScanResult] = None
+    scan_result: ScanResult | None = None
     extra: Any = None
 
 
@@ -41,7 +40,7 @@ class OutputBus:
     """
 
     def __init__(self):
-        self._handlers: List[OutputHandler] = []
+        self._handlers: list[OutputHandler] = []
 
     def subscribe(self, handler: OutputHandler) -> None:
         self._handlers.append(handler)
@@ -112,7 +111,7 @@ class PrintHandler:
         dir_emoji = {"bullish": "\U0001F7E2", "bearish": "\U0001F534", "neutral": "\U0001F7E1"}
         overall_emoji = dir_emoji.get(sr.direction, "\u26AA")
 
-        print("")
+        print()
         print("=" * 54)
         print(f"  {ts}")
         print(f"  {overall_emoji} {sr.symbol:10s}  {sr.direction.upper():8s}  confidence={sr.confidence:.1%}")
@@ -134,7 +133,7 @@ class PrintHandler:
 
             if sr.daily_windowed_summary:
                 ws = sr.daily_windowed_summary
-                print(f"  \U0001F4C5 Windowed Signals:")
+                print("  \U0001F4C5 Windowed Signals:")
                 print(f"    FULL:     BUY {ws.full.buy_count:3d}  SELL {ws.full.sell_count:3d}  HOLD {ws.full.hold_count:3d}  score={ws.full.buy_weighted_score:.1f}/{ws.full.sell_weighted_score:.1f}")
                 print(f"    3 MONTH:  BUY {ws.last_3m.buy_count:3d}  SELL {ws.last_3m.sell_count:3d}  HOLD {ws.last_3m.hold_count:3d}  score={ws.last_3m.buy_weighted_score:.1f}/{ws.last_3m.sell_weighted_score:.1f}")
                 print(f"    1 WEEK:   BUY {ws.last_week.buy_count:3d}  SELL {ws.last_week.sell_count:3d}  HOLD {ws.last_week.hold_count:3d}  score={ws.last_week.buy_weighted_score:.1f}/{ws.last_week.sell_weighted_score:.1f}")

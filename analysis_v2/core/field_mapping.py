@@ -15,23 +15,23 @@
 """
 from __future__ import annotations
 
-
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Set, Tuple
+
 import pandas as pd
 
 
 @dataclass(frozen=True)
 class Constraint:
     name: str
-    check: Callable[[pd.DataFrame, str], "CheckResult"]
+    check: Callable[[pd.DataFrame, str], CheckResult]
 
 
 @dataclass
 class CheckResult:
     passed: bool
     check_type: str
-    column: Optional[str]
+    column: str | None
     message: str
 
     def __post_init__(self):
@@ -43,7 +43,7 @@ class CheckResult:
 class ValidationReport:
     category: str
     method_name: str
-    results: List[CheckResult]
+    results: list[CheckResult]
 
     @property
     def passed(self) -> bool:
@@ -69,30 +69,30 @@ class ValidationReport:
         return f"{self.category} ✗: {', '.join(error_parts)}"
 
     @property
-    def errors(self) -> List[str]:
+    def errors(self) -> list[str]:
         return [r.message for r in self.results if not r.passed]
 
 
 @dataclass
 class DataSpec:
     name: str
-    required_columns: Set[str]
-    dtypes: Dict[str, str]
-    index_type: Optional[str] = None
-    constraints: List[Constraint] = field(default_factory=list)
-    dtype_alternatives: Dict[str, Set[str]] = field(default_factory=dict)
+    required_columns: set[str]
+    dtypes: dict[str, str]
+    index_type: str | None = None
+    constraints: list[Constraint] = field(default_factory=list)
+    dtype_alternatives: dict[str, set[str]] = field(default_factory=dict)
 
 
 def _check(spec: DataSpec, df: pd.DataFrame, method_name: str) -> ValidationReport:
-    results: List[CheckResult] = []
+    results: list[CheckResult] = []
 
-    if df is None or (hasattr(df, 'empty') and df.empty):
+    if df is None or (hasattr(df, "empty") and df.empty):
         for col in spec.required_columns:
             results.append(CheckResult(
                 passed=False,
                 check_type="column_exists",
                 column=col,
-                message=f"DataFrame is empty or None"
+                message="DataFrame is empty or None"
             ))
         return ValidationReport(category=spec.name, method_name=method_name, results=results)
 
@@ -1014,7 +1014,7 @@ class DataSourceValidator:
     def validate_shareholder_changes(self, df: pd.DataFrame, name: str = "get_shareholder_changes") -> ValidationReport:
         return _check(SHAREHOLDER_CHANGES_SPEC, df, name)
 
-    def validate_all(self, method_results: Dict[str, pd.DataFrame]) -> Tuple[List[ValidationReport], List[str]]:
+    def validate_all(self, method_results: dict[str, pd.DataFrame]) -> tuple[list[ValidationReport], list[str]]:
         reports = []
         warnings = []
         for method_name, df in method_results.items():
@@ -1039,7 +1039,7 @@ STANDARD_COLUMNS = [
 REQUIRED_OHLCV = {"open", "high", "low", "close", "amount"}
 REQUIRED_OHLCVA = {"open", "high", "low", "close", "volume", "amount"}
 
-FIELD_UNITS: Dict[str, str] = {
+FIELD_UNITS: dict[str, str] = {
     "open": "元",
     "high": "元",
     "low": "元",
@@ -1048,7 +1048,7 @@ FIELD_UNITS: Dict[str, str] = {
     "amount": "元",
 }
 
-FIELD_TYPES: Dict[str, str] = {
+FIELD_TYPES: dict[str, str] = {
     "date": "datetime",
     "open": "float64",
     "high": "float64",
@@ -1058,7 +1058,7 @@ FIELD_TYPES: Dict[str, str] = {
     "amount": "float64",
 }
 
-TX_API_MAPPING: Dict[str, str] = {
+TX_API_MAPPING: dict[str, str] = {
     "date": "date",
     "open": "open",
     "close": "close",
@@ -1067,7 +1067,7 @@ TX_API_MAPPING: Dict[str, str] = {
     "amount": "amount",
 }
 
-SINA_API_MAPPING: Dict[str, str] = {
+SINA_API_MAPPING: dict[str, str] = {
     "date": "date",
     "open": "open",
     "high": "high",
@@ -1081,7 +1081,7 @@ VOLUME_ALIASES = {"volume", "money"}
 AMOUNT_ALIASES = {"amount", "money"}
 
 
-def apply_field_mapping(df: pd.DataFrame, mapping: Dict[str, str]) -> pd.DataFrame:
+def apply_field_mapping(df: pd.DataFrame, mapping: dict[str, str]) -> pd.DataFrame:
     if df.empty:
         return df
     df = df.copy()
@@ -1089,7 +1089,7 @@ def apply_field_mapping(df: pd.DataFrame, mapping: Dict[str, str]) -> pd.DataFra
     return df.rename(columns=rename_map)
 
 
-def get_df_column_set(df: pd.DataFrame) -> Set[str]:
+def get_df_column_set(df: pd.DataFrame) -> set[str]:
     return {col.lower() for col in df.columns}
 
 
@@ -1102,14 +1102,14 @@ def require_columns(df: pd.DataFrame, *required: str) -> None:
         raise KeyError(f"Missing required columns: {missing}, available: {list(df.columns)}")
 
 
-def get_missing_columns(df: pd.DataFrame, required: List[str]) -> List[str]:
+def get_missing_columns(df: pd.DataFrame, required: list[str]) -> list[str]:
     if df.empty:
         return required
     df_cols = get_df_column_set(df)
     return [col for col in required if col.lower() not in df_cols]
 
 
-def get_optional_columns(df: pd.DataFrame, candidates: List[str]) -> Optional[str]:
+def get_optional_columns(df: pd.DataFrame, candidates: list[str]) -> str | None:
     if df.empty:
         return None
     df_cols = get_df_column_set(df)

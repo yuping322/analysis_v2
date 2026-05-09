@@ -5,8 +5,9 @@ import itertools
 import math
 import random
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 import pandas as pd
 
@@ -38,11 +39,11 @@ def _sample_from_distribution(param: str, dist: Any, rng: random.Random) -> Any:
             low = dist["low"]
             high = dist["high"]
             return rng.uniform(low, high)
-        elif kind == "loguniform":
+        if kind == "loguniform":
             low = math.log(dist["low"])
             high = math.log(dist["high"])
             return math.exp(rng.uniform(low, high))
-        elif kind == "choice":
+        if kind == "choice":
             return rng.choice(dist["values"])
     elif isinstance(dist, (list, tuple)):
         return rng.choice(dist)

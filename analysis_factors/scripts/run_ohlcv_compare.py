@@ -6,13 +6,11 @@ the commercial data source (factors CSV on 2024-06-04).
 Usage: python analysis_factors/scripts/run_ohlcv_compare.py
 """
 
-import sys
 import pandas as pd
-import numpy as np
 
 DATE = "2024-06-04"
 STOCK_DAILY = f"data_cache/market_data/daily/stock_daily/date={DATE}/data.parquet"
-COMMERCIAL_CSV = f"data_cache/ml_data/factors/2024/factors_20240604.csv"
+COMMERCIAL_CSV = "data_cache/ml_data/factors/2024/factors_20240604.csv"
 
 
 def load_our_data(adjust="qfq"):

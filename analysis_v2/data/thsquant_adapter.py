@@ -18,12 +18,11 @@
 """
 from __future__ import annotations
 
-
 import json
 import logging
 import os
 import subprocess
-from typing import Optional, List, Dict, Any
+from typing import Any
 
 import pandas as pd
 
@@ -31,9 +30,9 @@ from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
     FinancialTable,
-    ReportPeriod,
-    MinuteFreq,
     IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
 )
 
 logger = logging.getLogger(__name__)
@@ -63,7 +62,7 @@ def _get_session_file() -> str:
     )
 
 
-def _run_executor(func_name: str, params: Optional[List[Any]] = None) -> Dict:
+def _run_executor(func_name: str, params: list[Any] | None = None) -> dict:
     """运行 THSQuant API 执行器并返回结果
 
     Args:
@@ -136,8 +135,8 @@ class THSQuantDataSource(AbstractDataSource):
 
     def __init__(
         self,
-        executor_path: Optional[str] = None,
-        session_file: Optional[str] = None,
+        executor_path: str | None = None,
+        session_file: str | None = None,
     ):
         """初始化 THSQuant 数据源
 
@@ -167,41 +166,41 @@ class THSQuantDataSource(AbstractDataSource):
         except Exception:
             return False
 
-    def _call_api(self, func_name: str, params: Optional[List[Any]] = None) -> Dict:
+    def _call_api(self, func_name: str, params: list[Any] | None = None) -> dict:
         """内部调用 API"""
         return _run_executor(func_name, params)
 
     # ─── 认证 ───────────────────────────────────────────────
 
-    def check_login(self) -> Dict:
+    def check_login(self) -> dict:
         """检查登录状态"""
         return self._call_api("checkLogin")
 
-    def get_session_info(self) -> Dict:
+    def get_session_info(self) -> dict:
         """获取 Session 信息"""
         return self._call_api("getSessionInfo")
 
     # ─── 策略管理 ────────────────────────────────────────────
 
-    def list_strategies(self) -> List[Dict]:
+    def list_strategies(self) -> list[dict]:
         """获取策略列表"""
         result = self._call_api("listStrategies")
         return result.get("strategies", [])
 
-    def get_strategy_info(self, algo_id: str) -> Dict:
+    def get_strategy_info(self, algo_id: str) -> dict:
         """获取策略详情"""
         result = self._call_api("getStrategyInfo", [algo_id])
         return result.get("info", {})
 
-    def create_strategy(self, name: str, code: str = "", stock_market: str = "STOCK") -> Dict:
+    def create_strategy(self, name: str, code: str = "", stock_market: str = "STOCK") -> dict:
         """创建策略"""
         return self._call_api("createStrategy", [name, code, stock_market])
 
-    def save_strategy(self, algo_id: str, name: str, code: str) -> Dict:
+    def save_strategy(self, algo_id: str, name: str, code: str) -> dict:
         """保存策略"""
         return self._call_api("saveStrategy", [algo_id, name, code])
 
-    def delete_strategy(self, algo_id: str) -> Dict:
+    def delete_strategy(self, algo_id: str) -> dict:
         """删除策略"""
         return self._call_api("deleteStrategy", [algo_id])
 
@@ -215,7 +214,7 @@ class THSQuantDataSource(AbstractDataSource):
         capital_base: int = 100000,
         frequency: str = "DAILY",
         benchmark: str = "000300.SH",
-    ) -> Dict:
+    ) -> dict:
         """运行回测"""
         config = {
             "beginDate": begin_date,
@@ -226,53 +225,53 @@ class THSQuantDataSource(AbstractDataSource):
         }
         return self._call_api("runBacktest", [algo_id, config])
 
-    def poll_backtest_status(self, backtest_id: str) -> Dict:
+    def poll_backtest_status(self, backtest_id: str) -> dict:
         """轮询回测状态"""
         return self._call_api("pollBacktestStatus", [backtest_id])
 
-    def wait_for_backtest(self, backtest_id: str, max_wait_ms: int = 300000) -> Dict:
+    def wait_for_backtest(self, backtest_id: str, max_wait_ms: int = 300000) -> dict:
         """等待回测完成"""
         return self._call_api("waitForBacktest", [backtest_id, {"maxWait": max_wait_ms}])
 
     # ─── 回测结果 ────────────────────────────────────────────
 
-    def get_backtest_report(self, backtest_id: str) -> Dict:
+    def get_backtest_report(self, backtest_id: str) -> dict:
         """获取完整回测报告（所有数据）"""
         return self._call_api("getFullReport", [backtest_id])
 
-    def get_backtest_info(self, backtest_id: str) -> Dict:
+    def get_backtest_info(self, backtest_id: str) -> dict:
         """获取回测基本信息"""
         result = self._call_api("getBacktestInfo", [backtest_id])
         return result.get("info", {})
 
-    def get_backtest_detail(self, backtest_id: str) -> Dict:
+    def get_backtest_detail(self, backtest_id: str) -> dict:
         """获取回测详情"""
         result = self._call_api("getBacktestDetail", [backtest_id])
         return result.get("detail", {})
 
-    def get_backtest_performance(self, backtest_id: str) -> Dict:
+    def get_backtest_performance(self, backtest_id: str) -> dict:
         """获取回测绩效指标"""
         result = self._call_api("getBacktestPerformance", [backtest_id])
         return result.get("performance", {})
 
-    def get_trade_log(self, backtest_id: str) -> List[Dict]:
+    def get_trade_log(self, backtest_id: str) -> list[dict]:
         """获取交易记录"""
         result = self._call_api("getTradeLog", [backtest_id])
         return result.get("trades", [])
 
-    def get_backtest_log(self, backtest_id: str) -> List[Dict]:
+    def get_backtest_log(self, backtest_id: str) -> list[dict]:
         """获取回测日志"""
         result = self._call_api("getBacktestLog", [backtest_id])
         return result.get("logs", [])
 
-    def get_daily_position_gains(self, backtest_id: str) -> List[Dict]:
+    def get_daily_position_gains(self, backtest_id: str) -> list[dict]:
         """获取每日持仓和收益"""
         result = self._call_api("getDailyPositionGains", [backtest_id])
         return result.get("dailyGains", [])
 
     # ─── 数据转换方法（与 AbstractDataSource 兼容）────────────
 
-    def _parse_trade_log(self, trades: List[Dict]) -> pd.DataFrame:
+    def _parse_trade_log(self, trades: list[dict]) -> pd.DataFrame:
         """解析交易记录为 DataFrame"""
         if not trades:
             return pd.DataFrame()
@@ -297,7 +296,7 @@ class THSQuantDataSource(AbstractDataSource):
             df = df.sort_values("date")
         return df
 
-    def _parse_daily_gains(self, daily_gains: List[Dict]) -> pd.DataFrame:
+    def _parse_daily_gains(self, daily_gains: list[dict]) -> pd.DataFrame:
         """解析每日收益为 DataFrame"""
         if not daily_gains:
             return pd.DataFrame()
@@ -322,12 +321,12 @@ class THSQuantDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             return {}
         logger.warning("THSQuant does not support arbitrary historical daily data. Use get_daily_position_gains() for backtest period data.")
@@ -352,10 +351,10 @@ class THSQuantDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             return {}
         return pd.DataFrame()
@@ -363,8 +362,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持指数估值"""
         return pd.DataFrame()
@@ -381,8 +380,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持财务指标"""
         return pd.DataFrame()
@@ -394,9 +393,9 @@ class THSQuantDataSource(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持指数日线"""
         return pd.DataFrame()
@@ -405,26 +404,26 @@ class THSQuantDataSource(AbstractDataSource):
         self,
         index_symbol: str,
         date: str,
-    ) -> List[str]:
+    ) -> list[str]:
         """THSQuant 不支持指数成分股"""
         return []
 
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持行业指数"""
         return pd.DataFrame()
 
-    def get_industry_list(self, level: IndustryLevel = "sw_l1") -> List[str]:
+    def get_industry_list(self, level: IndustryLevel = "sw_l1") -> list[str]:
         """THSQuant 不支持行业列表"""
         return []
 
     def get_industry_classification(
         self,
-        symbols: List[str],
+        symbols: list[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         """THSQuant 不支持行业分类"""
@@ -432,8 +431,8 @@ class THSQuantDataSource(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持国债收益率"""
         return pd.DataFrame()
@@ -445,16 +444,16 @@ class THSQuantDataSource(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持资金流向"""
         return pd.DataFrame()
 
     def get_north_money(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持北向资金"""
         return pd.DataFrame()
@@ -462,8 +461,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持北向持仓"""
         return pd.DataFrame()
@@ -471,8 +470,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持分析师预测"""
         return pd.DataFrame()
@@ -480,8 +479,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持股东数据"""
         return pd.DataFrame()
@@ -489,29 +488,29 @@ class THSQuantDataSource(AbstractDataSource):
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持宏观指标"""
         return pd.DataFrame()
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DatetimeIndex:
         """THSQuant 不支持交易日历"""
         return pd.DatetimeIndex([])
 
-    def get_stock_info(self, symbol: str) -> Dict:
+    def get_stock_info(self, symbol: str) -> dict:
         """THSQuant 不支持股票基本信息"""
         return {}
 
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 AH 股溢价"""
         return pd.DataFrame()
@@ -519,8 +518,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持融资融券"""
         return pd.DataFrame()
@@ -532,8 +531,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_dragon_tiger_summary(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持龙虎榜汇总"""
         return pd.DataFrame()
@@ -548,8 +547,8 @@ class THSQuantDataSource(AbstractDataSource):
 
     def get_limit_stats(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持涨跌停统计"""
         return pd.DataFrame()
@@ -557,8 +556,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_limit_list(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持个股涨跌停历史"""
         return pd.DataFrame()
@@ -566,8 +565,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_block_deal(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持大宗交易"""
         return pd.DataFrame()
@@ -579,17 +578,17 @@ class THSQuantDataSource(AbstractDataSource):
     def get_equity_pledge(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持股权质押"""
         return pd.DataFrame()
 
     def get_restricted_release(
         self,
-        symbol: Optional[str] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持限售解禁"""
         return pd.DataFrame()
@@ -597,8 +596,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_goodwill_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持商誉数据"""
         return pd.DataFrame()
@@ -606,8 +605,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_repurchase_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持回购数据"""
         return pd.DataFrame()
@@ -615,8 +614,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_performance_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持业绩预告"""
         return pd.DataFrame()
@@ -624,8 +623,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_performance_express(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持业绩快报"""
         return pd.DataFrame()
@@ -633,8 +632,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_institutional_research(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持机构调研"""
         return pd.DataFrame()
@@ -647,7 +646,7 @@ class THSQuantDataSource(AbstractDataSource):
         """THSQuant 不支持概念板块成分股"""
         return pd.DataFrame()
 
-    def get_stock_industry(self, symbol: str) -> Dict:
+    def get_stock_industry(self, symbol: str) -> dict:
         """THSQuant 不支持个股行业信息"""
         return {}
 
@@ -655,7 +654,7 @@ class THSQuantDataSource(AbstractDataSource):
         """THSQuant 不支持股票更名历史"""
         return pd.DataFrame()
 
-    def get_st_stocks(self) -> List[str]:
+    def get_st_stocks(self) -> list[str]:
         """THSQuant 不支持 ST 股票列表"""
         return []
 
@@ -666,8 +665,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_etf_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 ETF 历史行情"""
         return pd.DataFrame()
@@ -675,8 +674,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_fund_nav(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持基金净值"""
         return pd.DataFrame()
@@ -688,8 +687,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_convert_bond_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持可转债历史行情"""
         return pd.DataFrame()
@@ -704,97 +703,97 @@ class THSQuantDataSource(AbstractDataSource):
 
     def get_cpi_data(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 CPI 数据"""
         return pd.DataFrame()
 
     def get_ppi_data(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 PPI 数据"""
         return pd.DataFrame()
 
     def get_pmi_index(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 PMI 数据"""
         return pd.DataFrame()
 
     def get_m2_supply(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 M2 货币供应量"""
         return pd.DataFrame()
 
     def get_gdp(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 GDP 数据"""
         return pd.DataFrame()
 
     def get_gold_price(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持黄金价格"""
         return pd.DataFrame()
 
     def get_crude_oil(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持原油价格"""
         return pd.DataFrame()
 
     def get_shibor_rate(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 Shibor 利率"""
         return pd.DataFrame()
 
     def get_social_financing(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持社会融资规模"""
         return pd.DataFrame()
 
     def get_foreign_trade(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持外贸数据"""
         return pd.DataFrame()
 
     def get_currency_exchange_rate(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持汇率数据"""
         return pd.DataFrame()
 
     def get_macro_series(
         self,
-        indicators: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        indicators: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持宏观指标序列"""
         return pd.DataFrame()
@@ -802,8 +801,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_top_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持前十大股东"""
         return pd.DataFrame()
@@ -811,8 +810,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_top10_float_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持前十大流通股东"""
         return pd.DataFrame()
@@ -820,8 +819,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_institution_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持机构持仓"""
         return pd.DataFrame()
@@ -829,8 +828,8 @@ class THSQuantDataSource(AbstractDataSource):
     def get_shareholder_changes(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持股东增减持"""
         return pd.DataFrame()

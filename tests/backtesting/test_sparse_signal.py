@@ -2,14 +2,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.sparse_signal import SparseSignalGenerator
 from analysis_v2.backtesting.sparse_analysis import (
+    SparseBacktestAnalysis,
     analyze_signal_frequency,
+    analyze_sparse_backtest,
     compare_signal_days_ic,
     decompose_signal_timing,
-    analyze_sparse_backtest,
-    SparseBacktestAnalysis,
 )
+from analysis_v2.backtesting.sparse_signal import SparseSignalGenerator
 
 
 def _make_ohlcv(n_stocks=10, n_days=500, seed=42):

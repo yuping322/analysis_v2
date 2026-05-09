@@ -12,12 +12,10 @@ Usage:
 """
 from __future__ import annotations
 
-
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +25,11 @@ class DailySignalSnapshot:
     """单日单标的的信号快照"""
     symbol: str
     date: str
-    minute_signals: List[dict] = field(default_factory=list)
-    daily_signals: List[dict] = field(default_factory=list)
+    minute_signals: list[dict] = field(default_factory=list)
+    daily_signals: list[dict] = field(default_factory=list)
 
     @property
-    def all_signals(self) -> List[dict]:
+    def all_signals(self) -> list[dict]:
         return self.minute_signals + self.daily_signals
 
     @property
@@ -81,7 +79,7 @@ class SignalConsistencyStats:
     avg_strength: float
     direction_mode: str
     direction_ratio: float
-    triggered_on: List[str] = field(default_factory=list)
+    triggered_on: list[str] = field(default_factory=list)
 
     @property
     def is_always_on(self) -> bool:
@@ -100,7 +98,7 @@ class SignalConsistencyStats:
 # 日期工具
 # =====================================================================
 
-def generate_calendar_dates(start_date: str, end_date: str) -> List[str]:
+def generate_calendar_dates(start_date: str, end_date: str) -> list[str]:
     """生成 YYYYMMDD 格式日期列表（不跳过周末/节假日）"""
     start = datetime.strptime(start_date, "%Y%m%d")
     end = datetime.strptime(end_date, "%Y%m%d")
@@ -112,10 +110,10 @@ def generate_calendar_dates(start_date: str, end_date: str) -> List[str]:
     return dates
 
 
-def detect_date_range(arg: str) -> Optional[Tuple[str, str]]:
+def detect_date_range(arg: str) -> tuple[str, str] | None:
     """尝试解析 '20260424-20260430' → ('20260424','20260430')"""
-    if '-' in arg and len(arg) == 17:
-        parts = arg.split('-')
+    if "-" in arg and len(arg) == 17:
+        parts = arg.split("-")
         if len(parts) == 2 and len(parts[0]) == 8 and len(parts[1]) == 8:
             return (parts[0], parts[1])
     return None
@@ -136,7 +134,7 @@ def signal_result_to_dict(sr) -> dict:
 
 
 def run_baseline_for_date(symbol: str, date: str,
-                          timeout_seconds: int = 90) -> Tuple[List[dict], List[dict]]:
+                          timeout_seconds: int = 90) -> tuple[list[dict], list[dict]]:
     """对单一日期的单只股票运行基线信号检测，返回 (分钟信号列表, 日线信号列表)
 
     Args:
@@ -144,7 +142,6 @@ def run_baseline_for_date(symbol: str, date: str,
         date: 日期 YYYYMMDD
         timeout_seconds: 单个检测超时（秒），默认 90s
     """
-    import signal as sig_module
 
     from ..data.abstract_data_source import DataSourceContext
     from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
@@ -158,7 +155,7 @@ def run_baseline_for_date(symbol: str, date: str,
 
     iso_date = f"{date[:4]}-{date[4:6]}-{date[6:8]}"
 
-    def _detect() -> Tuple[List[dict], List[dict]]:
+    def _detect() -> tuple[list[dict], list[dict]]:
         from .engine import TimingEngine
         engine = TimingEngine(watchlist=[symbol])
         sr = engine.scan(
@@ -203,14 +200,14 @@ def run_baseline_for_date(symbol: str, date: str,
 class MultiDayVerifier:
     """多日信号验证与日间一致性分析"""
 
-    def __init__(self, symbols: List[str], dates: List[str],
+    def __init__(self, symbols: list[str], dates: list[str],
                  min_strength: float = 0.0):
         self.symbols = symbols
         self.dates = dates                      # YYYYMMDD
         self.min_strength = min_strength         # 过滤低强度信号
-        self.results: Dict[str, Dict[str, DailySignalSnapshot]] = {}
+        self.results: dict[str, dict[str, DailySignalSnapshot]] = {}
 
-    def run(self) -> "MultiDayVerifier":
+    def run(self) -> MultiDayVerifier:
         logger.info("多日验证开始: %d 标的 × %d 天", len(self.symbols), len(self.dates))
         total = len(self.symbols) * len(self.dates)
         done = 0
@@ -230,8 +227,8 @@ class MultiDayVerifier:
                 try:
                     minute_sigs, daily_sigs = run_baseline_for_date(symbol, date)
                     if self.min_strength > 0:
-                        minute_sigs = [s for s in minute_sigs if s.get('strength', 0) >= self.min_strength]
-                        daily_sigs = [s for s in daily_sigs if s.get('strength', 0) >= self.min_strength]
+                        minute_sigs = [s for s in minute_sigs if s.get("strength", 0) >= self.min_strength]
+                        daily_sigs = [s for s in daily_sigs if s.get("strength", 0) >= self.min_strength]
                     self.results[symbol][date] = DailySignalSnapshot(
                         symbol=symbol, date=date,
                         minute_signals=minute_sigs,
@@ -244,12 +241,12 @@ class MultiDayVerifier:
                     )
         return self
 
-    def get_consistency_stats(self, symbol: str) -> List[SignalConsistencyStats]:
+    def get_consistency_stats(self, symbol: str) -> list[SignalConsistencyStats]:
         symbol_results = self.results.get(symbol, {})
         if not symbol_results:
             return []
 
-        signal_days: Dict[str, dict] = {}
+        signal_days: dict[str, dict] = {}
 
         for date, snap in sorted(symbol_results.items()):
             for sig in snap.all_signals:
@@ -310,7 +307,7 @@ class MultiDayVerifier:
         )]
 
         print(f"\n{'=' * 88}")
-        print(f"  多日信号验证对比报告")
+        print("  多日信号验证对比报告")
         print(f"{'=' * 88}")
         print(f"  日期范围: {self.dates[0]} → {self.dates[-1]}  (含 {len(active_dates)} 个有效交易日)")
         print(f"  股票标的: {', '.join(self.symbols)}  ({len(self.symbols)} 只)")
@@ -324,7 +321,7 @@ class MultiDayVerifier:
         # ── 跨标的汇总 ──
         self._print_cross_section_summary(active_dates)
 
-    def _print_symbol_report(self, symbol: str, active_dates: List[str]):
+    def _print_symbol_report(self, symbol: str, active_dates: list[str]):
         snapshots = self.results.get(symbol, {})
         if not snapshots:
             return
@@ -334,7 +331,7 @@ class MultiDayVerifier:
         print(f"{'─' * 88}")
 
         # ── 每日信号摘要表 ──
-        print(f"\n  ◆ 每日信号摘要")
+        print("\n  ◆ 每日信号摘要")
         hdr = (f"  {'日期':<12} {'总触发':>7} {'唯一':>6} "
                f"{'密度':>7} {'重复率':>7} {'Buy':>6} {'Sell':>6} {'方向比':>7}")
         print(hdr)
@@ -360,7 +357,7 @@ class MultiDayVerifier:
         dup_rates = [s.duplicate_rate for s in snapshots.values() if s.total_count > 0]
         dir_ratios = [s.direction_ratio for s in snapshots.values() if s.total_count > 0]
 
-        print(f"\n  ◆ 信号质量指标（跨日汇总）")
+        print("\n  ◆ 信号质量指标（跨日汇总）")
         if densities:
             print(f"    信号密度 (触发数/唯一):  avg={sum(densities)/len(densities):.2f}  "
                   f"min={min(densities):.2f}  max={max(densities):.2f}")
@@ -385,7 +382,7 @@ class MultiDayVerifier:
         conditional = [s for s in stats if s.is_conditional]
         rare = [s for s in stats if s.is_rare]
 
-        print(f"\n  ◆ 信号日间一致性")
+        print("\n  ◆ 信号日间一致性")
         print(f"    有效交易日: {len(active_dates)}")
         print(f"    信号种类数: {len(stats)}")
         print(f"    ├─ 稳定触发 (≥90%): {len(always_on)} 个")
@@ -393,7 +390,7 @@ class MultiDayVerifier:
         print(f"    └─ 罕见触发 (≤10%): {len(rare)} 个")
 
         if always_on:
-            print(f"\n    ▸ 稳定触发信号（每天必出）")
+            print("\n    ▸ 稳定触发信号（每天必出）")
             for s in sorted(always_on, key=lambda x: -x.trigger_rate):
                 print(f"      ✅ {s.signal_name:<32s}  "
                       f"触发率={s.trigger_rate:.0%}  "
@@ -401,7 +398,7 @@ class MultiDayVerifier:
                       f"强度={s.avg_strength:.2f}")
 
         if conditional:
-            print(f"\n    ▸ 条件触发信号（只在特定行情出现）")
+            print("\n    ▸ 条件触发信号（只在特定行情出现）")
             for s in sorted(conditional, key=lambda x: -x.trigger_rate):
                 print(f"      ⚡ {s.signal_name:<32s}  "
                       f"触发率={s.trigger_rate:.0%}  "
@@ -410,7 +407,7 @@ class MultiDayVerifier:
                       f"触发日={','.join(s.triggered_on)}")
 
         if rare:
-            print(f"\n    ▸ 罕见触发信号（极端行情才出）")
+            print("\n    ▸ 罕见触发信号（极端行情才出）")
             for s in sorted(rare, key=lambda x: -x.trigger_rate):
                 print(f"      🌟 {s.signal_name:<32s}  "
                       f"触发率={s.trigger_rate:.0%}  "
@@ -421,7 +418,7 @@ class MultiDayVerifier:
         # ── 信号触发矩阵 ──
         triggered = [s for s in stats if s.trigger_days > 0]
         if triggered and len(active_dates) > 1:
-            print(f"\n  ◆ 信号触发矩阵（●=触发  ·=未触发）")
+            print("\n  ◆ 信号触发矩阵（●=触发  ·=未触发）")
             h = f"  {'信号名':<34s}"
             for d in active_dates:
                 h += f" {d[4:8]:>6s}"
@@ -437,16 +434,16 @@ class MultiDayVerifier:
 
         print(f"{'─' * 88}")
 
-    def _print_cross_section_summary(self, active_dates: List[str]):
+    def _print_cross_section_summary(self, active_dates: list[str]):
         """跨标的汇总对比"""
         if len(self.symbols) <= 1:
             return
 
         print(f"\n{'─' * 88}")
-        print(f"  📊 跨标的汇总")
+        print("  📊 跨标的汇总")
         print(f"{'─' * 88}")
 
-        print(f"\n  ◆ 各标的质量指标对比")
+        print("\n  ◆ 各标的质量指标对比")
         hdr = (f"  {'标的':<10} {'avg密度':>8} {'avg重复率':>9} "
                f"{'avg方向比':>9} {'稳定信号':>8} {'条件信号':>8} {'罕见信号':>8}")
         print(hdr)
@@ -469,7 +466,7 @@ class MultiDayVerifier:
                   f"{avg_dir:>9.2f} {always:>8} {cond:>8} {rare:>8}")
 
         print(f"\n{'=' * 88}")
-        print(f"  报告结束")
+        print("  报告结束")
         print(f"{'=' * 88}")
 
     def save_csv(self, path: str) -> None:

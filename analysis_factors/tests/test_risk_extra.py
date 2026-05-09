@@ -3,18 +3,18 @@ Tests for risk / momentum factors from risk_extra.py
 """
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-import pytest
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_factors.new_factors.risk_extra import (
+    MaximumMarginFactor,
     RawBetaFactor,
     RelativeStrengthFactor,
-    MaximumMarginFactor,
 )
+from analysis_v2.data.abstract_data_source import DataSourceContext
 
 
 class MockDailyDataSource:

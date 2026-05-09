@@ -5,19 +5,20 @@ Phase 2: Test on April data (test set)
 Phase 3: Combine signals via VotingAggregator
 """
 from __future__ import annotations
-import bisect, logging, time, json, os
+
+import bisect
+import logging
+import time
 from collections import defaultdict
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
 from ..core.utils import invert_direction, trading_days
-from .signal_validator import SignalValidator, SignalEvent, CalibrationEntry
-from .voting import VotingAggregator
-from .orchestrator import SignalResult
 from .config import VoteThresholds
+from .orchestrator import SignalResult
+from .signal_validator import SignalEvent, SignalValidator
+from .voting import VotingAggregator
 
 logger = logging.getLogger(__name__)
 
@@ -27,12 +28,12 @@ generate_weekdays = trading_days
 
 def collect_data(
     engine, ds,
-    dates: List[str],
-    signal_names: List[str],
+    dates: list[str],
+    signal_names: list[str],
     max_days: int = 20,
-) -> Tuple[List[SignalEvent], List[dict]]:
+) -> tuple[list[SignalEvent], list[dict]]:
     """Collect signal events and LAST day's bars for a list of dates."""
-    all_events: List[SignalEvent] = []
+    all_events: list[SignalEvent] = []
     last_bars = None
     done = 0
     t0 = time.time()
@@ -40,26 +41,26 @@ def collect_data(
     for date in dates:
         if done >= max_days:
             break
-        iso = f'{date[:4]}-{date[4:6]}-{date[6:8]}'
+        iso = f"{date[:4]}-{date[4:6]}-{date[6:8]}"
         try:
-            sr = engine.scan('000001', date=iso, run_minute=True, run_daily=False,
+            sr = engine.scan("000001", date=iso, run_minute=True, run_daily=False,
                              minute_signal_names=list(signal_names))
-            mdf = ds.get_stock_minute('000001', iso, '5min')
+            mdf = ds.get_stock_minute("000001", iso, "5min")
             if isinstance(mdf.index, pd.DatetimeIndex):
                 mdf = mdf[mdf.index.date == pd.Timestamp(iso).date()]
             if mdf.empty:
                 continue
             # Build this date's bars
-            day_bars = [{'time': idx.to_pydatetime(), 'close': float(row['close']),
-                         'high': float(row.get('high', row['close'])),
-                         'low': float(row.get('low', row['close']))}
+            day_bars = [{"time": idx.to_pydatetime(), "close": float(row["close"]),
+                         "high": float(row.get("high", row["close"])),
+                         "low": float(row.get("low", row["close"]))}
                         for idx, row in mdf.iterrows()]
             # Match events to this date's bars
             for sig in sr.minute_signals:
-                t = sig.date if hasattr(sig, 'date') and sig.date else day_bars[0]['time']
-                if hasattr(t, 'to_pydatetime'):
+                t = sig.date if hasattr(sig, "date") and sig.date else day_bars[0]["time"]
+                if hasattr(t, "to_pydatetime"):
                     t = t.to_pydatetime()
-                c = next((b['close'] for b in day_bars if b['time'] <= t), day_bars[0]['close'])
+                c = next((b["close"] for b in day_bars if b["time"] <= t), day_bars[0]["close"])
                 all_events.append(SignalEvent(sig.signal_name, sig.direction, sig.strength, t, c))
             last_bars = day_bars
             done += 1
@@ -72,11 +73,11 @@ def collect_data(
 
 
 def run_evaluation(
-    events: List[SignalEvent],
-    bars: List[dict],
+    events: list[SignalEvent],
+    bars: list[dict],
     prefix: str = "",
     min_events: int = 5,
-) -> Dict:
+) -> dict:
     """Evaluate original and inverted signals."""
     v = SignalValidator()
     for e in events:
@@ -102,8 +103,8 @@ def run_evaluation(
     avg_inv = float(np.mean(list(inv_hrs.values()))) if inv_hrs else 0
 
     return {
-        'original': {'avg_hit_rate': avg_orig, 'per_signal': orig_hrs},
-        'inverted': {'avg_hit_rate': avg_inv, 'per_signal': inv_hrs},
+        "original": {"avg_hit_rate": avg_orig, "per_signal": orig_hrs},
+        "inverted": {"avg_hit_rate": avg_inv, "per_signal": inv_hrs},
     }
 
 
@@ -114,13 +115,13 @@ def _bar_idx(bars, target):
 
 
 def run_voting_evaluation(
-    events: List[SignalEvent],
-    bars: List[dict],
+    events: list[SignalEvent],
+    bars: list[dict],
     prefix: str = "",
     min_events: int = 2,
-) -> Dict:
+) -> dict:
     """Evaluate VotingAggregator on inverted signals."""
-    bar_groups: Dict[int, List[SignalResult]] = defaultdict(list)
+    bar_groups: dict[int, list[SignalResult]] = defaultdict(list)
     for ev in events:
         idx = _bar_idx(bars, ev.bar_time)
         if idx is None:
@@ -128,8 +129,8 @@ def run_voting_evaluation(
         key = (idx, ev.signal_name, ev.direction)
         dir_inv = invert_direction(ev.direction)
         bar_groups[idx].append(SignalResult(
-            symbol='000001', signal_name=ev.signal_name + '_inv',
-            signal_type='intraday', direction=dir_inv,
+            symbol="000001", signal_name=ev.signal_name + "_inv",
+            signal_type="intraday", direction=dir_inv,
             strength=ev.strength, date=ev.bar_time,
         ))
 
@@ -144,44 +145,44 @@ def run_voting_evaluation(
             continue
         summary = voter.aggregate(bar_groups[idx])
         decision = voter.decide(summary)
-        if decision.direction == 'neutral':
+        if decision.direction == "neutral":
             continue
-        ret_1 = (bars[idx + 1]['close'] / bars[idx]['close'] - 1) * 100
-        is_hit = (decision.direction == 'bullish' and ret_1 > 0) or \
-                 (decision.direction == 'bearish' and ret_1 < 0)
+        ret_1 = (bars[idx + 1]["close"] / bars[idx]["close"] - 1) * 100
+        is_hit = (decision.direction == "bullish" and ret_1 > 0) or \
+                 (decision.direction == "bearish" and ret_1 < 0)
         results.append({
-            'bar': idx, 'direction': decision.direction,
-            'confidence': decision.confidence,
-            'ret_1': ret_1, 'hit': is_hit,
+            "bar": idx, "direction": decision.direction,
+            "confidence": decision.confidence,
+            "ret_1": ret_1, "hit": is_hit,
         })
 
-    hits = sum(1 for r in results if r['hit'])
+    hits = sum(1 for r in results if r["hit"])
     total = len(results)
     hr = hits / total if total else 0
-    returns = [r['ret_1'] * (1 if r['direction'] == 'bullish' else -1) for r in results]
+    returns = [r["ret_1"] * (1 if r["direction"] == "bullish" else -1) for r in results]
     sharpe = float(np.mean(returns) / np.std(returns)) if len(returns) > 1 and np.std(returns) > 0 else 0
 
     return {
-        'hit_rate': hr,
-        'sharpe': sharpe,
-        'total_decisions': total,
-        'bars_with_signals': len(bar_groups),
-        'details': results,
+        "hit_rate": hr,
+        "sharpe": sharpe,
+        "total_decisions": total,
+        "bars_with_signals": len(bar_groups),
+        "details": results,
     }
 
 
-def print_report(train_result: Dict, test_result: Dict, vote_result: Dict, train_events, test_events):
+def print_report(train_result: dict, test_result: dict, vote_result: dict, train_events, test_events):
     print(f"\n{'='*70}")
-    print(f"  Out-of-Sample Signal Validation")
+    print("  Out-of-Sample Signal Validation")
     print(f"{'='*70}")
 
     print(f"\n  ── Training Set (March, {len(train_events)} events) ──")
     print(f"  {'Signal':<30s} {'Orig_HR':>8s} {'Inv_HR':>8s}")
-    all_sigs = set(list(train_result['inverted']['per_signal'].keys()) +
-                   list(train_result['original']['per_signal'].keys()))
+    all_sigs = set(list(train_result["inverted"]["per_signal"].keys()) +
+                   list(train_result["original"]["per_signal"].keys()))
     for sig in sorted(all_sigs):
-        o = train_result['original']['per_signal'].get(sig)
-        i = train_result['inverted']['per_signal'].get(sig)
+        o = train_result["original"]["per_signal"].get(sig)
+        i = train_result["inverted"]["per_signal"].get(sig)
         print(f"  {sig:<30s} {o:>7.1%} {i:>7.1%}" if o and i else
               f"  {sig:<30s} {o:>7.1%} {'N/A':>8s}" if o else
               f"  {sig:<30s} {'N/A':>8s} {i:>7.1%}")
@@ -191,8 +192,8 @@ def print_report(train_result: Dict, test_result: Dict, vote_result: Dict, train
     print(f"\n  ── Test Set (April, {len(test_events)} events) ──")
     print(f"  {'Signal':<30s} {'Orig_HR':>8s} {'Inv_HR':>8s}")
     for sig in sorted(all_sigs):
-        o = test_result['original']['per_signal'].get(sig)
-        i = test_result['inverted']['per_signal'].get(sig)
+        o = test_result["original"]["per_signal"].get(sig)
+        i = test_result["inverted"]["per_signal"].get(sig)
         if o or i:
             print(f"  {sig:<30s} {o:>7.1%} {i:>7.1%}" if o and i else
                   f"  {sig:<30s} {o:>7.1%} {'N/A':>8s}" if o else
@@ -200,16 +201,16 @@ def print_report(train_result: Dict, test_result: Dict, vote_result: Dict, train
     print(f"  {'─'*30} {'─'*8} {'─'*8}")
     print(f"  {'AVERAGE':<30s} {test_result['original']['avg_hit_rate']:>7.1%} {test_result['inverted']['avg_hit_rate']:>7.1%}")
 
-    print(f"\n  ── VotingAggregator Combination ──")
+    print("\n  ── VotingAggregator Combination ──")
     v = vote_result
     print(f"  Total decisions: {v['total_decisions']}")
     print(f"  Bars with signals: {v['bars_with_signals']}")
     print(f"  Hit rate: {v['hit_rate']:.1%}")
     print(f"  Sharpe:  {v['sharpe']:.3f}")
-    if v['hit_rate'] >= 0.55:
-        print(f"  ✅ Reached target 65%+!" if v['hit_rate'] >= 0.65 else f"  ⚡ Above baseline ({v['hit_rate']:.1%}, target 65%)")
+    if v["hit_rate"] >= 0.55:
+        print("  ✅ Reached target 65%+!" if v["hit_rate"] >= 0.65 else f"  ⚡ Above baseline ({v['hit_rate']:.1%}, target 65%)")
     else:
-        print(f"  ❌ Below baseline (need >55%)")
+        print("  ❌ Below baseline (need >55%)")
 
     print(f"\n  {'='*70}")
     print(f"  Verdict: {'✅ PASS' if vote_result['hit_rate'] >= 0.55 else '❌ FAIL'}")

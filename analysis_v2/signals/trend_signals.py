@@ -5,13 +5,19 @@
 """
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
 from ..indicators import (
-    adx, atr, cross_down, cross_up, dmi, ema, hhv, llv, sar,
+    adx,
+    atr,
+    cross_down,
+    cross_up,
+    dmi,
+    ema,
+    hhv,
+    llv,
+    sar,
 )
 from .base import SignalBase
 
@@ -37,19 +43,19 @@ class ADXTrendSignal(SignalBase):
         self.window = window
         self.trend_threshold = trend_threshold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         need_count = self.window * 3 + 10
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count
         )
 
         if df.empty or len(df) < self.window * 2:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         high = df["high"]
         low = df["low"]
@@ -117,19 +123,19 @@ class DMICrossSignal(SignalBase):
         super().__init__(data_source)
         self.window = window
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         need_count = self.window * 3 + 10
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count
         )
 
         if df.empty or len(df) < self.window * 2:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         high = df["high"]
         low = df["low"]
@@ -199,19 +205,19 @@ class SARReversalSignal(SignalBase):
         self.af_increment = af_increment
         self.af_max = af_max
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         need_count = 60
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count
         )
 
         if df.empty or len(df) < 30:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         high = df["high"]
         low = df["low"]
@@ -278,19 +284,19 @@ class TRIXSignal(SignalBase):
         self.window = window
         self.signal_period = signal_period
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         need_count = self.window * 4 + self.signal_period + 10
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count
         )
 
         if df.empty or len(df) < self.window * 3:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         close = df["close"]
 
@@ -356,19 +362,19 @@ class AroonSignal(SignalBase):
         self.upper = upper
         self.lower = lower
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         need_count = self.window * 3 + 10
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count
         )
 
         if df.empty or len(df) < self.window * 2:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         high = df["high"]
         low = df["low"]
@@ -398,7 +404,8 @@ class AroonSignal(SignalBase):
                 continue
 
             if au > self.upper and ad < self.lower:
-                strength = min((au - self.upper) / (100 - self.upper), 1.0)
+                au_span = max(100.0 - self.upper, 1e-9)
+                strength = min((au - self.upper) / au_span, 1.0)
                 signals.append({
                     "date": date,
                     "type": "aroon_buy",
@@ -407,7 +414,8 @@ class AroonSignal(SignalBase):
                     "metadata": {"aroon_up": au, "aroon_down": ad},
                 })
             elif ad > self.upper and au < self.lower:
-                strength = min((ad - self.upper) / (100 - self.upper), 1.0)
+                ad_span = max(100.0 - self.upper, 1e-9)
+                strength = min((ad - self.upper) / ad_span, 1.0)
                 signals.append({
                     "date": date,
                     "type": "aroon_sell",
@@ -440,19 +448,19 @@ class SuperTrendSignal(SignalBase):
         self.atr_window = atr_window
         self.multiplier = multiplier
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         need_count = self.atr_window * 3 + 30
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count
         )
 
         if df.empty or len(df) < self.atr_window * 2:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         high = df["high"]
         low = df["low"]
@@ -548,19 +556,19 @@ class IchimokuSignal(SignalBase):
         self.senkou = senkou
         self.displacement = displacement
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         need_count = self.senkou + self.displacement + 20
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count
         )
 
         if df.empty or len(df) < self.senkou + self.displacement:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         high = df["high"]
         low = df["low"]
@@ -641,19 +649,19 @@ class DonchianChannelSignal(SignalBase):
         super().__init__(data_source)
         self.window = window
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         need_count = self.window * 3 + 10
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count
         )
 
         if df.empty or len(df) < self.window * 2:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        needed = ['close', 'high', 'low']
+        needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
         high = df["high"]
         low = df["low"]
@@ -721,11 +729,11 @@ class DonchianChannelSignal(SignalBase):
 
 __all__ = [
     "ADXTrendSignal",
-    "DMICrossSignal",
-    "SARReversalSignal",
-    "TRIXSignal",
     "AroonSignal",
-    "SuperTrendSignal",
-    "IchimokuSignal",
+    "DMICrossSignal",
     "DonchianChannelSignal",
+    "IchimokuSignal",
+    "SARReversalSignal",
+    "SuperTrendSignal",
+    "TRIXSignal",
 ]

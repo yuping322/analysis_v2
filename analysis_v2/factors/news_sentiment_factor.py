@@ -14,14 +14,12 @@
 """
 from __future__ import annotations
 
-
-from typing import Optional
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-from .base import FactorBase, FactorRegistry
 from ..data.news.entity_linking import stock_name_to_code
 from ..data.news.sentiment_scorer import score_sentiment
+from .base import FactorBase, FactorRegistry
 
 
 @FactorRegistry.register("news_sentiment_score", aliases=["NEWS_SENTIMENT"])
@@ -47,7 +45,7 @@ class NewsSentimentFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         """计算单一股票的新闻情感因子时序。
@@ -129,7 +127,7 @@ class NewsSentimentRawFactor(FactorBase):
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
         """计算未标准化的新闻情感日频均值。

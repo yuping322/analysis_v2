@@ -6,36 +6,42 @@ TimingEngine - 实时择时引擎主控制器
 """
 from __future__ import annotations
 
-
 import datetime
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 import pandas as pd
 
 from ..core.strategy_config import StrategyConfig
 from ..core.types import (
-    Position, PositionUpdate, ResonanceResult,
-    ScanResult, SignalResult, TradingDecision, VoteSummary, VoteThresholds,
+    Position,
+    PositionUpdate,
+    ResonanceResult,
+    ScanResult,
+    TradingDecision,
+    VoteSummary,
+    VoteThresholds,
 )
 from .config import (
     DEFAULT_WATCHLIST,
     INTRADAY_SIGNALS,
-    MINUTE_SIGNALS,
     MINUTE_SIGNAL_WEIGHTS,
+    MINUTE_SIGNALS,
     PRE_MARKET_SIGNALS,
     RESONANCE_PAIRS,
     SIGNAL_WEIGHTS,
+)
+from .config import (
     vote_thresholds as default_thresholds,
 )
 from .cross_validator import CrossValidator
+from .market_regime import REGIME_MAP
 from .orchestrator import SignalOrchestrator
 from .position_monitor import PositionMonitor
 from .signal_accumulator import SignalAccumulator
 from .voting import VotingAggregator
-from .market_regime import REGIME_MAP
 
 logger = logging.getLogger(__name__)
 
@@ -48,16 +54,16 @@ class TimingEngine:
 
     def __init__(
         self,
-        strategy: Optional[StrategyConfig] = None,
-        watchlist: Optional[List[str]] = None,
-        pre_market_signals: Optional[List[str]] = None,
-        intraday_signals: Optional[List[str]] = None,
-        minute_signals: Optional[List[str]] = None,
-        signal_weights: Optional[Dict[str, float]] = None,
-        thresholds: Optional[VoteThresholds] = None,
-        resonance_pairs: Optional[List[Tuple[str, str, str]]] = None,
-        config_path: Optional[str] = None,
-        accumulator_config: Optional[Dict[str, Any]] = None,
+        strategy: StrategyConfig | None = None,
+        watchlist: list[str] | None = None,
+        pre_market_signals: list[str] | None = None,
+        intraday_signals: list[str] | None = None,
+        minute_signals: list[str] | None = None,
+        signal_weights: dict[str, float] | None = None,
+        thresholds: VoteThresholds | None = None,
+        resonance_pairs: list[tuple[str, str, str]] | None = None,
+        config_path: str | None = None,
+        accumulator_config: dict[str, Any] | None = None,
     ):
         if strategy is not None:
             if pre_market_signals is None and strategy.pre_market_signals:
@@ -80,8 +86,8 @@ class TimingEngine:
         self._signal_weights = signal_weights or dict(SIGNAL_WEIGHTS)
         self._minute_signals = minute_signals or list(MINUTE_SIGNALS)
 
-        per_signal_min_strength: Optional[Dict[str, float]] = None
-        anti_signals: Optional[Set[str]] = None
+        per_signal_min_strength: dict[str, float] | None = None
+        anti_signals: set[str] | None = None
 
         # 加载配置文件（校准生成，覆盖默认信号列表/权重/阈值）
         if config_path is not None:
@@ -165,28 +171,28 @@ class TimingEngine:
         return self._position_monitor
 
     @property
-    def daily_accumulator(self) -> Optional[SignalAccumulator]:
+    def daily_accumulator(self) -> SignalAccumulator | None:
         return self._daily_acc
 
     @property
-    def minute_accumulator(self) -> Optional[SignalAccumulator]:
+    def minute_accumulator(self) -> SignalAccumulator | None:
         return self._minute_acc
 
     @property
-    def watchlist(self) -> List[str]:
+    def watchlist(self) -> list[str]:
         return self._watchlist
 
     @watchlist.setter
-    def watchlist(self, symbols: List[str]) -> None:
+    def watchlist(self, symbols: list[str]) -> None:
         self._watchlist = symbols
 
     # ── 统一扫描入口 ────────────────────────────────────
 
     @staticmethod
-    def _filter_by_regime(signal_names: List[str], regime: Optional[str]) -> List[str]:
+    def _filter_by_regime(signal_names: list[str], regime: str | None) -> list[str]:
         if regime is None:
             return signal_names
-        regime_key = regime.upper() if isinstance(regime, str) else getattr(regime, 'name', str(regime))
+        regime_key = regime.upper() if isinstance(regime, str) else getattr(regime, "name", str(regime))
         from .market_regime import Regime
         try:
             if isinstance(regime, Regime):
@@ -211,13 +217,13 @@ class TimingEngine:
         self,
         symbol: str,
         *,
-        date: Optional[str] = None,
-        time: Optional[str] = None,
+        date: str | None = None,
+        time: str | None = None,
         run_minute: bool = False,
         run_daily: bool = False,
-        minute_signal_names: Optional[List[str]] = None,
-        daily_signal_names: Optional[List[str]] = None,
-        regime: Optional[str] = None,
+        minute_signal_names: list[str] | None = None,
+        daily_signal_names: list[str] | None = None,
+        regime: str | None = None,
     ) -> ScanResult:
         ts = date or datetime.date.today().isoformat()
         if time:
@@ -296,15 +302,15 @@ class TimingEngine:
     # ── 盘前批量扫描 ────────────────────────────────────
 
     def scan_pre_market(
-        self, date: Optional[str] = None,
-    ) -> Dict[str, ScanResult]:
+        self, date: str | None = None,
+    ) -> dict[str, ScanResult]:
         """盘前扫描：全量日线信号 + 共振验证（并发执行）。"""
         watchlist = self._watchlist
         if not watchlist:
             logger.warning("Pre-market scan: empty watchlist — check DEFAULT_WATCHLIST configuration")
             return {}
         logger.info("Pre-market scan for %d symbols (concurrent)", len(watchlist))
-        results: Dict[str, ScanResult] = {}
+        results: dict[str, ScanResult] = {}
         max_workers = min(10, len(watchlist))
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = {
@@ -325,10 +331,10 @@ class TimingEngine:
 
     def run_minute_scan(
         self,
-        symbol: Optional[str] = None,
-        date: Optional[str] = None,
-        upto_time: Optional[str] = None,
-    ) -> Optional[Tuple[VoteSummary, TradingDecision, List[PositionUpdate]]]:
+        symbol: str | None = None,
+        date: str | None = None,
+        upto_time: str | None = None,
+    ) -> tuple[VoteSummary, TradingDecision, list[PositionUpdate]] | None:
         target = symbol or (self._watchlist[0] if self._watchlist else None)
         if target is None:
             return None
@@ -339,9 +345,9 @@ class TimingEngine:
 
     def run_intraday_scan(
         self,
-        symbol: Optional[str] = None,
-        timestamp: Optional[str] = None,
-    ) -> Optional[Tuple[VoteSummary, TradingDecision, List[PositionUpdate]]]:
+        symbol: str | None = None,
+        timestamp: str | None = None,
+    ) -> tuple[VoteSummary, TradingDecision, list[PositionUpdate]] | None:
         target = symbol or (self._watchlist[0] if self._watchlist else None)
         if target is None:
             return None
@@ -353,8 +359,8 @@ class TimingEngine:
         return summary, decision, sr.position_updates
 
     def run_pre_market_scan(
-        self, date: Optional[str] = None,
-    ) -> Dict[str, Tuple[VoteSummary, TradingDecision]]:
+        self, date: str | None = None,
+    ) -> dict[str, tuple[VoteSummary, TradingDecision]]:
         results = self.scan_pre_market(date)
         return {
             sym: (
@@ -366,10 +372,10 @@ class TimingEngine:
 
     def run_cross_validate(
         self,
-        symbol: Optional[str] = None,
-        pairs: Optional[List[Tuple[str, str, str]]] = None,
-        date: Optional[str] = None,
-    ) -> List[ResonanceResult]:
+        symbol: str | None = None,
+        pairs: list[tuple[str, str, str]] | None = None,
+        date: str | None = None,
+    ) -> list[ResonanceResult]:
         target = symbol or (self._watchlist[0] if self._watchlist else None)
         if target is None:
             return []

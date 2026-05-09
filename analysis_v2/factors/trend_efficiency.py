@@ -5,14 +5,14 @@
 """
 from __future__ import annotations
 
-from typing import Optional
 import logging
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 from numba import njit
 
-from .base import FactorBase, FactorRegistry
 from ..core.utils import trim_result as _trim_result
+from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -35,16 +35,16 @@ class EfficiencyRatio20Factor(FactorBase):
         "缺失处理：数据不足20日时返回空Series\n"
         "使用场景/局限：用于过滤震荡市场、识别趋势行情；是KAMA自适应均线的核心输入"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        price_change = (df['close'] - df['close'].shift(20)).abs()
-        total_movement = df['close'].diff().abs().rolling(window=20).sum()
+
+        price_change = (df["close"] - df["close"].shift(20)).abs()
+        total_movement = df["close"].diff().abs().rolling(window=20).sum()
         result = price_change / (total_movement + 1e-12)
         return _trim_result(result, count)
 
@@ -69,16 +69,16 @@ class KAMARatio20Factor(FactorBase):
         "缺失处理：数据不足20日时返回空Series\n"
         "使用场景/局限：用于趋势跟踪中的回调买入和偏离回归交易；KAMA比普通MA更平滑、滞后更小"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
-        kama = _kama(df['close'], 20)
-        result = df['close'] / kama - 1
+
+        kama = _kama(df["close"], 20)
+        result = df["close"] / kama - 1
         return _trim_result(result, count)
 
 
@@ -100,20 +100,20 @@ class MAMultiAlignFactor(FactorBase):
         "缺失处理：均线计算需要足够数据，不足60日部分返回NaN\n"
         "使用场景/局限：用于判断中长期趋势的多空方向和强度，是趋势跟随策略的基础信号"
     )
-    
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
         if df.empty:
             return pd.Series(dtype=float)
-        
+
         from ..indicators import ma
-        ma5 = ma(df['close'], 5)
-        ma10 = ma(df['close'], 10)
-        ma20 = ma(df['close'], 20)
-        ma60 = ma(df['close'], 60)
-        
+        ma5 = ma(df["close"], 5)
+        ma10 = ma(df["close"], 10)
+        ma20 = ma(df["close"], 20)
+        ma60 = ma(df["close"], 60)
+
         score = pd.Series(0, index=df.index, dtype=float)
         score += (ma5 > ma10).astype(float)
         score += (ma10 > ma20).astype(float)
@@ -126,24 +126,24 @@ class MAMultiAlignFactor(FactorBase):
 def _kama_numba(close_arr: np.ndarray, period: int) -> np.ndarray:
     n = len(close_arr)
     kama = np.full(n, np.nan)
-    
+
     change = np.abs(close_arr[period:] - close_arr[:n-period])
-    
+
     volatility = np.zeros(n)
     for i in range(1, n):
         volatility[i] = volatility[i-1] + np.abs(close_arr[i] - close_arr[i-1])
     vol_diff = volatility[period:] - volatility[:n-period]
-    
+
     er = change / (vol_diff + 1e-12)
     fast_sc = 2.0 / 3.0
     slow_sc = 2.0 / 31.0
     smoothing = er * (fast_sc - slow_sc) + slow_sc
     smoothing_sq = smoothing * smoothing
-    
+
     kama[period - 1] = close_arr[period - 1]
     for i in range(period, n):
         kama[i] = kama[i-1] + smoothing_sq[i-period] * (close_arr[i] - kama[i-1])
-    
+
     return kama
 
 
@@ -153,7 +153,7 @@ def _kama(close: pd.Series, period: int = 20) -> pd.Series:
     """
     import logging
     logger = logging.getLogger(__name__)
-    
+
     try:
         result = _kama_numba(close.values.astype(float), period)
         if not isinstance(result, np.ndarray) or result.size == 0:
@@ -162,7 +162,7 @@ def _kama(close: pd.Series, period: int = 20) -> pd.Series:
     except Exception as e:
         logger.debug("KAMA: numba unavailable: %s, using pure Python fallback", e)
         result = _kama_python(close.values, period)
-    
+
     return pd.Series(result, index=close.index)
 
 

@@ -6,11 +6,12 @@ GS-Quant 风格因子注册
 """
 from __future__ import annotations
 
-
 import logging
+
 import pandas as pd
-from .factory import FactorRegistry
+
 from ..indicators import gs_quant as gs
+from .factory import FactorRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ def gs_excess_kurtosis_wrapper(close: pd.Series) -> pd.Series:
 def gs_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
     returns = close.pct_change(fill_method=None).dropna()
     result = returns.rolling(window=lags * 2 + 1).apply(lambda x: pd.Series(x).autocorr(lag=lags), raw=False)
-    result.name = 'autocorrelation'
+    result.name = "autocorrelation"
     return result
 
 
@@ -81,7 +82,7 @@ def gs_partial_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Se
     except Exception as e:
         logger.debug("gs_partial_autocorrelation_wrapper: statsmodels failed, using fallback: %s", e)
         result = returns.rolling(window=lags * 2 + 1).apply(lambda x: pd.Series(x).autocorr(lag=lags), raw=False)
-    result.name = 'partial_autocorrelation'
+    result.name = "partial_autocorrelation"
     return result
 
 
@@ -255,8 +256,8 @@ FactorRegistry.register("gs_downside_deviation", gs_downside_deviation_wrapper, 
 
 # ── 时序滚动指标 ────────────────────────────────────────────────
 
-def gs_rolling_sharpe_wrapper(close: pd.Series, window: int = 60, 
-                              risk_free_rate: float = 0.02, 
+def gs_rolling_sharpe_wrapper(close: pd.Series, window: int = 60,
+                              risk_free_rate: float = 0.02,
                               annualization_factor: int = 252) -> pd.Series:
     returns = close.pct_change(fill_method=None).dropna()
     # Use rolling apply to compute Sharpe ratio for each window
@@ -264,8 +265,8 @@ def gs_rolling_sharpe_wrapper(close: pd.Series, window: int = 60,
         return gs.gs_sharpe_ratio(pd.Series(x), risk_free_rate, annualization_factor)
     return returns.rolling(window=window).apply(compute_sharpe, raw=True)
 
-def gs_rolling_sortino_wrapper(close: pd.Series, window: int = 60, 
-                               risk_free_rate: float = 0.02, 
+def gs_rolling_sortino_wrapper(close: pd.Series, window: int = 60,
+                               risk_free_rate: float = 0.02,
                                annualization_factor: int = 252) -> pd.Series:
     returns = close.pct_change(fill_method=None).dropna()
     # Use rolling apply to compute Sortino ratio for each window

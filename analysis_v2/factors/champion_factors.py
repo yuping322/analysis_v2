@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Optional
 
 from .base import FactorRegistry
 from .compound import (
@@ -38,7 +37,7 @@ DEFAULT_CHAMPIONS_PATH = (
 )
 
 
-def sync_champions_to_factors(champions_path: Optional[str] = None) -> int:
+def sync_champions_to_factors(champions_path: str | None = None) -> int:
     """Read active champions and register them as CompoundExpressionFactors.
 
     First unregisters any existing champion-category factors from FactorRegistry,

@@ -22,20 +22,19 @@ Qlib Alpha158/360 因子注册
 """
 from __future__ import annotations
 
+import threading
 
-from typing import List, Optional
 import pandas as pd
 
-from .base import FactorBase, FactorRegistry
-from .factory import IndicatorFactor, register_factor
 from ..core.config import FACTOR_FALLBACK_COUNT
 from ..indicators import qlib as qlib_ind
-
+from .base import FactorBase, FactorRegistry
 
 # Module-level cache to avoid repeated qlib.init() calls.
 # Key: (symbol, end_date, count, factor_set)
 # Value: DataFrame with all extracted factors for that OHLCV slice.
 _QLIB_FACTOR_CACHE: dict = {}
+_QLIB_FACTOR_CACHE_LOCK = threading.Lock()
 
 
 class QlibAlphaFactor(FactorBase):
@@ -64,18 +63,18 @@ class QlibAlphaFactor(FactorBase):
     def __init__(
         self,
         name: str,
-        factor_set: str = 'Alpha158',
-        description: str = '',
+        factor_set: str = "Alpha158",
+        description: str = "Qlib Alpha 因子",
     ):
         self.name = name
         self.factor_set = factor_set
-        self.category = 'qlib'
+        self.category = "qlib"
         self.description = description
 
     def compute(
         self,
         symbol: str,
-        end_date: Optional[str] = None,
+        end_date: str | None = None,
         count: int = FACTOR_FALLBACK_COUNT,
         **kwargs,
     ) -> pd.Series:
@@ -86,7 +85,13 @@ class QlibAlphaFactor(FactorBase):
         raw_name = self._extract_raw_name(self.name)
         cache_key = (symbol, end_date, count, self.factor_set)
 
-        if cache_key not in _QLIB_FACTOR_CACHE:
+        with _QLIB_FACTOR_CACHE_LOCK:
+            if cache_key in _QLIB_FACTOR_CACHE:
+                all_factors = _QLIB_FACTOR_CACHE[cache_key]
+            else:
+                all_factors = None
+
+        if all_factors is None:
             try:
                 all_factors = qlib_ind.QlibFactorExtractor.extract_all(
                     ohlcv=df,
@@ -94,14 +99,13 @@ class QlibAlphaFactor(FactorBase):
                 )
                 if all_factors.empty:
                     return pd.Series(dtype=float)
-                _QLIB_FACTOR_CACHE[cache_key] = all_factors
+                with _QLIB_FACTOR_CACHE_LOCK:
+                    _QLIB_FACTOR_CACHE[cache_key] = all_factors
             except ImportError:
                 return pd.Series(dtype=float)
-            except Exception as e:
+            except Exception:
                 return pd.Series(dtype=float)
-
-        all_factors = _QLIB_FACTOR_CACHE[cache_key]
-        prefix = qlib_ind.QlibFactorExtractor.SUPPORTED_SETS.get(self.factor_set, '')
+        prefix = qlib_ind.QlibFactorExtractor.SUPPORTED_SETS.get(self.factor_set, "")
         col_name = f"{prefix}{raw_name}"
 
         if col_name in all_factors.columns:
@@ -109,22 +113,23 @@ class QlibAlphaFactor(FactorBase):
         return pd.Series(dtype=float)
 
     def compute_batch(
-        self, symbols: List[str], end_date: Optional[str] = None, **kwargs
+        self, symbols: list[str], end_date: str | None = None, **kwargs
     ) -> pd.DataFrame:
         """Override: 先尝试一次 extract_all 批量提取，失败则回退到逐只股票"""
-        count = kwargs.get('count', FACTOR_FALLBACK_COUNT)
+        count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
         raw_name = self._extract_raw_name(self.name)
-        prefix = qlib_ind.QlibFactorExtractor.SUPPORTED_SETS.get(self.factor_set, '')
+        prefix = qlib_ind.QlibFactorExtractor.SUPPORTED_SETS.get(self.factor_set, "")
         col_name = f"{prefix}{raw_name}"
 
         cached = {}
         uncached = []
-        for sym in symbols:
-            ck = (sym, end_date, count, self.factor_set)
-            if ck in _QLIB_FACTOR_CACHE:
-                cached[sym] = _QLIB_FACTOR_CACHE[ck]
-            else:
-                uncached.append(sym)
+        with _QLIB_FACTOR_CACHE_LOCK:
+            for sym in symbols:
+                ck = (sym, end_date, count, self.factor_set)
+                if ck in _QLIB_FACTOR_CACHE:
+                    cached[sym] = _QLIB_FACTOR_CACHE[ck]
+                else:
+                    uncached.append(sym)
 
         if uncached:
             dfs = []
@@ -132,20 +137,21 @@ class QlibAlphaFactor(FactorBase):
                 df = self.data_source.get_stock_daily(sym, end_date=end_date, count=count + 60)
                 if not df.empty:
                     df = df.copy()
-                    code = sym.replace('.XSHE','').replace('.XSHG','').replace('.SZ','').replace('.SH','').zfill(6)
-                    df['code'] = code
+                    code = sym.replace(".XSHE","").replace(".XSHG","").replace(".SZ","").replace(".SH","").zfill(6)
+                    df["code"] = code
                     dfs.append(df)
             if dfs and len(dfs) > 1:
                 try:
                     ohlcv = pd.concat(dfs)
                     batch = qlib_ind.QlibFactorExtractor.extract_all(ohlcv=ohlcv, factor_set=self.factor_set)
                     if not batch.empty and isinstance(batch.index, pd.MultiIndex):
-                        codes_in_result = batch.index.get_level_values('code').unique()
+                        codes_in_result = batch.index.get_level_values("code").unique()
                         for sym in uncached:
-                            code = sym.replace('.XSHE','').replace('.XSHG','').replace('.SZ','').replace('.SH','').zfill(6)
+                            code = sym.replace(".XSHE","").replace(".XSHG","").replace(".SZ","").replace(".SH","").zfill(6)
                             if code in codes_in_result:
-                                sym_df = batch.xs(code, level='code', drop_level=True)
-                                _QLIB_FACTOR_CACHE[(sym, end_date, count, self.factor_set)] = sym_df
+                                sym_df = batch.xs(code, level="code", drop_level=True)
+                                with _QLIB_FACTOR_CACHE_LOCK:
+                                    _QLIB_FACTOR_CACHE[(sym, end_date, count, self.factor_set)] = sym_df
                                 cached[sym] = sym_df
                 except Exception:
                     pass
@@ -156,7 +162,8 @@ class QlibAlphaFactor(FactorBase):
                 try:
                     s = self.compute(sym, end_date=end_date, count=count)
                     if not s.empty:
-                        cached[sym] = _QLIB_FACTOR_CACHE.get((sym, end_date, count, self.factor_set), pd.DataFrame())
+                        with _QLIB_FACTOR_CACHE_LOCK:
+                            cached[sym] = _QLIB_FACTOR_CACHE.get((sym, end_date, count, self.factor_set), pd.DataFrame())
                 except Exception:
                     pass
 
@@ -170,8 +177,8 @@ class QlibAlphaFactor(FactorBase):
     @staticmethod
     def _extract_raw_name(full_name: str) -> str:
         """从完整因子名提取原始因子名"""
-        for prefix in ['qlib_alpha360vwap_', 'qlib_alpha158vwap_',
-                       'qlib_alpha360_', 'qlib_alpha158_']:
+        for prefix in ["qlib_alpha360vwap_", "qlib_alpha158vwap_",
+                       "qlib_alpha360_", "qlib_alpha158_"]:
             if full_name.startswith(prefix):
                 return full_name[len(prefix):]
         return full_name
@@ -179,19 +186,19 @@ class QlibAlphaFactor(FactorBase):
     @staticmethod
     def _detect_factor_set(full_name: str) -> str:
         """从因子名自动检测因子集"""
-        if 'alpha360vwap' in full_name.lower():
-            return 'Alpha360vwap'
-        if 'alpha158vwap' in full_name.lower():
-            return 'Alpha158vwap'
-        if 'alpha360' in full_name.lower():
-            return 'Alpha360'
-        return 'Alpha158'
+        if "alpha360vwap" in full_name.lower():
+            return "Alpha360vwap"
+        if "alpha158vwap" in full_name.lower():
+            return "Alpha158vwap"
+        if "alpha360" in full_name.lower():
+            return "Alpha360"
+        return "Alpha158"
 
 
 def create_qlib_factor(
     factor_name: str,
-    factor_set: str = 'Alpha158',
-    description: str = '',
+    factor_set: str = "Alpha158",
+    description: str = "",
 ) -> QlibAlphaFactor:
     """
     动态创建 Qlib 因子
@@ -211,7 +218,7 @@ def create_qlib_factor(
         factor = create_qlib_factor("qlib_alpha158_BETA10")
         result = factor.compute("000001.XSHE")
     """
-    if factor_name.startswith('qlib_'):
+    if factor_name.startswith("qlib_"):
         detected_set = QlibAlphaFactor._detect_factor_set(factor_name)
         return QlibAlphaFactor(
             name=factor_name,
@@ -229,12 +236,13 @@ def create_qlib_factor(
 
 def clear_qlib_cache():
     """Clear the qlib factor cache. Call between dates to free memory."""
-    _QLIB_FACTOR_CACHE.clear()
+    with _QLIB_FACTOR_CACHE_LOCK:
+        _QLIB_FACTOR_CACHE.clear()
 
 
 def register_qlib_factors(
-    factor_set: str = 'Alpha158',
-    factor_names: Optional[list] = None,
+    factor_set: str = "Alpha158",
+    factor_names: list | None = None,
 ) -> list:
     """
     批量注册 Qlib 因子
@@ -249,7 +257,7 @@ def register_qlib_factors(
     if factor_names is None:
         factor_names = _get_common_qlib_factors(factor_set)
 
-    prefix = qlib_ind.QlibFactorExtractor.SUPPORTED_SETS.get(factor_set, '')
+    prefix = qlib_ind.QlibFactorExtractor.SUPPORTED_SETS.get(factor_set, "")
     registered = []
 
     for name in factor_names:
@@ -268,69 +276,69 @@ def register_qlib_factors(
 def _get_common_qlib_factors(factor_set: str) -> list:
     """获取常用 Qlib 因子名称"""
     common = {
-        'Alpha158': [
-            'BETA10', 'BETA20', 'BETA30', 'BETA60',
-            'RSI10', 'RSI14', 'RSI20',
-            'MOM5', 'MOM10', 'MOM20', 'MOM30',
-            'ROC10', 'ROC20', 'ROC30',
-            'VOL10', 'VOL20', 'VOL30',
-            'STD5', 'STD10', 'STD20',
-            'SKEW10', 'SKEW20',
-            'KURT10', 'KURT20',
-            'MAX5', 'MAX10', 'MAX20',
-            'MIN5', 'MIN10', 'MIN20',
-            'QTLU10', 'QTLU20', 'QTLD10', 'QTLD20',
-            'RANK10', 'RANK20',
-            'RESI10', 'RESI20',
-            'MA5', 'MA10', 'MA20', 'MA30', 'MA60',
-            'IMAX5', 'IMAX10', 'IMAX20',
-            'IMIN5', 'IMIN10', 'IMIN20',
-            'IMXD5', 'IMXD10', 'IMXD20',
-            'CORR5', 'CORR10', 'CORR20',
-            'CORD5', 'CORD10', 'CORD20',
-            'CNTP10', 'CNTP20', 'CNTN10', 'CNTN20',
-            'CNTD10', 'CNTD20',
-            'SUMP5', 'SUMP10', 'SUMP20',
-            'SUMN5', 'SUMN10', 'SUMN20',
-            'SUMD5', 'SUMD10', 'SUMD20',
-            'VMA5', 'VMA10', 'VMA20',
-            'VSTD5', 'VSTD10', 'VSTD20',
-            'WVMA5', 'WVMA10', 'WVMA20',
-            'VSUMP5', 'VSUMP10', 'VSUMP20',
-            'VSUMN5', 'VSUMN10', 'VSUMN20',
-            'VSUMD5', 'VSUMD10', 'VSUMD20',
-            'VMEAN5', 'VMEAN10', 'VMEAN20',
+        "Alpha158": [
+            "BETA10", "BETA20", "BETA30", "BETA60",
+            "RSI10", "RSI14", "RSI20",
+            "MOM5", "MOM10", "MOM20", "MOM30",
+            "ROC10", "ROC20", "ROC30",
+            "VOL10", "VOL20", "VOL30",
+            "STD5", "STD10", "STD20",
+            "SKEW10", "SKEW20",
+            "KURT10", "KURT20",
+            "MAX5", "MAX10", "MAX20",
+            "MIN5", "MIN10", "MIN20",
+            "QTLU10", "QTLU20", "QTLD10", "QTLD20",
+            "RANK10", "RANK20",
+            "RESI10", "RESI20",
+            "MA5", "MA10", "MA20", "MA30", "MA60",
+            "IMAX5", "IMAX10", "IMAX20",
+            "IMIN5", "IMIN10", "IMIN20",
+            "IMXD5", "IMXD10", "IMXD20",
+            "CORR5", "CORR10", "CORR20",
+            "CORD5", "CORD10", "CORD20",
+            "CNTP10", "CNTP20", "CNTN10", "CNTN20",
+            "CNTD10", "CNTD20",
+            "SUMP5", "SUMP10", "SUMP20",
+            "SUMN5", "SUMN10", "SUMN20",
+            "SUMD5", "SUMD10", "SUMD20",
+            "VMA5", "VMA10", "VMA20",
+            "VSTD5", "VSTD10", "VSTD20",
+            "WVMA5", "WVMA10", "WVMA20",
+            "VSUMP5", "VSUMP10", "VSUMP20",
+            "VSUMN5", "VSUMN10", "VSUMN20",
+            "VSUMD5", "VSUMD10", "VSUMD20",
+            "VMEAN5", "VMEAN10", "VMEAN20",
         ],
-        'Alpha360': [
-            'OPEN0', 'HIGH0', 'LOW0', 'CLOSE0', 'VOLUME0', 'VWAP0',
-            'CNTD10', 'CNTD20', 'CNTD30',
-            'CNTN10', 'CNTN20', 'CNTN30',
-            'CNTP10', 'CNTP20', 'CNTP30',
-            'VSTD10', 'VSTD20', 'VSTD30',
-            'LOW5', 'LOW10', 'LOW20',
-            'HIGH5', 'HIGH10', 'HIGH20',
-            'RSV5', 'RSV10', 'RSV20',
-            'IMAX5', 'IMAX10', 'IMAX20',
-            'IMIN5', 'IMIN10', 'IMIN20',
-            'IMXD5', 'IMXD10', 'IMXD20',
-            'KMID', 'KLEN', 'KMID2', 'KUP', 'KUP2', 'KLOW', 'KLOW2',
-            'KSFT', 'KSFT2',
+        "Alpha360": [
+            "OPEN0", "HIGH0", "LOW0", "CLOSE0", "VOLUME0", "VWAP0",
+            "CNTD10", "CNTD20", "CNTD30",
+            "CNTN10", "CNTN20", "CNTN30",
+            "CNTP10", "CNTP20", "CNTP30",
+            "VSTD10", "VSTD20", "VSTD30",
+            "LOW5", "LOW10", "LOW20",
+            "HIGH5", "HIGH10", "HIGH20",
+            "RSV5", "RSV10", "RSV20",
+            "IMAX5", "IMAX10", "IMAX20",
+            "IMIN5", "IMIN10", "IMIN20",
+            "IMXD5", "IMXD10", "IMXD20",
+            "KMID", "KLEN", "KMID2", "KUP", "KUP2", "KLOW", "KLOW2",
+            "KSFT", "KSFT2",
         ],
-        'Alpha158vwap': [
-            'BETA10', 'BETA20', 'RSI10', 'RSI14',
-            'MOM5', 'MOM10', 'MOM20',
-            'VOL10', 'VOL20', 'STD10', 'STD20',
-            'MA5', 'MA10', 'MA20', 'MA60',
+        "Alpha158vwap": [
+            "BETA10", "BETA20", "RSI10", "RSI14",
+            "MOM5", "MOM10", "MOM20",
+            "VOL10", "VOL20", "STD10", "STD20",
+            "MA5", "MA10", "MA20", "MA60",
         ],
-        'Alpha360vwap': [
-            'OPEN0', 'HIGH0', 'LOW0', 'CLOSE0', 'VOLUME0', 'VWAP0',
-            'CNTD10', 'CNTN10', 'CNTP10',
+        "Alpha360vwap": [
+            "OPEN0", "HIGH0", "LOW0", "CLOSE0", "VOLUME0", "VWAP0",
+            "CNTD10", "CNTN10", "CNTP10",
         ],
     }
     return common.get(factor_set, [])
 
 
-register_qlib_factors('Alpha158')
+register_qlib_factors("Alpha158")
 # Alpha360/vwap 仅在 Python<3.13+完整环境可用，此处省略
 # register_qlib_factors('Alpha360')
 # register_qlib_factors('Alpha158vwap')

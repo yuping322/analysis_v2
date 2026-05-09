@@ -14,13 +14,11 @@
 """
 from __future__ import annotations
 
-
 import json
 import logging
 import os
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Optional, Union
 
 import pandas as pd
 
@@ -55,7 +53,7 @@ def _get_cli_path() -> Path:
     )
 
 
-def _run_cli(function: str, args: Dict) -> Dict:
+def _run_cli(function: str, args: dict) -> dict:
     """运行 CLI 并返回结果"""
     cli_path = _get_cli_path()
 
@@ -88,9 +86,9 @@ def _run_cli(function: str, args: Dict) -> Dict:
         if not output:
             return {"error": "无输出"}
 
-        for line in reversed(output.split('\n')):
+        for line in reversed(output.split("\n")):
             line = line.strip()
-            if line.startswith('{') or line.startswith('['):
+            if line.startswith("{") or line.startswith("["):
                 try:
                     return json.loads(line)
                 except json.JSONDecodeError:
@@ -103,7 +101,7 @@ def _run_cli(function: str, args: Dict) -> Dict:
         return {"error": str(e)}
 
 
-def _parse_result(result: Dict, index_col: str = "date") -> pd.DataFrame:
+def _parse_result(result: dict, index_col: str = "date") -> pd.DataFrame:
     """将 CLI 结果转为 DataFrame"""
     if "error" in result:
         logger.warning("调用失败: %s", result["error"])
@@ -176,7 +174,7 @@ class RiceQuantDataSource(AbstractDataSource):
                 "RiceQuant 数据源未初始化。请配置 ANALYSIS_RICEQUANT_CLI_PATH"
             )
 
-    def _call(self, function: str, **kwargs) -> Dict:
+    def _call(self, function: str, **kwargs) -> dict:
         """调用 CLI"""
         self._require_available()
         return _run_cli(function, kwargs)
@@ -187,12 +185,12 @@ class RiceQuantDataSource(AbstractDataSource):
 
     def get_stock_daily(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         self._require_available()
         if isinstance(symbol, list):
             result = {}
@@ -231,10 +229,10 @@ class RiceQuantDataSource(AbstractDataSource):
 
     def get_valuation(
         self,
-        symbol: str | List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> pd.DataFrame | Dict[str, pd.DataFrame]:
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         self._require_available()
         if isinstance(symbol, list):
             result = {}
@@ -252,8 +250,8 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_index_valuation(
         self,
         index_symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不直接支持指数估值")
 
@@ -275,8 +273,8 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_finance_indicators(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         kwargs = {"symbol": symbol}
@@ -300,9 +298,9 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_index_daily(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         self._require_available()
         kwargs = {"symbol": symbol}
@@ -319,8 +317,8 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_index_components(
         self,
         index_symbol: str,
-        date: Optional[str] = None,
-    ) -> List[str]:
+        date: str | None = None,
+    ) -> list[str]:
         self._require_available()
         kwargs = {"index_symbol": index_symbol}
         if date:
@@ -333,15 +331,15 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_industry_daily(
         self,
         industry_name: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持行业指数日线")
 
     def get_industry_list(
         self,
         level: IndustryLevel = "sw_l1",
-    ) -> List[str]:
+    ) -> list[str]:
         self._require_available()
         result = _run_cli("get_industry_list", {"level": level})
         if "data" in result:
@@ -350,7 +348,7 @@ class RiceQuantDataSource(AbstractDataSource):
 
     def get_industry_classification(
         self,
-        symbols: List[str],
+        symbols: list[str],
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         self._require_available()
@@ -364,8 +362,8 @@ class RiceQuantDataSource(AbstractDataSource):
 
     def get_bond_yield(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持国债收益率")
 
@@ -380,47 +378,47 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_money_flow(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持资金流向")
 
     def get_north_money(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持北向资金")
 
     def get_north_money_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持北向资金持仓")
 
     def get_analyst_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持分析师预测")
 
     def get_shareholder_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持股东数据")
 
     def get_macro_indicator(
         self,
         indicator_type: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持宏观数据")
 
@@ -430,9 +428,9 @@ class RiceQuantDataSource(AbstractDataSource):
 
     def get_trading_calendar(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        count: Optional[int] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         self._require_available()
         kwargs = {}
@@ -451,7 +449,7 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_stock_info(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         self._require_available()
         result = _run_cli("get_stock_info", {"symbol": symbol})
         if "data" in result:
@@ -461,16 +459,16 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_ah_premium(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持AH股溢价")
 
     def get_margin_trading(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持融资融券")
 
@@ -489,8 +487,8 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_dragon_tiger_summary(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持龙虎榜统计")
 
@@ -510,24 +508,24 @@ class RiceQuantDataSource(AbstractDataSource):
 
     def get_limit_stats(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持涨跌停统计")
 
     def get_limit_list(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持涨跌停历史")
 
     def get_block_deal(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持大宗交易")
 
@@ -544,56 +542,56 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_equity_pledge(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持股权质押")
 
     def get_restricted_release(
         self,
-        symbol: Optional[str] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持限售解禁")
 
     def get_goodwill_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持商誉数据")
 
     def get_repurchase_data(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持回购数据")
 
     def get_performance_forecast(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持业绩预告")
 
     def get_performance_express(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持业绩快报")
 
     def get_institutional_research(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持机构调研")
 
@@ -619,7 +617,7 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_stock_industry(
         self,
         symbol: str,
-    ) -> Dict:
+    ) -> dict:
         self._require_available()
         result = _run_cli("get_stock_industry", {"symbol": symbol})
         if "data" in result:
@@ -634,7 +632,7 @@ class RiceQuantDataSource(AbstractDataSource):
 
     def get_st_stocks(
         self,
-    ) -> List[str]:
+    ) -> list[str]:
         self._require_available()
         result = _run_cli("get_st_stocks", {})
         if "data" in result:
@@ -655,16 +653,16 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_etf_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return self.get_index_daily(symbol, start_date, end_date)
 
     def get_fund_nav(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持基金净值")
 
@@ -678,8 +676,8 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_convert_bond_hist(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return self.get_stock_daily(symbol, start_date, end_date)
 
@@ -700,86 +698,86 @@ class RiceQuantDataSource(AbstractDataSource):
 
     def get_cpi_data(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持CPI数据")
 
     def get_ppi_data(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持PPI数据")
 
     def get_pmi_index(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持PMI数据")
 
     def get_m2_supply(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持M2数据")
 
     def get_gdp(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持GDP数据")
 
     def get_gold_price(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持黄金价格")
 
     def get_crude_oil(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持原油价格")
 
     def get_shibor_rate(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持Shibor利率")
 
     def get_social_financing(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持社会融资规模")
 
     def get_foreign_trade(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持外贸数据")
 
     def get_currency_exchange_rate(
         self,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持汇率数据")
 
     def get_macro_series(
         self,
-        indicators: List[str],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        indicators: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持宏观指标")
 
@@ -790,31 +788,31 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_top_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持前十大股东")
 
     def get_top10_float_shareholders(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持前十大流通股东")
 
     def get_institution_holdings(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持机构持仓")
 
     def get_shareholder_changes(
         self,
         symbol: str,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持股东增减持")

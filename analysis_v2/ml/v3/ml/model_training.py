@@ -134,12 +134,12 @@ def _build_gbm_model(config: TrainingConfig) -> Any:
 def _build_model(config: TrainingConfig) -> Any:
     if config.model_type == "lightgbm":
         return _build_lgbm_model(config)
-    elif config.model_type == "xgboost":
+    if config.model_type == "xgboost":
         return _build_xgb_model(config)
-    elif config.model_type == "gbm":
+    if config.model_type == "gbm":
         return _build_gbm_model(config)
-    else:  # linear
-        return _build_linear_model(config)
+    # linear
+    return _build_linear_model(config)
 
 
 def _compute_ic(y_true: np.ndarray, y_pred: np.ndarray) -> float:

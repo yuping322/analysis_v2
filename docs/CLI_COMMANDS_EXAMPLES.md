@@ -22,13 +22,7 @@
 
 **输入:**
 ```bash
-analysis-v2 data list-sources
-```
-
-**输出:**
-```
-Available data sources (1):
-  - auto
+analysis-v2 data meta list-sources
 ```
 
 ---
@@ -37,12 +31,7 @@ Available data sources (1):
 
 **输入:**
 ```bash
-analysis-v2 data list-providers
-```
-
-**输出:**
-```
-auto:
+analysis-v2 data meta list-providers
 ```
 
 ---
@@ -662,14 +651,15 @@ analysis-v2 viz chart equity-curve --factor rsi_14 --input backtest_results/rsi_
 ## 附录: 完整命令列表
 
 ### Data (Layer 0)
-- `analysis-v2 data list-sources` - 列出可用数据源
-- `analysis-v2 data list-providers` - 列出各数据源方法
+- `analysis-v2 data meta list-sources` - 列出所有可用数据适配器
+- `analysis-v2 data meta list-providers` - 列出各数据适配器提供的方法
 - `analysis-v2 data fetch` - 获取数据
-- `analysis-v2 data quality` - 五维数据质量评分卡 (仅支持 `--json` 参数)
-- `analysis-v2 data validate` - 数据质量定时校验 (仅支持 `--json` 参数)
-- `analysis-v2 data compare` - 多源交叉对比
-- `analysis-v2 data test` - 全适配器健康检测
-- `analysis-v2 data spot-check` - 随机数据抽查
+- `analysis-v2 data fetch --test` - 获取数据 + 连通检测
+- `analysis-v2 data qa quality` - 五维数据质量评分卡
+- `analysis-v2 data qa validate` - 数据质量定时校验
+- `analysis-v2 data qa compare` - 多源交叉对比
+- `analysis-v2 data qa spot-check` - 随机数据抽查
+- `analysis-v2 data qa scan` - 扫描表的 null 率
 
 ### Factor (Layer 1)
 - `analysis-v2 factor pool` - 因子池：向量化算90+因子+IC评估

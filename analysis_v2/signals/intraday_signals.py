@@ -5,8 +5,6 @@ Uses get_stock_minute() instead of get_stock_daily().
 """
 from __future__ import annotations
 
-
-from typing import Optional
 import numpy as np
 import pandas as pd
 
@@ -16,7 +14,7 @@ from .base import SignalBase
 class IntradayVWAPSignal(SignalBase):
     name = "vwap"
     signal_type = "intraday"
-    description = "VWAP + deviation bands signal"
+    description = "VWAP + deviation bands signal (VWAP结合偏离通道信号)"
     timeframe = "intraday"
 
     def __init__(self, std_multiplier: float = 2.0, lookback: int = 20, data_source=None):
@@ -24,7 +22,7 @@ class IntradayVWAPSignal(SignalBase):
         self.std_multiplier = std_multiplier
         self.lookback = lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or not all(c in df.columns for c in ["close", "volume", "high", "low"]):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -82,7 +80,7 @@ class IntradayVWAPSignal(SignalBase):
 class IntradayMomentumSignal(SignalBase):
     name = "intraday_momentum"
     signal_type = "intraday"
-    description = "Intraday rate-of-change momentum signal"
+    description = "Intraday rate-of-change momentum signal (日内ROC动量信号)"
     timeframe = "intraday"
 
     def __init__(self, window: int = 12, overbought: float = 0.02,
@@ -92,7 +90,7 @@ class IntradayMomentumSignal(SignalBase):
         self.overbought = overbought
         self.oversold = oversold
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "close" not in df.columns:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -134,7 +132,7 @@ class IntradayMomentumSignal(SignalBase):
 class VolumeProfileSignal(SignalBase):
     name = "volume_profile"
     signal_type = "intraday"
-    description = "Volume profile POC shift signal"
+    description = "Volume profile POC shift signal (成交量分布POC偏移信号)"
     timeframe = "intraday"
 
     def __init__(self, bins: int = 15, value_area_pct: float = 0.70,
@@ -144,7 +142,7 @@ class VolumeProfileSignal(SignalBase):
         self.value_area_pct = value_area_pct
         self.lookback = lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or not all(c in df.columns for c in ["close", "volume", "high", "low"]):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -210,7 +208,7 @@ class VolumeProfileSignal(SignalBase):
 class IntradayBreakoutSignal(SignalBase):
     name = "intraday_breakout"
     signal_type = "intraday"
-    description = "Donchian + ATR breakout signal"
+    description = "Donchian + ATR breakout signal (唐奇安通道+ATR突破信号)"
     timeframe = "intraday"
 
     def __init__(self, donchian_window: int = 20, atr_window: int = 14,
@@ -220,7 +218,7 @@ class IntradayBreakoutSignal(SignalBase):
         self.atr_window = atr_window
         self.atr_multiplier = atr_multiplier
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or not all(c in df.columns for c in ["close", "high", "low"]):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -258,7 +256,7 @@ class IntradayBreakoutSignal(SignalBase):
 class IntradayMTFSignal(SignalBase):
     name = "intraday_mtf"
     signal_type = "intraday"
-    description = "Multi-frequency RSI confirmation signal"
+    description = "Multi-frequency RSI confirmation signal (多频RSI共振信号)"
     timeframe = "intraday"
 
     def __init__(self, rsi_window: int = 14, oversold: int = 30,
@@ -277,7 +275,7 @@ class IntradayMTFSignal(SignalBase):
         rs = avg_g / avg_l.replace(0, np.nan)
         return 100 - (100 / (1 + rs))
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "close" not in df.columns:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -308,7 +306,7 @@ class IntradayMTFSignal(SignalBase):
 class IntradayOpeningGapSignal(SignalBase):
     name = "intraday_opening_gap"
     signal_type = "intraday"
-    description = "Opening gap + non-fill confirmation signal"
+    description = "Opening gap + non-fill confirmation signal (开盘缺口+未回补确认信号)"
     timeframe = "intraday"
 
     def __init__(self, gap_threshold: float = 0.003, confirm_bars: int = 2, data_source=None):
@@ -316,7 +314,7 @@ class IntradayOpeningGapSignal(SignalBase):
         self.gap_threshold = gap_threshold
         self.confirm_bars = confirm_bars
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "open" not in df.columns:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -339,7 +337,7 @@ class IntradayOpeningGapSignal(SignalBase):
         signals = [{"date": df.index[0], "type": "opening_gap", "direction": direction, "strength": max(strength, 0.3), "metadata": {"gap_pct": float(gap_pct), "first_open": float(first_open), "prev_close": float(prev_close), "confirmed": True}}]
         return pd.DataFrame(signals)
 
-    def _get_prev_close(self, symbol: str, date_str: Optional[str]) -> float:
+    def _get_prev_close(self, symbol: str, date_str: str | None) -> float:
         try:
             prev_date = pd.Timestamp(date_str) - pd.DateOffset(days=1) if date_str else pd.Timestamp.today() - pd.DateOffset(days=1)
             while prev_date.dayofweek >= 5:
@@ -355,7 +353,7 @@ class IntradayOpeningGapSignal(SignalBase):
 class IntradayVolumeSpikeSignal(SignalBase):
     name = "intraday_volume_spike"
     signal_type = "intraday"
-    description = "Volume spike detection with price direction confirmation"
+    description = "Volume spike detection with price direction confirmation (成交量突增+价格方向确认信号)"
     timeframe = "intraday"
 
     def __init__(self, lookback: int = 12, multiplier: float = 2.5, data_source=None):
@@ -363,7 +361,7 @@ class IntradayVolumeSpikeSignal(SignalBase):
         self.lookback = lookback
         self.multiplier = multiplier
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "volume" not in df.columns or "close" not in df.columns or len(df) < self.lookback + 1:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -387,13 +385,13 @@ class IntradayVolumeSpikeSignal(SignalBase):
 class IntradayTimePatternSignal(SignalBase):
     name = "intraday_time_pattern"
     signal_type = "intraday"
-    description = "A-share session time effects signal"
+    description = "A-share session time effects signal (A股交易时段效应信号)"
     timeframe = "intraday"
 
     def __init__(self, data_source=None):
         super().__init__(data_source)
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "close" not in df.columns:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -444,7 +442,7 @@ class IntradayTimePatternSignal(SignalBase):
 class IntradayPullbackSignal(SignalBase):
     name = "intraday_pullback"
     signal_type = "intraday"
-    description = "Pullback after strong rise signal"
+    description = "Pullback after strong rise signal (强势拉升后回调信号)"
     timeframe = "intraday"
 
     def __init__(self, up_threshold: float = 0.005, pullback_pct: float = 0.002,
@@ -455,7 +453,7 @@ class IntradayPullbackSignal(SignalBase):
         self.min_bars = min_bars
         self.cooldown = cooldown
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "close" not in df.columns or len(df) < self.min_bars + 3:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -477,14 +475,14 @@ class IntradayPullbackSignal(SignalBase):
 class IntradayAmihudLiquiditySignal(SignalBase):
     name = "intraday_liquidity"
     signal_type = "intraday"
-    description = "Amihud illiquidity change with price confirmation"
+    description = "Amihud illiquidity change with price confirmation (Amihud非流动性突变+价格确认信号)"
     timeframe = "intraday"
 
     def __init__(self, lookback: int = 6, data_source=None):
         super().__init__(data_source)
         self.lookback = lookback
 
-    def detect(self, symbol: str, end_date: Optional[str] = None) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_minute(symbol, date=end_date, freq="5min")
         if df.empty or "close" not in df.columns or "volume" not in df.columns or len(df) < self.lookback * 2:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -513,14 +511,14 @@ class IntradayAmihudLiquiditySignal(SignalBase):
 
 
 __all__ = [
-    "IntradayVWAPSignal",
-    "IntradayMomentumSignal",
-    "VolumeProfileSignal",
+    "IntradayAmihudLiquiditySignal",
     "IntradayBreakoutSignal",
     "IntradayMTFSignal",
+    "IntradayMomentumSignal",
     "IntradayOpeningGapSignal",
-    "IntradayVolumeSpikeSignal",
-    "IntradayTimePatternSignal",
     "IntradayPullbackSignal",
-    "IntradayAmihudLiquiditySignal",
+    "IntradayTimePatternSignal",
+    "IntradayVWAPSignal",
+    "IntradayVolumeSpikeSignal",
+    "VolumeProfileSignal",
 ]

@@ -24,8 +24,6 @@
 """
 from __future__ import annotations
 
-from typing import Optional, List
-
 import numpy as np
 import pandas as pd
 
@@ -64,7 +62,7 @@ class AroonUp25Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -106,7 +104,7 @@ class AroonDown25Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -154,7 +152,7 @@ class MASSFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -195,7 +193,7 @@ class Rank1mFactor(FactorBase):
         "使用场景/局限：时序排名因子，适合多因子模型中作为动量子信号\n"
     )
 
-    def compute_batch(self, symbols: List[str], end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
+    def compute_batch(self, symbols: list[str], end_date: str | None = None, **kwargs) -> pd.DataFrame:
         count = kwargs.get("count", 250)
         fetch_count = max(count + 50, 300)
         df = self.data_source.get_stock_daily(symbols, start_date=None, end_date=end_date, count=fetch_count)
@@ -206,19 +204,19 @@ class Rank1mFactor(FactorBase):
             daily = df if isinstance(df, pd.DataFrame) else pd.DataFrame()
         if daily.empty:
             return pd.DataFrame()
-        daily = daily.sort_values(['symbol', 'date']).reset_index(drop=True)
-        daily['_ret_20d'] = daily.groupby('symbol')['close'].transform(lambda x: x.pct_change(20))
-        max_date = daily['date'].max()
-        target = daily[daily['date'] == max_date].copy()
+        daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
+        daily["_ret_20d"] = daily.groupby("symbol")["close"].transform(lambda x: x.pct_change(20))
+        max_date = daily["date"].max()
+        target = daily[daily["date"] == max_date].copy()
         if target.empty:
             return pd.DataFrame()
-        target['_rank'] = target['_ret_20d'].rank(pct=True, ascending=False)
-        rank_dict = dict(zip(target['symbol'], target['_rank']))
+        target["_rank"] = target["_ret_20d"].rank(pct=True, ascending=False)
+        rank_dict = dict(zip(target["symbol"], target["_rank"]))
         result = pd.DataFrame([rank_dict], index=[pd.Timestamp(end_date)] if end_date else [max_date])
         return result
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -269,7 +267,7 @@ class CCI10Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -302,7 +300,7 @@ class CCI15Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -335,7 +333,7 @@ class CCI20Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -368,7 +366,7 @@ class CCI88Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -406,7 +404,7 @@ class CR20Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -453,7 +451,7 @@ class BBICFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -494,7 +492,7 @@ class BearPowerFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -527,7 +525,7 @@ class BullPowerFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -568,7 +566,7 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         # 需要额外获取250天数据用于warmup
@@ -608,7 +606,7 @@ class Price1mFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -641,7 +639,7 @@ class Price3mFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -674,7 +672,7 @@ class Price1yFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         # 需要额外获取250天数据用于warmup
@@ -710,7 +708,7 @@ class Plrc6Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -755,7 +753,7 @@ class Plrc12Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -800,7 +798,7 @@ class Plrc24Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -848,7 +846,7 @@ class SingleDayVPTFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -880,7 +878,7 @@ class SingleDayVPT6Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -913,7 +911,7 @@ class SingleDayVPT12Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -952,7 +950,7 @@ class Volume1MFactor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -992,7 +990,7 @@ class TRIX5Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -1034,7 +1032,7 @@ class TRIX10Factor(FactorBase):
     )
 
     def compute(
-        self, symbol: str, end_date: Optional[str] = None, **kwargs
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
@@ -1057,13 +1055,13 @@ class TRIX10Factor(FactorBase):
 
 
 __all__ = [
-    "AroonUp25Factor",
     "AroonDown25Factor",
-    "MASSFactor",
-    "Rank1mFactor",
+    "AroonUp25Factor",
     "BBICFactor",
     "BearPowerFactor",
     "BullPowerFactor",
+    "MASSFactor",
+    "Rank1mFactor",
     "TRIX5Factor",
     "TRIX10Factor",
 ]

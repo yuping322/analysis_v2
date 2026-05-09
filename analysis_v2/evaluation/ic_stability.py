@@ -53,10 +53,10 @@ def _expr_is_safe(expr: str) -> bool:
         ast.Call, ast.Subscript, ast.Slice,
         ast.Tuple, ast.List,
     }
-    if hasattr(ast, 'Index'):
+    if hasattr(ast, "Index"):
         _ALLOWED.add(ast.Index)
     try:
-        tree = ast.parse(expr, mode='eval')
+        tree = ast.parse(expr, mode="eval")
     except SyntaxError:
         return False
     for node in ast.walk(tree):
@@ -148,7 +148,7 @@ def run_ic_stability_analysis(
     print(f"  Returns non-null: {panel['returns'].notna().sum()} / {len(panel)}")
 
     print(f"\n{'─'*70}")
-    print(f"  Computing IC series for each factor transform...")
+    print("  Computing IC series for each factor transform...")
     print(f"{'─'*70}")
 
     results = []
@@ -216,7 +216,7 @@ def run_ic_stability_analysis(
     print(f"\n  Completed: {len(df)} valid candidates")
 
     print(f"\n{'─'*70}")
-    print(f"  TOP 20 — Ranked by Stability (IC_IR x sign_consistency)")
+    print("  TOP 20 — Ranked by Stability (IC_IR x sign_consistency)")
     print(f"{'─'*70}")
     print(f"  {'Rank':<5} {'Name':<30} {'IC_mean':<8} {'Roll_ICIR':<10} {'Roll_std':<9} {'Pos%':<6} {'AutoCorr':<9} {'HL(d)':<7}")
     print(f"  {'─'*5} {'─'*30} {'─'*8} {'─'*10} {'─'*9} {'─'*6} {'─'*9} {'─'*7}")
@@ -232,7 +232,7 @@ def run_ic_stability_analysis(
               f"{r['roll_icir_std']:<9.3f} {r['pos_pct']:<6.1f} {r['autocorr']:<9.3f} {r['half_life_days']:<7.0f}")
 
     print(f"\n{'─'*70}")
-    print(f"  ENSEMBLE CONSTRUCTION — Low-correlation stable factors")
+    print("  ENSEMBLE CONSTRUCTION — Low-correlation stable factors")
     print(f"{'─'*70}")
 
     top_n = 20

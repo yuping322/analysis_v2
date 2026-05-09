@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
-from typing import List, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -14,11 +13,11 @@ logger = logging.getLogger(__name__)
 
 
 def safe_divide(
-    a: Union[pd.Series, np.ndarray, float],
-    b: Union[pd.Series, np.ndarray, float],
+    a: pd.Series | np.ndarray | float,
+    b: pd.Series | np.ndarray | float,
     fill_value: float = np.nan,
     near_zero_threshold: float = 1e-12,
-) -> Union[pd.Series, np.ndarray, float]:
+) -> pd.Series | np.ndarray | float:
     """
     安全除法，避免除零错误
 
@@ -56,13 +55,12 @@ def safe_divide(
             result = np.divide(a_np, b_protected)
             result = np.where(np.isfinite(result), result, fill_value)
         # 都是标量
+        elif np.abs(b) <= near_zero_threshold:
+            result = fill_value
         else:
-            if np.abs(b) <= near_zero_threshold:
+            result = a / b
+            if not np.isfinite(result):
                 result = fill_value
-            else:
-                result = a / b
-                if not np.isfinite(result):
-                    result = fill_value
     return result
 
 
@@ -106,8 +104,8 @@ def extract_ohlcv(df: pd.DataFrame) -> dict[str, pd.Series]:
 
 
 def normalize_date(
-    date: Union[str, pd.Timestamp, datetime, None]
-) -> Optional[pd.Timestamp]:
+    date: str | pd.Timestamp | datetime | None
+) -> pd.Timestamp | None:
     """
     统一日期格式
 
@@ -127,7 +125,7 @@ def normalize_date(
 
 
 def normalize_date_str(
-    date: Union[str, pd.Timestamp, datetime, None]
+    date: str | pd.Timestamp | datetime | None
 ) -> str:
     """
     统一日期格式为 YYYY-MM-DD 字符串
@@ -147,8 +145,8 @@ def normalize_date_str(
 
 
 def normalize_chinese_date(
-    date_str: Union[str, pd.DataFrame, pd.Series]
-) -> Union[str, pd.DataFrame, pd.Series]:
+    date_str: str | pd.DataFrame | pd.Series
+) -> str | pd.DataFrame | pd.Series:
     """
     将中文日期格式转换为标准 YYYY-MM-DD 格式
 
@@ -220,13 +218,12 @@ def normalize_chinese_date(
         if "date" in df.columns:
             df["date"] = df["date"].apply(_convert_single)
         return df
-    elif isinstance(date_str, pd.Series):
+    if isinstance(date_str, pd.Series):
         return date_str.apply(_convert_single)
-    else:
-        return _convert_single(date_str)
+    return _convert_single(date_str)
 
 
-def ensure_dataframe(data: Union[pd.DataFrame, pd.Series, dict]) -> pd.DataFrame:
+def ensure_dataframe(data: pd.DataFrame | pd.Series | dict) -> pd.DataFrame:
     """
     确保返回DataFrame
 
@@ -238,12 +235,11 @@ def ensure_dataframe(data: Union[pd.DataFrame, pd.Series, dict]) -> pd.DataFrame
     """
     if isinstance(data, pd.DataFrame):
         return data
-    elif isinstance(data, pd.Series):
+    if isinstance(data, pd.Series):
         return data.to_frame()
-    elif isinstance(data, dict):
+    if isinstance(data, dict):
         return pd.DataFrame(data)
-    else:
-        raise ValueError(f"Cannot convert {type(data)} to DataFrame")
+    raise ValueError(f"Cannot convert {type(data)} to DataFrame")
 
 
 def rolling_window(data: pd.Series, window: int) -> np.ndarray:
@@ -278,9 +274,8 @@ def compute_returns(prices: pd.Series, method: str = "simple") -> pd.Series:
         ratio = safe_divide(filled, filled.shift(1))
         ratio = ratio.replace(0, np.nan)
         return np.log(ratio.clip(lower=1e-15))
-    else:
-        filled = prices.ffill()
-        return filled.pct_change(fill_method=None)
+    filled = prices.ffill()
+    return filled.pct_change(fill_method=None)
 
 
 def calc_ttm(series: pd.Series) -> pd.Series:
@@ -333,10 +328,10 @@ def trim_result(result, count):
 
 
 def forward_fill_to_calendar(
-    data: Union[pd.DataFrame, pd.Series],
+    data: pd.DataFrame | pd.Series,
     trading_calendar: pd.DatetimeIndex,
     ffill_limit: int = 10,
-) -> Union[pd.DataFrame, pd.Series]:
+) -> pd.DataFrame | pd.Series:
     """
     将只包含交易日的数据向前填充到完整日历（含非交易日）。
 
@@ -487,12 +482,12 @@ def invert_direction(direction: str) -> str:
     """
     if direction == "buy":
         return "sell"
-    elif direction == "sell":
+    if direction == "sell":
         return "buy"
     return direction
 
 
-def trading_days(start: str, end: str) -> List[str]:
+def trading_days(start: str, end: str) -> list[str]:
     """生成 YYYYMMDD 格式的交易日列表（简单跳过周末）。
 
     Args:
@@ -502,12 +497,12 @@ def trading_days(start: str, end: str) -> List[str]:
     Returns:
         YYYYMMDD 格式日期列表
     """
-    days: List[str] = []
-    cur = datetime.strptime(start, '%Y%m%d')
-    deadline = datetime.strptime(end, '%Y%m%d')
+    days: list[str] = []
+    cur = datetime.strptime(start, "%Y%m%d")
+    deadline = datetime.strptime(end, "%Y%m%d")
     while cur <= deadline:
         if cur.weekday() < 5:
-            days.append(cur.strftime('%Y%m%d'))
+            days.append(cur.strftime("%Y%m%d"))
         cur += timedelta(days=1)
     return days
 
@@ -532,7 +527,7 @@ def parse_tick_row(row: pd.Series, symbol: str):
     try:
         ts = None
 
-        has_dt_index = isinstance(getattr(row, 'name', None), pd.Timestamp)
+        has_dt_index = isinstance(getattr(row, "name", None), pd.Timestamp)
         if has_dt_index and not pd.isna(row.name):
             ts = row.name.to_pydatetime()
 

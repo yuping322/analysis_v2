@@ -1,10 +1,10 @@
 """Tests for walk-forward validation."""
-import numpy as np
 import pandas as pd
-import pytest
 
 from analysis_v2.backtesting.walk_forward import (
-    WalkForwardConfig, WalkForwardResult, walk_forward_backtest,
+    WalkForwardConfig,
+    WalkForwardResult,
+    walk_forward_backtest,
 )
 
 

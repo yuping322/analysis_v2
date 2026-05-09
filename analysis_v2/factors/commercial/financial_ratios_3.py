@@ -6,13 +6,12 @@ DEGM_8y, roe_ttm_8y, roa_ttm_8y, margin_stability
 数据源: finance_indicators (roe, roa, gross_profit_margin)
 """
 from __future__ import annotations
-from typing import Optional
-import pandas as pd
-import numpy as np
 
-from analysis_v2.factors.base import FactorBase, FactorRegistry
+import pandas as pd
+
 from analysis_v2.core.utils import safe_divide
-from analysis_v2.factors.commercial._commercial_utils import _col, _apply_filter
+from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factors.commercial._commercial_utils import _apply_filter, _col
 
 
 def _geomean_8y(series: pd.Series) -> pd.Series:
@@ -40,8 +39,16 @@ class DEGMFactor(FactorBase):
     name = "DEGM"
     category = "quality"
     description = "毛利率增长率: (gm_t - gm_{t-4}) / |gm_{t-4}|"
+    detail = (
+        "数据来源：财务指标表（finance_indicators）\n"
+        "构造/计算方法：(本期毛利率 - 上年同期毛利率) / |上年同期毛利率|\n"
+        "经济含义：衡量毛利率变化趋势，反映定价能力或成本变化\n"
+        "符号处理/解读：正值表明毛利率扩张（竞争优势增强）；负值表明收缩\n"
+        "缺失处理：数据不足5期或分母为0时返回空序列\n"
+        "使用场景/局限：适合选股质量评估，但需注意行业周期性影响"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)
@@ -61,8 +68,16 @@ class DEGM8YFactor(FactorBase):
     name = "DEGM_8y"
     category = "quality"
     description = "(1 + DEGM)^(1/8) - 1: 8年复合毛利率增长率"
+    detail = (
+        "数据来源：财务指标表（finance_indicators）\n"
+        "构造/计算方法：(1 + DEGM)求8期几何平均后再减1，即8年复合增长率\n"
+        "经济含义：衡量长期毛利率变化趋势的复合增速，反映持续竞争力\n"
+        "符号处理/解读：正值表明长期毛利率提升；负值表明长期毛利率下降\n"
+        "缺失处理：数据不足8期时返回空序列\n"
+        "使用场景/局限：适合价值投资长期选股，对短期波动不敏感"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)
@@ -98,8 +113,16 @@ class RoeTTM8YFactor(FactorBase):
     name = "roe_ttm_8y"
     category = "financial"
     description = "ROE TTM 8年几何平均值"
+    detail = (
+        "数据来源：财务指标表（finance_indicators）\n"
+        "构造/计算方法：ROE TTM的8年几何平均值\n"
+        "经济含义：衡量长期股东权益回报率，反映持续盈利能力\n"
+        "符号处理/解读：ROE高于10%表明良好；越高越表明股东回报优异\n"
+        "缺失处理：数据不足8期或存在负值时返回空序列\n"
+        "使用场景/局限：适合价值投资筛选，对杠杆率高的公司需谨慎解读"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)
@@ -130,8 +153,16 @@ class RoaTTM8YFactor(FactorBase):
     name = "roa_ttm_8y"
     category = "financial"
     description = "ROA TTM 8年几何平均值"
+    detail = (
+        "数据来源：财务指标表（finance_indicators）\n"
+        "构造/计算方法：ROA TTM的8年几何平均值\n"
+        "经济含义：衡量长期资产回报率，反映资产利用效率\n"
+        "符号处理/解读：ROA高于5%表明良好；越高表明资产利用效率越高\n"
+        "缺失处理：数据不足8期或存在负值时返回空序列\n"
+        "使用场景/局限：适合综合评估经营效率，跨行业对比需谨慎"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)
@@ -162,8 +193,16 @@ class MarginStabilityFactor(FactorBase):
     name = "margin_stability"
     category = "financial"
     description = "毛利率近N期标准差 (默认8期)，衡量盈利稳定性"
+    detail = (
+        "数据来源：财务指标表（finance_indicators）\n"
+        "构造/计算方法：毛利率近N期（默认8期）滚动标准差\n"
+        "经济含义：衡量盈利波动性，标准差越大表明盈利越不稳定\n"
+        "符号处理/解读：标准差越低，盈利越稳定；适合评估经营风险\n"
+        "缺失处理：数据不足2期时返回空序列\n"
+        "使用场景/局限：标准差受行业周期影响大，需结合行业平均对比"
+    )
 
-    def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ind = self.data_source.get_finance_indicators(symbol)
         if ind is None or ind.empty:
             return pd.Series(dtype=float)

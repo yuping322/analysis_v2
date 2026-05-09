@@ -9,7 +9,6 @@ cvxpy + OSQP 二次规划，目标函数含风险惩罚 + L1/L2 换手成本 + H
 from __future__ import annotations
 
 import logging
-import warnings
 
 import numpy as np
 import pandas as pd

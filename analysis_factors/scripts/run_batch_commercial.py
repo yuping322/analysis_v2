@@ -1,10 +1,14 @@
 """Batch recompute for the ~900 commercial symbols."""
-import sys, glob, logging, time
+import glob
+import logging
+import sys
+import time
 from pathlib import Path
+
 _proj = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_proj))
-logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
-logger = logging.getLogger('batch')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("batch")
 logger.setLevel(logging.INFO)
 
 import numpy as np
@@ -16,6 +20,7 @@ YEAR = "2025"
 
 # Load commercial symbols via shared function
 from analysis_v2.factor_compute.runner import get_commercial_symbols
+
 syms = get_commercial_symbols()
 print(f"Commercial symbols: {len(syms)}")
 
@@ -52,6 +57,8 @@ print(f"Historical: {len(daily)} rows, {daily['date'].nunique()} days ({time.tim
 
 # Setup data source
 from analysis_v2.data.abstract_data_source import DataSourceContext
+
+
 class ChunkSource:
     def __init__(self, daily):
         self._daily = daily
@@ -66,10 +73,13 @@ class ChunkSource:
 DataSourceContext.set_data_source(ChunkSource(daily))
 
 # Compute
-from analysis_v2.factor_compute.computer import FactorComputer, _BATCH_COMPUTABLE_FACTORS
-from analysis_v2.factor_compute.config import POSTPROCESS
-from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.cache import FactorStore
+from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.factor_compute.computer import (
+    _BATCH_COMPUTABLE_FACTORS,
+    FactorComputer,
+)
+from analysis_v2.factor_compute.config import POSTPROCESS
 
 CHUNK = 300
 store = FactorStore(CACHE_DIR / "factors")

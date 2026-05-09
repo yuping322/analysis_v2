@@ -1,18 +1,19 @@
 """get_valuation_batch interface."""
 from __future__ import annotations
 
-
-from typing import Any, Dict, List
+from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.interfaces._shared import (
-    validate_return_type, validate_required_columns,
-    validate_not_all_nan, EmptyDataError,
+    EmptyDataError,
+    validate_not_all_nan,
+    validate_required_columns,
 )
 from analysis_v2.core.interfaces.exceptions import (
-    GetValuationBatchValidationError, SymbolsFormatError,
-    ReturnDictTypeError, ReturnDictItemError,
+    ReturnDictItemError,
+    ReturnDictTypeError,
+    SymbolsFormatError,
 )
 
 REQUIRED_COLUMNS = frozenset({
@@ -21,7 +22,7 @@ REQUIRED_COLUMNS = frozenset({
 })
 
 
-def validate_symbols(symbols: Any) -> List[str]:
+def validate_symbols(symbols: Any) -> list[str]:
     if not isinstance(symbols, (list, tuple)):
         raise SymbolsFormatError(f"symbols必须为list或tuple类型，实际：{type(symbols).__name__}")
     if len(symbols) == 0:
@@ -50,7 +51,7 @@ def validate_get_valuation_batch_params(symbols: Any) -> dict:
     return {"symbols": validate_symbols(symbols)}
 
 
-def validate_get_valuation_batch_result(result: Any) -> Dict[str, pd.DataFrame]:
+def validate_get_valuation_batch_result(result: Any) -> dict[str, pd.DataFrame]:
     if not isinstance(result, dict):
         raise ReturnDictTypeError(f"返回类型必须为dict，实际：{type(result).__name__}")
     if not result:
@@ -77,7 +78,7 @@ def validate_params(params: dict) -> dict:
     return validate_get_valuation_batch_params(symbols=params.get("symbols"))
 
 
-def validate_result(result: Any) -> Dict[str, pd.DataFrame]:
+def validate_result(result: Any) -> dict[str, pd.DataFrame]:
     return validate_get_valuation_batch_result(result)
 
 

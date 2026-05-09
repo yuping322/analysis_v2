@@ -10,10 +10,9 @@ FDR校正和数据挖掘控制模块
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any, Union, Tuple
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
 from ..core.ic_core import cross_sectional_ic
@@ -48,7 +47,7 @@ class FDRController:
 
     def correct_multiple_testing(
         self,
-        pvalues: Union[list[float], np.ndarray],
+        pvalues: list[float] | np.ndarray,
         method: str | None = None
     ) -> FDRResult:
         """
@@ -96,7 +95,7 @@ class FDRController:
             num_rejected=np.sum(rejected)
         )
 
-    def _bonferroni_correction(self, pvalues: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _bonferroni_correction(self, pvalues: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Bonferroni校正"""
         m = len(pvalues)
         corrected = pvalues * m
@@ -104,7 +103,7 @@ class FDRController:
         rejected = corrected < self.config["alpha"]
         return corrected, rejected
 
-    def _holm_correction(self, pvalues: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _holm_correction(self, pvalues: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Holm校正"""
         m = len(pvalues)
         sorted_indices = np.argsort(pvalues)
@@ -122,12 +121,12 @@ class FDRController:
 
         return corrected, rejected
 
-    def _benjamini_hochberg_correction(self, pvalues: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _benjamini_hochberg_correction(self, pvalues: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Benjamini-Hochberg FDR校正"""
         rejected, pvals_corrected = multipletests(pvalues, alpha=self.config["alpha"], method="fdr_bh")[:2]
         return pvals_corrected, rejected
 
-    def _benjamini_yekutieli_correction(self, pvalues: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _benjamini_yekutieli_correction(self, pvalues: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Benjamini-Yekutieli FDR校正"""
         rejected, pvals_corrected = multipletests(pvalues, alpha=self.config["alpha"], method="fdr_by")[:2]
         return pvals_corrected, rejected

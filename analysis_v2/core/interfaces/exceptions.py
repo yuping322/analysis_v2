@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 
-
 class InterfaceError(Exception):
     """Base exception for all interface validation errors."""
-    pass
 
 
 # Market data
@@ -177,8 +175,6 @@ class SymbolsFormatError(GetValuationBatchValidationError):
 
 class LevelError(IndustryClassificationValidationError):
     """Invalid industry classification level."""
-    pass
 
 
 # Aliased from _shared to avoid duplicate class definitions
-from ._shared import ReturnTypeError, RequiredColumnsError, EmptyDataError
