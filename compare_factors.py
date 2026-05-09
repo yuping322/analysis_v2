@@ -10,8 +10,9 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analysis_factors.factor_mapping import ALL_MAPPINGS
 
-A_DIR = '/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/factors/2026'
-B_DIR = '/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/ml_data/factors/2026'
+import os
+A_DIR = os.environ.get("COMPARE_A_DIR", "data_cache/factors/2026")
+B_DIR = os.environ.get("COMPARE_B_DIR", "data_cache/ml_data/factors/2026")
 
 ANSI = {
     'GREEN':  '\033[92m',
@@ -50,6 +51,8 @@ def normalize_ticker(s):
 
 def load_a(date_str):
     path = os.path.join(A_DIR, date_str, 'factors.parquet')
+    if not os.path.exists(path):
+        return pd.DataFrame()
     df = pd.read_parquet(path)
     df['_ticker'] = [normalize_ticker(str(t)) for t in df['symbol']]
     drop = ['date', 'symbol', '_ticker']
@@ -65,6 +68,8 @@ def load_a(date_str):
 def load_b(date_str):
     ds = date_str.replace('-', '')
     path = os.path.join(B_DIR, f'factors_{ds}.csv')
+    if not os.path.exists(path):
+        return pd.DataFrame()
     df = pd.read_csv(path)
     df['_ticker'] = [normalize_ticker(str(t)) for t in df['instrument']]
     drop = ['instrument', 'trade_date', 'is_suspended', 'is_st', 'risk_flag', 'is_limit',
@@ -440,7 +445,12 @@ def run_compare_dates(pick_dates, output_path=None, verbose=True):
     """Core logic: compare factor data for given dates, return results."""
     if output_path is None:
         today_str = datetime.now().strftime('%Y-%m-%d')
-        output_path = f'compare_report_{today_str}.csv'
+        import os
+        from pathlib import Path
+        proj_root = Path(__file__).resolve().parent
+        cache_dir = proj_root / "data_cache" / "temp" / "compare"
+        os.makedirs(cache_dir, exist_ok=True)
+        output_path = str(cache_dir / f'compare_report_{today_str}.csv')
 
     print(f'{ANSI["BOLD"]}Common dates: {len(discover_dates())}, analyzing: {pick_dates}{ANSI["RESET"]}')
     print(f'Loaded {len(mapping_pairs)} mapping pairs from factor_mapping.py')

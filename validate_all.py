@@ -26,7 +26,11 @@ print(f"计算 {date1} 财务...")
 fin1_data = {}
 for table in ['income','balance']:
     p = f'data_cache/market_data/quarterly/financial_{table}'
-    dirs = sorted([d for d in os.listdir(p) if os.path.isdir(f'{p}/{d}')])
+    try:
+        dirs = sorted([d for d in os.listdir(p) if os.path.isdir(f'{p}/{d}')])
+    except (FileNotFoundError, NotADirectoryError):
+        print(f"  跳过 {table}: 目录不存在 {p}")
+        continue
     parts = []
     for d in dirs[-8:]:
         for f in glob.glob(f'{p}/{d}/*.parquet'):
@@ -37,38 +41,42 @@ for table in ['income','balance']:
     df['code'] = df['symbol'].apply(norm)
     fin1_data[table] = df
 
-inc = fin1_data['income']; bal = fin1_data['balance']
-codes = sorted(set(own1['code']))
+inc = fin1_data.get('income')
+bal = fin1_data.get('balance')
+if inc is None or bal is None:
+    print(f"  缺少财务数据 (income={inc is not None}, balance={bal is not None})")
+else:
+    codes = sorted(set(own1['code']))
 
-for col in ['net_profit','operating_revenue','total_revenue','operating_profit',
-            'total_profit','operating_cost','sale_expense','admin_expense',
-            'financial_expense']:
-    if col in inc.columns:
-        vals = {}
-        for c in codes:
-            sdf = inc[inc['code']==c].sort_values('report_date')
-            vals[c] = float(sdf[col].tail(4).sum()) if len(sdf)>=4 else np.nan
-        own1[f'{col}_ttm'] = own1['code'].map(vals)
+    for col in ['net_profit','operating_revenue','total_revenue','operating_profit',
+                'total_profit','operating_cost','sale_expense','admin_expense',
+                'financial_expense']:
+        if col in inc.columns:
+            vals = {}
+            for c in codes:
+                sdf = inc[inc['code']==c].sort_values('report_date')
+                vals[c] = float(sdf[col].tail(4).sum()) if len(sdf)>=4 else np.nan
+            own1[f'{col}_ttm'] = own1['code'].map(vals)
 
-for col in ['total_assets','total_liabilities','total_equity','total_shares']:
-    if col in bal.columns:
-        vals = {}
-        for c in codes:
-            sdf = bal[bal['code']==c].sort_values('report_date')
-            vals[c] = float(sdf[col].iloc[-1]) if len(sdf)>0 else np.nan
-        own1[col] = own1['code'].map(vals)
+    for col in ['total_assets','total_liabilities','total_equity','total_shares']:
+        if col in bal.columns:
+            vals = {}
+            for c in codes:
+                sdf = bal[bal['code']==c].sort_values('report_date')
+                vals[c] = float(sdf[col].iloc[-1]) if len(sdf)>0 else np.nan
+            own1[col] = own1['code'].map(vals)
 
-for num, den, name in [
-    ('net_profit_ttm','total_equity','roe_ttm'),
-    ('net_profit_ttm','total_assets','roa_ttm'),
-    ('total_liabilities','total_assets','debt_to_asset_ratio'),
-    ('total_liabilities','total_equity','debt_to_equity_ratio')]:
-    if num in own1.columns and den in own1.columns:
-        own1[name] = np.where(own1[den]!=0, own1[num]/own1[den], np.nan)
-if 'net_profit_ttm' in own1.columns:
-    own1['ebit'] = own1['net_profit_ttm']
+    for num, den, name in [
+        ('net_profit_ttm','total_equity','roe_ttm'),
+        ('net_profit_ttm','total_assets','roa_ttm'),
+        ('total_liabilities','total_assets','debt_to_asset_ratio'),
+        ('total_liabilities','total_equity','debt_to_equity_ratio')]:
+        if num in own1.columns and den in own1.columns:
+            own1[name] = np.where(own1[den]!=0, own1[num]/own1[den], np.nan)
+    if 'net_profit_ttm' in own1.columns:
+        own1['ebit'] = own1['net_profit_ttm']
 
-print(f"  财务因子 ready [{time.time()-t0:.0f}s]")
+    print(f"  财务因子 ready [{time.time()-t0:.0f}s]")
 
 # 去重
 o1 = own1.drop_duplicates('code').set_index('code')
@@ -133,8 +141,11 @@ for k in sorted(set(cl)&set(ol)):
         ic_r.append((k, icc, ico, abs(icc-ico), np.sign(icc)==np.sign(ico)))
 
 ic_r.sort(key=lambda x: -x[3])
-n_sign = sum(1 for r in ic_r if r[4])
-print(f"IC方向一致: {n_sign}/{len(ic_r)} = {n_sign/len(ic_r)*100:.0f}%")
+if not ic_r:
+    print("IC验证: 无有效数据")
+else:
+    n_sign = sum(1 for r in ic_r if r[4])
+    print(f"IC方向一致: {n_sign}/{len(ic_r)} = {n_sign/len(ic_r)*100:.0f}%")
 print(f"\n{'因子':<28s} {'商业IC':>7s} {'我的IC':>7s} {'|Δ|':>7s} {'同向'}")
 print(f"{'─'*55}")
 for n,icc,ico,d,s in ic_r[:20]:

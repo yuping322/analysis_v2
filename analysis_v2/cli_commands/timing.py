@@ -85,10 +85,14 @@ def _cmd_scan(args: argparse.Namespace) -> int:
                 "summaries": {sym: sr.daily_summary for sym, sr in results.items()},
             }))
         elif args.scan_type == "cross":
+            if not symbols:
+                print("Error: no symbols available for cross scan", file=sys.stderr)
+                return 1
             target = args.symbol or symbols[0]
             pairs = _parse_pairs(args.pairs) if args.pairs else None
             results = engine.run_cross_validate(target, pairs=pairs, date=scan_date)
             for r in results:
+                output.emit(OutputEvent(type="cross_scan", symbol=target, timestamp=scan_date, extra={"resonance": r}))
                 print(OutputFormatter.format_resonance(r))
         else:
             for symbol in symbols:
@@ -131,7 +135,7 @@ def _cmd_live(args: argparse.Namespace) -> int:
             enable_pre_market=not args.no_pre_market,
             enable_after_hours=not args.no_after_hours,
         )
-        ds = DataSourceContext.create_realtime_source(bestip=lc.bestip, timeout=lc.timeout, multithread=lc.multithread,
+        ds = DataSourceContext.create_realtime_source(bestip=lc.bestip, timeout=lc.timeout, multithread=getattr(lc, 'multithread', False),
                               server=(lc.server_host, lc.server_port) if lc.server_host else None)
         if not ds.is_available():
             print("[ERROR] 通达信数据源不可用", file=sys.stderr)
@@ -147,6 +151,10 @@ def _cmd_live(args: argparse.Namespace) -> int:
         runner.run()
     except KeyboardInterrupt:
         print("\n已停止")
+    except Exception as e:
+        logger.error("Live runner failed: %s", e)
+        print(f"Error: {e}")
+        return 1
     return 0
 
 

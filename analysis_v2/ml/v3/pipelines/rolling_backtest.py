@@ -41,7 +41,7 @@ logger = logging.getLogger("rolling_backtest")
 
 FACTORS_DIR = str(CACHE_DIR / "ml_data" / "factors")
 MODEL_DIR = str(PROJECT_ROOT / "output" / "v3" / "models")
-OUTPUT_DIR = str(PROJECT_ROOT / "output" / "v3" / "rolling_backtest")
+OUTPUT_DIR = str(CACHE_DIR / "temp" / "v3" / "rolling_backtest")
 
 
 # ── CLI ───────────────────────────────────────────────────────────────────────

@@ -60,7 +60,15 @@ def _cmd_chart(args: argparse.Namespace) -> int:
         else:
             print(f"Error: unsupported file format for --input (expected .csv, .json, or .parquet): {args.input}")
             return 1
-        output = args.output or f"chart_{args.type}.html"
+        if args.output:
+            output = args.output
+        else:
+            from pathlib import Path
+            import os
+            proj_root = Path(__file__).parent.parent.parent.parent
+            cache_dir = proj_root / "data_cache" / "temp" / "reports"
+            os.makedirs(cache_dir, exist_ok=True)
+            output = str(cache_dir / f"chart_{args.type}.html")
         if args.type == "equity-curve":
             equity, benchmark = data
             fig = plot_func(equity, benchmark=benchmark, title=args.title or "Equity Curve")

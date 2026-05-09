@@ -19,15 +19,22 @@ logger = logging.getLogger(__name__)
 DOMAINS = []
 _domain_names = ("data", "factor", "signal", "backtest", "timing", "research", "viz")
 
+data = factor = signal = backtest = timing = research = viz = None
+
 for _name in _domain_names:
     try:
         mod = importlib.import_module(f".{_name}", __package__)
         DOMAINS.append(mod)
+        if _name == "data": data = mod
+        elif _name == "factor": factor = mod
+        elif _name == "signal": signal = mod
+        elif _name == "backtest": backtest = mod
+        elif _name == "timing": timing = mod
+        elif _name == "research": research = mod
+        elif _name == "viz": viz = mod
     except ImportError as e:
         logger.warning("Failed to load domain '%s': %s", _name, e)
     except Exception as e:
         logger.error("Unexpected error loading domain '%s': %s", _name, e)
-
-data, factor, signal, backtest, timing, research, viz = DOMAINS
 
 __all__ = ["DOMAINS", "data", "factor", "signal", "backtest", "timing", "research", "viz"]

@@ -20,7 +20,11 @@ class ShiborBetaFactor(FactorBase):
     description = "股票收益率对 Shibor 隔夜利率变化的 60 日回归系数"
     detail = (
         "数据来源：get_stock_daily（个股日线close），get_macro_indicator（shibor隔夜利率）\n"
-        "构造/计算方法：个股日收益率与Shibor隔夜利率变化量的60日滚动协方差/方差（回归斜率）\n"
+        "构造/计算方法：\n1. 个股日收益率：r_stock = Closeₜ / Closeₜ₋₁ - 1\n"
+        "2. Shibor变化：ΔShibor = Shiborₜ - Shiborₜ₋₁\n"
+        "3. Beta = Cov(r_stock, ΔShibor) / Var(ΔShibor)，60日滚动窗口\n"
+        "或使用OLS回归：Beta = Σ(r - r̄)(ΔShibor - mean(ΔShibor)) / Σ(ΔShibor - mean(ΔShibor))²\n"
+        "注：Beta表示对货币市场利率变化的敏感度\n"
         "经济含义：度量个股对货币市场利率变化的敏感程度，反映利率风险敞口\n"
         "符号处理/解读：负值表示利率上升时股价下跌（大多数股票），正值表示利率上升时股价反而上涨\n"
         "缺失处理：数据不足60日或Shibor数据缺失时返回空Series\n"

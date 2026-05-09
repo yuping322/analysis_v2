@@ -115,6 +115,8 @@ class FactorScoreSignal(SignalBase):
         if not factors:
             return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         factor_names = self.factor_names if self.factor_names else list(factors.keys())
+        if not factor_names:
+            return pd.DataFrame(columns=['date', 'type', 'direction', 'strength', 'metadata'])
         weights = self.weights if self.weights else {name: 1.0 / len(factor_names) for name in factor_names}
         total_score = None
         date_index = None

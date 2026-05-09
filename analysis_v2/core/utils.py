@@ -136,10 +136,10 @@ def normalize_date_str(
         date: 日期字符串、Timestamp或datetime对象
 
     Returns:
-        YYYY-MM-DD 格式的字符串，若 date 为 None 则返回当前日期
+        YYYY-MM-DD 格式的字符串，若 date 为 None 则返回 None；若日期格式无法识别则返回当前日期
     """
     if date is None:
-        return datetime.now().strftime("%Y-%m-%d")
+        return None
     ts = normalize_date(date)
     if ts is None:
         return datetime.now().strftime("%Y-%m-%d")
@@ -276,8 +276,8 @@ def compute_returns(prices: pd.Series, method: str = "simple") -> pd.Series:
     if method == "log":
         filled = prices.ffill()
         ratio = safe_divide(filled, filled.shift(1))
-        ratio = ratio.replace(0, np.nan)  # Handle log(0) = -inf
-        return np.log(ratio)
+        ratio = ratio.replace(0, np.nan)
+        return np.log(ratio.clip(lower=1e-15))
     else:
         filled = prices.ffill()
         return filled.pct_change(fill_method=None)
@@ -310,6 +310,16 @@ def calc_ttm(series: pd.Series) -> pd.Series:
     is_q1 = series.index.month == 3
     discrete = series.diff()
     discrete[is_q1] = series[is_q1]
+
+    # 检测是否为年报数据（仅12月有值），打印警告
+    report_months = set(series.index.month)
+    if report_months == {12}:
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.warning(
+            "TTM calculation may be incorrect for annual-only data "
+            "(only month=12 found). Use quarterly data (months 3,6,9,12) for proper TTM."
+        )
 
     # TTM 是最近 4 个独立季度的和
     return discrete.rolling(window=4, min_periods=4).sum()

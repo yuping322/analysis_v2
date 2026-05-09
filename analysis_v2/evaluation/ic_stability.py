@@ -6,6 +6,7 @@ Builds a low-correlation ensemble from the stable candidates.
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -13,6 +14,10 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.mining.factor_panel import build_factor_panel as bfp
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "ic_analysis")
 
 CORE_FACTORS = [
     "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
@@ -116,7 +121,7 @@ def run_ic_stability_analysis(
     symbols: int = 800,
     core_factors: list[str] | None = None,
     transforms: list[tuple[str | None, str]] | None = None,
-    output_dir: str = "output/ic_analysis",
+    output_dir: str = DEFAULT_OUTPUT_DIR,
 ) -> dict:
     """多年滚动IC_IR稳定性分析，返回结果 JSON 可序列化 dict"""
     t0 = time.time()

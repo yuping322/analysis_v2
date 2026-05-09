@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -28,6 +29,10 @@ from analysis_v2.evaluation.data_quality import (
     generate_trust_matrix,
     format_trust_matrix,
     write_spot_check_report,
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
     write_report_to_md,
     ANCHOR_DATES,
     get_source_reliability,
@@ -243,7 +248,7 @@ def run_trust_matrix(out_dir: Path) -> None:
 
 def run_validation(
     mode: str = "daily",
-    output_dir: str = "output/validation",
+    output_dir: str = DEFAULT_OUTPUT_DIR,
     no_cache: bool = False,
 ) -> dict:
     """自动化数据质量验证调度器，返回结果摘要"""

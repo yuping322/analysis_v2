@@ -133,8 +133,13 @@ class AiGenFactor(FactorBase):
 
     detail = (
         "数据来源：从lixinger-openapi/output/daily/{date}/{csv_basename}.csv读取预生成的标准化因子数据\n"
-        "构造/计算方法：按日期和股票代码定位CSV文件，读取指定列的值；"
-        "批量计算时只读一次CSV文件，将300次IO降为1次\n"
+        "构造/计算方法：\n"
+        "CSV路径格式：{AI_GEN_OUTPUT_DIR}/{YYYY-MM-DD}/{csv_basename}.csv\n"
+        "读取步骤：\n"
+        "1. 根据日期解析CSV文件路径：date_str = end_date.strftime('%Y-%m-%d')\n"
+        "2. 读取CSV：pd.read_csv(csv_path, dtype={'symbol': str})，index='symbol'\n"
+        "3. 提取值：df.loc[symbol, csv_column]\n"
+        "4. 批量优化：compute_batch()一次读取CSV，所有symbols共享（将300次IO降为1次）\n"
         "经济含义：由AI-Gen插件生成的另类数据因子，涵盖估值、市场状态、业绩预期差、财务鉴证、资金微观结构等维度\n"
         "符号处理/解读：具体含义取决于因子子类别；部分因子为负向因子（值越大越差），ML预处理需取反\n"
         "缺失处理：CSV文件不存在或股票不在文件中时对应位置为NaN；稀疏因子仅部分股票有值\n"

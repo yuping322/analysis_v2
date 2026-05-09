@@ -216,7 +216,16 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
             cols[f'bias_{w}'] = bdf[f'bias_{w}']
 
     # Volume: turnover rate rolling mean
-    daily['_tr'] = daily['turnover_rate'] if 'turnover_rate' in daily.columns else daily['volume']
+    # _tr chain: turnover_rate(%) → turnover(decimal→%) → volume/outstanding_share(%) → volume(股)
+    if 'turnover_rate' in daily.columns and daily['turnover_rate'].notna().any():
+        daily['_tr'] = daily['turnover_rate']
+    elif 'turnover' in daily.columns:
+        daily['_tr'] = daily['turnover'] * 100
+    elif 'outstanding_share' in daily.columns:
+        os_safe = daily['outstanding_share'].replace(0, np.nan)
+        daily['_tr'] = daily['volume'] / os_safe * 100
+    else:
+        daily['_tr'] = daily['volume']
     for w in [5, 10, 20, 60, 120, 240]:
         cols[f'vol_{w}'] = daily.groupby('symbol')['_tr'].transform(
             lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
@@ -608,8 +617,13 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         )
         cols[f'MAC{w}'] = ma_val / daily['close']
 
-    # BBIC = MAC20 (commercial format)
-    cols['BBIC'] = cols['MAC20']
+    # BBIC = BBI/close = (MA3+MA6+MA12+MA24)/4/close (commercial standard)
+    ma3 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(3, min_periods=3).mean())
+    ma6 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(6, min_periods=6).mean())
+    ma12 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(12, min_periods=12).mean())
+    ma24 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(24, min_periods=24).mean())
+    bbi = (ma3 + ma6 + ma12 + ma24) / 4
+    cols['BBIC'] = bbi / daily['close']
 
     # ATR raw
     atr14_raw = compute_atr(daily, window=14)
@@ -758,8 +772,19 @@ def run_compute_and_compare(
         output_dir = project_root / 'data_cache' / 'factors' / date[:4] / date
         output_dir.mkdir(parents=True, exist_ok=True)
         output_path = output_dir / 'factors.parquet'
-        full_result.to_parquet(output_path, index=False)
-        print(f'Saved {len(full_result)} rows × {len(full_result.columns)} cols → {output_path}')
+        if output_path.exists():
+            existing = pd.read_parquet(output_path)
+            new_cols = [c for c in full_result.columns
+                        if c not in ('date', 'symbol') and c not in existing.columns]
+            if new_cols:
+                existing = existing.merge(full_result[['date', 'symbol'] + new_cols],
+                                          on=['date', 'symbol'], how='left')
+            existing.to_parquet(output_path, index=False)
+            n = len(new_cols)
+            print(f'Merged {n} new cols → {output_path}  (total {len(existing.columns)} cols)')
+        else:
+            full_result.to_parquet(output_path, index=False)
+            print(f'Saved {len(full_result)} rows × {len(full_result.columns)} cols → {output_path}')
 
     comparison_df = pd.DataFrame()
     if compare:

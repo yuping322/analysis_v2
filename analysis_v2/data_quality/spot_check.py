@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import random
 import sys
 import time
@@ -22,6 +23,10 @@ from analysis_v2.evaluation.data_quality import (
     get_random_symbols,
     write_spot_check_report,
 )
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 
 def _color(val: str, color: str) -> str:
@@ -250,7 +255,7 @@ def run_spot_check(
     date: str | None = None,
     samples: int = 10,
     sources: str | None = None,
-    output_dir: str = "output",
+    output_dir: str = DEFAULT_OUTPUT_DIR,
 ) -> str:
     """随机数据抽查，返回 Markdown 报告"""
     date = date or _guess_recent_date()

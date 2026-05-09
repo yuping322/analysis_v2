@@ -5,8 +5,9 @@ Tests end-to-end batch compute pipeline components:
 MAC ratios, ATR raw values, alias mapping,
 BATCH_ALIAS_MAP consistency, and full mock pipeline.
 """
+import os
 import sys
-sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import pytest
 import pandas as pd

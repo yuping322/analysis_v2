@@ -105,7 +105,7 @@ def main():
 
     # Generate report
     report_name = f"factor-validation-{datetime.now().strftime('%Y-%m-%d-%H%M')}.md"
-    report_path = os.path.join(os.path.dirname(__file__), "../../docs", report_name)
+    report_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "data_cache", "temp", "validation", report_name)
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
 
     with open(report_path, "w", encoding="utf-8") as f:

@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 
+import os
 import time
 from collections import defaultdict
 from datetime import datetime, date
@@ -21,6 +22,10 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.evaluation.data_quality import (
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
     ALL_CONFIGS,
     fetch_from_sources,
     available_sources,
@@ -425,7 +430,7 @@ def score_availability() -> Dict[str, Any]:
 
 def generate_quality_report(
     samples: int = 10,
-    output_dir: str = "output",
+    output_dir: str = DEFAULT_OUTPUT_DIR,
     no_cache: bool = False,
 ) -> str:
     """五维数据质量评分卡，返回 Markdown 格式报告"""

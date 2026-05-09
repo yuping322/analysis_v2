@@ -16,7 +16,8 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-DATA_CACHE = Path(__file__).resolve().parents[2] / "data_cache"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+DATA_CACHE = PROJECT_ROOT / "data_cache"
 
 
 class FullDataSource:

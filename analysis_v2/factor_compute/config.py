@@ -46,6 +46,14 @@ POSTPROCESS = {
     "rank": {"enabled": False},
 }
 
+# 批量计算时 volume 缩放因子: 适配器返回"手"(1手=100股)，
+# 商业数据使用"股"，默认 100 转换
+VOLUME_SCALE_FACTOR = 100
+
+# 批量计算时默认复权类型 ("qfq"/"hfq"/"none")
+# 注意: qfq 会压缩波动幅度，影响 ATR/Bollinger/BIAS 等因子
+BATCH_ADJUST = "qfq"
+
 
 FLATTEN_CONFIG = {
     "daily": {"enabled": True, "max_lag": 60, "fields": ["close", "open", "high", "low", "volume", "amount"]},

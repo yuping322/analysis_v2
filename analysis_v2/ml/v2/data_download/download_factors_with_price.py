@@ -17,7 +17,7 @@ from .download_oss import bucket, LOGGER, download_file
 
 
 # DuckDB 配置
-DUCKDB_PATH = "/Users/yuping/Downloads/git/timesfm-cn-forecast-clean/data/market.duckdb"
+DUCKDB_PATH = os.environ.get("ANALYSIS_DUCKDB_PATH", "data/market.duckdb")
 
 
 def convert_stock_code(jq_code: str) -> str:

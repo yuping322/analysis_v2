@@ -69,7 +69,7 @@ from analysis_v2.ml.factor_combo import (
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-OUT_DIR = os.path.join(PROJECT_ROOT, 'evaluation_results', 'factor_pool_scan')
+OUT_DIR = os.path.join(PROJECT_ROOT, 'data_cache', 'temp', 'evaluation', 'factor_pool_scan')
 DATA_PATH = os.path.join(OUT_DIR, 'composite_data.pkl')
 
 load_data = lambda: _load_data(DATA_PATH)

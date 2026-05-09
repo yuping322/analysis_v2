@@ -70,7 +70,7 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         print(f"Error detecting {args.name} on {args.symbol}: {e}")
         return 1
 
-    if result.empty:
+    if not isinstance(result, pd.DataFrame) or result.empty:
         print(f"No signals detected for {args.name} on {args.symbol}")
         return 0
     if args.json:

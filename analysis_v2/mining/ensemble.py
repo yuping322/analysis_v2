@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "ensemble")
 
 ENSEMBLE_MEMBERS = [
     ("abs(natural_log_of_market_cap)", "abs", "natural_log_of_market_cap"),
@@ -145,7 +150,7 @@ def run_ensemble_backtest(
     ensemble_members: list[tuple[str, str, str]] | None = None,
     baselines: list[tuple[str, str | None, str, str]] | None = None,
     symbols: int = 500,
-    output_dir: str = "output/ensemble",
+    output_dir: str = DEFAULT_OUTPUT_DIR,
 ) -> dict:
     if ensemble_members is None:
         ensemble_members = ENSEMBLE_MEMBERS

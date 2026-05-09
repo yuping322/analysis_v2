@@ -13,7 +13,12 @@ os.environ["PYTHONWARNINGS"] = "ignore"
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s [W] %(message)s")
 
 idx = int(sys.argv[1])
-output_dir = sys.argv[2] if len(sys.argv) > 2 else "output/ga_batch"
+if len(sys.argv) > 2:
+    output_dir = sys.argv[2]
+else:
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.dirname(os.path.dirname(script_dir))
+    output_dir = os.path.join(project_root, "data_cache", "temp", "ga_batch")
 os.makedirs(output_dir, exist_ok=True)
 
 # ── Factor groups (copied inline to avoid importlib issues) ────────────

@@ -67,6 +67,9 @@ TEMP_DIR = PROJECT_ROOT / "tmp"
 OUTPUT_DIR = PROJECT_ROOT / "output"
 EVALUATION_DIR = PROJECT_ROOT / "evaluation_results"
 
+# 全量股票列表
+ALL_SYMBOLS_FILE = PROJECT_ROOT / "analysis_v2" / "core" / "all_symbols.txt"
+
 # =====================================================================
 # 2. 交易日历
 # =====================================================================
@@ -307,6 +310,7 @@ __all__ = [
     # 路径
     "PROJECT_ROOT", "CACHE_DIR", "FACTOR_CACHE_DIR", "MARKET_DATA_DIR",
     "LOG_DIR", "TEMP_DIR", "OUTPUT_DIR", "EVALUATION_DIR",
+    "ALL_SYMBOLS_FILE",
     # 交易日历
     "TRADING_DAYS_PER_YEAR", "TRADING_DAYS_PER_MONTH", "TRADING_DAYS_PER_QUARTER",
     "TIMEZONE",

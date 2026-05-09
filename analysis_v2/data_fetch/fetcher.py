@@ -155,10 +155,10 @@ class DataFetcher:
         return False
 
     def _load_full_symbols(self) -> list[str]:
-        """加载全量股票列表（900 支商业股票）。"""
-        from ..core.config import PROJECT_ROOT
+        """加载全量股票列表。"""
+        from ..core.config import ALL_SYMBOLS_FILE
 
-        symbols_file = PROJECT_ROOT / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt"
+        symbols_file = ALL_SYMBOLS_FILE
         if symbols_file.exists():
             symbols = [line.strip() for line in symbols_file.read_text().splitlines()
                        if line.strip() and not line.startswith("#")]
@@ -1578,13 +1578,13 @@ class DataFetcher:
         - 非分区表 (meta/quarterly) → 检查 TTL，过期则重拉
         - 事件分区表 → 检查最新分区 TTL，过期则补新增
         """
-        from ..core.config import PROJECT_ROOT
+        from ..core.config import PROJECT_ROOT, ALL_SYMBOLS_FILE
 
         end_dt = datetime.now()
         yesterday = (end_dt - timedelta(days=1)).strftime("%Y-%m-%d")
 
         if symbols is None:
-            symbols_file = PROJECT_ROOT / "data_cache" / "ml_data" / "factors" / "commercial_symbols.txt"
+            symbols_file = ALL_SYMBOLS_FILE
             if symbols_file.exists():
                 symbols = symbols_file.read_text().strip().splitlines()
             else:

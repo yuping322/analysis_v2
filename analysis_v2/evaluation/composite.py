@@ -34,7 +34,7 @@ from scipy.spatial.distance import squareform
 
 logger = logging.getLogger(__name__)
 
-_OUT_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'evaluation_results', 'factor_pool_scan')
+_OUT_DIR = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'data_cache', 'temp', 'evaluation', 'factor_pool_scan')
 ALL_IC_CSV = os.path.join(_OUT_DIR, 'all_factors_ic.csv')
 
 

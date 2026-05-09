@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "walk_forward")
 
 TRAIN = ("2025-04-01", "2025-06-30")
 OOS1 = ("2025-07-01", "2025-09-30")
@@ -126,7 +131,7 @@ def run_walk_forward(
     oos2_period: tuple[str, str] = ("2025-10-01", "2025-12-31"),
     baseline_factors: list[tuple[str, str, str]] | None = None,
     symbols: int = 500,
-    output_dir: str = "output/walk_forward",
+    output_dir: str = DEFAULT_OUTPUT_DIR,
 ) -> dict:
     import random
     import duckdb

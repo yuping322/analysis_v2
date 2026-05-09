@@ -15,7 +15,9 @@ ds = AutoDataSource()
 
 DINGTALK_SECRET = os.environ.get("DINGTALK_SECRET", "")
 DINGTALK_TOKEN = os.environ.get("DINGTALK_TOKEN", "")
-SAVE_PATH = os.environ.get("REPURCHASE_SAVE_PATH", "./data/")
+from pathlib import Path
+proj_root = Path(__file__).resolve().parent
+SAVE_PATH = os.environ.get("REPURCHASE_SAVE_PATH", str(proj_root / "data_cache" / "commercial" / "repurchase"))
 
 if not DINGTALK_SECRET or not DINGTALK_TOKEN:
     print("[错误] 缺少环境变量 DINGTALK_SECRET / DINGTALK_TOKEN")
@@ -53,7 +55,7 @@ def get_pct(code, start, end):
         open_price = df["open"].iloc[0]
         close_price = df["close"].iloc[-1]
         return (close_price - open_price) / open_price
-    except:
+    except Exception:
         return 0
 
 
@@ -114,7 +116,8 @@ def generate_signals(df, max_stocks=10):
         return df
 
     # 排除已完成的
-    df = df[~df.get("实施进度", "").astype(str).str.contains("已完成", na=False)]
+    if "实施进度" in df.columns:
+        df = df[~df["实施进度"].astype(str).str.contains("已完成", na=False)]
 
     # 按金额排序，取前 max_stocks 只
     df = df.sort_values("回购金额(亿)", ascending=False)

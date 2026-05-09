@@ -74,6 +74,8 @@ for idx, date in enumerate(todo):
         print(f'[{idx+1}/{len(todo)}] {date}: {elapsed:.0f}s {len(combined)}rows {len(combined.columns)-2}cols', flush=True)
     except Exception as e:
         elapsed = time.time() - t0
+        logger = logging.getLogger(__name__)
+        logger.warning('Backfill failed for %s: %s', date, e)
         print(f'[{idx+1}/{len(todo)}] {date}: FAILED {e}', flush=True)
     if (idx+1) % 10 == 0:
         remaining = (len(todo)-idx-1) * (time.time()-t_all)/(idx+1)

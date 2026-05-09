@@ -68,7 +68,7 @@ g_vol_shares = daily["volume_shares"].groupby(daily["symbol"])
 C = {}
 
 for w in [5, 10, 20, 60, 120, 240]:
-    C[f"VOL{w}"] = g_vol_shares.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).mean()).values
+    C[f"VOL{w}"] = g_tr.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).mean()).values
 print(f"  VOL [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
 _v120 = C["VOL120"]
@@ -77,10 +77,11 @@ for w in [5, 10, 20]:
 print(f"  DAVOL [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
 vol_shares_arr = daily["volume_shares"].values
+tr_arr = daily["_tr_proxy"].values
 for w in [6, 12]:
-    shifted = g_vol_shares.transform(lambda x, ww=w: x.shift(ww)).values
+    shifted = g_tr.transform(lambda x, ww=w: x.shift(ww-1)).values
     denom = np.where(np.abs(shifted) > 1e-12, shifted, np.nan)
-    C[f"VROC{w}"] = (vol_shares_arr - shifted) / denom
+    C[f"VROC{w}"] = (tr_arr - shifted) / denom * 100
 print(f"  VROC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
 for w in [10, 20]:
@@ -91,8 +92,8 @@ for w in [5, 10, 12, 26]:
     C[f"VEMA{w}"] = g_vol_shares.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()).values
 print(f"  VEMA [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-v12 = g_vol_shares.transform(lambda x: x.ewm(span=12, adjust=False).mean())
-v26_target = g_vol_shares.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
+v12 = g_tr.transform(lambda x: x.ewm(span=12, adjust=False).mean())
+v26_target = g_tr.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
 C["VOSC"] = ((v12 - v26_target) / v26_target * 100).values
 print(f"  VOSC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
@@ -190,7 +191,12 @@ sma20 = g_close.transform(lambda x: x.rolling(20, min_periods=1).mean())
 std20 = g_close.transform(lambda x: x.rolling(20, min_periods=2).std())
 C["boll_up"] = (sma20 + 2 * std20).values
 C["boll_down"] = (sma20 - 2 * std20).values
-C["BBIC"] = ((daily["close"] - sma20) / (std20 * 2).replace(0, np.nan)).values
+# BBIC = BBI/close = (MA3+MA6+MA12+MA24)/4/close (commercial standard)
+ma3_b = g_close.transform(lambda x: x.rolling(3, min_periods=3).mean())
+ma6_b = g_close.transform(lambda x: x.rolling(6, min_periods=6).mean())
+ma12_b = g_close.transform(lambda x: x.rolling(12, min_periods=12).mean())
+ma24_b = g_close.transform(lambda x: x.rolling(24, min_periods=24).mean())
+C["BBIC"] = ((ma3_b + ma6_b + ma12_b + ma24_b) / 4 / daily["close"]).values
 print(f"  Bollinger [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
 prev_mid = (g_high.transform(lambda x: x.shift(1)) + g_low.transform(lambda x: x.shift(1))) / 2
@@ -229,11 +235,11 @@ ret = g_close.transform(lambda x: x.pct_change())
 rf = 0.03 / 252
 for w in [20, 60, 120]:
     rw = ret.groupby(daily["symbol"])
-    C[f"Variance{w}"] = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).var() * 252).values
-    C[f"Skewness{w}"] = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).skew()).values
-    C[f"Kurtosis{w}"] = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).kurt()).values
-    mn = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).mean())
-    sd = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).std()).replace(0, np.nan)
+    C[f"Variance{w}"] = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).var() * 252).values
+    C[f"Skewness{w}"] = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).skew()).values
+    C[f"Kurtosis{w}"] = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).kurt()).values
+    mn = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).mean())
+    sd = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).std()).replace(0, np.nan)
     C[f"sharpe_ratio_{w}"] = ((mn - rf) / sd * np.sqrt(252)).values
 print(f"  Statistics [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
@@ -251,9 +257,9 @@ def _hist_sig(x):
 C["historical_sigma"] = g_close.transform(_hist_sig).values
 print(f"  Historical Sigma [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-c_min = g_close.transform(lambda x: x.rolling(252, min_periods=1).min())
-c_max = g_close.transform(lambda x: x.rolling(252, min_periods=1).max())
-C["fifty_two_week_close_rank"] = ((daily["close"] - c_min) / (c_max - c_min).replace(0, np.nan)).values
+C["fifty_two_week_close_rank"] = 1 - g_close.transform(
+    lambda x: x.rolling(252, min_periods=1).rank(pct=True)
+).values
 print(f"  52wk rank [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
 C["money_flow_20"] = g_amt.transform(lambda x: x.rolling(20, min_periods=1).sum()).values
@@ -285,36 +291,38 @@ for w in [10, 15, 20, 88]:
     C[f"CCI{w}"] = tp_g.transform(_cci).values
 print(f"  CCI [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# PLRC Vectorized
+# PLRC: normalized linear regression slope = polyfit(t, close/mean(close), N).slope
 for w in [6, 12, 24]:
-    x_vals = np.arange(w)
-    x_mean = x_vals.mean()
-    x_var = ((x_vals - x_mean) ** 2).sum()
-    x_dev = x_vals - x_mean
     c_g = daily["close"].groupby(daily["symbol"])
-    def _plrc(x, ww=w, xd=x_dev, xv=x_var):
-        roll_sum = x.rolling(ww).apply(lambda y: np.dot(y - y.mean(), xd[:len(y)]), raw=True)
-        slope = roll_sum / xv
-        return slope / x * 100
-    C[f"PLRC{w}"] = c_g.transform(_plrc).values
+    def _plrc_norm(x, ww=w):
+        def _norm_slope(y):
+            if len(y) < ww:
+                return np.nan
+            my = np.mean(y)
+            if np.abs(my) < 1e-10:
+                return np.nan
+            y_norm = y / my
+            t = np.arange(len(y_norm))
+            return np.polyfit(t, y_norm, 1)[0]
+        return x.rolling(ww, min_periods=ww).apply(_norm_slope, raw=True)
+    C[f"PLRC{w}"] = c_g.transform(_plrc_norm).values
 print(f"  PLRC [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
-# Aroon Vectorized
-def _aroon_vec(high_arr, low_arr, window=25):
-    n = len(high_arr)
-    up = np.full(n, np.nan)
-    dn = np.full(n, np.nan)
-    for i in range(window - 1, n):
-        up[i] = (window - (window - 1 - np.argmax(high_arr[i-window+1:i+1]))) / window * 100
-        dn[i] = (window - (window - 1 - np.argmin(low_arr[i-window+1:i+1]))) / window * 100
-    return up, dn
-
-h_vals = daily["high"].values
-l_vals = daily["low"].values
+# Aroon Vectorized (per symbol, fixes symbol-boundary crossing bug)
 for w in [25]:
-    au, ad = _aroon_vec(h_vals, l_vals, w)
-    C[f"arron_up_{w}"] = au
-    C[f"arron_down_{w}"] = ad
+    def _aroon_group(g):
+        h = g["high"].values
+        l = g["low"].values
+        n = len(h)
+        up = np.full(n, np.nan)
+        dn = np.full(n, np.nan)
+        for i in range(w - 1, n):
+            up[i] = (w - (w - 1 - np.argmax(h[i-w+1:i+1]))) / w * 100
+            dn[i] = (w - (w - 1 - np.argmin(l[i-w+1:i+1]))) / w * 100
+        return pd.DataFrame({"arron_up": up, "arron_down": dn}, index=g.index)
+    ar = daily.groupby("symbol", group_keys=False).apply(_aroon_group, include_groups=False)
+    C[f"arron_up_{w}"] = ar["arron_up"].values
+    C[f"arron_down_{w}"] = ar["arron_down"].values
 print(f"  Aroon [{time.time()-t1:.1f}s]", flush=True); t1 = time.time()
 
 print(f"\nPre-computation done! {len(C)} column groups [{time.time()-t_total:.1f}s]")

@@ -20,7 +20,9 @@ logger = logging.getLogger('pipeline_weekly')
 
 OUT_BASE = os.path.join(
     Path(__file__).resolve().parent.parent.parent,
-    'evaluation_results',
+    'data_cache',
+    'temp',
+    'evaluation',
     'factor_pool_scan',
 )
 OUT_BASE = str(OUT_BASE)

@@ -317,6 +317,8 @@ class SignalValidator:
             all_ret_3.extend(rets_3)
             all_ret_5.extend(rets_5)
 
+        overall_returns_1 = all_ret_1
+        overall_returns_5 = all_ret_5
         overall_h1 = float(np.mean(all_ret_1)) if all_ret_1 else 0.0
         overall_h5 = float(np.mean(all_ret_5)) if all_ret_5 else 0.0
         overall_s1 = float(np.mean(all_ret_1) / np.std(all_ret_1)) if len(all_ret_1) > 1 and np.std(all_ret_1) > 0 else 0.0
@@ -331,8 +333,12 @@ class SignalValidator:
         return ValidationReport(
             total_signals=len(self._events),
             directional_signals=directional_total,
-            overall_hit_rate_1=overall_h1,
-            overall_hit_rate_5=overall_h5,
+            overall_hit_rate_1=float(
+                sum(1 for s in per_signal.values() if s.hit_rate_1 > 0.5) / len(per_signal)
+            ) if per_signal else 0.0,
+            overall_hit_rate_5=float(
+                sum(1 for s in per_signal.values() if s.hit_rate_5 > 0.5) / len(per_signal)
+            ) if per_signal else 0.0,
             overall_sharpe_1=overall_s1,
             overall_sharpe_5=overall_s5,
             per_signal=per_signal,

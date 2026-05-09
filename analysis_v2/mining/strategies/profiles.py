@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,11 @@ from .templates import (
     MomentumStrategy,
     MeanReversionStrategy,
 )
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+MINING_DIR = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(MINING_DIR))
+DEFAULT_PROFILES_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "profiles")
 
 
 @dataclass
@@ -36,7 +42,7 @@ _PROFILE_STRATEGY_MAP: dict[str, type[BaseStrategy]] = {
 
 
 class ProfileManager:
-    def __init__(self, profiles_dir: str = "profiles"):
+    def __init__(self, profiles_dir: str = DEFAULT_PROFILES_DIR):
         self.profiles_dir = Path(profiles_dir)
         self.profiles_dir.mkdir(parents=True, exist_ok=True)
         self._cache: dict[str, FactorProfile] = {}

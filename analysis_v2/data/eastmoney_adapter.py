@@ -579,15 +579,23 @@ class EastMoneyDataSource(AbstractDataSource):
                 if col not in exclude_cols:
                     df[col] = pd.to_numeric(df[col], errors="coerce")
             if table == "income":
-                field_map = {"净利润": "net_profit", "归属于母公司股东的净利润": "net_profit_parent", "归母净利润": "net_profit_parent", "营业总收入": "total_revenue", "营业收入": "operating_revenue", "利润总额": "total_profit", "营业利润": "operating_profit", "营业成本": "operating_cost", "销售费用": "sale_expense", "管理费用": "admin_expense", "财务费用": "financial_expense", "基本每股收益": "eps", "稀释每股收益": "diluted_eps", "所得税费用": "income_tax_expense", "扣除非经常性损益后的净利润": "adjusted_net_profit", "利息支出": "interest_expense", "利息收入": "interest_income", "营业外收入": "non_operating_income", "营业外支出": "non_operating_expense", "公允价值变动收益": "fair_value_change_income", "投资收益": "invest_income", "经营活动净收益": "operate_net_income", "总股本": "total_shares", "资产减值损失": "asset_impairment_loss"}
+                field_map = {"净利润": "net_profit", "归属于母公司股东的净利润": "net_profit_parent", "归母净利润": "net_profit_parent", "营业总收入": "total_revenue", "营业收入": "operating_revenue", "利润总额": "total_profit", "营业利润": "operating_profit", "营业成本": "operating_cost", "营业总成本": "total_operating_cost", "销售费用": "sale_expense", "管理费用": "admin_expense", "财务费用": "financial_expense", "研发费用": "research_expense", "基本每股收益": "eps", "稀释每股收益": "diluted_eps", "所得税费用": "income_tax_expense", "扣除非经常性损益后的净利润": "adjusted_net_profit", "利息支出": "interest_expense", "利息收入": "interest_income", "营业外收入": "non_operating_income", "营业外支出": "non_operating_expense", "公允价值变动收益": "fair_value_change_income", "投资收益": "invest_income", "少数股东损益": "minority_interest", "经营活动净收益": "operate_net_income", "总股本": "total_shares", "资产减值损失": "asset_impairment_loss"}
                 for old, new in field_map.items():
                     if old in df.columns:
                         df[new] = df[old]
             elif table == "balance":
-                field_map = {"资产总计": "total_assets", "负债合计": "total_liabilities", "所有者权益(或股东权益)合计": "total_equity", "股东权益合计": "total_equity", "所有者权益合计": "total_equity", "归属于母公司股东权益合计": "equity_parent", "流动资产合计": "current_assets", "流动负债合计": "current_liabilities", "存货": "inventory", "应收账款": "accounts_receivable", "应付账款": "accounts_payable", "货币资金": "cash_equivalents", "固定资产": "fixed_assets", "固定资产净额": "fixed_assets", "固定资产合计": "fixed_assets", "总股本": "total_shares", "实收资本(或股本)": "total_shares", "资本公积金": "capital_reserve", "盈余公积金": "surplus_reserve", "未分配利润": "undistributed_profit", "长期借款": "long_term_debt", "短期借款": "short_term_loan", "应付债券": "bonds_payable", "其他权益工具": "other_equity_instruments", "在建工程": "construction_in_progress", "无形资产": "intangible_assets"}
+                field_map = {"资产总计": "total_assets", "负债合计": "total_liabilities", "所有者权益(或股东权益)合计": "total_equity", "股东权益合计": "total_equity", "所有者权益合计": "total_equity", "归属于母公司股东权益合计": "equity_parent", "流动资产合计": "current_assets", "非流动资产合计": "non_current_assets", "流动负债合计": "current_liabilities", "非流动负债合计": "non_current_liabilities", "存货": "inventory", "应收账款": "accounts_receivable", "应付账款": "accounts_payable", "预付款项": "prepayments", "货币资金": "cash_equivalents", "固定资产": "fixed_assets", "固定资产净额": "fixed_assets", "固定资产合计": "fixed_assets", "总股本": "total_shares", "实收资本(或股本)": "total_shares", "资本公积金": "capital_reserve", "盈余公积金": "surplus_reserve", "未分配利润": "undistributed_profit", "长期借款": "long_term_debt", "短期借款": "short_term_loan", "应付债券": "bonds_payable", "其他权益工具": "other_equity_instruments", "在建工程": "construction_in_progress", "无形资产": "intangible_assets"}
                 for old, new in field_map.items():
                     if old in df.columns:
                         df[new] = df[old]
+                if "current_liabilities" in df.columns and "total_current_liabilities" not in df.columns:
+                    df["total_current_liabilities"] = df["current_liabilities"]
+                if "current_assets" in df.columns and "total_current_assets" not in df.columns:
+                    df["total_current_assets"] = df["current_assets"]
+                if "non_current_liabilities" in df.columns and "total_non_current_liabilities" not in df.columns:
+                    df["total_non_current_liabilities"] = df["non_current_liabilities"]
+                if "non_current_assets" in df.columns and "total_non_current_assets" not in df.columns:
+                    df["total_non_current_assets"] = df["non_current_assets"]
             elif table == "cashflow":
                 field_map = {"经营活动产生的现金流量净额": "operating_cf", "投资活动产生的现金流量净额": "investing_cf", "筹资活动产生的现金流量净额": "financing_cf", "现金及现金等价物净增加额": "net_increase_cash", "销售商品、提供劳务收到的现金": "goods_service_cash", "支付给职工以及为职工支付的现金": "employee_cash", "支付的各项税费": "tax_cash"}
                 for old, new in field_map.items():

@@ -242,7 +242,13 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
 
 def _cmd_mine(args: argparse.Namespace) -> int:
     from analysis_v2.data import _ensure_initialized
-    _ensure_initialized()
+
+    try:
+        _ensure_initialized()
+    except Exception as e:
+        logger.error("Mining initialization failed: %s", e)
+        print(f"Error initializing mining pipeline: {e}")
+        return 1
 
     try:
         if args.pipeline:
@@ -500,7 +506,14 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
             group_returns=group_returns,
             metrics=ic_data,
         )
-        output = args.output or f"{args.factor}_tear_sheet.md"
+        if args.output:
+            output = args.output
+        else:
+            from pathlib import Path
+            proj_root = Path(__file__).parent.parent.parent.parent
+            cache_dir = proj_root / "data_cache" / "temp" / "reports"
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            output = str(cache_dir / f"{args.factor}_tear_sheet.md")
         sheet.generate_markdown(output)
         print(f"Tear sheet generated: {output}")
         return 0
@@ -523,7 +536,14 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
         with open(args.input) as f:
             data = json.load(f)
         report = MarkdownReportGenerator(data)
-        output = args.output or "report.md"
+        if args.output:
+            output = args.output
+        else:
+            from pathlib import Path
+            proj_root = Path(__file__).parent.parent.parent.parent
+            cache_dir = proj_root / "data_cache" / "temp" / "reports"
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            output = str(cache_dir / "report.md")
         if args.all:
             report.add_overview().add_benchmark_comparison().add_period_breakdown().add_risk_metrics()
             if "trades" in data:

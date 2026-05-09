@@ -38,11 +38,12 @@ class MA5Factor(FactorBase):
     description = "5日移动平均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：过去5个交易日收盘价的简单算术平均\n"
-        "经济含义：反映短期价格趋势，是常用的短线支撑/阻力参考线\n"
-        "符号处理/解读：价格在MA5之上为短期多头，之下为短期空头；斜率向上代表短期上涨趋势\n"
-        "缺失处理：少于5个有效数据时返回NaN\n"
-        "使用场景/局限：适合短线交易，反应灵敏；但在盘整行情中易产生频繁错误信号"
+        "构造/计算方法：\n"
+        "1. 取最近 n=5 个交易日的收盘价序列 [C₁, C₂, C₃, C₄, C₅]\n"
+        "2. 求和：S = C₁ + C₂ + C₃ + C₄ + C₅\n"
+        "3. 均值：MA(5) = S / 5\n"
+        "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
+        "注：本实现调用 indicators.ma(df['close'], 5)"
     )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -62,11 +63,12 @@ class MA10Factor(FactorBase):
     description = "10日移动平均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：过去10个交易日收盘价的简单算术平均\n"
-        "经济含义：反映短期价格趋势，是短线交易的重要参考线\n"
-        "符号处理/解读：价格在MA10之上为短期多头，之下为短期空头\n"
-        "缺失处理：少于10个有效数据时返回NaN\n"
-        "使用场景/局限：适合短线至中期趋势判断；存在一定滞后性"
+        "构造/计算方法：\n"
+        "1. 取最近 n=10 个交易日的收盘价序列 [C₁, C₂, ..., C₁₀]\n"
+        "2. 求和：S = C₁ + C₂ + ... + C₁₀\n"
+        "3. 均值：MA(10) = S / 10\n"
+        "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
+        "注：本实现调用 indicators.ma(df['close'], 10)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -86,11 +88,12 @@ class MA20Factor(FactorBase):
     description = "20日移动平均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：过去20个交易日收盘价的简单算术平均\n"
-        "经济含义：反映中期价格趋势，常被视为月线，是重要的趋势判断线\n"
-        "符号处理/解读：价格在MA20之上为中期多头，之下为中期空头；MA20走平往往是趋势转折信号\n"
-        "缺失处理：少于20个有效数据时返回NaN\n"
-        "使用场景/局限：适合中期趋势跟踪；滞后性较MA5更强"
+        "构造/计算方法：\n"
+        "1. 取最近 n=20 个交易日的收盘价序列 [C₁, C₂, ..., C₂₀]\n"
+        "2. 求和：S = C₁ + C₂ + ... + C₂₀\n"
+        "3. 均值：MA(20) = S / 20\n"
+        "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
+        "注：本实现调用 indicators.ma(df['close'], 20)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -110,11 +113,12 @@ class MA60Factor(FactorBase):
     description = "60日均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：过去60个交易日收盘价的简单算术平均\n"
-        "经济含义：反映中长期价格趋势，约等于季度线，是牛熊分水岭的重要参考\n"
-        "符号处理/解读：价格在MA60之上为中长期多头，之下为空头；MA60方向决定中长期趋势\n"
-        "缺失处理：少于60个有效数据时返回NaN\n"
-        "使用场景/局限：适合中长期趋势判断；对短期波动不敏感"
+        "构造/计算方法：\n"
+        "1. 取最近 n=60 个交易日的收盘价序列 [C₁, C₂, ..., C₆₀]\n"
+        "2. 求和：S = C₁ + C₂ + ... + C₆₀\n"
+        "3. 均值：MA(60) = S / 60\n"
+        "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
+        "注：本实现调用 indicators.ma(df['close'], 60)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -134,11 +138,12 @@ class MA120Factor(FactorBase):
     description = "120日均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：过去120个交易日收盘价的简单算术平均\n"
-        "经济含义：反映长期价格趋势，约等于半年线，是长期牛熊的重要参考线\n"
-        "符号处理/解读：价格在MA120之上为长期多头，之下为长期空头\n"
-        "缺失处理：少于120个有效数据时返回NaN\n"
-        "使用场景/局限：适合长期趋势判断，是机构投资者的重要参考线；对价格变化最不敏感"
+        "构造/计算方法：\n"
+        "1. 取最近 n=120 个交易日的收盘价序列 [C₁, C₂, ..., C₁₂₀]\n"
+        "2. 求和：S = C₁ + C₂ + ... + C₁₂₀\n"
+        "3. 均值：MA(120) = S / 120\n"
+        "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
+        "注：本实现调用 indicators.ma(df['close'], 120)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -158,11 +163,12 @@ class EMA5Factor(FactorBase):
     description = "5日指数移动平均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：对过去5个交易日收盘价进行指数加权移动平均，权重呈指数衰减\n"
-        "经济含义：反映短期价格趋势，相比SMA对近期价格变化更敏感\n"
-        "符号处理/解读：价格在EMA5之上为短期多头，之下为空头；数值越大趋势越强\n"
-        "缺失处理：少于5个有效数据时返回NaN\n"
-        "使用场景/局限：适合短线交易，比SMA反应更快；但在剧烈波动时易被误导"
+        "构造/计算方法：\n"
+        "1. 初始化：EMA(5)₁ = C₁（第一个值等于收盘价）\n"
+        "2. 递推：EMA(5)ₜ = α × Cₜ + (1-α) × EMA(5)ₜ₋₁\n"
+        "3. 平滑系数：α = 2 / (n+1) = 2 / (5+1) = 1/3\n"
+        "公式：EMA(n) = α × Closeₜ + (1-α) × EMA(n)ₜ₋₁，其中 α = 2/(n+1)\n"
+        "注：本实现调用 indicators.ema(df['close'], 5)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -182,11 +188,12 @@ class EMA12Factor(FactorBase):
     description = "12日指数移动平均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：对过去12个交易日收盘价进行指数加权移动平均\n"
-        "经济含义：反映短期价格趋势，常用于MACD快线计算\n"
-        "符号处理/解读：价格在EMA12之上为短期多头，之下为空头\n"
-        "缺失处理：少于12个有效数据时返回NaN\n"
-        "使用场景/局限：常作为MACD的DIF快线组成部分；对价格变化较SMA敏感"
+        "构造/计算方法：\n"
+        "1. 初始化：EMA(12)₁ = C₁\n"
+        "2. 递推：EMA(12)ₜ = α₁₂ × Cₜ + (1-α₁₂) × EMA(12)ₜ₋₁\n"
+        "3. 平滑系数：α₁₂ = 2 / (12+1) = 2/13 ≈ 0.1538\n"
+        "公式：EMA(n) = αₙ × Closeₜ + (1-αₙ) × EMA(n)ₜ₋₁，其中 αₙ = 2/(n+1)\n"
+        "注：本实现调用 indicators.ema(df['close'], 12)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -206,11 +213,12 @@ class EMA10Factor(FactorBase):
     description = "10日指数移动平均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：对过去10个交易日收盘价进行指数加权移动平均\n"
-        "经济含义：反映短期价格趋势，权重偏向近期价格\n"
-        "符号处理/解读：价格在EMA10之上为短期多头，之下为空头\n"
-        "缺失处理：少于10个有效数据时返回NaN\n"
-        "使用场景/局限：适合短线交易参考，对价格变化反应迅速"
+        "构造/计算方法：\n"
+        "1. 初始化：EMA(10)₁ = C₁\n"
+        "2. 递推：EMA(10)ₜ = α₁₀ × Cₜ + (1-α₁₀) × EMA(10)ₜ₋₁\n"
+        "3. 平滑系数：α₁₀ = 2 / (10+1) = 2/11 ≈ 0.1818\n"
+        "公式：EMA(n) = αₙ × Closeₜ + (1-αₙ) × EMA(n)ₜ₋₁，其中 αₙ = 2/(n+1)\n"
+        "注：本实现调用 indicators.ema(df['close'], 10)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -230,11 +238,12 @@ class EMA20Factor(FactorBase):
     description = "20日指数移动平均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：对过去20个交易日收盘价进行指数加权移动平均\n"
-        "经济含义：反映中期价格趋势，比SMA20对近期价格变化更敏感\n"
-        "符号处理/解读：价格在EMA20之上为中期多头，之下为空头\n"
-        "缺失处理：少于20个有效数据时返回NaN\n"
-        "使用场景/局限：适合中期趋势跟踪，常用于均线系统组合"
+        "构造/计算方法：\n"
+        "1. 初始化：EMA(20)₁ = C₁\n"
+        "2. 递推：EMA(20)ₜ = α₂₀ × Cₜ + (1-α₂₀) × EMA(20)ₜ₋₁\n"
+        "3. 平滑系数：α₂₀ = 2 / (20+1) = 2/21 ≈ 0.0952\n"
+        "公式：EMA(n) = αₙ × Closeₜ + (1-αₙ) × EMA(n)ₜ₋₁，其中 αₙ = 2/(n+1)\n"
+        "注：本实现调用 indicators.ema(df['close'], 20)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -254,11 +263,12 @@ class EMA26Factor(FactorBase):
     description = "26日指数移动平均线"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：对过去26个交易日收盘价进行指数加权移动平均\n"
-        "经济含义：反映中期价格趋势，常用于MACD慢线计算\n"
-        "符号处理/解读：价格在EMA26之上为中期多头，之下为空头\n"
-        "缺失处理：少于26个有效数据时返回NaN\n"
-        "使用场景/局限：常作为MACD的DEA慢线，与EMA12配合使用判断趋势"
+        "构造/计算方法：\n"
+        "1. 初始化：EMA(26)₁ = C₁\n"
+        "2. 递推：EMA(26)ₜ = α₂₆ × Cₜ + (1-α₂₆) × EMA(26)ₜ₋₁\n"
+        "3. 平滑系数：α₂₆ = 2 / (26+1) = 2/27 ≈ 0.0741\n"
+        "公式：EMA(n) = αₙ × Closeₜ + (1-αₙ) × EMA(n)ₜ₋₁，其中 αₙ = 2/(n+1)\n"
+        "注：本实现调用 indicators.ema(df['close'], 26)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -278,11 +288,17 @@ class MACDFactor(FactorBase):
     description = "MACD指标"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：DIF = EMA12 - EMA26；DEA = DIF的9日EMA；MACD柱 = 2 × (DIF - DEA)\n"
-        "经济含义：衡量短期与长期指数移动平均线的偏离程度，反映动能变化\n"
-        "符号处理/解读：DIF在DEA之上为金叉（买入信号），之下为死叉（卖出信号）；柱状线由负转正为多头动能增强\n"
-        "缺失处理：初始计算期不足时返回NaN\n"
-        "使用场景/局限：适合趋势行情，金叉死叉信号有效；但在震荡市中易产生频繁错误信号"
+        "构造/计算方法：\n"
+        "1. 计算快速EMA：EMA(12)ₜ = α₁₂ × Closeₜ + (1-α₁₂) × EMA(12)ₜ₋₁，其中 α₁₂ = 2/(12+1) = 2/13\n"
+        "2. 计算慢速EMA：EMA(26)ₜ = α₂₆ × Closeₜ + (1-α₂₆) × EMA(26)ₜ₋₁，其中 α₂₆ = 2/(26+1) = 2/27\n"
+        "3. DIF = EMA(12) - EMA(26)\n"
+        "4. DEA = α₉ × DIFₜ + (1-α₉) × DEAₜ₋₁，其中 α₉ = 2/(9+1) = 0.2\n"
+        "5. MACD柱 = 2 × (DIF - DEA)\n"
+        "公式：\n"
+        "- DIF = EMA(12) - EMA(26)\n"
+        "- DEA = α₉ × DIF + (1-α₉) × DEA₋₁，α₉ = 2/(9+1)\n"
+        "- MACD = 2 × (DIF - DEA)\n"
+        "注：本实现调用 indicators.macd(df['close'])"
     )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
@@ -308,11 +324,15 @@ class RSI6Factor(FactorBase):
     description = "6日RSI"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：基于过去6个交易日收盘价涨跌幅度计算相对强弱值，RSI = 100 - 100/(1 + RS)\n"
-        "经济含义：衡量近期价格上涨和下跌动能的相对强度\n"
-        "符号处理/解读：RSI > 70为超买区（可能回调），RSI < 30为超卖区（可能反弹）；数值越高说明上涨动能越强\n"
-        "缺失处理：少于6个有效数据时返回NaN\n"
-        "使用场景/局限：适合识别超买超卖和背离信号；6日RSI反应灵敏但噪声较多"
+        "构造/计算方法：\n"
+        "1. 计算每日涨跌幅：Δₜ = Closeₜ - Closeₜ₋₁\n"
+        "2. 分别计算 n=6 日内上涨、下跌幅度均值：\n"
+        "   - AvgGain = Σ(max(Δᵢ, 0)) / 6，i 从 t-5 到 t\n"
+        "   - AvgLoss = Σ(max(-Δᵢ, 0)) / 6，i 从 t-5 到 t\n"
+        "3. RS = AvgGain / AvgLoss（或当 AvgLoss=0 时 RS=+∞）\n"
+        "4. RSI = 100 - 100/(1+RS) = 100 × AvgGain / (AvgGain + AvgLoss)\n"
+        "公式：RSI(n) = 100 × AvgGain / (AvgGain + AvgLoss)\n"
+        "注：本实现调用 indicators.rsi(df['close'], 6)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -332,11 +352,15 @@ class RSI14Factor(FactorBase):
     description = "14日RSI"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：基于过去14个交易日收盘价涨跌幅度计算相对强弱值，RSI = 100 - 100/(1 + RS)\n"
-        "经济含义：衡量中期价格上涨和下跌动能的相对强度\n"
-        "符号处理/解读：RSI > 70为超买区（可能回调），RSI < 30为超卖区（可能反弹）；顶背离看跌，底背离看涨\n"
-        "缺失处理：少于14个有效数据时返回NaN\n"
-        "使用场景/局限：维尔德经典RSI，适合中期周期判断；较6日RSI更平滑稳定"
+        "构造/计算方法：\n"
+        "1. 计算每日涨跌幅：Δₜ = Closeₜ - Closeₜ₋₁\n"
+        "2. 分别计算 n=14 日内上涨、下跌幅度均值：\n"
+        "   - AvgGain = Σ(max(Δᵢ, 0)) / 14，i 从 t-13 到 t\n"
+        "   - AvgLoss = Σ(max(-Δᵢ, 0)) / 14，i 从 t-13 到 t\n"
+        "3. RS = AvgGain / AvgLoss（或当 AvgLoss=0 时 RS=+∞）\n"
+        "4. RSI = 100 - 100/(1+RS) = 100 × AvgGain / (AvgGain + AvgLoss)\n"
+        "公式：RSI(n) = 100 × AvgGain / (AvgGain + AvgLoss)\n"
+        "注：本实现调用 indicators.rsi(df['close'], 14)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -356,11 +380,18 @@ class KDJFactor(FactorBase):
     description = "KDJ指标"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：基于一定周期内的最高价、最低价和收盘价计算未成熟随机值RSV，再计算K、D、J值；K=2/3×前K+1/3×RSV，D=2/3×前D+1/3×K，J=3K-2D\n"
-        "经济含义：衡量收盘价在近期价格区间中的位置，反映超买超卖状态\n"
-        "符号处理/解读：K>80或D>80为超买，K<20或D<20为超卖；K上穿D为金叉买入，下穿为死叉卖出；J值对价格最敏感\n"
-        "缺失处理：初始计算期不足时返回NaN\n"
-        "使用场景/局限：适合震荡行情中的买卖点判断；极端行情中可能出现钝化"
+        "构造/计算方法：\n"
+        "1. 计算未成熟随机值 RSV = 100 × (Close - Lowₙ) / (Highₙ - Lowₙ)\n"
+        "   其中 Lowₙ = 最近 n=9 日最低价，Highₙ = 最近 n=9 日最高价\n"
+        "2. K = 2/3 × K₋₁ + 1/3 × RSV（初始值 K₀ = 50）\n"
+        "3. D = 2/3 × D₋₁ + 1/3 × K（初始值 D₀ = 50）\n"
+        "4. J = 3 × K - 2 × D\n"
+        "公式：\n"
+        "- RSV(n) = 100 × (C - Lₙ) / (Hₙ - Lₙ)\n"
+        "- K = 2/3 × K₋₁ + 1/3 × RSV\n"
+        "- D = 2/3 × D₋₁ + 1/3 × K\n"
+        "- J = 3K - 2D\n"
+        "注：本实现调用 indicators.kdj(df['high'], df['low'], df['close'])"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
@@ -386,11 +417,17 @@ class BollFactor(FactorBase):
     description = "布林带"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：中轨=20日均线，上轨=中轨+2×标准差，下轨=中轨-2×标准差\n"
-        "经济含义：基于价格的标准差构造波动区间，反映价格相对于均线的离散程度\n"
-        "符号处理/解读：价格触及上轨为超买，触及下轨为超卖；带宽扩大代表波动加剧，收窄代表波动减小\n"
-        "缺失处理：少于20个有效数据时返回NaN\n"
-        "使用场景/局限：适合识别趋势加速和反转、波动率变化；在强趋势行情中价格可能沿上/下轨运行"
+        "构造/计算方法：\n"
+        "1. 计算中轨（MA）：MA = ΣCᵢ / 20，i 从 t-19 到 t\n"
+        "2. 计算标准差：σ = √(Σ(Cᵢ - MA)² / 20)，i 从 t-19 到 t\n"
+        "3. 上轨 = MA + 2 × σ\n"
+        "4. 下轨 = MA - 2 × σ\n"
+        "公式：\n"
+        "- MA(n) = Σ(Closeᵢ) / n\n"
+        "- σ(n) = √(Σ(Closeᵢ - MA)² / n)\n"
+        "- Upper = MA + k × σ（k=2）\n"
+        "- Lower = MA - k × σ（k=2）\n"
+        "注：本实现调用 indicators.boll(df['close'])"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.DataFrame:
@@ -416,11 +453,14 @@ class ATR14Factor(FactorBase):
     description = "14日平均真实波幅"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：真实波幅TR = max(H-L, |H-C_pre|, |L-C_pre|)，ATR = 过去14日TR的移动平均\n"
-        "经济含义：衡量市场波动幅度，不考虑方向，仅反映价格波动剧烈程度\n"
-        "符号处理/解读：ATR值越大波动越剧烈，越小波动越平缓；值本身为绝对数值不直接给出买卖信号\n"
-        "缺失处理：少于14个有效数据时返回NaN\n"
-        "使用场景/局限：用于设定止损位、仓位管理；无方向性判断，需与其他指标配合使用"
+        "构造/计算方法：\n"
+        "1. 计算真实波幅 TRₜ = max(Hₜ - Lₜ, |Hₜ - Cₜ₋₁|, |Lₜ - Cₜ₋₁|)\n"
+        "   - Hₜ：当日最高价，Lₜ：当日最低价，Cₜ₋₁：前一日收盘价\n"
+        "2. 计算14日ATR：ATR(14) = ΣTRᵢ / 14，i 从 t-13 到 t\n"
+        "公式：\n"
+        "- TRₜ = max(Hₜ - Lₜ, |Hₜ - Cₜ₋₁|, |Lₜ - Cₜ₋₁|)\n"
+        "- ATR(n) = Σ(TRᵢ) / n\n"
+        "注：本实现调用 indicators.atr(df['high'], df['low'], df['close'], 14)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -440,11 +480,14 @@ class AroonDownFactor(FactorBase):
     description = "阿隆下降指标"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
-        "构造/计算方法：计算过去25日内最低价距当前的天数，Aroon下降 = (25 - 最低价距今天数) / 25 × 100\n"
-        "经济含义：衡量下跌趋势的强度，值越大说明最低价出现越近，下跌趋势越强\n"
-        "符号处理/解读：Aroon下降大于70为强下跌趋势，小于30为下跌趋势弱或处于震荡；Aroon下降上穿Aroon上升为下跌信号\n"
-        "缺失处理：少于25个有效数据时返回NaN\n"
-        "使用场景/局限：适合判断趋势强度和趋势变化信号；单一指标需结合其他分析使用"
+        "构造/计算方法：\n"
+        "1. 确定窗口期 n=25 个交易日\n"
+        "2. 在最近25日内找到最低价的位置索引：argmin(Lowᵢ)\n"
+        "3. 计算距今天数：Days_since_low = n - 1 - argmin(Lowᵢ)\n"
+        "4. Aroon下降 = (n - Days_since_low) / n × 100 = (n - (n-1-argmin)) / n × 100\n"
+        "公式：Aroon_Down(n) = (n - Days_since_low) / n × 100\n"
+        "其中 Days_since_low = n - 1 - argmin(Lowᵢ)，i 从 t-n+1 到 t\n"
+        "注：本实现 rolling_low.apply(lambda x: (window - 1) - np.argmin(x), raw=True)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -477,12 +520,12 @@ class MAC5Factor(FactorBase):
     category = "technical"
     description = "收盘价与5日SMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算5日简单移动平均线（SMA5），再计算SMA5与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于5日均线位置的比例关系，反映短期成本与当前价格的偏离程度。"
-        "符号处理/解读：比值大于1表示均线高于收盘价（价格在均线下方），小于1表示均线低于收盘价（价格在均线上方）。"
-        "缺失处理：若前5个交易日数据不足，返回NaN。"
-        "使用场景/局限：用于判断价格相对于短期均线的位置，配合其他指标使用效果更佳。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算5日简单移动平均：SMA(5) = ΣCᵢ / 5，i 从 t-4 到 t\n"
+        "2. 计算比值：MAC(5) = SMA(5) / Cₜ\n"
+        "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
+        "注：本实现 df['close'].rolling(5, min_periods=5).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -502,12 +545,12 @@ class MAC10Factor(FactorBase):
     category = "technical"
     description = "收盘价与10日SMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算10日简单移动平均线（SMA10），再计算SMA10与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于10日均线位置的比例关系，反映短期成本与当前价格的偏离程度。"
-        "符号处理/解读：比值大于1表示均线高于收盘价（价格在均线下方），小于1表示均线低于收盘价（价格在均线上方）。"
-        "缺失处理：若前10个交易日数据不足，返回NaN。"
-        "使用场景/局限：用于判断价格相对于短期均线的位置，配合其他指标使用效果更佳。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算10日简单移动平均：SMA(10) = ΣCᵢ / 10，i 从 t-9 到 t\n"
+        "2. 计算比值：MAC(10) = SMA(10) / Cₜ\n"
+        "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
+        "注：本实现 df['close'].rolling(10, min_periods=10).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -527,12 +570,12 @@ class MAC20Factor(FactorBase):
     category = "technical"
     description = "收盘价与20日SMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算20日简单移动平均线（SMA20），再计算SMA20与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于20日均线位置的比例关系，反映中期成本与当前价格的偏离程度。"
-        "符号处理/解读：比值大于1表示均线高于收盘价（价格在均线下方），小于1表示均线低于收盘价（价格在均线上方）。"
-        "缺失处理：若前20个交易日数据不足，返回NaN。"
-        "使用场景/局限：用于判断价格相对于中期均线的位置，配合其他指标使用效果更佳。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算20日简单移动平均：SMA(20) = ΣCᵢ / 20，i 从 t-19 到 t\n"
+        "2. 计算比值：MAC(20) = SMA(20) / Cₜ\n"
+        "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
+        "注：本实现 df['close'].rolling(20, min_periods=20).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -552,12 +595,12 @@ class MAC60Factor(FactorBase):
     category = "technical"
     description = "收盘价与60日SMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算60日简单移动平均线（SMA60），再计算SMA60与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于60日均线位置的比例关系，反映中期成本与当前价格的偏离程度。"
-        "符号处理/解读：比值大于1表示均线高于收盘价（价格在均线下方），小于1表示均线低于收盘价（价格在均线上方）。"
-        "缺失处理：若前60个交易日数据不足，返回NaN。"
-        "使用场景/局限：用于判断价格相对于中期均线的位置，配合其他指标使用效果更佳。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算60日简单移动平均：SMA(60) = ΣCᵢ / 60，i 从 t-59 到 t\n"
+        "2. 计算比值：MAC(60) = SMA(60) / Cₜ\n"
+        "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
+        "注：本实现 df['close'].rolling(60, min_periods=60).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -577,12 +620,12 @@ class MAC120Factor(FactorBase):
     category = "technical"
     description = "收盘价与120日SMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算120日简单移动平均线（SMA120），再计算SMA120与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于120日均线位置的比例关系，反映长期成本与当前价格的偏离程度。"
-        "符号处理/解读：比值大于1表示均线高于收盘价（价格在均线下方），小于1表示均线低于收盘价（价格在均线上方）。"
-        "缺失处理：若前120个交易日数据不足，返回NaN。"
-        "使用场景/局限：用于判断价格相对于长期均线的位置，配合其他指标使用效果更佳。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算120日简单移动平均：SMA(120) = ΣCᵢ / 120，i 从 t-119 到 t\n"
+        "2. 计算比值：MAC(120) = SMA(120) / Cₜ\n"
+        "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
+        "注：本实现 df['close'].rolling(120, min_periods=120).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -670,12 +713,12 @@ class AverageShareTurnoverAnnualFactor(FactorBase):
     category = "technical"
     description = "年均换手率"
     detail = (
-        "数据来源：日线行情数据中的换手率（turnover_rate）。"
-        "构造/计算方法：对日换手率取240个交易日（约1年）的滚动均值。"
-        "经济含义：反映个股在过去一年中的平均交易活跃程度，数值越高说明交投越活跃。"
-        "符号处理/解读：数值越大，年换手率越高，代表股票被频繁交易。"
-        "缺失处理：若数据不足240个交易日或换手率字段缺失，返回NaN。"
-        "使用场景/局限：适用于衡量股票的流动性和交易活跃度，新股或停牌较长的股票数据可能不完整。"
+        "数据来源：日线行情数据中的换手率（turnover_rate）。\n"
+        "构造/计算方法：\n"
+        "1. 取最近 n=240 个交易日的日换手率序列 [TR₁, TR₂, ..., TR₂₄₀]\n"
+        "2. 计算滚动均值：AvgTurnover = ΣTRᵢ / 240\n"
+        "公式：Average_Annual_Turnover = Σ(turnover_rateᵢ) / 240，i 从 t-239 到 t\n"
+        "注：本实现 df['turnover_rate'].rolling(window=240).mean()"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -697,12 +740,12 @@ class ShareTurnoverMonthlyFactor(FactorBase):
     category = "technical"
     description = "月均换手率"
     detail = (
-        "数据来源：日线行情数据中的换手率（turnover_rate）。"
-        "构造/计算方法：对日换手率取20个交易日（约1个月）的滚动均值。"
-        "经济含义：反映个股在近一月中的平均交易活跃程度。"
-        "符号处理/解读：数值越大，月换手率越高，代表近期交易越活跃。"
-        "缺失处理：若数据不足20个交易日或换手率字段缺失，返回NaN。"
-        "使用场景/局限：适用于短期交易活跃度分析，可用于捕捉放量/缩量信号。"
+        "数据来源：日线行情数据中的换手率（turnover_rate）。\n"
+        "构造/计算方法：\n"
+        "1. 取最近 n=20 个交易日的日换手率序列 [TR₁, TR₂, ..., TR₂₀]\n"
+        "2. 计算滚动均值：AvgTurnover = ΣTRᵢ / 20\n"
+        "公式：Average_Monthly_Turnover = Σ(turnover_rateᵢ) / 20，i 从 t-19 到 t\n"
+        "注：本实现 df['turnover_rate'].rolling(window=20).mean()"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -723,12 +766,13 @@ class BollUpFactor(FactorBase):
     category = "technical"
     description = "布林带上轨 (boll 因子的子列引用)"
     detail = (
-        "数据来源：基于boll因子的计算结果。"
-        "构造/计算方法：直接调用boll因子的compute方法，从中提取boll_upper列。"
-        "经济含义：布林带上轨，即中轨加上两倍标准差，代表价格上方的压力位。"
-        "符号处理/解读：价格触及或突破上轨视为超买信号。"
-        "缺失处理：若boll因子不可用或结果为空，返回NaN。"
-        "使用场景/局限：布林带因子依赖boll因子的计算结果。"
+        "数据来源：基于boll因子的计算结果。\n"
+        "构造/计算方法：\n"
+        "1. 计算中轨：MA = ΣCᵢ / 20\n"
+        "2. 计算标准差：σ = √(Σ(Cᵢ - MA)² / 20)\n"
+        "3. 上轨 = MA + 2 × σ\n"
+        "公式：Boll_Upper = MA(20) + 2 × σ(20)\n"
+        "注：本实现直接引用 boll 因子的 boll_upper 列"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -750,12 +794,13 @@ class BollDownFactor(FactorBase):
     category = "technical"
     description = "布林带下轨 (boll 因子的子列引用)"
     detail = (
-        "数据来源：基于boll因子的计算结果。"
-        "构造/计算方法：直接调用boll因子的compute方法，从中提取boll_lower列。"
-        "经济含义：布林带下轨，即中轨减去两倍标准差，代表价格下方的支撑位。"
-        "符号处理/解读：价格触及或跌破下轨视为超卖信号。"
-        "缺失处理：若boll因子不可用或结果为空，返回NaN。"
-        "使用场景/局限：布林带因子依赖boll因子的计算结果。"
+        "数据来源：基于boll因子的计算结果。\n"
+        "构造/计算方法：\n"
+        "1. 计算中轨：MA = ΣCᵢ / 20\n"
+        "2. 计算标准差：σ = √(Σ(Cᵢ - MA)² / 20)\n"
+        "3. 下轨 = MA - 2 × σ\n"
+        "公式：Boll_Lower = MA(20) - 2 × σ(20)\n"
+        "注：本实现直接引用 boll 因子的 boll_lower 列"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -777,12 +822,14 @@ class ATR6Factor(FactorBase):
     category = "technical"
     description = "6日ATR"
     detail = (
-        "数据来源：日线行情数据中的最高价（high）、最低价（low）、收盘价（close）。"
-        "构造/计算方法：使用ATR公式计算6日平均真实波幅。"
-        "经济含义：衡量过去6个交易日的平均价格波动幅度，反映短期波动性。"
-        "符号处理/解读：数值越大，代表短期价格波动越剧烈。"
-        "缺失处理：若数据不足6个交易日，返回NaN。"
-        "使用场景/局限：适用于衡量短期波动风险，常用于止损设置和仓位管理。"
+        "数据来源：日线行情数据中的最高价（high）、最低价（low）、收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算真实波幅 TRₜ = max(Hₜ - Lₜ, |Hₜ - Cₜ₋₁|, |Lₜ - Cₜ₋₁|)\n"
+        "2. 计算6日ATR：ATR(6) = ΣTRᵢ / 6，i 从 t-5 到 t\n"
+        "公式：\n"
+        "- TRₜ = max(Hₜ - Lₜ, |Hₜ - Cₜ₋₁|, |Lₜ - Cₜ₋₁|)\n"
+        "- ATR(n) = Σ(TRᵢ) / n\n"
+        "注：本实现调用 indicators.atr(df['high'], df['low'], df['close'], 6)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -801,12 +848,14 @@ class BollWidthFactor(FactorBase):
     category = "technical"
     description = "布林带宽度"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算布林带上下轨之差，即 (上轨 - 下轨) / 中轨 或绝对差值，窗口20日、标准差倍数2。"
-        "经济含义：反映股价波动范围的大小，宽度越大说明波动越大。"
-        "符号处理/解读：数值越大，布林带越宽，价格波动区间越大。"
-        "缺失处理：若数据不足20个交易日，返回NaN。"
-        "使用场景/局限：适用于识别价格波动率的扩张与收缩。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算中轨：MA = ΣCᵢ / 20，i 从 t-19 到 t\n"
+        "2. 计算标准差：σ = √(Σ(Cᵢ - MA)² / 20)\n"
+        "3. 上轨 = MA + 2 × σ，下轨 = MA - 2 × σ\n"
+        "4. 带宽 = 上轨 - 下轨（绝对差值）\n"
+        "公式：Boll_Width = (Upper - Lower) = 4 × σ（窗口20，倍数2）\n"
+        "注：本实现调用 indicators.boll_width(df['close'], window=20, num_std=2.0, relative=False)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -825,12 +874,12 @@ class VolRatioFactor(FactorBase):
     category = "technical"
     description = "成交量比率"
     detail = (
-        "数据来源：日线行情数据中的成交量（volume）。"
-        "构造/计算方法：计算当日成交量与5日成交量均值的比值。"
-        "经济含义：衡量当前成交量相对于近期平均成交量的变化程度，反映量能变化。"
-        "符号处理/解读：比值大于1表示放量，小于1表示缩量。"
-        "缺失处理：若数据不足5个交易日，返回NaN。"
-        "使用场景/局限：适用于捕捉放量突破或缩量调整信号。"
+        "数据来源：日线行情数据中的成交量（volume）。\n"
+        "构造/计算方法：\n"
+        "1. 计算5日成交量均值：Vol_MA = ΣVᵢ / 5，i 从 t-4 到 t\n"
+        "2. 计算比值：Vol_Ratio = Vₜ / Vol_MA\n"
+        "公式：Vol_Ratio = Volumeₜ / MA(Volume, 5)\n"
+        "注：本实现 df['volume'] / df['volume'].rolling(window=5).mean()"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -851,12 +900,14 @@ class VWAPFactor(FactorBase):
     category = "technical"
     description = "成交量加权平均价"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）和成交量（volume）。"
-        "构造/计算方法：计算20日成交金额之和除以20日成交量之和，即量加权平均价。"
-        "经济含义：反映过去20日的平均成交价格水平，以成交量为权重。"
-        "符号处理/解读：当前价格高于VWAP表示多头占优，低于VWAP表示空头占优。"
-        "缺失处理：若数据不足20个交易日，返回NaN。"
-        "使用场景/局限：适用于判断中期价格趋势方向和大资金成本中枢。"
+        "数据来源：日线行情数据中的收盘价（close）和成交量（volume）。\n"
+        "构造/计算方法：\n"
+        "1. 计算当日成交金额：CVol = Closeₜ × Volumeₜ\n"
+        "2. 计算20日成交金额之和：ΣCVolᵢ = Σ(Closeᵢ × Volumeᵢ)，i 从 t-19 到 t\n"
+        "3. 计算20日成交量之和：ΣVolumeᵢ，i 从 t-19 到 t\n"
+        "4. VWAP = Σ(Closeᵢ × Volumeᵢ) / ΣVolumeᵢ\n"
+        "公式：VWAP(n) = Σ(Closeᵢ × Volumeᵢ) / ΣVolumeᵢ，i 从 t-n+1 到 t\n"
+        "注：本实现 (df['close'] * df['volume']).rolling(window=20).sum() / df['volume'].rolling(window=20).sum()"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -878,12 +929,16 @@ class AmountRatioFactor(FactorBase):
     category = "technical"
     description = "成交额比率"
     detail = (
-        "数据来源：日线行情数据中的成交额（amount），若缺失则使用成交量（volume）。"
-        "构造/计算方法：计算当日成交额（或成交量）与5日成交额均值的比值。"
-        "经济含义：衡量当前资金成交额相对于近期平均水平的变化，反映资金活跃度的变化。"
-        "符号处理/解读：比值大于1表示成交额放大，小于1表示成交额萎缩。"
-        "缺失处理：若数据不足5个交易日或成交额与成交量均缺失，返回NaN。"
-        "使用场景/局限：适用于判断资金进出力度，成交额缺失时自动降级为成交量。"
+        "数据来源：日线行情数据中的成交额（amount），若缺失则使用成交量（volume）。\n"
+        "构造/计算方法：\n"
+        "1. 若存在 amount 字段：\n"
+        "   - 计算5日成交额均值：Amount_MA = ΣAmountᵢ / 5\n"
+        "   - 比值 = Amountₜ / Amount_MA\n"
+        "2. 若 amount 缺失但存在 volume 字段：\n"
+        "   - 计算5日成交量均值：Vol_MA = ΣVolumeᵢ / 5\n"
+        "   - 比值 = Volumeₜ / Vol_MA\n"
+        "公式：Amount_Ratio = Dataₜ / MA(Data, 5)\n"
+        "注：本实现若 amount 存在则用 amount，否则降级为 volume"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -914,12 +969,12 @@ class ROC6Factor(FactorBase):
     category = "technical"
     description = "6日变动速率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (当前收盘价 / 6日前收盘价 - 1) * 100，即6日变动速率。"
-        "经济含义：衡量6个交易日以来的价格变化百分比，反映价格变动的速度和幅度。"
-        "符号处理/解读：正值表示上涨，负值表示下跌；绝对值越大变动越剧烈。"
-        "缺失处理：若数据不足7个交易日，返回NaN。"
-        "使用场景/局限：适用于短期趋势强度判断，对极端值敏感。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 获取当日收盘价 Cₜ 和 n=6 日前收盘价 Cₜ₋₆\n"
+        "2. 计算变动速率：ROC = (Cₜ / Cₜ₋₆ - 1) × 100\n"
+        "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
+        "注：本实现调用 indicators.roc(df['close'], 6)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -938,12 +993,12 @@ class ROC10Factor(FactorBase):
     category = "technical"
     description = "10日变动速率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (当前收盘价 / 10日前收盘价 - 1) * 100，即10日变动速率。"
-        "经济含义：衡量10个交易日以来的价格变化百分比，反映价格变动的速度和幅度。"
-        "符号处理/解读：正值表示上涨，负值表示下跌；绝对值越大变动越剧烈。"
-        "缺失处理：若数据不足11个交易日，返回NaN。"
-        "使用场景/局限：适用于短期趋势强度判断，对极端值敏感。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 获取当日收盘价 Cₜ 和 n=10 日前收盘价 Cₜ₋₁₀\n"
+        "2. 计算变动速率：ROC = (Cₜ / Cₜ₋₁₀ - 1) × 100\n"
+        "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
+        "注：本实现调用 indicators.roc(df['close'], 10)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -962,12 +1017,12 @@ class ROC12Factor(FactorBase):
     category = "technical"
     description = "12日变动速率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (当前收盘价 / 12日前收盘价 - 1) * 100，即12日变动速率。"
-        "经济含义：衡量12个交易日以来的价格变化百分比，反映价格变动的速度和幅度。"
-        "符号处理/解读：正值表示上涨，负值表示下跌；绝对值越大变动越剧烈。"
-        "缺失处理：若数据不足13个交易日，返回NaN。"
-        "使用场景/局限：适用于短期趋势强度判断，对极端值敏感。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 获取当日收盘价 Cₜ 和 n=12 日前收盘价 Cₜ₋₁₂\n"
+        "2. 计算变动速率：ROC = (Cₜ / Cₜ₋₁₂ - 1) × 100\n"
+        "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
+        "注：本实现调用 indicators.roc(df['close'], 12)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -986,12 +1041,12 @@ class ROC20Factor(FactorBase):
     category = "technical"
     description = "20日变动速率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (当前收盘价 / 20日前收盘价 - 1) * 100，即20日变动速率。"
-        "经济含义：衡量20个交易日以来的价格变化百分比，反映价格变动的速度和幅度。"
-        "符号处理/解读：正值表示上涨，负值表示下跌；绝对值越大变动越剧烈。"
-        "缺失处理：若数据不足21个交易日，返回NaN。"
-        "使用场景/局限：适用于中期趋势强度判断，对极端值敏感。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 获取当日收盘价 Cₜ 和 n=20 日前收盘价 Cₜ₋₂₀\n"
+        "2. 计算变动速率：ROC = (Cₜ / Cₜ₋₂₀ - 1) × 100\n"
+        "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
+        "注：本实现调用 indicators.roc(df['close'], 20)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1010,12 +1065,12 @@ class ROC60Factor(FactorBase):
     category = "technical"
     description = "60日变动速率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (当前收盘价 / 60日前收盘价 - 1) * 100，即60日变动速率。"
-        "经济含义：衡量60个交易日以来的价格变化百分比，反映价格变动的速度和幅度。"
-        "符号处理/解读：正值表示上涨，负值表示下跌；绝对值越大变动越剧烈。"
-        "缺失处理：若数据不足61个交易日，返回NaN。"
-        "使用场景/局限：适用于中长期趋势强度判断，对极端值敏感。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 获取当日收盘价 Cₜ 和 n=60 日前收盘价 Cₜ₋₆₀\n"
+        "2. 计算变动速率：ROC = (Cₜ / Cₜ₋₆₀ - 1) × 100\n"
+        "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
+        "注：本实现调用 indicators.roc(df['close'], 60)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1034,12 +1089,12 @@ class ROC120Factor(FactorBase):
     category = "technical"
     description = "120日变动速率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (当前收盘价 / 120日前收盘价 - 1) * 100，即120日变动速率。"
-        "经济含义：衡量120个交易日以来的价格变化百分比，反映价格变动的速度和幅度。"
-        "符号处理/解读：正值表示上涨，负值表示下跌；绝对值越大变动越剧烈。"
-        "缺失处理：若数据不足121个交易日，返回NaN。"
-        "使用场景/局限：适用于长期趋势强度判断，对极端值敏感。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 获取当日收盘价 Cₜ 和 n=120 日前收盘价 Cₜ₋₁₂₀\n"
+        "2. 计算变动速率：ROC = (Cₜ / Cₜ₋₁₂₀ - 1) × 100\n"
+        "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
+        "注：本实现调用 indicators.roc(df['close'], 120)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1062,12 +1117,12 @@ class BIAS5Factor(FactorBase):
     category = "technical"
     description = "5日乖离率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (收盘价 - 5日均线) / 5日均线 * 100。"
-        "经济含义：衡量收盘价与5日均线之间的偏离程度，反映短期超买或超卖状态。"
-        "符号处理/解读：正值表示价格在均线上方，负值表示在均线下方；绝对值越大偏离越严重。"
-        "缺失处理：若数据不足5个交易日，返回NaN。"
-        "使用场景/局限：适用于判断短期超买超卖，极端值预示可能回调或反弹。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算5日均线：MA(5) = ΣCᵢ / 5，i 从 t-4 到 t\n"
+        "2. 计算乖离率：BIAS = (Cₜ - MA(5)) / MA(5) × 100\n"
+        "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
+        "注：本实现 (df['close'] - ma(df['close'], 5)) / ma(df['close'], 5) * 100"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1087,12 +1142,12 @@ class BIAS10Factor(FactorBase):
     category = "technical"
     description = "10日乖离率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (收盘价 - 10日均线) / 10日均线 * 100。"
-        "经济含义：衡量收盘价与10日均线之间的偏离程度，反映短期超买或超卖状态。"
-        "符号处理/解读：正值表示价格在均线上方，负值表示在均线下方；绝对值越大偏离越严重。"
-        "缺失处理：若数据不足10个交易日，返回NaN。"
-        "使用场景/局限：适用于判断短期超买超卖，极端值预示可能回调或反弹。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算10日均线：MA(10) = ΣCᵢ / 10，i 从 t-9 到 t\n"
+        "2. 计算乖离率：BIAS = (Cₜ - MA(10)) / MA(10) × 100\n"
+        "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
+        "注：本实现 (df['close'] - ma(df['close'], 10)) / ma(df['close'], 10) * 100"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1112,12 +1167,12 @@ class BIAS20Factor(FactorBase):
     category = "technical"
     description = "20日乖离率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (收盘价 - 20日均线) / 20日均线 * 100。"
-        "经济含义：衡量收盘价与20日均线之间的偏离程度，反映中期超买或超卖状态。"
-        "符号处理/解读：正值表示价格在均线上方，负值表示在均线下方；绝对值越大偏离越严重。"
-        "缺失处理：若数据不足20个交易日，返回NaN。"
-        "使用场景/局限：适用于判断中期超买超卖，极端值预示可能回调或反弹。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算20日均线：MA(20) = ΣCᵢ / 20，i 从 t-19 到 t\n"
+        "2. 计算乖离率：BIAS = (Cₜ - MA(20)) / MA(20) × 100\n"
+        "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
+        "注：本实现 (df['close'] - ma(df['close'], 20)) / ma(df['close'], 20) * 100"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1137,12 +1192,12 @@ class BIAS60Factor(FactorBase):
     category = "technical"
     description = "60日乖离率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (收盘价 - 60日均线) / 60日均线 * 100。"
-        "经济含义：衡量收盘价与60日均线之间的偏离程度，反映中期超买或超卖状态。"
-        "符号处理/解读：正值表示价格在均线上方，负值表示在均线下方；绝对值越大偏离越严重。"
-        "缺失处理：若数据不足60个交易日，返回NaN。"
-        "使用场景/局限：适用于判断中期超买超卖，极端值预示可能回调或反弹。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算60日均线：MA(60) = ΣCᵢ / 60，i 从 t-59 到 t\n"
+        "2. 计算乖离率：BIAS = (Cₜ - MA(60)) / MA(60) × 100\n"
+        "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
+        "注：本实现 (df['close'] - ma(df['close'], 60)) / ma(df['close'], 60) * 100"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1162,12 +1217,12 @@ class BIAS6Factor(FactorBase):
     category = "technical"
     description = "6日乖离率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (收盘价 - 6日均线) / 6日均线 * 100。"
-        "经济含义：衡量收盘价与6日均线之间的偏离程度，反映短期超买或超卖状态。"
-        "符号处理/解读：正值表示价格在均线上方，负值表示在均线下方；绝对值越大偏离越严重。"
-        "缺失处理：若数据不足6个交易日，返回NaN。"
-        "使用场景/局限：适用于判断短期超买超卖，极端值预示可能回调或反弹。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算6日均线：MA(6) = ΣCᵢ / 6，i 从 t-5 到 t\n"
+        "2. 计算乖离率：BIAS = (Cₜ - MA(6)) / MA(6) × 100\n"
+        "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
+        "注：本实现 (df['close'] - ma(df['close'], 6)) / ma(df['close'], 6) * 100"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1187,12 +1242,12 @@ class BIAS12Factor(FactorBase):
     category = "technical"
     description = "12日乖离率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (收盘价 - 12日均线) / 12日均线 * 100。"
-        "经济含义：衡量收盘价与12日均线之间的偏离程度，反映短期超买或超卖状态。"
-        "符号处理/解读：正值表示价格在均线上方，负值表示在均线下方；绝对值越大偏离越严重。"
-        "缺失处理：若数据不足12个交易日，返回NaN。"
-        "使用场景/局限：适用于判断短期超买超卖，极端值预示可能回调或反弹。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算12日均线：MA(12) = ΣCᵢ / 12，i 从 t-11 到 t\n"
+        "2. 计算乖离率：BIAS = (Cₜ - MA(12)) / MA(12) × 100\n"
+        "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
+        "注：本实现 (df['close'] - ma(df['close'], 12)) / ma(df['close'], 12) * 100"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1212,12 +1267,12 @@ class BIAS24Factor(FactorBase):
     category = "technical"
     description = "24日乖离率"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算 (收盘价 - 24日均线) / 24日均线 * 100。"
-        "经济含义：衡量收盘价与24日均线之间的偏离程度，反映中期超买或超卖状态。"
-        "符号处理/解读：正值表示价格在均线上方，负值表示在均线下方；绝对值越大偏离越严重。"
-        "缺失处理：若数据不足24个交易日，返回NaN。"
-        "使用场景/局限：适用于判断中期超买超卖，极端值预示可能回调或反弹。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算24日均线：MA(24) = ΣCᵢ / 24，i 从 t-23 到 t\n"
+        "2. 计算乖离率：BIAS = (Cₜ - MA(24)) / MA(24) × 100\n"
+        "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
+        "注：本实现 (df['close'] - ma(df['close'], 24)) / ma(df['close'], 24) * 100"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1241,12 +1296,12 @@ class Momentum10Factor(FactorBase):
     category = "technical"
     description = "10日动量"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算当日收盘价与10交易日前收盘价的差值。"
-        "经济含义：衡量过去10个交易日的绝对价格变化，反映短期动量。"
-        "符号处理/解读：正值表示上涨趋势，负值表示下跌趋势。"
-        "缺失处理：若数据不足11个交易日，返回NaN。"
-        "使用场景/局限：适用于趋势跟踪策略，短期动量可能频繁反转。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 获取当日收盘价 Cₜ 和 n=10 日前收盘价 Cₜ₋₁₀\n"
+        "2. 计算动量：Momentum = Cₜ - Cₜ₋₁₀\n"
+        "公式：Momentum(n) = Closeₜ - Closeₜ₋ₙ\n"
+        "注：本实现调用 indicators.momentum(df['close'], 10)"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1269,12 +1324,12 @@ class EMAC5Factor(FactorBase):
     category = "technical"
     description = "收盘价与5日EMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算5日指数移动平均线（EMA5），再计算EMA5与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于5日指数均线位置的比例关系，EMA赋予近期价格更大权重。"
-        "符号处理/解读：比值大于1表示均线高于收盘价，小于1表示均线低于收盘价。"
-        "缺失处理：若前5个交易日数据不足，返回NaN。"
-        "使用场景/局限：相比于SMA，EMA对价格变化反应更灵敏，适用于趋势跟踪。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算EMA(5)：EMAₜ = α₅ × Cₜ + (1-α₅) × EMAₜ₋₁，α₅ = 2/(5+1) = 1/3\n"
+        "2. 计算比值：EMAC(5) = EMA(5) / Cₜ\n"
+        "公式：EMAC(n) = EMA(n) / Closeₜ\n"
+        "注：本实现 df['close'].ewm(span=5, adjust=False).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1294,12 +1349,12 @@ class EMAC10Factor(FactorBase):
     category = "technical"
     description = "收盘价与10日EMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算10日指数移动平均线（EMA10），再计算EMA10与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于10日指数均线位置的比例关系，EMA赋予近期价格更大权重。"
-        "符号处理/解读：比值大于1表示均线高于收盘价，小于1表示均线低于收盘价。"
-        "缺失处理：若前10个交易日数据不足，返回NaN。"
-        "使用场景/局限：相比于SMA，EMA对价格变化反应更灵敏，适用于趋势跟踪。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算EMA(10)：EMAₜ = α₁₀ × Cₜ + (1-α₁₀) × EMAₜ₋₁，α₁₀ = 2/(10+1) = 2/11\n"
+        "2. 计算比值：EMAC(10) = EMA(10) / Cₜ\n"
+        "公式：EMAC(n) = EMA(n) / Closeₜ\n"
+        "注：本实现 df['close'].ewm(span=10, adjust=False).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1319,12 +1374,12 @@ class EMAC12Factor(FactorBase):
     category = "technical"
     description = "收盘价与12日EMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算12日指数移动平均线（EMA12），再计算EMA12与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于12日指数均线位置的比例关系，EMA赋予近期价格更大权重。"
-        "符号处理/解读：比值大于1表示均线高于收盘价，小于1表示均线低于收盘价。"
-        "缺失处理：若前12个交易日数据不足，返回NaN。"
-        "使用场景/局限：相比于SMA，EMA对价格变化反应更灵敏，适用于趋势跟踪。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算EMA(12)：EMAₜ = α₁₂ × Cₜ + (1-α₁₂) × EMAₜ₋₁，α₁₂ = 2/(12+1) = 2/13\n"
+        "2. 计算比值：EMAC(12) = EMA(12) / Cₜ\n"
+        "公式：EMAC(n) = EMA(n) / Closeₜ\n"
+        "注：本实现 df['close'].ewm(span=12, adjust=False).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1344,12 +1399,12 @@ class EMAC20Factor(FactorBase):
     category = "technical"
     description = "收盘价与20日EMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算20日指数移动平均线（EMA20），再计算EMA20与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于20日指数均线位置的比例关系，EMA赋予近期价格更大权重。"
-        "符号处理/解读：比值大于1表示均线高于收盘价，小于1表示均线低于收盘价。"
-        "缺失处理：若前20个交易日数据不足，返回NaN。"
-        "使用场景/局限：相比于SMA，EMA对价格变化反应更灵敏，适用于趋势跟踪。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算EMA(20)：EMAₜ = α₂₀ × Cₜ + (1-α₂₀) × EMAₜ₋₁，α₂₀ = 2/(20+1) = 2/21\n"
+        "2. 计算比值：EMAC(20) = EMA(20) / Cₜ\n"
+        "公式：EMAC(n) = EMA(n) / Closeₜ\n"
+        "注：本实现 df['close'].ewm(span=20, adjust=False).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1369,12 +1424,12 @@ class EMAC26Factor(FactorBase):
     category = "technical"
     description = "收盘价与26日EMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算26日指数移动平均线（EMA26），再计算EMA26与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于26日指数均线位置的比例关系，EMA赋予近期价格更大权重。"
-        "符号处理/解读：比值大于1表示均线高于收盘价，小于1表示均线低于收盘价。"
-        "缺失处理：若前26个交易日数据不足，返回NaN。"
-        "使用场景/局限：相比于SMA，EMA对价格变化反应更灵敏，适用于趋势跟踪。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算EMA(26)：EMAₜ = α₂₆ × Cₜ + (1-α₂₆) × EMAₜ₋₁，α₂₆ = 2/(26+1) = 2/27\n"
+        "2. 计算比值：EMAC(26) = EMA(26) / Cₜ\n"
+        "公式：EMAC(n) = EMA(n) / Closeₜ\n"
+        "注：本实现 df['close'].ewm(span=26, adjust=False).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1394,12 +1449,12 @@ class EMAC120Factor(FactorBase):
     category = "technical"
     description = "收盘价与120日EMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算120日指数移动平均线（EMA120），再计算EMA120与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于120日指数均线位置的比例关系，EMA赋予近期价格更大权重。"
-        "符号处理/解读：比值大于1表示均线高于收盘价，小于1表示均线低于收盘价。"
-        "缺失处理：若前120个交易日数据不足，返回NaN。"
-        "使用场景/局限：相比于SMA，EMA对价格变化反应更灵敏，适用于趋势跟踪。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算EMA(120)：EMAₜ = α₁₂₀ × Cₜ + (1-α₁₂₀) × EMAₜ₋₁，α₁₂₀ = 2/(120+1) = 2/121\n"
+        "2. 计算比值：EMAC(120) = EMA(120) / Cₜ\n"
+        "公式：EMAC(n) = EMA(n) / Closeₜ\n"
+        "注：本实现 df['close'].ewm(span=120, adjust=False).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1419,12 +1474,12 @@ class EMAC60Factor(FactorBase):
     category = "technical"
     description = "收盘价与60日EMA的比值"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。"
-        "构造/计算方法：计算60日指数移动平均线（EMA60），再计算EMA60与当日收盘价的比值。"
-        "经济含义：衡量当前收盘价相对于60日指数均线位置的比例关系，EMA赋予近期价格更大权重。"
-        "符号处理/解读：比值大于1表示均线高于收盘价，小于1表示均线低于收盘价。"
-        "缺失处理：若前60个交易日数据不足，返回NaN。"
-        "使用场景/局限：相比于SMA，EMA对价格变化反应更灵敏，适用于趋势跟踪。"
+        "数据来源：日线行情数据中的收盘价（close），复权方式为前复权（qfq）。\n"
+        "构造/计算方法：\n"
+        "1. 计算EMA(60)：EMAₜ = α₆₀ × Cₜ + (1-α₆₀) × EMAₜ₋₁，α₆₀ = 2/(60+1) = 2/61\n"
+        "2. 计算比值：EMAC(60) = EMA(60) / Cₜ\n"
+        "公式：EMAC(n) = EMA(n) / Closeₜ\n"
+        "注：本实现 df['close'].ewm(span=60, adjust=False).mean() / df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
@@ -1448,12 +1503,16 @@ class MACDCFactor(FactorBase):
     category = "technical"
     description = "MACD柱状图 / 收盘价 (商业平台标准)"
     detail = (
-        "数据来源：日线行情数据中的收盘价（close）。"
-        "构造/计算方法：计算MACD柱状线（DIF-DEA），再除以当日收盘价进行标准化。"
-        "经济含义：标准化后的MACD柱状图，衡量短期与长期指数均线差值的相对大小。"
-        "符号处理/解读：正值表示DIF在DEA上方（多头），负值表示DIF在DEA下方（空头）。"
-        "缺失处理：若数据不足26个交易日（EMA计算所需），返回NaN。"
-        "使用场景/局限：商业平台标准因子，适用于判断多空力量对比和背离信号。"
+        "数据来源：日线行情数据中的收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算DIF：DIF = EMA(12) - EMA(26)\n"
+        "   - EMA(12)ₜ = α₁₂ × Cₜ + (1-α₁₂) × EMA(12)ₜ₋₁，α₁₂ = 2/13\n"
+        "   - EMA(26)ₜ = α₂₆ × Cₜ + (1-α₂₆) × EMA(26)ₜ₋₁，α₂₆ = 2/27\n"
+        "2. 计算DEA：DEA = α₉ × DIFₜ + (1-α₉) × DEAₜ₋₁，α₉ = 2/10 = 0.2\n"
+        "3. 计算MACD柱：Hist = DIF - DEA\n"
+        "4. 标准化：MACDC = Hist / Cₜ\n"
+        "公式：MACDC = (DIF - DEA) / Closeₜ\n"
+        "注：本实现 macd(df['close'])后取hist列除以df['close']"
     )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:

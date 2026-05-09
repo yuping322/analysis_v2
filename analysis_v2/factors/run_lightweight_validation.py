@@ -103,7 +103,7 @@ def main():
 
     # Generate report
     timestamp = datetime.now().strftime('%Y-%m-%d-%H%M')
-    report_path = os.path.join(project_root, 'docs', f'factor-validation-{timestamp}.md')
+    report_path = os.path.join(project_root, 'data_cache', 'temp', 'validation', f'factor-validation-{timestamp}.md')
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
 
     with open(report_path, 'w', encoding='utf-8') as f:

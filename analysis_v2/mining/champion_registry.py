@@ -3,12 +3,17 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from analysis_v2.core.types import MiningResult
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_CHAMPIONS_DIR = os.path.join(PROJECT_ROOT, "data_cache", "champions")
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +48,7 @@ class ChampionRegistrySnapshot:
 class ChampionRegistry:
     """Persistent registry for champion factors with versioning and comparison."""
 
-    def __init__(self, storage_path: str = "champions"):
+    def __init__(self, storage_path: str = DEFAULT_CHAMPIONS_DIR):
         self.storage_path = Path(storage_path)
         self.storage_path.mkdir(parents=True, exist_ok=True)
         self._registry_file = self.storage_path / "champions_registry.json"

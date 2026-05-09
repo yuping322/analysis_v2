@@ -67,7 +67,7 @@ class StoreManager:
                             logger.warning("清理旧文件失败: %s", old_file)
                 self._partition.write_partition_parquet(
                     table, schema_def.storage_layer, schema_def.partition_by,
-                    partition_value, df=new_df, primary_key=schema_def.primary_key,
+                    partition_value, df=data, primary_key=schema_def.primary_key,
                 )
 
         self._invalidate_cache(table)

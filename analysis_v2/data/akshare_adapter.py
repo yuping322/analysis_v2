@@ -832,7 +832,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     "TOTAL_NONCURRENT_ASSETS": "total_non_current_assets",
                     "TOTAL_LIABILITIES": "total_liabilities",
                     "TOTAL_CURRENT_LIAB": "current_liabilities",
-                    "TOTAL_CURRENT_LIABILITIES": "current_liabilities",
+                    "TOTAL_CURRENT_LIABILITIES": "total_current_liabilities",
                     "TOTAL_NONCURRENT_LIAB": "total_non_current_liabilities",
                     "TOTAL_EQUITY": "total_equity",
                     "TOTAL_PARENT_EQUITY": "equity_parent",
@@ -854,11 +854,18 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     "SURPLUS_RESERVE": "surplus_reserve",
                     "UNASSIGN_RPOFIT": "undistributed_profit",
                     "OTHER_EQUITY_TOOL": "other_equity_instruments",
-                    "TOTAL_NONCURRENT_LIAB": "non_current_liabilities",
                 }
                 new_cols = {new: df[old] for old, new in field_map.items() if old in df.columns}
                 if new_cols:
                     df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
+                if "current_liabilities" in df.columns and "total_current_liabilities" not in df.columns:
+                    df["total_current_liabilities"] = df["current_liabilities"]
+                if "total_non_current_liabilities" in df.columns and "non_current_liabilities" not in df.columns:
+                    df["non_current_liabilities"] = df["total_non_current_liabilities"]
+                if "current_assets" in df.columns and "total_current_assets" not in df.columns:
+                    df["total_current_assets"] = df["current_assets"]
+                if "total_non_current_assets" in df.columns and "non_current_assets" not in df.columns:
+                    df["non_current_assets"] = df["total_non_current_assets"]
             elif table == "cashflow":
                 field_map = {
                     "NETCASH_OPERATE": "operating_cf",

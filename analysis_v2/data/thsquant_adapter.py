@@ -39,8 +39,14 @@ from .abstract_data_source import (
 logger = logging.getLogger(__name__)
 
 # 默认路径
-DEFAULT_EXECUTOR_PATH = "/Users/fengzhi/Downloads/git/testlixingren/skills/thsquant_strategy/thsquant-api-executor.js"
-DEFAULT_SESSION_FILE = "/Users/fengzhi/Downloads/git/testlixingren/skills/.sessions/thsquant.json"
+DEFAULT_EXECUTOR_PATH = os.environ.get(
+    "ANALYSIS_THSQUANT_EXECUTOR_PATH",
+    os.path.join(os.path.dirname(__file__), "thsquant-api-executor.js")
+)
+DEFAULT_SESSION_FILE = os.environ.get(
+    "ANALYSIS_THSQUANT_SESSION_FILE",
+    os.path.join(os.path.dirname(__file__), ".sessions", "thsquant.json")
+)
 
 
 def _get_executor_path() -> str:

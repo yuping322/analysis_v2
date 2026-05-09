@@ -5,8 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
+from pathlib import Path
 
 from ._utils import _print_table
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
+DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +30,8 @@ def _cmd_list_sources(args: argparse.Namespace) -> int:
                 cats = discover_categories(p)
                 if cats:
                     categories.update(cats)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug("Category discovery failed for provider %s: %s", p, e)
 
         if args.json:
             out = {
@@ -255,6 +261,27 @@ def _cmd_spot_check(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_scan(args: argparse.Namespace) -> int:
+    """Scan null rates across all tables or a specific table."""
+    try:
+        from analysis_v2.data_quality.scan import main as scan_main
+        import sys
+        sys.argv = ["scan"]
+        if args.table:
+            sys.argv.extend(["--table", args.table])
+        if args.latest_only:
+            sys.argv.append("--latest-only")
+        if args.json:
+            sys.argv.append("--json")
+        return scan_main()
+    except ImportError:
+        print("Error: data_quality module not available")
+        return 1
+    except Exception as e:
+        print(f"Scan failed: {e}")
+        return 1
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser("data", help="数据相关：列出数据源/获取数据/质量评估/跨源对比")
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")
@@ -290,7 +317,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pv = sub.add_parser("validate", help="数据质量定时校验")
     pv.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly", "monthly"],
                     help="校验模式")
-    pv.add_argument("--output-dir", type=str, default="output/validation", dest="output_dir", help="输出目录")
+    pv.add_argument("--output-dir", type=str, default=DEFAULT_VALIDATION_OUTPUT_DIR, dest="output_dir", help="输出目录")
     pv.add_argument("--no-cache", action="store_true", help="禁用缓存")
     pv.add_argument("--json", action="store_true", help="输出 JSON 格式")
     pv.set_defaults(handler=_cmd_validate)
@@ -323,3 +350,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
     ps.add_argument("--json", action="store_true", help="输出 JSON 格式")
     ps.set_defaults(handler=_cmd_spot_check)
+
+    # extra: scan
+    psc = sub.add_parser("scan", help="扫描所有表的 null 率")
+    psc.add_argument("--table", type=str, default=None, help="扫描指定表")
+    psc.add_argument("--latest-only", action="store_true", help="只看最新分区")
+    psc.add_argument("--layer", type=str, choices=["daily", "quarterly"], default=None,
+                     help="过滤层 (daily 或 quarterly)")
+    psc.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    psc.set_defaults(handler=_cmd_scan)

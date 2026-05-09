@@ -92,7 +92,7 @@ def row_to_tick(row, symbol: str) -> TickEvent:
     dir_raw = int(row.get("buyorsell", row.get("direction", 0)))
     direction = {0: "neutral", 1: "buy", 2: "sell"}.get(dir_raw, "neutral")
     return TickEvent(
-        symbol=code, price=price, volume=volume,
+        symbol=symbol, price=price, volume=volume,
         amount=amount, timestamp=ts, direction=direction,
     )
 

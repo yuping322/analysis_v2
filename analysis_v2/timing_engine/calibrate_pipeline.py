@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse, json, logging, os, sys, time
 from collections import defaultdict
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -22,6 +23,11 @@ from .trading_simulator import TradingSimulator
 from .market_regime import RegimeDetector
 from .parameter_calibrator import ParameterCalibrator, print_calibration_report
 from .golden_config import build_golden_config, print_golden_config
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "calibration")
+DEFAULT_CALIBRATION_DIR = os.path.join(PROJECT_ROOT, "data_cache", "calibration")
 
 logger = logging.getLogger(__name__)
 
@@ -237,7 +243,7 @@ def _calibrate(events, bars, label: str, min_events: int = 5) -> dict:
 
 
 def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
-                 output_dir: str = "data") -> dict:
+                 output_dir: str = DEFAULT_OUTPUT_DIR) -> dict:
     """Main pipeline: collect → calibrate → select → report.
 
     Args:
@@ -373,8 +379,7 @@ def run_pipeline(symbol: str = "000001", days: int = 20, quick: bool = False,
     # Also save a dated copy under calibration/ pattern for auto-detection
     safe_sym = symbol.replace('.', '_')
     date_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-    cal_dir = os.path.join(output_dir, '..', 'calibration')
-    cal_dir = os.path.normpath(cal_dir)
+    cal_dir = DEFAULT_CALIBRATION_DIR
     os.makedirs(cal_dir, exist_ok=True)
     cal_path = os.path.join(cal_dir, f'{safe_sym}_timing_config_{date_str}.json')
     with open(cal_path, 'w') as f:

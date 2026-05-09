@@ -38,7 +38,8 @@ logger = logging.getLogger(__name__)
 
 # ── 路径 ──────────────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).parent.parent.parent          # analysis_v2/ml/
-CACHE_DIR = BASE_DIR.parent / "data_cache"
+PROJECT_ROOT = BASE_DIR.parent.parent
+CACHE_DIR = PROJECT_ROOT / "data_cache"
 DATA_DIR = BASE_DIR / "data" / "weekly_factors"       # symlink → data_cache/ml_data/factors_weekly
 OUTPUT_DIR = CACHE_DIR / "ml" / "output" / "live"
 SNAPSHOT_PATH = BASE_DIR / "output" / "phase2" / "run_snapshot_phase2.json"

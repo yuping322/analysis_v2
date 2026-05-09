@@ -630,11 +630,11 @@ def test_all_sources() -> dict:
 
     report = generate_markdown_report(results, issues, timestamp)
 
+    from analysis_v2.core.config import CACHE_DIR
     report_filename = f"test_all_sources_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
-    report_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                               'output', report_filename)
+    report_path = CACHE_DIR / "temp" / "validation" / report_filename
 
-    os.makedirs(os.path.dirname(report_path), exist_ok=True)
+    os.makedirs(report_path.parent, exist_ok=True)
 
     with open(report_path, 'w', encoding='utf-8') as f:
         f.write(report)

@@ -20,6 +20,7 @@ Live Prediction 完整流程（Python版）
 
 import argparse
 import logging
+import os
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -34,12 +35,13 @@ logger = logging.getLogger(__name__)
 
 # 路径配置
 BASE_DIR = Path(__file__).parent.parent.parent
-CACHE_DIR = BASE_DIR.parent / "data_cache"
+PROJECT_ROOT = BASE_DIR.parent.parent
+CACHE_DIR = PROJECT_ROOT / "data_cache"
 DATA_DIR = BASE_DIR / "data" / "weekly_factors"       # symlink → data_cache/ml_data/factors_weekly
 OUTPUT_DIR = CACHE_DIR / "ml" / "output" / "live"
 SNAPSHOT_PATH = BASE_DIR / "output" / "phase2" / "run_snapshot_phase2.json"
-DUCKDB_PATH = Path("/Users/yuping/Downloads/git/timesfm-cn-forecast-clean/data/market.duckdb")
-DUCKDB_UPDATE_SCRIPT = Path("/Users/yuping/Downloads/git/timesfm-cn-forecast-clean/code/duckdb_update.py")
+DUCKDB_PATH = Path(os.environ.get("ANALYSIS_DUCKDB_PATH", "data/market.duckdb"))
+DUCKDB_UPDATE_SCRIPT = Path(os.environ.get("ANALYSIS_DUCKDB_UPDATE_SCRIPT", "code/duckdb_update.py"))
 
 
 def print_header(text: str):

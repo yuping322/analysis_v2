@@ -21,7 +21,12 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
     from analysis_v2.factors import FactorAPI
     from analysis_v2.data import get_stock_daily, get_index_daily
 
-    output_dir = Path(args.output_dir); output_dir.mkdir(parents=True, exist_ok=True)
+    if args.output_dir:
+            output_dir = Path(args.output_dir)
+        else:
+            proj_root = Path(__file__).parent.parent.parent.parent
+            output_dir = proj_root / "data_cache" / "temp" / "backtest"
+        output_dir.mkdir(parents=True, exist_ok=True)
     try:
         api = FactorAPI()
         if not args.symbols:

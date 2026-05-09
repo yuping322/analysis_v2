@@ -267,7 +267,7 @@ def _find_market_data_dir(cache_root: Path) -> Path | None:
         cache_root.parent / "market_data" / "daily" / "stock_daily",
         cache_root.parents[1] / "data_cache" / "market_data" / "daily" / "stock_daily",
         cache_root.parents[2] / "data_cache" / "market_data" / "daily" / "stock_daily",
-        Path("/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/daily/stock_daily"),
+        Path(__file__).resolve().parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily",
     ]
     for p in candidates:
         if p.exists():

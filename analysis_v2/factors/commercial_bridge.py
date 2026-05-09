@@ -167,8 +167,8 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
 # ================================================================
 def _register_tech_bridge(FactorRegistry, ExpressionFactor):
     expressions = {
-        # Bollinger bandwidth indicator
-        "BBIC": "(ts_mean(upper, 20) - ts_mean(lower, 20)) / ts_mean(mid, 20)",
+        # BBIC = BBI/close = (MA3+MA6+MA12+MA24)/4/close (BBI deviation rate)
+        "BBIC": "(ts_mean(close, 3) + ts_mean(close, 6) + ts_mean(close, 12) + ts_mean(close, 24)) / 4 / close",
         # CR
         "CR20": "(close - ts_mean(close, 20)) / ts_mean(close, 20) * 100",
         # PSY

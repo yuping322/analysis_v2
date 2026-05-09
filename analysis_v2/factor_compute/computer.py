@@ -267,6 +267,7 @@ class FactorComputer:
         factor_names: Optional[List[str]] = None,
         postprocess: Optional[dict] = None,
         lookback_days: int = 250,
+        adjust: Optional[str] = None,
     ):
         """初始化
 
@@ -274,9 +275,10 @@ class FactorComputer:
             factor_names: 要计算的因子列表，None 则使用 config 中的 ALL_FACTORS
             postprocess: 后处理配置
             lookback_days: 历史数据天数
+            adjust: 复权类型 ("qfq"/"hfq"/"none")，None 则使用 config 默认值
         """
         # 确保所有因子模块都已注册
-        from .config import get_dynamic_factors, POSTPROCESS
+        from .config import get_dynamic_factors, POSTPROCESS, BATCH_ADJUST
 
         self._qlib_loaded = False
 
@@ -287,6 +289,7 @@ class FactorComputer:
         )
         self.postprocess = postprocess or POSTPROCESS
         self.lookback_days = lookback_days
+        self.adjust = adjust if adjust is not None else BATCH_ADJUST
         self.preprocessor = Preprocessor()
 
     def _ensure_qlib_loaded(self):
@@ -438,7 +441,7 @@ class FactorComputer:
         start = (pd.Timestamp(date) - pd.Timedelta(days=cal_days)).strftime("%Y-%m-%d")
         try:
             raw = ds.get_stock_daily(
-                symbols, start_date=start, end_date=date, adjust="qfq",
+                symbols, start_date=start, end_date=date, adjust=self.adjust,
             )
         except Exception as e:
             logger.error("Failed to load daily data for batch compute: %s", e)
@@ -474,6 +477,11 @@ class FactorComputer:
         for col in ["date", "symbol", "open", "high", "low", "close", "volume", "amount"]:
             if col not in daily.columns:
                 daily[col] = np.nan
+
+        # 量纲统一: 适配器返回的 volume 单位为"手"(1手=100股)，
+        # 商业数据源使用"股"，乘以 VOLUME_SCALE_FACTOR 统一量纲
+        from .config import VOLUME_SCALE_FACTOR
+        daily["volume"] = daily["volume"] * VOLUME_SCALE_FACTOR
 
         daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
 
@@ -553,10 +561,38 @@ class FactorComputer:
                 (h - l).abs(), (h - prev_c).abs(), (l - prev_c).abs()
             ], axis=1).max(axis=1)
             return tr.ewm(alpha=1/window, adjust=False, min_periods=window).mean()
+
+        # 1. ATR raw on QFQ data (backward compatible)
         for w, name in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
             result[name] = daily.groupby("symbol", group_keys=False).apply(
                 lambda g, ww=w: _atr_raw_ema(g, ww), include_groups=False
             ).squeeze()
+
+        # 2. Replace ATR_raw with HFQ-based values (commercial uses hfq prices)
+        try:
+            raw_hfq = ds.get_stock_daily(
+                symbols, start_date=start, end_date=date, adjust="hfq",
+            )
+            if isinstance(raw_hfq, dict):
+                dfs = [v for v in raw_hfq.values() if isinstance(v, pd.DataFrame) and not v.empty]
+                hfq_daily = pd.concat(dfs) if dfs else pd.DataFrame()
+            elif isinstance(raw_hfq, pd.DataFrame):
+                hfq_daily = raw_hfq
+            else:
+                hfq_daily = pd.DataFrame()
+
+            if not hfq_daily.empty:
+                for col in ["date", "symbol", "open", "high", "low", "close"]:
+                    if col not in hfq_daily.columns:
+                        hfq_daily[col] = np.nan
+                hfq_daily = hfq_daily.sort_values(["symbol", "date"]).reset_index(drop=True)
+                for w, name in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
+                    result[name] = hfq_daily.groupby("symbol", group_keys=False).apply(
+                        lambda g, ww=w: _atr_raw_ema(g, ww), include_groups=False
+                    ).squeeze()
+                logger.info("ATR computed on HFQ data (%d rows)", len(hfq_daily))
+        except Exception as e:
+            logger.warning("HFQ ATR fallback to QFQ: %s", e)
 
         # ATR norm
         atr_norm_df = compute_atr_norm(daily)
@@ -619,7 +655,17 @@ class FactorComputer:
                 result[f"bias_{w}"] = bdf[f"bias_{w}"]
 
         # ── Volume base: prefer turnover_rate (换手率) to match commercial data & FactorRegistry path (volume.py:29) ──
-        _vol_base = daily["turnover_rate"] if "turnover_rate" in daily.columns else daily["volume"]
+        if "turnover_rate" in daily.columns and daily["turnover_rate"].notna().any():
+            _vol_base = daily["turnover_rate"]
+        elif "turnover" in daily.columns:
+            _vol_base = daily["turnover"] * 100
+        elif "outstanding_share" in daily.columns:
+            os_safe = daily["outstanding_share"].replace(0, np.nan)
+            _vol_base = daily["volume"] / os_safe * 100
+        else:
+            # fallback: volume(股) is not a valid turnover_rate proxy;
+            # only reached when turnover_rate/turnover/outstanding_share all unavailable
+            _vol_base = daily["volume"]
 
         # ── Volume: rolling mean of vol_base (commercial standard VOL5～VOL240)
         for w in [5, 10, 20, 60, 120, 240]:
@@ -655,9 +701,9 @@ class FactorComputer:
                 lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()
             )
 
-        # ── VOSC ── (volume-based, commercial standard uses raw volume)
-        v12 = _vol_raw.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=12, adjust=False).mean())
-        v26 = _vol_raw.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
+        # ── VOSC ── (turnover_rate based, matching commercial standard)
+        v12 = _vol_base.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=12, adjust=False).mean())
+        v26 = _vol_base.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
         result["vosc"] = (v12 - v26) / v26 * 100
 
         # ── TVMA / TVSTD ──
@@ -758,28 +804,27 @@ class FactorComputer:
         rise_sum = rise.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum())
         fall_sum = fall.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum()).replace(0, np.nan)
         result["cr_20"] = rise_sum / fall_sum * 100
-        # BBIC = MAC20 = MA20/close (commercial format, NOT Bollinger %B)
-        result["bbic"] = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(20, min_periods=20).mean()
-        ) / daily["close"]
+        # BBIC = BBI/close = (MA3+MA6+MA12+MA24)/4/close (commercial standard)
+        ma3 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(3, min_periods=3).mean())
+        ma6 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(6, min_periods=6).mean())
+        ma12 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(12, min_periods=12).mean())
+        ma24 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(24, min_periods=24).mean())
+        bbi = (ma3 + ma6 + ma12 + ma24) / 4
+        result["bbic"] = bbi / daily["close"]
 
-        # ── PLRC ──
+        # ── PLRC ── (normalized linear regression slope: polyfit(t,close/mean(close),N).slope)
         for w in [6, 12, 24]:
-            def _plrc_transform(col, ww=w):
-                def _plrc_window(x):
-                    x_clean = x.dropna()
-                    if len(x_clean) < ww:
+            def _plrc_norm(col, ww=w):
+                def _norm_slope(x):
+                    if len(x) < ww:
                         return np.nan
-                    try:
-                        slope = np.polyfit(np.arange(ww), x_clean.iloc[:ww], 1)[0]
-                        denom = x_clean.iloc[-1]
-                        if denom == 0:
-                            return np.nan
-                        return slope / denom * 100
-                    except (np.linalg.LinAlgError, ValueError, TypeError):
+                    mean_x = np.mean(x)
+                    if np.abs(mean_x) < 1e-10:
                         return np.nan
-                return col.rolling(ww, min_periods=ww).apply(_plrc_window, raw=False)
-            result[f"plrc_{w}"] = daily.groupby("symbol")["close"].transform(_plrc_transform)
+                    y = x / mean_x
+                    return np.polyfit(np.arange(len(y)), y, 1)[0]
+                return col.rolling(ww, min_periods=ww).apply(_norm_slope, raw=True)
+            result[f"plrc_{w}"] = daily.groupby("symbol")["close"].transform(_plrc_norm)
 
         # ── TRIX ──
         for w in [5, 10]:
@@ -845,11 +890,11 @@ class FactorComputer:
         for w in [20, 60, 120]:
             grp_w = _ret.groupby(daily["symbol"])
             result[f"sharpe_ratio_{w}"] = grp_w.transform(
-                lambda x, ww=w: ((x.rolling(ww, min_periods=ww).mean() - _rf_daily) / x.rolling(ww, min_periods=ww).std().replace(0, np.nan)) * np.sqrt(252)
+                lambda x, ww=w: ((x.rolling(ww, min_periods=2).mean() - _rf_daily) / x.rolling(ww, min_periods=2).std().replace(0, np.nan)) * np.sqrt(252)
             )
-            result[f"variance_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).var() * 252)
-            result[f"skewness_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).skew())
-            result[f"kurtosis_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).kurt())
+            result[f"variance_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).var() * 252)
+            result[f"skewness_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).skew())
+            result[f"kurtosis_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).kurt())
 
         # ── Momentum (Barra: lag=21, halflife=126) ──
         _log_ret = daily.groupby("symbol")["close"].transform(lambda x: np.log(x / x.shift(1)))
@@ -1030,7 +1075,18 @@ class FactorComputer:
         )
 
         # ── Turnover-based averages ──
-        daily["_tr"] = daily["turnover_rate"] if "turnover_rate" in daily.columns else daily["volume"]
+        # _tr chain: turnover_rate(%) → turnover(decimal→%) → volume/outstanding_share(%) → volume(股)
+        if "turnover_rate" in daily.columns and daily["turnover_rate"].notna().any():
+            daily["_tr"] = daily["turnover_rate"]
+        elif "turnover" in daily.columns:
+            daily["_tr"] = daily["turnover"] * 100
+        elif "outstanding_share" in daily.columns:
+            os_safe = daily["outstanding_share"].replace(0, np.nan)
+            daily["_tr"] = daily["volume"] / os_safe * 100
+        else:
+            # fallback: volume(股) is not a valid turnover_rate proxy;
+            # only reached when turnover_rate/turnover/outstanding_share all unavailable
+            daily["_tr"] = daily["volume"]
         for w, name in [(20, "average_turnover_20d"), (60, "average_turnover_60d"), (120, "average_turnover_120d")]:
             result[name] = daily.groupby("symbol")["_tr"].transform(
                 lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
@@ -1069,9 +1125,9 @@ class FactorComputer:
                 result[_nm] = _std * np.sqrt(252)
         result["gs_rolling_returns"] = _ret_grp.groupby(daily["symbol"]).transform(lambda x: x.rolling(20, min_periods=5).mean())
         _close_grp = daily.set_index("date").groupby("symbol")["close"]
-        result["gs_max_drawdown"] = _ret_grp.groupby(daily["symbol"]).transform(lambda x: x.rolling(252, min_periods=20).min())
+        result["gs_max_drawdown"] = daily.groupby("symbol")["close"].transform(lambda x: (x / x.expanding().max() - 1).rolling(252, min_periods=20).min())
         result["gs_cumulative_returns"] = daily.groupby("symbol")["close"].transform(lambda x: x / x.shift(20) - 1)
-        result["gs_cagr"] = daily.groupby("symbol")["close"].transform(lambda x: (x / x.shift(252)) ** (252/252) - 1)
+        result["gs_cagr"] = daily.groupby("symbol")["close"].transform(lambda x: (x / x.shift(252)) - 1)
         result["gs_drawdown_series"] = daily.groupby("symbol")["close"].transform(lambda x: x / x.cummax() - 1)
 
         # ── OHLCV raw fields (from daily data, for commercial CSV alignment) ──

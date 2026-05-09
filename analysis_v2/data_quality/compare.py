@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import os
 import sys
 import time
 from datetime import datetime
@@ -20,6 +21,10 @@ from analysis_v2.evaluation.data_quality import (
     fetch_from_sources,
     write_report_to_md,
 )
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 
 def _color(val: str, color: str) -> str:
@@ -80,7 +85,7 @@ def run_compare(
     end_date: Optional[str] = None,
     count: Optional[int] = None,
     adjust: str = "qfq",
-    output_prefix: str = "output/compare",
+    output_prefix: str = DEFAULT_OUTPUT_DIR + "/compare",
 ) -> List[ComparisonSummary]:
     """Run cross-source comparison for given symbols."""
     config_ctor = ALL_CONFIGS.get(method)
@@ -125,7 +130,7 @@ def compare_sources_cli(
     end_date: str = "",
     count: int | None = None,
     adjust: str = "qfq",
-    output_dir: str = "output",
+    output_dir: str = DEFAULT_OUTPUT_DIR,
 ) -> list:
     """多源数据交叉比对（CLI 入口）"""
     all_sources = available_sources()

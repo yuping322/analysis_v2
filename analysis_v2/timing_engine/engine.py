@@ -186,10 +186,15 @@ class TimingEngine:
     def _filter_by_regime(signal_names: List[str], regime: Optional[str]) -> List[str]:
         if regime is None:
             return signal_names
-        regime_key = regime.upper() if isinstance(regime, str) else regime
+        regime_key = regime.upper() if isinstance(regime, str) else getattr(regime, 'name', str(regime))
         from .market_regime import Regime
         try:
-            regime_enum = Regime(regime_key.lower()) if isinstance(regime_key, str) else Regime.TRENDING
+            if isinstance(regime, Regime):
+                regime_enum = regime
+            elif isinstance(regime_key, str):
+                regime_enum = Regime(regime_key.lower())
+            else:
+                regime_enum = Regime.TRENDING
         except ValueError:
             logger.warning("Unknown regime: %s, using all signals", regime)
             return signal_names

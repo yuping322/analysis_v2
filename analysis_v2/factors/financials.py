@@ -28,18 +28,18 @@ def _get_col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
     return None
 
 def _get_revenue(income: pd.DataFrame) -> Optional[pd.Series]:
-    """获取营业收入，优先 operating_revenue，回退 total_revenue。"""
-    return _get_col(income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
+    """获取营业收入，优先 total_revenue (营业总收入)，回退 operating_revenue。"""
+    return _get_col(income, ["total_revenue", "operating_revenue", "营业总收入", "营业收入"])
 
 _FIN_INCOME_EN_COLS = {
     "total_revenue", "operating_revenue", "operating_profit", "net_profit",
-    "total_profit", "operating_cost", "sale_expense", "admin_expense",
-    "financial_expense", "interest_expense", "asset_impairment_loss",
-    "income_tax_expense", "eps", "adjusted_net_profit",
-    "net_profit_parent", "interest_income",
-    "non_operating_income", "non_operating_expense", "diluted_eps",
-    "fair_value_change_income", "invest_income", "operate_net_income",
-    "total_shares", "net_interest_expense",
+    "total_profit", "operating_cost", "total_operating_cost",
+    "sale_expense", "admin_expense", "financial_expense", "research_expense",
+    "interest_expense", "asset_impairment_loss", "income_tax_expense",
+    "eps", "adjusted_net_profit", "net_profit_parent", "minority_interest",
+    "interest_income", "non_operating_income", "non_operating_expense",
+    "diluted_eps", "fair_value_change_income", "invest_income",
+    "operate_net_income", "total_shares", "net_interest_expense",
 }
 
 _FIN_BALANCE_EN_COLS = {
@@ -54,6 +54,8 @@ _FIN_BALANCE_EN_COLS = {
     "undistributed_profit", "total_shares",
     "short_term_loan", "construction_in_progress", "intangible_assets",
     "other_equity_instruments",
+    "total_current_assets", "total_non_current_assets",
+    "total_current_liabilities", "total_non_current_liabilities",
 }
 
 def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
@@ -65,12 +67,13 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
         "归母净利润": "net_profit_parent", "营业总收入": "total_revenue",
         "营业收入": "operating_revenue", "利润总额": "total_profit",
         "营业利润": "operating_profit", "营业成本": "operating_cost",
-        "销售费用": "sale_expense", "管理费用": "admin_expense",
-        "财务费用": "financial_expense", "资产减值损失": "asset_impairment_loss",
+        "营业总成本": "total_operating_cost", "销售费用": "sale_expense",
+        "管理费用": "admin_expense", "财务费用": "financial_expense",
+        "研发费用": "research_expense", "资产减值损失": "asset_impairment_loss",
         "所得税费用": "income_tax_expense", "利息支出": "interest_expense",
         "每股收益": "eps",         "扣除非经常性损益后的净利润": "adjusted_net_profit",
         "营业外收入": "non_operating_income", "营业外支出": "non_operating_expense",
-        "利息净支出": "net_interest_expense",
+        "利息净支出": "net_interest_expense", "少数股东损益": "minority_interest",
     }
     for old, new in field_map.items():
         if old in df.columns:
@@ -105,6 +108,7 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
         "预收账款": "advance_receipts", "合同负债": "contract_liability",
         "非流动负债合计": "non_current_liabilities", "非流动负债": "non_current_liabilities",
         "非流动资产合计": "non_current_assets", "预付账款": "prepayments",
+        "预付款项": "prepayments",
         "长期借款": "long_term_debt", "应付债券": "bonds_payable",
         "货币资金": "cash_equivalents", "固定资产": "fixed_assets",
         "总股本": "total_shares",
@@ -179,7 +183,7 @@ class OperateNetIncomeFactor(FactorBase):
     description = "经营活动净收益"
     detail = (
         "数据来源：利润表 (income)，字段 operate_net_income / 经营活动净收益\n"
-        "构造/计算方法：直接从利润表中取经营活动净收益字段，为单季值\n"
+        "构造/计算方法：\n1. 经营活动净收益 = 利润表直接取值（单季值）\n2. 该指标为直接引用字段，非计算得出\n"
         "经济含义：反映企业主营业务经营活动产生的净收益，区别于包含非经常性项目的净利润\n"
         "符号处理/解读：正值表示经营活动盈利，负值表示经营活动亏损\n"
         "缺失处理：字段不存在时返回空序列\n"
@@ -212,7 +216,7 @@ class PEGFactor(FactorBase):
     description = "市盈率相对盈利增长比率 = PE / (归母公司净利润TTM增长率 * 100)"
     detail = (
         "数据来源：估值表 (pe_ratio)、归母净利润TTM因子 (np_parent_company_owners_ttm)\n"
-        "构造/计算方法：PE / (归母净利润TTM同比增长率 × 100)，PE>0且增长率>0时直接计算，否则用替代参数\n"
+        "构造/计算方法：\n1. PEG = PE / (归母净利润TTM同比增长率 × 100)\n2. 归母净利润TTM同比增长率 = (本期归母净利润TTM / 4季度前归母净利润TTM) - 1\n3. 当PE>0且增长率>0时直接计算，否则用替代参数（增长率取绝对值）\n"
         "经济含义：市盈率相对盈利增长比率，衡量估值与成长性的匹配程度，PEG<1通常表示低估\n"
         "符号处理/解读：PEG越低说明成长性相对估值越便宜；PE或增长率为负时结果可能失真\n"
         "缺失处理：PE或归母净利润TTM缺失时返回空序列\n"
@@ -275,7 +279,7 @@ class AccountReceivableTurnoverFactor(FactorBase):
     description = "应收账款周转率 = 营业收入 / 平均应收账款"
     detail = (
         "数据来源：利润表 (income: operating_revenue)、资产负债表 (balance: accounts_receivable)\n"
-        "构造/计算方法：营业收入 / 平均应收账款（本期与上期应收账款简单平均）\n"
+        "构造/计算方法：\n1. 平均应收账款 = (本期应收账款 + 上期应收账款) / 2\n2. 应收账款周转率 = 营业收入 / 平均应收账款\n"
         "经济含义：衡量企业收回应收账款的效率，反映信用政策和回款能力\n"
         "符号处理/解读：值越高说明回款速度越快，营运能力越强；需结合行业特征判断\n"
         "缺失处理：营业收入或应收账款数据缺失时返回空序列\n"
@@ -327,7 +331,7 @@ class AccountsPayableTurnoverDaysFactor(FactorBase):
     description = "应付账款周转天数 = 360 / (营业成本 / 平均应付账款)"
     detail = (
         "数据来源：利润表 (income: operating_cost)、资产负债表 (balance: accounts_payable)\n"
-        "构造/计算方法：360 / (营业成本 / 平均应付账款)\n"
+        "构造/计算方法：\n1. 平均应付账款 = (本期应付账款 + 上期应付账款) / 2\n2. 应付账款周转率 = 营业成本 / 平均应付账款\n3. 应付账款周转天数 = 360 / 应付账款周转率\n"
         "经济含义：衡量企业支付供应商款项的平均天数\n"
         "符号处理/解读：天数越长说明企业占用供应商资金能力越强，但过长可能影响供应链关系\n"
         "缺失处理：营业成本或应付账款数据缺失时返回空序列\n"
@@ -377,7 +381,7 @@ class AdjustedProfitFactor(FactorBase):
     description = "扣非净利润（扣除非经常性损益后的净利润）"
     detail = (
         "数据来源：利润表 (income)，字段 adjusted_net_profit / 扣除非经常性损益后的净利润\n"
-        "构造/计算方法：直接取自利润表中扣非净利润字段；若不存在则取普通净利润并返回NaN\n"
+        "构造/计算方法：\n1. 扣非净利润 = 直接取自利润表该字段\n2. 若不存在则取普通净利润并返回NaN\n"
         "经济含义：反映企业核心经营业务的净利润，排除资产处置、政府补贴等一次性损益干扰\n"
         "符号处理/解读：正值表示核心业务盈利，负值表示核心业务亏损\n"
         "缺失处理：扣非净利润字段不存在时返回普通净利润对应NaN，并记录警告\n"
@@ -421,7 +425,7 @@ class AdjustedProfitPerShareFactor(FactorBase):
     description = "每股扣非净利润 = 扣非净利润 / 总股本"
     detail = (
         "数据来源：利润表 (income: 扣非净利润)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：扣非净利润 / 总股本，扣非净利润缺失时回退到净利润\n"
+        "构造/计算方法：\n1. 每股扣非净利润 = 扣非净利润 / 总股本\n2. 若扣非净利润缺失，则使用净利润代替\n"
         "经济含义：每股扣除非经常性损益后的净利润，衡量每股核心盈利能力\n"
         "符号处理/解读：正值表示每股核心盈利为正\n"
         "缺失处理：财务数据或总股本缺失时返回空序列\n"
@@ -473,7 +477,7 @@ class AdministrationExpenseTTMFactor(FactorBase):
     description = "管理费用TTM = 最近4个季度管理费用之和"
     detail = (
         "数据来源：利润表 (income: admin_expense)，经_normalize_income标准化\n"
-        "构造/计算方法：最近4个季度管理费用之和（TTM汇总），通过calc_ttm去累计逻辑实现\n"
+        "构造/计算方法：\n1. TTM管理费用 = Q1管理费用 + Q2管理费用 + Q3管理费用 + Q4管理费用\n2. 通过calc_ttm去累计逻辑实现滚动12个月求和\n"
         "经济含义：滚动12个月管理费用总额，反映企业管理性支出规模\n"
         "符号处理/解读：正值表示费用支出；金额过高可能侵蚀利润\n"
         "缺失处理：管理费用字段不存在时返回空序列\n"
@@ -509,7 +513,7 @@ class AssetImpairmentLossTTMFactor(FactorBase):
     description = "资产减值损失TTM = 最近4个季度资产减值损失之和"
     detail = (
         "数据来源：利润表 (income: asset_impairment_loss)，经_normalize_income标准化\n"
-        "构造/计算方法：将资产减值损失取绝对值后再计算最近4个季度TTM之和\n"
+        "构造/计算方法：\n1. |资产减值损失| = 资产减值损失取绝对值\n2. TTM资产减值损失 = Σ(最近4个季度|资产减值损失|)\n注：原始数据正负号不统一，统一取绝对值\n"
         "经济含义：滚动12个月资产减值损失总额，反映企业资产质量变化\n"
         "符号处理/解读：绝对值越大说明资产减值越多，资产质量可能恶化。原始数据正负号不统一，统一取绝对值\n"
         "缺失处理：资产减值损失字段不存在时返回空序列\n"
@@ -545,7 +549,7 @@ class CapitalReserveFundPerShareFactor(FactorBase):
     description = "每股资本公积金 = 资本公积金 / 总股本"
     detail = (
         "数据来源：资产负债表 (balance: capital_reserve/capital_reserve_fund/资本公积金/资本公积)、利润表或资产负债表 (total_shares)\n"
-        "构造/计算方法：资本公积金 / 总股本\n"
+        "构造/计算方法：\n1. 每股资本公积金 = 资本公积金 / 总股本\n"
         "经济含义：每股资本公积金，反映股本溢价、接受捐赠等形成的资本积累\n"
         "符号处理/解读：值越高资本公积越充裕，企业转增股本潜力越大\n"
         "缺失处理：资本公积金或总股本数据缺失时返回空序列\n"
@@ -589,7 +593,7 @@ class CashAndEquivalentsPerShareFactor(FactorBase):
     description = "每股现金及现金等价物余额 = 期末现金及现金等价物余额 / 总股本"
     detail = (
         "数据来源：资产负债表 (balance: cash_equivalents/cash_and_equivalents/货币资金)\n"
-        "构造/计算方法：期末现金及现金等价物余额 / 总股本；优先取cash_equivalents，回退到货币资金\n"
+        "构造/计算方法：\n1. 每股现金及现金等价物 = 期末现金及现金等价物余额 / 总股本\n2. 优先取cash_equivalents字段，回退到货币资金\n"
         "经济含义：每股持有的现金及现金等价物\n"
         "符号处理/解读：值越高每股现金储备越充足，安全边际越大\n"
         "缺失处理：数据缺失时返回空序列\n"
@@ -634,7 +638,7 @@ class CashFlowToPriceRatioFactor(FactorBase):
     description = "现金流市值比 = 1 / pcf_ratio(ttm)"
     detail = (
         "数据来源：估值表 (valuation: pcf_ratio)\n"
-        "构造/计算方法：1 / 市现率(PCF, TTM)\n"
+        "构造/计算方法：\n1. 现金流市值比 = 1 / 市现率(PCF, TTM)\n2. 即 现金流市值比 = 经营活动现金流(TTM) / 总市值\n"
         "经济含义：单位市值对应的现金流，即现金流收益率（earnings yield的现金流版本）\n"
         "符号处理/解读：值越高说明现金流相对市价越充裕，估值越有吸引力\n"
         "缺失处理：PCF数据缺失时返回空序列\n"
@@ -667,7 +671,7 @@ class CashflowPerShareTTMFactor(FactorBase):
     description = "每股现金流量净额 = 现金流量净额(TTM) / 总股本"
     detail = (
         "数据来源：现金流量表 (cashflow: net_increase_cash/operating_cash_flow)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：现金流量净额(TTM) / 总股本，优先取净增加额、回退到经营活动现金流\n"
+        "构造/计算方法：\n1. TTM现金流量净额 = Σ(最近4个季度现金流量净额)\n2. 每股现金流量净额 = TTM现金流量净额 / 总股本\n3. 优先取净增加额(net_increase_cash)，回退到经营活动现金流(operating_cash_flow)\n"
         "经济含义：每股现金流量净额（TTM），衡量每股的现金创造能力\n"
         "符号处理/解读：正值表示每股现金净流入\n"
         "缺失处理：现金流或总股本数据缺失时返回空序列\n"
@@ -722,7 +726,7 @@ class EBITFactor(FactorBase):
     description = "息税前利润 = 净利润 + 所得税费用 + 利息支出"
     detail = (
         "数据来源：利润表 (income: net_profit, income_tax_expense, interest_expense)，经_normalize_income标准化\n"
-        "构造/计算方法：净利润 + 所得税费用 + 利息支出（单季），利息支出/所得税缺失时取0\n"
+        "构造/计算方法：\n1. EBIT = 净利润 + 所得税费用 + 利息支出\n2. 当所得税或利息支出缺失时，默认取0\n"
         "经济含义：息税前利润，衡量企业不考虑资本结构和税负的盈利能力\n"
         "符号处理/解读：正值表示经营盈利足以覆盖利息和税负；负值表示经营亏损\n"
         "缺失处理：净利润缺失时返回空序列；利息支出和所得税费用默认为0\n"
@@ -765,7 +769,7 @@ class EBITDAFactor(FactorBase):
     description = "息税折旧摊销前利润 = 息税前利润(EBIT) + 折旧 + 摊销"
     detail = (
         "数据来源：利润表 (income: net_profit, income_tax_expense, interest_expense, depreciation, amortization)\n"
-        "构造/计算方法：EBIT + 折旧 + 摊销；折旧摊销缺失时取0\n"
+        "构造/计算方法：\n1. EBIT = 净利润 + 所得税费用 + 利息支出\n2. EBITDA = EBIT + 折旧 + 摊销\n3. 折旧/摊销缺失时取0\n"
         "经济含义：息税折旧摊销前利润，近似于经营活动产生的现金流\n"
         "符号处理/解读：正值表示企业产生正向经营现金流潜力\n"
         "缺失处理：净利润缺失时返回空序列；折旧/摊销数据可能不完整，缺失时默认为0\n"
@@ -818,7 +822,7 @@ class EPSFactor(FactorBase):
     description = "每股收益（净利润 / 总股本）"
     detail = (
         "数据来源：财务指标表 (finance_indicators: eps)，回退到利润表 (income: eps/basic_eps/每股收益)，再回退到净利润/总股本计算\n"
-        "构造/计算方法：优先取财务指标的eps字段，其次取利润表中eps字段，最后净利润 / 总股本手动计算\n"
+        "构造/计算方法：\n1. EPS = 基本每股收益 = 净利润 / 总股本\n2. 优先取财务指标表eps字段\n3. 其次取利润表eps/basic_eps字段\n4. 最后手动计算：EPS = 净利润 / 总股本\n"
         "经济含义：每股净利润（基本每股收益）\n"
         "符号处理/解读：正值表示每股盈利，负值表示每股亏损\n"
         "缺失处理：三级数据源依次回退，全部缺失时返回空序列\n"
@@ -874,7 +878,7 @@ class EPSTTMFactor(FactorBase):
     description = "每股收益TTM = 过去12个月归母净利润(TTM) / 总股本"
     detail = (
         "数据来源：利润表 (income: net_profit_parent/net_profit)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：归母净利润(TTM) / 总股本，优先取归母净利润、回退到净利润\n"
+        "构造/计算方法：\n1. TTM归母净利润 = Σ(最近4个季度归母净利润)\n2. EPS_TTM = TTM归母净利润 / 总股本\n3. 优先取归母净利润(net_profit_parent)，回退到净利润(net_profit)\n"
         "经济含义：滚动12个月每股收益，消除季节性因素\n"
         "符号处理/解读：正值表示过去12个月每股盈利\n"
         "缺失处理：利润数据或总股本缺失时返回空序列\n"
@@ -920,7 +924,7 @@ class FinancialAssetsFactor(FactorBase):
     description = "金融资产 = 货币资金 + 交易性金融资产 + 应收票据 + 应收利息 + 应收股利 + 可供出售金融资产 + 持有至到期投资"
     detail = (
         "数据来源：资产负债表 (balance: cash_equivalents, trading_financial_assets, notes_receivable, interest_receivable, dividends_receivable, available_for_sale_financial_assets, held_to_maturity_investments)\n"
-        "构造/计算方法：上述7类金融资产之和，各字段逐一查找累加，缺失的字段不纳入\n"
+        "构造/计算方法：\n1. 金融资产 = 货币资金 + 交易性金融资产 + 应收票据 + 应收利息 + 应收股利 + 可供出售金融资产 + 持有至到期投资\n2. 各字段逐一查找累加，缺失的字段不纳入\n"
         "经济含义：企业持有的金融类资产总额，区别于生产经营用资产\n"
         "符号处理/解读：值越高金融资产配置越多，需结合企业性质判断合理性\n"
         "缺失处理：无任何可用字段时返回空序列；部分字段缺失时不纳入累加\n"
@@ -969,7 +973,7 @@ class FinancialExpenseTTMFactor(FactorBase):
     description = "财务费用TTM = 最近4个季度财务费用之和"
     detail = (
         "数据来源：利润表 (income: financial_expense)，经_normalize_income标准化\n"
-        "构造/计算方法：最近4个季度财务费用之和（TTM）\n"
+        "构造/计算方法：\n1. TTM财务费用 = Σ(最近4个季度财务费用)\n"
         "经济含义：滚动12个月财务费用总额，反映企业融资成本\n"
         "符号处理/解读：正值表示净融资成本支出；负值表示利息收入大于支出（如现金充裕企业）\n"
         "缺失处理：财务费用字段不存在时返回空序列\n"
@@ -1002,7 +1006,7 @@ class FinancialLiabilityFactor(FactorBase):
     description = "金融负债 = (流动负债合计-无息流动负债)+(长期借款+应付债券)"
     detail = (
         "数据来源：资产负债表 (balance: current_liabilities, long_term_debt, bonds_payable)、无息流动负债因子\n"
-        "构造/计算方法：(流动负债合计 - 无息流动负债) + 长期借款 + 应付债券\n"
+        "构造/计算方法：\n1. 带息流动负债 = 流动负债合计 - 无息流动负债\n2. 长期借款 = 长期借款字段（若有）\n3. 应付债券 = 应付债券字段（若有）\n4. 金融负债 = 带息流动负债 + 长期借款 + 应付债券\n"
         "经济含义：企业带息负债总额（金融负债），即需要支付利息的负债部分\n"
         "符号处理/解读：值越高财务杠杆越大，偿债压力越大\n"
         "缺失处理：流动负债或无息流动负债数据缺失时返回空序列\n"
@@ -1056,7 +1060,7 @@ class FinancingCashGrowthRateFactor(FactorBase):
     description = "筹资活动现金流量净额增长率 = 过去12个月筹资现金流量净额 / 4季度前的12个月筹资现金流量净额 - 1"
     detail = (
         "数据来源：筹资活动现金流量净额TTM因子 (net_finance_cash_flow_ttm)\n"
-        "构造/计算方法：(本期筹资现金流TTM / 4季度前筹资现金流TTM) - 1\n"
+        "构造/计算方法：\n1. 筹资现金流TTM同比增长率 = (本期筹资现金流TTM / 4季度前筹资现金流TTM) - 1\n"
         "经济含义：筹资活动现金流的年度增长率\n"
         "符号处理/解读：正值表示筹资现金流增长，可能意味着外部融资增加\n"
         "缺失处理：依赖因子数据缺失时返回空序列\n"
@@ -1093,7 +1097,7 @@ class GoodsSaleCashTTMFactor(FactorBase):
     description = "销售商品提供劳务收到的现金TTM = 最近4个季度销售商品提供劳务收到的现金之和"
     detail = (
         "数据来源：现金流量表 (cashflow: goods_sale_cash)，经_normalize_cashflow标准化\n"
-        "构造/计算方法：最近4个季度销售商品提供劳务收到的现金之和（TTM）\n"
+        "构造/计算方法：\n1. TTM销售商品提供劳务收到的现金 = Σ(最近4个季度销售商品提供劳务收到的现金)\n"
         "经济含义：滚动12个月销售商品收到的现金总额，反映企业现金收入规模\n"
         "符号处理/解读：正值表示现金流入，值越高销售回款能力越强\n"
         "缺失处理：字段不存在时返回空序列\n"
@@ -1129,7 +1133,7 @@ class GrossIncomeRatioFactor(FactorBase):
     description = "销售毛利率 = (营业收入 - 营业成本) / 营业收入"
     detail = (
         "数据来源：利润表 (income: operating_revenue/total_revenue, operating_cost)，经_normalize_income标准化\n"
-        "构造/计算方法：(营业收入 - 营业成本) / 营业收入，单季计算\n"
+        "构造/计算方法：\n1. 毛利 = 营业收入 - 营业成本\n2. 毛利率 = (营业收入 - 营业成本) / 营业收入\n3. 单季计算，非TTM\n"
         "经济含义：销售毛利率，衡量企业产品/服务的初始盈利能力\n"
         "符号处理/解读：值在0-1之间，越高越好；负值表示成本倒挂\n"
         "缺失处理：营收或成本数据缺失时返回空序列\n"
@@ -1167,7 +1171,7 @@ class GrossProfitMarginPctFactor(FactorBase):
     description = "销售毛利率%（(营业收入 - 营业成本) / 营业收入 * 100）"
     detail = (
         "数据来源：财务指标表 (gross_profit_margin)，回退到利润表手动计算\n"
-        "构造/计算方法：(营业收入 - 营业成本) / 营业收入 × 100\n"
+        "构造/计算方法：\n1. 毛利率 = (营业收入 - 营业成本) / 营业收入\n2. 毛利率% = 毛利率 × 100\n3. 优先取财务指标表gross_profit_margin字段，回退手动计算\n"
         "经济含义：毛利率的百分比表示\n"
         "符号处理/解读：值越高产品盈利能力越强；负值表示成本倒挂\n"
         "缺失处理：优先取财务指标，不可用时回退利润表计算\n"
@@ -1214,7 +1218,7 @@ class GrossProfitTTMFactor(FactorBase):
     description = "毛利TTM = (营业收入 - 营业成本) 过去4季度求和"
     detail = (
         "数据来源：利润表 (income: total_revenue/operating_revenue, operating_cost)\n"
-        "构造/计算方法：(营业收入 - 营业成本) 过去4个季度求和（TTM）\n"
+        "构造/计算方法：\n1. 单季毛利 = 营业收入 - 营业成本\n2. 毛利TTM = Σ(最近4个季度毛利)\n"
         "经济含义：滚动12个月毛利总额\n"
         "符号处理/解读：正值表示有正的毛利，越高盈利能力越强\n"
         "缺失处理：营收或成本数据缺失时返回空序列\n"
@@ -1252,7 +1256,7 @@ class IncNetProfitYOYFactor(FactorBase):
     description = "净利润同比增长%（(本期净利润 - 去年同期净利润) / |去年同期净利润| * 100）"
     detail = (
         "数据来源：利润表 (income: net_profit/净利润)\n"
-        "构造/计算方法：(本期净利润 - 4季度前净利润) / |4季度前净利润| × 100\n"
+        "构造/计算方法：\n1. YoY增长率 = (本期净利润 - 去年同期净利润) / |去年同期净利润| × 100%\n2. 实现方式：(net_profit - net_profit.shift(4)) / |net_profit.shift(4)| × 100\n"
         "经济含义：净利润同比增长率（百分比）\n"
         "符号处理/解读：正值表示同比增长，负值表示同比下降；分母取绝对值确保正负方向正确\n"
         "缺失处理：净利润数据不足4个季度时返回空序列\n"
@@ -1285,7 +1289,7 @@ class IncOpProfitYOYFactor(FactorBase):
     description = "营业利润同比增长%"
     detail = (
         "数据来源：利润表 (income: operating_profit/营业利润)\n"
-        "构造/计算方法：(本期营业利润 - 4季度前营业利润) / |4季度前营业利润| × 100\n"
+        "构造/计算方法：\n1. YoY增长率 = (本期营业利润 - 去年同期营业利润) / |去年同期营业利润| × 100%\n2. 实现方式：(operating_profit - operating_profit.shift(4)) / |operating_profit.shift(4)| × 100\n"
         "经济含义：营业利润同比增长率（百分比）\n"
         "符号处理/解读：正值表示同比增长，负值表示同比下降\n"
         "缺失处理：营业利润数据不足时返回空序列\n"
@@ -1318,7 +1322,7 @@ class IncReturnFactor(FactorBase):
     description = "ROE变化（本期ROE - 去年同期ROE）"
     detail = (
         "数据来源：ROE_Pct因子 (roe_pct)\n"
-        "构造/计算方法：本期ROE - 4季度前ROE\n"
+        "构造/计算方法：\n1. ROE变化 = 本期ROE% - 去年同期ROE%\n2. 实现方式：roe_pct - roe_pct.shift(4)\n"
         "经济含义：ROE的变化幅度（百分点），衡量盈利能力改善或恶化\n"
         "符号处理/解读：正值表示ROE上升（盈利改善），负值表示ROE下降（盈利恶化）\n"
         "缺失处理：ROE数据不足时返回空序列\n"
@@ -1353,7 +1357,7 @@ class IncRevenueYOYFactor(FactorBase):
     description = "营业收入同比增长%（(本期营收 - 去年同期营收) / |去年同期营收| * 100）"
     detail = (
         "数据来源：利润表 (income: operating_revenue/营业收入)\n"
-        "构造/计算方法：(本期营收 - 4季度前营收) / |4季度前营收| × 100\n"
+        "构造/计算方法：\n1. YoY增长率 = (本期营业收入 - 去年同期营业收入) / |去年同期营业收入| × 100%\n2. 实现方式：(revenue - revenue.shift(4)) / |revenue.shift(4)| × 100\n"
         "经济含义：营业收入同比增长率（百分比）\n"
         "符号处理/解读：正值表示营收增长，负值表示营收下降\n"
         "缺失处理：营收数据不足时返回空序列\n"
@@ -1386,7 +1390,7 @@ class IncTotalRevenueYOYFactor(FactorBase):
     description = "营业总收入同比增长%"
     detail = (
         "数据来源：利润表 (income: total_revenue/营业总收入)\n"
-        "构造/计算方法：(本期营业总收入 - 4季度前营业总收入) / |4季度前营业总收入| × 100\n"
+        "构造/计算方法：\n1. YoY增长率 = (本期营业总收入 - 去年同期营业总收入) / |去年同期营业总收入| × 100%\n2. 实现方式：(total_revenue - total_revenue.shift(4)) / |total_revenue.shift(4)| × 100\n"
         "经济含义：营业总收入同比增长率（百分比），包含主营业务和其他业务收入\n"
         "符号处理/解读：正值表示总营收增长，负值表示下降\n"
         "缺失处理：数据不足时返回空序列\n"
@@ -1421,7 +1425,7 @@ class InterestCarryCurrentLiabilityFactor(FactorBase):
     description = "带息流动负债 = 流动负债合计 - 无息流动负债"
     detail = (
         "数据来源：资产负债表 (balance: current_liabilities)、无息流动负债因子\n"
-        "构造/计算方法：流动负债合计 - 无息流动负债\n"
+        "构造/计算方法：\n1. 带息流动负债 = 流动负债合计 - 无息流动负债\n"
         "经济含义：带息流动负债，即短期负债中需要支付利息的部分\n"
         "符号处理/解读：值越高短期有息负债越多，短期偿债压力越大\n"
         "缺失处理：流动负债或无息流动负债数据缺失时返回空序列\n"
@@ -1466,7 +1470,7 @@ class InterestFreeCurrentLiabilityFactor(FactorBase):
     description = "无息流动负债 = 应付票据+应付账款+预收账款+应交税费+应付利息+其他应付款+其他流动负债"
     detail = (
         "数据来源：资产负债表 (balance: notes_payable, accounts_payable, advance_receipts/contract_liability, tax_payable, interest_payable, other_payable, other_current_liability)\n"
-        "构造/计算方法：上述7类无息流动负债之和，各字段逐一查找累加\n"
+        "构造/计算方法：\n1. 无息流动负债 = 应付票据 + 应付账款 + 预收账款/合同负债 + 应交税费 + 应付利息 + 其他应付款 + 其他流动负债\n2. 各字段逐一查找累加\n"
         "经济含义：企业无须支付利息的流动负债总额（经营负债），主要来自供应链占款\n"
         "符号处理/解读：值越高无息负债占用资金越多，说明企业对上下游议价能力强\n"
         "缺失处理：无任何可用字段时返回空序列\n"
@@ -1515,7 +1519,7 @@ class InventoryTurnoverFactor(FactorBase):
     description = "存货周转率 = 营业成本 / 平均存货(两期简单平均)"
     detail = (
         "数据来源：利润表 (income: operating_cost)、资产负债表 (balance: inventory)\n"
-        "构造/计算方法：营业成本 / 平均存货（本期与上期存货简单平均）\n"
+        "构造/计算方法：\n1. 平均存货 = (本期存货 + 上期存货) / 2\n2. 存货周转率 = 营业成本 / 平均存货\n"
         "经济含义：存货周转率，衡量企业存货管理效率\n"
         "符号处理/解读：值越高存货周转越快，意味着存货变现能力强；过高可能暗示缺货风险\n"
         "缺失处理：营业成本或存货数据缺失时返回空序列\n"
@@ -1567,7 +1571,7 @@ class InventoryTurnoverDaysFactor(FactorBase):
     description = "存货周转天数(单季) = 365 / 存货周转率"
     detail = (
         "数据来源：利润表 (income: operating_cost)、资产负债表 (balance: inventory)\n"
-        "构造/计算方法：365 / 存货周转率 = 365 / (营业成本 / 平均存货)\n"
+        "构造/计算方法：\n1. 平均存货 = (本期存货 + 上期存货) / 2\n2. 存货周转率 = 营业成本 / 平均存货\n3. 存货周转天数 = 365 / 存货周转率\n"
         "经济含义：存货周转天数，衡量存货从入库到销售的平均天数\n"
         "符号处理/解读：天数越短存货周转越快；不同行业差异显著\n"
         "缺失处理：营业成本或存货数据缺失时返回空序列\n"
@@ -1617,7 +1621,7 @@ class NetAssetGrowthRateFactor(FactorBase):
     description = "净资产增长率 = (当季股东权益 / 3季度前股东权益) - 1"
     detail = (
         "数据来源：资产负债表 (balance: total_equity/股东权益合计)\n"
-        "构造/计算方法：当季股东权益 / 3季度前股东权益 - 1\n"
+        "构造/计算方法：\n1. 净资产增长率 = (本期股东权益 / 3季度前股东权益) - 1\n2. 实现方式：total_equity / total_equity.shift(3) - 1\n"
         "经济含义：净资产的季度同比增长率（滚动3季度），反映企业净资产积累速度\n"
         "符号处理/解读：正值表示净资产增长，负值表示净资产下降\n"
         "缺失处理：净资产数据不足3个季度时返回空序列\n"
@@ -1650,7 +1654,7 @@ class NetAssetPerShareFactor(FactorBase):
     description = "每股净资产 = (归属母公司所有者权益合计 - 其他权益工具) / 总股本"
     detail = (
         "数据来源：资产负债表 (balance: equity_parent/other_equity_instruments)、利润表或资产负债表 (total_shares)\n"
-        "构造/计算方法：(归属母公司所有者权益合计 - 其他权益工具) / 总股本；优先取归属母公司所有者权益，回退到股东权益合计\n"
+        "构造/计算方法：\n1. 归母净资产 = 归属母公司所有者权益合计 - 其他权益工具\n2. 每股净资产 = 归母净资产 / 总股本\n3. 优先取归属母公司所有者权益(equity_parent)，回退到股东权益合计(total_equity)\n"
         "经济含义：每股归属于母公司的净资产（扣除其他权益工具后）\n"
         "符号处理/解读：值越高每股净资产越厚实，是股价的安全垫\n"
         "缺失处理：归属母公司所有者权益或总股本缺失时返回空序列\n"
@@ -1703,7 +1707,7 @@ class NetAssetsPerShareFactor(FactorBase):
     description = "每股净资产（净资产 / 总股本）"
     detail = (
         "数据来源：资产负债表 (balance: net_assets_per_share/每股净资产，或 total_equity + total_shares 手动计算)\n"
-        "构造/计算方法：优先取net_assets_per_share字段；否则总权益 / 总股本\n"
+        "构造/计算方法：\n1. 每股净资产 = 股东权益 / 总股本\n2. 优先直接取资产负债表net_assets_per_share字段\n3. 若无此字段则手动计算：BPS = total_equity / total_shares\n"
         "经济含义：每股净资产（BPS），即每股对应的账面权益价值\n"
         "符号处理/解读：值越高每股账面价值越高\n"
         "缺失处理：所有数据源均缺失时返回空序列\n"
@@ -1749,7 +1753,7 @@ class NetDebtFactor(FactorBase):
     description = "净债务 = 总债务 - 期末现金及现金等价物余额"
     detail = (
         "数据来源：资产负债表 (balance: short_term_loan, long_term_debt, bonds_payable, cash_equivalents)\n"
-        "构造/计算方法：总债务（短期借款+长期借款+应付债券）- 货币资金\n"
+        "构造/计算方法：\n1. 总债务 = 短期借款 + 长期借款 + 应付债券\n2. 净债务 = 总债务 - 货币资金\n"
         "经济含义：企业净负债，即带息债务扣除现金后的净额\n"
         "符号处理/解读：正值表示净负债状态，负值表示净现金状态（现金充裕覆盖全部债务）\n"
         "缺失处理：债务或现金数据缺失时返回空序列\n"
@@ -1803,7 +1807,7 @@ class NetFinanceCashFlowTTMFactor(FactorBase):
     description = "筹资活动现金流量净额TTM（过去4季度求和）"
     detail = (
         "数据来源：现金流量表 (cashflow: financing_cash_flow/筹资活动产生的现金流量净额)\n"
-        "构造/计算方法：最近4个季度筹资活动现金流量净额之和（TTM）\n"
+        "构造/计算方法：\n1. TTM筹资现金流 = Σ(最近4个季度筹资活动现金流量净额)\n"
         "经济含义：滚动12个月筹资活动产生的现金流量净额，反映企业外部融资净额\n"
         "符号处理/解读：正值表示净融资流入（借款/增发），负值表示净偿还债务/分红\n"
         "缺失处理：数据缺失时返回空序列\n"
@@ -1841,7 +1845,7 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
     description = "短期预测盈利增长率 = (当年预测EPS - 上年实际EPS) / |上年实际EPS|"
     detail = (
         "数据来源：分析师预测 (analyst_forecast: eps_mean)、财务指标表 (eps)\n"
-        "构造/计算方法：(当年预测EPS - 上年实际EPS) / |上年实际EPS|\n"
+        "构造/计算方法：\n1. 短期预测盈利增长率 = (当年预测EPS - 上年实际EPS) / |上年实际EPS|\n"
         "经济含义：分析师对当年EPS增长的预测幅度\n"
         "符号处理/解读：正值表示市场预期盈利增长，负值表示预期下滑\n"
         "缺失处理：预测或实际数据缺失时返回空序列；上年EPS过小（<1e-10）时返回NaN\n"
@@ -1892,7 +1896,7 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
     description = "长期预测盈利增长率 = (下年预测EPS - 当年预测EPS) / |当年预测EPS|"
     detail = (
         "数据来源：分析师预测 (analyst_forecast: eps相关字段)\n"
-        "构造/计算方法：(下年预测EPS - 当年预测EPS) / |当年预测EPS|\n"
+        "构造/计算方法：\n1. 长期预测盈利增长率 = (下年预测EPS - 当年预测EPS) / |当年预测EPS|\n"
         "经济含义：分析师对未来一年EPS增长的预测幅度（两年预测值之间的增长率）\n"
         "符号处理/解读：正值表示预期增长，负值表示预期下降\n"
         "缺失处理：预测数据不足两期时返回空序列\n"
@@ -1932,7 +1936,7 @@ class PredictedEarningsToPriceRatioFactor(FactorBase):
     description = "预测市盈率倒数 = 当年预测EPS / 最新收盘价"
     detail = (
         "数据来源：分析师预测 (analyst_forecast: eps_mean)、日线行情 (stock_daily: close)\n"
-        "构造/计算方法：当年预测EPS / 最新收盘价\n"
+        "构造/计算方法：\n1. 预测市盈率倒数 = 当年预测EPS / 最新收盘价\n2. 即前瞻性盈利收益率 = 1 / 预测PE\n"
         "经济含义：预测市盈率的倒数，即前瞻性盈利收益率（forward earnings yield）\n"
         "符号处理/解读：值越高前瞻盈利收益率越高，估值越有吸引力\n"
         "缺失处理：预测数据或收盘价缺失时返回空序列\n"
@@ -1977,7 +1981,7 @@ class NetInterestExpenseFactor(FactorBase):
     description = "净利息费用 = 利息支出 - 利息收入"
     detail = (
         "数据来源：利润表 (income: interest_expense/利息支出, interest_income/利息收入)\n"
-        "构造/计算方法：利息支出 - 利息收入\n"
+        "构造/计算方法：\n1. 净利息费用 = 利息支出 - 利息收入\n"
         "经济含义：企业净利息费用，反映了融资成本减去利息收入后的净额\n"
         "符号处理/解读：正值表示净利息支出（融资成本为主），负值表示净利息收入（现金充裕型）\n"
         "缺失处理：利息支出或利息收入字段缺失时返回空序列\n"
@@ -2012,7 +2016,7 @@ class NetInvestCashFlowTTMFactor(FactorBase):
     description = "投资活动现金流量净额TTM（过去4季度求和）"
     detail = (
         "数据来源：现金流量表 (cashflow: investing_cash_flow/投资活动产生的现金流量净额)\n"
-        "构造/计算方法：最近4个季度投资活动现金流量净额之和（TTM）\n"
+        "构造/计算方法：\n1. TTM投资现金流 = Σ(最近4个季度投资活动现金流量净额)\n"
         "经济含义：滚动12个月投资活动产生的现金流量净额，反映企业投资扩张或收缩\n"
         "符号处理/解读：负值通常表示资本开支大于资产处置（扩张），正值表示处置资产>投资（收缩）\n"
         "缺失处理：数据缺失时返回空序列\n"
@@ -2050,7 +2054,7 @@ class NetOperateCashFlowPerShareFactor(FactorBase):
     description = "每股经营活动净现金流 = 经营活动产生的现金流量净额 / 总股本"
     detail = (
         "数据来源：现金流量表 (cashflow: operating_cash_flow)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：经营活动产生的现金流量净额 / 总股本\n"
+        "构造/计算方法：\n1. 每股经营活动净现金流 = 经营活动现金流量净额 / 总股本\n"
         "经济含义：每股经营活动净现金流，衡量每股的现金创造能力\n"
         "符号处理/解读：正值表示每股经营现金流为正，持续正值说明造血能力强\n"
         "缺失处理：经营现金流或总股本缺失时返回空序列\n"
@@ -2102,7 +2106,7 @@ class NetOperateCashFlowTTMFactor(FactorBase):
     description = "经营活动净现金流TTM = 最近4个季度经营活动净现金流之和"
     detail = (
         "数据来源：现金流量表 (cashflow: operating_cash_flow)，经_normalize_cashflow标准化\n"
-        "构造/计算方法：最近4个季度经营活动现金流之和（TTM），通过calc_ttm去累计逻辑实现\n"
+        "构造/计算方法：\n1. TTM经营活动现金流 = Σ(最近4个季度经营活动现金流量净额)\n2. 通过calc_ttm去累计逻辑实现\n"
         "经济含义：滚动12个月经营活动现金流量净额，反映企业年度经营现金净流入\n"
         "符号处理/解读：正值表示经营现金净流入，持续正值说明造血能力强\n"
         "缺失处理：数据不足时返回空序列\n"
@@ -2135,7 +2139,7 @@ class NetOperateCashflowGrowthRateFactor(FactorBase):
     description = "经营活动现金流量净额增长率 = (今年OCF_TTM / 去年OCF_TTM) - 1"
     detail = (
         "数据来源：经营活动净现金流TTM因子 (net_operate_cash_flow_ttm)\n"
-        "构造/计算方法：(本期经营现金流TTM / 4季度前经营现金流TTM) - 1\n"
+        "构造/计算方法：\n1. OCF_TTM同比增长率 = (本期经营现金流TTM / 4季度前经营现金流TTM) - 1\n"
         "经济含义：经营活动现金流的年度增长率\n"
         "符号处理/解读：正值表示经营现金流增长，企业造血能力增强\n"
         "缺失处理：依赖因子数据缺失时返回空序列\n"
@@ -2169,7 +2173,7 @@ class NetProfitMarginPctFactor(FactorBase):
     description = "净利润率%（净利润 / 营业收入 * 100）"
     detail = (
         "数据来源：财务指标表 (net_profit_margin)，回退到利润表手动计算\n"
-        "构造/计算方法：净利润 / 营业收入 × 100\n"
+        "构造/计算方法：\n1. 净利润率 = 净利润 / 营业收入\n2. 净利润率% = 净利润率 × 100\n3. 优先取财务指标表net_profit_margin字段，回退手动计算\n"
         "经济含义：净利润率（百分比），衡量企业最终盈利能力\n"
         "符号处理/解读：值越高净利润率越高，综合盈利能力越强\n"
         "缺失处理：优先取财务指标，不可用时回退利润表计算\n"
@@ -2219,7 +2223,7 @@ class NetProfitRatioFactor(FactorBase):
     description = "净利润率(单季) = 净利润 / 营业收入"
     detail = (
         "数据来源：利润表 (income: net_profit, operating_revenue/total_revenue)，经_normalize_income标准化\n"
-        "构造/计算方法：净利润 / 营业收入，单季计算\n"
+        "构造/计算方法：\n1. 净利润率(单季) = 净利润 / 营业收入\n2. 单季计算，非TTM口径\n"
         "经济含义：净利润率（单季），衡量企业当季净利润占营收的比例\n"
         "符号处理/解读：值越高单季盈利能力越强\n"
         "缺失处理：净利润或营收缺失时返回空序列\n"
@@ -2263,7 +2267,7 @@ class NetProfitTTMFactor(FactorBase):
     description = "净利润TTM = 最近4个季度净利润之和"
     detail = (
         "数据来源：利润表 (income: adjusted_net_profit -> net_profit_parent -> net_profit)，经_normalize_income标准化\n"
-        "构造/计算方法：最近4个季度净利润之和（TTM），优先取扣非净利润，其次归母净利润，最后净利润\n"
+        "构造/计算方法：\n1. TTM净利润 = Σ(最近4个季度净利润)\n2. 优先级：扣非净利润 > 归母净利润 > 净利润\n"
         "经济含义：滚动12个月净利润总额，优先使用核心利润口径\n"
         "符号处理/解读：正值表示盈利，负值表示亏损\n"
         "缺失处理：数据不足时返回空序列\n"
@@ -2300,7 +2304,7 @@ class NetWorkingCapitalFactor(FactorBase):
     description = "净运营资本 = 流动资产 - 流动负债"
     detail = (
         "数据来源：资产负债表 (balance: current_assets, current_liabilities)\n"
-        "构造/计算方法：流动资产合计 - 流动负债合计\n"
+        "构造/计算方法：\n1. 净运营资本 = 流动资产合计 - 流动负债合计\n"
         "经济含义：净营运资本，衡量企业短期偿债能力和运营资金充裕度\n"
         "符号处理/解读：正值表示营运资金充裕，短期偿债能力强；负值可能面临流动性压力\n"
         "缺失处理：流动资产或流动负债数据缺失时返回空序列\n"
@@ -2339,7 +2343,7 @@ class NonOperatingNetProfitTTMFactor(FactorBase):
     description = "营业外收支净额TTM（过去4季度求和）"
     detail = (
         "数据来源：利润表 (income: non_operating_net_profit/营业外收支净额，或 non_operating_income - non_operating_expense)\n"
-        "构造/计算方法：最近4个季度营业外收支净额之和（TTM），优先取净额字段，否则用收入减支出\n"
+        "构造/计算方法：\n1. 营业外收支净额 = 营业外收入 - 营业外支出\n2. TTM营业外收支净额 = Σ(最近4个季度营业外收支净额)\n3. 优先取净额字段，否则手动计算\n"
         "经济含义：滚动12个月营业外收支净额，反映非经常性项目对利润的影响\n"
         "符号处理/解读：正值表示营业外净收益，负值表示营业外净损失\n"
         "缺失处理：所有相关字段均缺失时返回空序列\n"
@@ -2377,7 +2381,7 @@ class NonRecurringGainLossFactor(FactorBase):
     description = "非经常性损益 = 归母净利润 - 扣非净利润"
     detail = (
         "数据来源：利润表 (income: net_profit_parent, adjusted_net_profit)\n"
-        "构造/计算方法：归母净利润 - 扣非净利润\n"
+        "构造/计算方法：\n1. 非经常性损益 = 归母净利润 - 扣非净利润\n"
         "经济含义：非经常性损益金额，即归母净利润中非核心业务产生的部分\n"
         "符号处理/解读：正值表示非经常性收益增加了利润，负值表示非经常性损失减少了利润\n"
         "缺失处理：归母净利润或扣非净利润缺失时返回空序列\n"
@@ -2423,7 +2427,7 @@ class NpParentCompanyOwnersTTMFactor(FactorBase):
     description = "归属于母公司股东的净利润TTM（过去4季度求和）"
     detail = (
         "数据来源：利润表 (income: net_profit_parent/归属于母公司股东的净利润/归母净利润，回退到 net_profit/净利润)\n"
-        "构造/计算方法：最近4个季度归母净利润之和（TTM），通过calc_ttm去累计逻辑实现\n"
+        "构造/计算方法：\n1. TTM归母净利润 = Σ(最近4个季度归母净利润)\n2. 通过calc_ttm去累计逻辑实现\n"
         "经济含义：滚动12个月归属于母公司股东的净利润\n"
         "符号处理/解读：正值表示归母净利润盈利\n"
         "缺失处理：数据不足时返回空序列\n"
@@ -2458,7 +2462,7 @@ class OCFTOOpProfitFactor(FactorBase):
     description = "经营现金流/营业利润"
     detail = (
         "数据来源：利润表 (income: operating_profit)、现金流量表 (cashflow: operating_cash_flow)\n"
-        "构造/计算方法：经营活动现金流 / 营业利润，营业利润缺失时回退到净利润\n"
+        "构造/计算方法：\n1. 经营现金流/营业利润 = 经营活动现金流 / 营业利润\n2. 当营业利润缺失时回退到净利润\n"
         "经济含义：经营现金流对营业利润的覆盖倍数，衡量利润的现金保障程度\n"
         "符号处理/解读：值>1表示利润有足额现金支撑，利润质量高；<1表示利润含金量差\n"
         "缺失处理：营业利润/净利润缺失时返回空序列；经营现金流不可用时返回NaN\n"
@@ -2509,7 +2513,7 @@ class OCFTORevenueFactor(FactorBase):
     description = "经营现金流/营业收入"
     detail = (
         "数据来源：利润表 (income: revenue)、现金流量表 (cashflow: operating_cash_flow)\n"
-        "构造/计算方法：经营活动现金流 / 营业收入\n"
+        "构造/计算方法：\n1. 经营现金流/营收 = 经营活动现金流 / 营业收入\n"
         "经济含义：经营现金流占营收比例，衡量单位营收的现金回收能力\n"
         "符号处理/解读：值越高营收转化为现金的能力越强；负值意味着营收未产生正向现金流\n"
         "缺失处理：营收数据缺失时返回空序列；经营现金流不可用时返回NaN\n"
@@ -2562,7 +2566,7 @@ class OperatingAssetsFactor(FactorBase):
     description = "经营性资产 = 总资产 - 金融资产"
     detail = (
         "数据来源：资产负债表 (balance: total_assets)、金融资产因子 (financial_assets)\n"
-        "构造/计算方法：总资产 - 金融资产\n"
+        "构造/计算方法：\n1. 经营性资产 = 总资产 - 金融资产\n"
         "经济含义：经营性资产，企业从事生产经营活动所需的资产总额\n"
         "符号处理/解读：值越高经营资产规模越大，反映实体经营投入\n"
         "缺失处理：总资产或金融资产因子缺失时返回空序列\n"
@@ -2607,7 +2611,7 @@ class OperatingCostTTMFactor(FactorBase):
     description = "营业成本TTM（过去4季度求和）"
     detail = (
         "数据来源：利润表 (income: operating_cost/营业成本)\n"
-        "构造/计算方法：最近4个季度营业成本之和（TTM）\n"
+        "构造/计算方法：\n1. TTM营业成本 = Σ(最近4个季度营业成本)\n"
         "经济含义：滚动12个月营业成本总额\n"
         "符号处理/解读：正值表示成本支出规模\n"
         "缺失处理：数据缺失时返回空序列\n"
@@ -2643,7 +2647,7 @@ class OperatingCycleFactor(FactorBase):
     description = "营业周期 = 存货周转天数 + 应收账款周转天数"
     detail = (
         "数据来源：利润表 (income: operating_cost, revenue)、资产负债表 (balance: inventory, accounts_receivable)\n"
-        "构造/计算方法：存货周转天数 + 应收账款周转天数 = 365/(营业成本/平均存货) + 365/(营收/平均应收账款)\n"
+        "构造/计算方法：\n1. 存货周转率 = 营业成本 / 平均存货\n2. 存货周转天数 = 365 / 存货周转率\n3. 应收账款周转率 = 营业收入 / 平均应收账款\n4. 应收账款周转天数 = 365 / 应收账款周转率\n5. 营业周期 = 存货周转天数 + 应收账款周转天数\n"
         "经济含义：营业周期，企业从采购存货到销售回款的平均天数\n"
         "符号处理/解读：天数越短资金周转越快，营运效率越高；天数越长资金占用越久\n"
         "缺失处理：营业成本、存货或应收账款数据缺失时返回空序列\n"
@@ -2711,7 +2715,7 @@ class OperatingLiabilityFactor(FactorBase):
     description = "经营性负债 = 总负债 - 金融负债"
     detail = (
         "数据来源：资产负债表 (balance: total_liability)、金融负债因子 (financial_liability)\n"
-        "构造/计算方法：总负债 - 金融负债\n"
+        "构造/计算方法：\n1. 经营性负债 = 总负债 - 金融负债\n"
         "经济含义：经营性负债，企业经营活动中自然形成的负债（如应付账款、预收款项）\n"
         "符号处理/解读：值越高经营性负债越多，说明企业占用上下游资金能力强\n"
         "缺失处理：总负债或金融负债因子缺失时返回空序列\n"
@@ -2761,7 +2765,7 @@ class OperatingProfitPerShareFactor(FactorBase):
     description = "每股营业利润 = 营业利润 / 总股本"
     detail = (
         "数据来源：利润表 (income: operating_profit/营业利润)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：营业利润 / 总股本\n"
+        "构造/计算方法：\n1. 每股营业利润 = 营业利润 / 总股本\n"
         "经济含义：每股营业利润，衡量每股的主营业务盈利能力\n"
         "符号处理/解读：正值表示每股营业利润为正\n"
         "缺失处理：营业利润或总股本缺失时返回空序列\n"
@@ -2804,7 +2808,7 @@ class OperatingProfitPerShareTTMFactor(FactorBase):
     description = "每股营业利润TTM = 营业利润(TTM) / 总股本"
     detail = (
         "数据来源：利润表 (income: operating_profit)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：营业利润(TTM) / 总股本\n"
+        "构造/计算方法：\n1. TTM营业利润 = Σ(最近4个季度营业利润)\n2. 每股营业利润TTM = TTM营业利润 / 总股本\n"
         "经济含义：每股营业利润（TTM），滚动12个月每股主营业务盈利\n"
         "符号处理/解读：正值表示每股持续盈利\n"
         "缺失处理：营业利润或总股本缺失时返回空序列\n"
@@ -2851,7 +2855,7 @@ class OperatingProfitTTMFactor(FactorBase):
     description = "营业利润TTM = 最近4个季度营业利润之和"
     detail = (
         "数据来源：利润表 (income: operating_profit)，经_normalize_income标准化\n"
-        "构造/计算方法：最近4个季度营业利润之和（TTM）\n"
+        "构造/计算方法：\n1. TTM营业利润 = Σ(最近4个季度营业利润)\n"
         "经济含义：滚动12个月营业利润总额，反映企业核心业务的年度盈利水平\n"
         "符号处理/解读：正值表示主营业务盈利\n"
         "缺失处理：营业利润字段不存在时返回空序列\n"
@@ -2884,7 +2888,7 @@ class OperatingRevenuePerShareFactor(FactorBase):
     description = "每股营业收入 = 营业收入 / 总股本"
     detail = (
         "数据来源：利润表 (income: operating_revenue/total_revenue)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：营业收入 / 总股本\n"
+        "构造/计算方法：\n1. 每股营业收入 = 营业收入 / 总股本\n"
         "经济含义：每股营业收入\n"
         "符号处理/解读：值越高每股营收规模越大\n"
         "缺失处理：营收或总股本缺失时返回空序列\n"
@@ -2928,7 +2932,7 @@ class OperatingRevenuePerShareTTMFactor(FactorBase):
     description = "每股营业收入TTM = 营业收入(TTM) / 总股本"
     detail = (
         "数据来源：利润表 (income: operating_revenue/total_revenue)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：营业收入(TTM) / 总股本\n"
+        "构造/计算方法：\n1. TTM营业收入 = Σ(最近4个季度营业收入)\n2. 每股营业收入TTM = TTM营业收入 / 总股本\n"
         "经济含义：每股营业收入（TTM）\n"
         "符号处理/解读：值越高每股滚动营收规模越大\n"
         "缺失处理：营收或总股本缺失时返回空序列\n"
@@ -2977,7 +2981,7 @@ class OperatingRevenueTTMFactor(FactorBase):
     description = "营业收入TTM = 最近4个季度营业收入之和"
     detail = (
         "数据来源：利润表 (income: operating_revenue/total_revenue)，经_normalize_income标准化\n"
-        "构造/计算方法：最近4个季度营业收入之和（TTM），优先取operating_revenue\n"
+        "构造/计算方法：\n1. TTM营业收入 = Σ(最近4个季度营业收入)\n2. 优先取operating_revenue，回退到total_revenue\n"
         "经济含义：滚动12个月营业收入总额\n"
         "符号处理/解读：正值表示营收规模\n"
         "缺失处理：营收字段不存在时返回空序列\n"
@@ -3016,7 +3020,7 @@ class RetainedEarningsFactor(FactorBase):
     description = "留存收益 = 盈余公积金 + 未分配利润"
     detail = (
         "数据来源：资产负债表 (balance: surplus_reserve/surplus_reserve_fund/盈余公积金, undistributed_profit/UNASSIGN_RPOFIT/未分配利润)\n"
-        "构造/计算方法：盈余公积金 + 未分配利润\n"
+        "构造/计算方法：\n1. 留存收益 = 盈余公积金 + 未分配利润\n"
         "经济含义：企业历年累计留存收益总额（来自利润的累积）\n"
         "符号处理/解读：正值表示累计盈利留存，是分红的基础\n"
         "缺失处理：两个字段均缺失时返回空序列；单个字段缺失时另一个单独纳入\n"
@@ -3057,7 +3061,7 @@ class RetainedEarningsPerShareFactor(FactorBase):
     description = "每股留存收益 = 留存收益 / 总股本"
     detail = (
         "数据来源：留存收益因子 (retained_earnings)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：留存收益 / 总股本\n"
+        "构造/计算方法：\n1. 每股留存收益 = 留存收益 / 总股本\n"
         "经济含义：每股留存收益\n"
         "符号处理/解读：值越高每股留存积累越多\n"
         "缺失处理：留存收益因子或总股本缺失时返回空序列\n"
@@ -3100,7 +3104,7 @@ class RetainedProfitPerShareFactor(FactorBase):
     description = "每股未分配利润 = 未分配利润 / 总股本"
     detail = (
         "数据来源：资产负债表 (balance: undistributed_profit/UNASSIGN_RPOFIT/未分配利润)、利润表/资产负债表 (total_shares)\n"
-        "构造/计算方法：未分配利润 / 总股本\n"
+        "构造/计算方法：\n1. 每股未分配利润 = 未分配利润 / 总股本\n"
         "经济含义：每股未分配利润，反映可用于分配或再投资的留存利润\n"
         "符号处理/解读：正值表示有可分配利润，值越高分红潜力越大\n"
         "缺失处理：未分配利润或总股本缺失时返回空序列\n"
@@ -3146,7 +3150,7 @@ class RNOATTMFactor(FactorBase):
     description = "净经营资产收益率(TTM) = TTM经营利润 / 平均净经营资产"
     detail = (
         "数据来源：利润表 (income: total_profit/net_profit)、资产负债表 (balance: total_assets, current_liabilities)\n"
-        "构造/计算方法：TTM经营利润 / 平均净经营资产（总资产 - 流动负债作为NOA近似值）\n"
+        "构造/计算方法：\n1. 净经营资产(NOA) ≈ 总资产 - 流动负债\n2. TTM经营利润 = Σ(最近4个季度经营利润)\n3. 平均NOA = (本期NOA + 4季度前NOA) / 2\n4. RNOA = TTM经营利润 / 平均NOA\n"
         "经济含义：净经营资产收益率(RNOA)，衡量经营资产创造利润的效率\n"
         "符号处理/解读：值越高经营资产盈利效率越高\n"
         "缺失处理：利润或资产数据不足4个季度时返回空序列\n"
@@ -3209,7 +3213,7 @@ class ROAEBITTTMFactor(FactorBase):
     description = "总资产收益率(TTM, EBIT口径) = TTM息税前利润 / 平均总资产"
     detail = (
         "数据来源：利润表 (income: total_profit)、资产负债表 (balance: total_assets)\n"
-        "构造/计算方法：TTM息税前利润(利润总额) / 平均总资产（当期与4季度前平均）\n"
+        "构造/计算方法：\n1. EBIT(TTM) = 利润总额(TTM)\n2. 平均总资产 = (本期总资产 + 4季度前总资产) / 2\n3. ROA(EBIT_TTM) = TTM利润总额 / 平均总资产\n"
         "经济含义：总资产收益率(EBIT口径)，衡量企业所有资产（不考虑资本结构）的回报率\n"
         "符号处理/解读：值越高总资产盈利效率越好\n"
         "缺失处理：利润或资产数据不足4个季度时返回空序列\n"
@@ -3259,7 +3263,7 @@ class ROAPctFactor(FactorBase):
     description = "总资产收益率%（净利润 / 总资产 * 100）"
     detail = (
         "数据来源：财务指标表 (roa)，回退到利润表+资产负债表手动计算\n"
-        "构造/计算方法：净利润 / 平均总资产 × 4 × 100（年化单季ROA）\n"
+        "构造/计算方法：\n1. 平均总资产 = (本期总资产 + 上期总资产) / 2\n2. 单季ROA = 净利润 / 平均总资产\n3. 年化ROA% = 单季ROA × 4 × 100\n4. 优先取财务指标表roa字段，回退手动计算\n"
         "经济含义：总资产收益率（百分比年化）\n"
         "符号处理/解读：值越高总资产回报率越高\n"
         "缺失处理：优先取财务指标，不可用时回退手动计算\n"
@@ -3315,7 +3319,7 @@ class ROATTMFactor(FactorBase):
     description = "总资产收益率(TTM) = TTM净利润 / 平均总资产"
     detail = (
         "数据来源：利润表 (income: net_profit)、资产负债表 (balance: total_assets)\n"
-        "构造/计算方法：TTM净利润 / 平均总资产（当期与4季度前平均）\n"
+        "构造/计算方法：\n1. TTM净利润 = Σ(最近4个季度净利润)\n2. 平均总资产 = (本期总资产 + 4季度前总资产) / 2\n3. ROA_TTM = TTM净利润 / 平均总资产\n"
         "经济含义：总资产收益率(TTM)，衡量年度总资产回报率\n"
         "符号处理/解读：值越高资产回报越好\n"
         "缺失处理：利润或资产数据不足4个季度时返回空序列\n"
@@ -3368,7 +3372,7 @@ class ROEFactor(FactorBase):
     description = "净资产收益率 = 净利润 / 平均净资产"
     detail = (
         "数据来源：利润表 (income: net_profit)、资产负债表 (balance: total_equity/equity_parent)\n"
-        "构造/计算方法：净利润 / 平均净资产（本期与上期简单平均）\n"
+        "构造/计算方法：\n1. 平均净资产 = (本期净资产 + 上期净资产) / 2\n2. ROE = 净利润 / 平均净资产\n"
         "经济含义：净资产收益率，衡量股东权益的回报水平\n"
         "符号处理/解读：值越高股东回报越好，是巴菲特最看重的指标之一\n"
         "缺失处理：净利润或净资产缺失时返回空序列\n"
@@ -3419,7 +3423,7 @@ class ROEPctFactor(FactorBase):
     description = "净资产收益率%（净利润 / 净资产 * 100）"
     detail = (
         "数据来源：财务指标表 (roe)，回退到利润表+资产负债表手动计算\n"
-        "构造/计算方法：净利润 / 平均净资产 × 4 × 100（年化单季ROE）\n"
+        "构造/计算方法：\n1. 平均净资产 = (本期净资产 + 上期净资产) / 2\n2. 单季ROE = 净利润 / 平均净资产\n3. 年化ROE% = 单季ROE × 4 × 100\n4. 优先取财务指标表roe字段，回退手动计算\n"
         "经济含义：净资产收益率（百分比年化）\n"
         "符号处理/解读：值越高股东回报率越高\n"
         "缺失处理：优先取财务指标，不可用时回退手动计算\n"
@@ -3475,7 +3479,7 @@ class ROICTTMFactor(FactorBase):
     description = "投入资本回报率(TTM) = TTM息前税后利润 / 平均投入资本"
     detail = (
         "数据来源：利润表 (income: total_profit)、资产负债表 (balance: total_equity, total_liabilities, accounts_payable)\n"
-        "构造/计算方法：TTM息前税后利润 / 平均投入资本（净资产+总负债-应付账款）\n"
+        "构造/计算方法：\n1. 投入资本 = 净资产 + 总负债 - 应付账款\n2. 平均投入资本 = (本期投入资本 + 4季度前投入资本) / 2\n3. TTM息前税后利润 = Σ(最近4个季度利润总额)\n4. ROIC_TTM = TTM利润总额 / 平均投入资本\n"
         "经济含义：投入资本回报率(TTM)，衡量企业全部投入资本的回报效率\n"
         "符号处理/解读：值越高资本使用效率越好，通常>WACC表示创造价值\n"
         "缺失处理：利润或资本数据不足4个季度时返回空序列\n"
@@ -3531,7 +3535,7 @@ class SaleExpenseTTMFactor(FactorBase):
     description = "销售费用TTM（过去4季度求和）"
     detail = (
         "数据来源：利润表 (income: sale_expense/销售费用)\n"
-        "构造/计算方法：最近4个季度销售费用之和（TTM）\n"
+        "构造/计算方法：\n1. TTM销售费用 = Σ(最近4个季度销售费用)\n"
         "经济含义：滚动12个月销售费用总额，反映企业销售投入规模\n"
         "符号处理/解读：正值表示销售费用支出\n"
         "缺失处理：数据缺失时返回空序列\n"
@@ -3564,7 +3568,7 @@ class SalesToPriceRatioFactor(FactorBase):
     description = "营收市值比 = 1 / ps_ratio(ttm)"
     detail = (
         "数据来源：估值表 (valuation: ps_ratio)\n"
-        "构造/计算方法：1 / 市销率(PS, TTM)\n"
+        "构造/计算方法：\n1. 营收市值比 = 1 / 市销率(PS, TTM)\n2. 即 营收市值比 = 营业收入(TTM) / 总市值\n"
         "经济含义：单位市值对应的营业收入，即营收收益率（sales yield）\n"
         "符号处理/解读：值越高营收相对市价越充裕，估值越有吸引力\n"
         "缺失处理：PS数据缺失时返回空序列\n"
@@ -3602,7 +3606,7 @@ class SurplusReserveFundPerShareFactor(FactorBase):
     description = "每股盈余公积金 = 盈余公积金 / 总股本"
     detail = (
         "数据来源：资产负债表 (balance: surplus_reserve/surplus_reserve_fund/盈余公积金)、利润表/资产负债表 (total_shares)\n"
-        "构造/计算方法：盈余公积金 / 总股本\n"
+        "构造/计算方法：\n1. 每股盈余公积金 = 盈余公积金 / 总股本\n"
         "经济含义：每股盈余公积金，反映从税后利润中提取的积累资金\n"
         "符号处理/解读：值越高盈余积累越充裕\n"
         "缺失处理：盈余公积金或总股本缺失时返回空序列\n"
@@ -3645,7 +3649,7 @@ class TotalAssetGrowthRateFactor(FactorBase):
     description = "总资产增长率 = 总资产 / 总资产_4季度前 - 1"
     detail = (
         "数据来源：资产负债表 (balance: total_assets/资产总计/总资产)\n"
-        "构造/计算方法：总资产 / 4季度前总资产 - 1\n"
+        "构造/计算方法：\n1. 总资产同比增长率 = (本期总资产 / 4季度前总资产) - 1\n"
         "经济含义：总资产的年度增长率，衡量企业规模扩张速度\n"
         "符号处理/解读：正值表示资产规模扩张，负值表示收缩\n"
         "缺失处理：总资产数据不足时返回空序列\n"
@@ -3681,7 +3685,7 @@ class TotalAssetTurnoverFactor(FactorBase):
     description = "总资产周转率 = 营业收入 / 平均总资产"
     detail = (
         "数据来源：利润表 (income: operating_revenue/total_revenue)、资产负债表 (balance: total_assets)\n"
-        "构造/计算方法：营业收入 / 平均总资产（本期与上期简单平均）\n"
+        "构造/计算方法：\n1. 平均总资产 = (本期总资产 + 上期总资产) / 2\n2. 总资产周转率 = 营业收入 / 平均总资产\n"
         "经济含义：总资产周转率，衡量企业每元资产产生收入的能力\n"
         "符号处理/解读：值越高资产运营效率越高；不同行业差异显著\n"
         "缺失处理：营收或总资产数据缺失时返回空序列\n"
@@ -3730,7 +3734,7 @@ class TotalOperatingCostPerShareFactor(FactorBase):
     description = "每股营业总成本 = 营业总成本 / 总股本"
     detail = (
         "数据来源：利润表 (income: total_operating_cost/营业总成本，或 operating_cost+sale_expense+admin_expense+financial_expense 手动加总)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：营业总成本 / 总股本；如果没有总成本字段则手动加总各费用项\n"
+        "构造/计算方法：\n1. 每股营业总成本 = 营业总成本 / 总股本\n2. 若无总成本字段，则手动加总：营业总成本 = 营业成本 + 销售费用 + 管理费用 + 财务费用\n"
         "经济含义：每股营业总成本\n"
         "符号处理/解读：值越高每股成本负担越重\n"
         "缺失处理：成本数据或总股本缺失时返回空序列\n"
@@ -3798,7 +3802,7 @@ class TotalOperatingCostTTMFactor(FactorBase):
     description = "营业总成本TTM = 最近4个季度营业总成本之和"
     detail = (
         "数据来源：利润表 (income: total_operating_cost)，经_normalize_income标准化\n"
-        "构造/计算方法：最近4个季度营业总成本之和（TTM）\n"
+        "构造/计算方法：\n1. TTM营业总成本 = Σ(最近4个季度营业总成本)\n"
         "经济含义：滚动12个月营业总成本总额\n"
         "符号处理/解读：正值表示成本支出规模\n"
         "缺失处理：数据缺失时返回空序列\n"
@@ -3831,7 +3835,7 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
     description = "每股营业总收入 = 营业总收入 / 总股本"
     detail = (
         "数据来源：利润表 (income: total_revenue/营业总收入，回退到 operating_revenue/营业收入)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：营业总收入 / 总股本\n"
+        "构造/计算方法：\n1. 每股营业总收入 = 营业总收入 / 总股本\n2. 优先取total_revenue，回退到operating_revenue\n"
         "经济含义：每股营业总收入\n"
         "符号处理/解读：值越高每股总营收规模越大\n"
         "缺失处理：营收或总股本缺失时返回空序列\n"
@@ -3876,7 +3880,7 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
     description = "每股营业总收入TTM = 营业总收入(TTM) / 总股本"
     detail = (
         "数据来源：利润表 (income: total_revenue/营业总收入，回退到 operating_revenue/营业收入)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：营业总收入(TTM) / 总股本\n"
+        "构造/计算方法：\n1. TTM营业总收入 = Σ(最近4个季度营业总收入)\n2. 每股营业总收入TTM = TTM营业总收入 / 总股本\n"
         "经济含义：每股营业总收入（TTM）\n"
         "符号处理/解读：值越高每股滚动总营收规模越大\n"
         "缺失处理：营收或总股本缺失时返回空序列\n"
@@ -3922,7 +3926,7 @@ class TotalOperatingRevenueTTMFactor(FactorBase):
     description = "营业总收入TTM（过去4季度求和）"
     detail = (
         "数据来源：利润表 (income: total_revenue/营业总收入，回退到 operating_revenue/营业收入)\n"
-        "构造/计算方法：最近4个季度营业总收入之和（TTM），通过calc_ttm去累计逻辑实现\n"
+        "构造/计算方法：\n1. TTM营业总收入 = Σ(最近4个季度营业总收入)\n2. 通过calc_ttm去累计逻辑实现\n"
         "经济含义：滚动12个月营业总收入总额\n"
         "符号处理/解读：正值表示总营收规模\n"
         "缺失处理：数据不足时返回空序列\n"
@@ -3957,7 +3961,7 @@ class TotalProfitGrowthRateFactor(FactorBase):
     description = "利润总额增长率 = (今年利润总额TTM / 去年利润总额TTM) - 1"
     detail = (
         "数据来源：利润总额TTM因子 (total_profit_ttm)\n"
-        "构造/计算方法：(本期利润总额TTM / 4季度前利润总额TTM) - 1\n"
+        "构造/计算方法：\n1. 利润总额TTM同比增长率 = (本期利润总额TTM / 4季度前利润总额TTM) - 1\n"
         "经济含义：利润总额的年度增长率\n"
         "符号处理/解读：正值表示利润增长\n"
         "缺失处理：依赖因子数据缺失时返回空序列\n"
@@ -3991,7 +3995,7 @@ class TotalProfitTTMFactor(FactorBase):
     description = "利润总额TTM（过去4季度求和）"
     detail = (
         "数据来源：利润表 (income: total_profit/利润总额)\n"
-        "构造/计算方法：最近4个季度利润总额之和（TTM）\n"
+        "构造/计算方法：\n1. TTM利润总额 = Σ(最近4个季度利润总额)\n"
         "经济含义：滚动12个月利润总额（税前利润）\n"
         "符号处理/解读：正值表示税前盈利\n"
         "缺失处理：数据不足时返回空序列\n"
@@ -4024,7 +4028,7 @@ class ValueChangeProfitTTMFactor(FactorBase):
     description = "价值变动净收益TTM（过去4季度求和）"
     detail = (
         "数据来源：利润表 (income: fair_value_change_income/公允价值变动收益/value_change_profit/价值变动净收益)\n"
-        "构造/计算方法：最近4个季度公允价值变动收益之和（TTM）\n"
+        "构造/计算方法：\n1. TTM公允价值变动净收益 = Σ(最近4个季度公允价值变动净收益)\n"
         "经济含义：滚动12个月公允价值变动净收益，反映金融资产/负债估值变动对利润的影响\n"
         "符号处理/解读：正值表示公允价值上升带来收益，负值表示下跌带来损失\n"
         "缺失处理：数据缺失时返回空序列\n"

@@ -367,7 +367,7 @@ def run_validation():
     now = datetime.now().strftime("%Y-%m-%d-%H%M")
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.dirname(script_dir)
-    report_path = os.path.join(project_root, "docs", f"factor-validation-{now}.md")
+    report_path = os.path.join(project_root, "data_cache", "temp", "validation", f"factor-validation-{now}.md")
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
 
     total = len(results)

@@ -28,7 +28,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # DuckDB 默认路径（与 v2 共用）
-DEFAULT_DUCKDB_PATH = "/Users/yuping/Downloads/git/timesfm-cn-forecast-clean/data/market.duckdb"
+DEFAULT_DUCKDB_PATH = os.environ.get("ANALYSIS_DUCKDB_PATH", "data/market.duckdb")
 # 因子文件默认目录（与 v2 共用）
 DEFAULT_FACTORS_DIR = "data_cache/ml_data/factors"
 

@@ -11,9 +11,14 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import os
 import sys
 import warnings
 from datetime import date
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
+DEFAULT_CALIBRATION_DIR = os.path.join(PROJECT_ROOT, "data_cache", "calibration")
 
 # 压制第三方库的 FutureWarning / DeprecationWarning 刷屏
 warnings.simplefilter("ignore", FutureWarning)
@@ -146,10 +151,13 @@ def _build_output(args) -> OutputBus:
 
 
 def _load_config_path(args):
-    """返回 --config 参数值。未指定时自动检测 calibration/ 下最新的 *_timing_config_*.json。"""
+    """返回 --config 参数值。未指定时自动检测 data_cache/calibration/ 下最新的 *_timing_config_*.json。"""
     if args.config:
         return args.config
-    cal_dir = getattr(args, 'output', None) or "calibration"
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.dirname(os.path.dirname(os.path.dirname(script_dir)))
+    default_cal_dir = os.path.join(project_root, "data_cache", "calibration")
+    cal_dir = getattr(args, 'output', None) or default_cal_dir
     try:
         import glob, os
         pattern = os.path.join(cal_dir, "*_timing_config_*.json")
@@ -334,7 +342,7 @@ def run_calibrate(args):
     symbols = _parse_symbols(args)
     target = args.symbol or symbols[0]
     days = args.days
-    output_dir = args.output or "calibration"
+    output_dir = args.output or DEFAULT_CALIBRATION_DIR
 
     import os, json
     import pandas as pd

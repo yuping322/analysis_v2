@@ -38,7 +38,7 @@ logging.basicConfig(
 logger = logging.getLogger("download_daily_panel")
 
 # ── 配置 ──────────────────────────────────────────────────────────────────────
-DUCKDB_PATH  = "/Users/yuping/Downloads/git/timesfm-cn-forecast-clean/data/market.duckdb"
+DUCKDB_PATH  = os.environ.get("ANALYSIS_DUCKDB_PATH", "data/market.duckdb")
 OSS_PREFIX   = "uploads/"
 LOCAL_DIR    = "data_cache/ml_data/factors"   # 与 v2 共用
 

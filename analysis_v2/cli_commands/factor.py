@@ -127,9 +127,13 @@ def _cmd_cache(args: argparse.Namespace) -> int:
 
         symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
         factors = [f.strip() for f in args.factors.split(",")] if args.factors else None
-        result = read_cached_factors(args.date, symbols=symbols, factors=factors) if args.date \
-            else read_cached_range(args.start, args.end, symbols=symbols) if args.start and args.end \
-            else (print("Error: specify --date or --start + --end"), 1)
+        if args.date:
+            result = read_cached_factors(args.date, symbols=symbols, factors=factors)
+        elif args.start and args.end:
+            result = read_cached_range(args.start, args.end, symbols=symbols)
+        else:
+            print("Error: specify --date or --start + --end")
+            return 1
         if isinstance(result, int): return result
         if args.json: print(_to_json(result))
         else: _to_human(result, "Cached Factors")
@@ -170,28 +174,48 @@ def _cmd_series(args: argparse.Namespace) -> int:
 
 def _cmd_compute(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.factor_compute.runner import compute_factors, get_commercial_symbols, _generate_date_range
+        from analysis_v2.factor_compute.runner import (
+            compute_factors, get_commercial_symbols, _generate_date_range,
+            resolve_symbol_scope, compute_isolated, compute_batch_fast,
+        )
         from analysis_v2.factor_compute.data import init_data_source
         from analysis_v2.core.config import CACHE_DIR
 
         data_dir = str(args.data_dir or CACHE_DIR / "market_data")
         init_data_source(data_dir)
-        if args.symbols: symbols = [s.strip() for s in args.symbols.split(",")]
+
+        if args.scope:
+            symbols = resolve_symbol_scope(args.scope)
+        elif args.symbols:
+            symbols = [s.strip() for s in args.symbols.split(",")]
         else:
             symbols = get_commercial_symbols()
         if not symbols: logger.error("No symbols"); return 1
 
+        isolate = getattr(args, "isolate", False)
+        fast = getattr(args, "fast", False)
+
         if args.date:
-            result = compute_factors(args.date, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update)
-            logger.info("Result: %s", result); return 0 if result["status"] == "success" else 1
+            dates = [args.date]
         elif args.start and args.end:
+            dates = _generate_date_range(args.start, args.end)
+        else:
+            print("Error: specify --date or --start + --end"); return 1
+
+        if isolate:
+            result = compute_isolated(dates, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update)
+        elif fast:
+            result = compute_batch_fast(dates, symbols)
+        else:
             success = 0
-            for date in _generate_date_range(args.start, args.end):
+            for date in dates:
                 result = compute_factors(date, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update)
                 if result["status"] == "success": success += 1
-            logger.info("Done: total OK, success=%d", success)
+            logger.info("Done: success=%d/%d", success, len(dates))
             return 0 if success > 0 else 1
-        print("Error: specify --date or --start + --end"); return 1
+
+        logger.info("Result: %s", result)
+        return 0 if result.get("status") == "success" else 1
     except ImportError as e:
         print(f"Error: factor_compute module not available: {e}")
         return 1
@@ -257,7 +281,46 @@ def _cmd_expr(args: argparse.Namespace) -> int:
 
 # ═══ Validate ═══════════════════════════════════════════════
 
+def _setup_mock_env():
+    """Set up mock environment for external dependencies (talib, scipy)."""
+    from unittest.mock import MagicMock
+
+    talib_wrapper_mod = MagicMock()
+    talib_wrapper_mod._TALIB_AVAILABLE = False
+    talib_wrapper_mod.__all__ = []
+    import sys
+    sys.modules['analysis_v2.indicators.talib_wrapper'] = talib_wrapper_mod
+
+    talib_mod = MagicMock()
+    talib_mod.abstract = MagicMock()
+    talib_mod.stream = MagicMock()
+    sys.modules['talib'] = talib_mod
+    sys.modules['talib.abstract'] = talib_mod.abstract
+    sys.modules['talib.stream'] = talib_mod.stream
+
+    class MockScipy:
+        stats = MagicMock()
+        stats.norm = MagicMock()
+        stats.norm.pdf = MagicMock(return_value=0.5)
+        stats.norm.cdf = MagicMock(return_value=0.5)
+        stats.rankdata = MagicMock(return_value=[1, 2, 3])
+        stats.linregress = MagicMock(return_value=MagicMock(slope=0.01, intercept=0.1, rvalue=0.5))
+        stats.spearmanr = MagicMock(return_value=MagicMock(statistic=0.5, pvalue=0.05))
+        stats.mstats = MagicMock()
+        signal = MagicMock()
+        linalg = MagicMock()
+        optimize = MagicMock()
+        interpolate = MagicMock()
+        sparse = MagicMock()
+    sys.modules['scipy'] = MockScipy()
+
+
 def _cmd_validate(args: argparse.Namespace) -> int:
+    mode = getattr(args, "mode", "auto")
+
+    if mode == "mock":
+        _setup_mock_env()
+
     if args.stability:
         try:
             from analysis_v2.factor_compute.validation.stability_audit import run_stability_audit
@@ -336,7 +399,8 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             save=not args.no_save,
             compare=not args.no_compare,
         )
-        combined_metrics.append(result['metrics'])
+        if isinstance(result, dict) and 'metrics' in result:
+            combined_metrics.append(result['metrics'])
 
     if len(dates) > 1:
         print(f'\n{"="*90}')
@@ -345,7 +409,11 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         for m in combined_metrics:
             print(f'  {m["date"]}: {m["symbols"]} symbols, {m["elapsed_s"]}s, {m["result_rows"]} rows × {m["result_cols"]} cols')
         import pandas as pd
-        pd.DataFrame(combined_metrics).to_csv(f'compare_metrics_{dates[0]}_{dates[-1]}.csv', index=False)
+        from pathlib import Path
+        proj_root = Path(__file__).parent.parent.parent.parent
+        cache_dir = proj_root / "data_cache" / "temp" / "compare"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(combined_metrics).to_csv(str(cache_dir / f'compare_metrics_{dates[0]}_{dates[-1]}.csv'), index=False)
     return 0
 
 
@@ -355,7 +423,8 @@ def _cmd_factor_diff(args: argparse.Namespace) -> int:
     import os
 
     root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    sys.path.insert(0, root_dir)
+    if root_dir not in sys.path:
+        sys.path.insert(0, root_dir)
 
     try:
         from compare_factors import discover_dates, run_compare_dates
@@ -466,6 +535,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pco.add_argument("--start", type=str)
     pco.add_argument("--end", type=str)
     pco.add_argument("--symbols", type=str)
+    pco.add_argument("--scope", choices=["900", "commercial", "all"], help="股票范围快捷方式: 900只/商业列表/全部")
+    pco.add_argument("--isolate", action="store_true", help="进程隔离：每日期启子进程，防内存泄漏")
+    pco.add_argument("--fast", action="store_true", help="使用 FR.compute_factors_batch 备选路径")
     pco.add_argument("--data-dir", type=str)
     pco.add_argument("--min-days", type=int, default=60)
     pco.add_argument("--force", action="store_true")
@@ -495,11 +567,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     px.set_defaults(handler=_cmd_expr)
 
     # ── validate ──
-    pv = sub.add_parser("validate", help="因子校验")
+    pv = sub.add_parser("validate", help="因子校验（支持 Mock/Real 模式）")
     pv.add_argument("--random", type=int, default=20)
     pv.add_argument("--dates", type=int, default=3)
     pv.add_argument("--stability", action="store_true")
     pv.add_argument("--api", action="store_true")
+    pv.add_argument("--mode", choices=["mock", "real", "auto"], default="auto",
+                    help="mock=模拟外部依赖, real=真实数据, auto=自动")
     pv.set_defaults(handler=_cmd_validate)
 
     # ── stability (P2) ──

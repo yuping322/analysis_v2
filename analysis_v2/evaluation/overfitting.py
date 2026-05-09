@@ -142,14 +142,28 @@ class OverfittingDetector:
         performance_ratio = oos_ic / is_ic if is_ic != 0 else 0
         degradation = max(0, (is_ic - oos_ic) / abs(is_ic)) if is_ic != 0 else 0
 
-        # 显著性检验 (假设IC服从正态分布)
-        if len(is_panel) > 10 and len(oos_panel) > 10:
-            # 合并方差t检验
-            combined_var = (np.var([is_ic] * len(is_panel) + [oos_ic] * len(oos_panel)))
-            if combined_var > 0:
-                t_stat = (is_ic - oos_ic) / np.sqrt(combined_var / len(is_panel) + combined_var / len(oos_panel))
-                significance = 2 * (1 - stats.t.cdf(abs(t_stat), len(is_panel) + len(oos_panel) - 2))
-            else:
+        # 显著性检验: 计算每个日期截面的IC，然后做双样本t检验
+        is_ics = []
+        for i in range(len(is_panel)):
+            one_date_fv = is_panel.iloc[[i]]
+            one_date_rv = is_returns.reindex(index=one_date_fv.index)
+            if not one_date_rv.dropna(how="all").empty:
+                ic_val = self._calculate_ic(one_date_fv, one_date_rv)
+                if not np.isnan(ic_val):
+                    is_ics.append(ic_val)
+        oos_ics = []
+        for i in range(len(oos_panel)):
+            one_date_fv = oos_panel.iloc[[i]]
+            one_date_rv = oos_returns.reindex(index=one_date_fv.index)
+            if not one_date_rv.dropna(how="all").empty:
+                ic_val = self._calculate_ic(one_date_fv, one_date_rv)
+                if not np.isnan(ic_val):
+                    oos_ics.append(ic_val)
+        if len(is_ics) > 3 and len(oos_ics) > 3:
+            try:
+                t_stat, p_value = stats.ttest_ind(is_ics, oos_ics)
+                significance = float(p_value)
+            except Exception:
                 significance = 1.0
         else:
             significance = 1.0

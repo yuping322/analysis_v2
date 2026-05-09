@@ -28,7 +28,7 @@ os.environ['TQDM_DISABLE'] = '1'
 # ── 配置 ────────────────────────────────────────────────────────
 PROJ_ROOT = Path(__file__).resolve().parent
 FACTOR_CACHE_DIR = PROJ_ROOT / 'data_cache' / 'factors'
-SYMBOL_FILE = PROJ_ROOT / 'data_cache' / 'ml_data' / 'factors' / 'commercial_symbols.txt'
+SYMBOL_FILE = PROJ_ROOT / 'analysis_v2' / 'core' / 'all_symbols.txt'
 N_WORKERS = 8
 LOOKBACK_DAYS = 250
 

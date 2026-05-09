@@ -25,7 +25,7 @@ from ..core.store import DuckDBEngine
 
 logger = logging.getLogger(__name__)
 
-DAILY_COLS = ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "turnover_rate"]
+DAILY_COLS = ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "turnover_rate", "adjust"]
 VALUATION_COLS = [
     "symbol", "date",
     "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
@@ -54,7 +54,7 @@ class SessionDataSource:
         max_daily_count: int = MAX_DAILY_LOOKBACK,
     ):
         self._ds = base_ds
-        self._daily: Dict[str, pd.DataFrame] = {}
+        self._daily: Dict[str, Dict[str, pd.DataFrame]] = {}
         self._valuation: Dict[str, pd.DataFrame] = {}
         self._index_daily: Dict[str, pd.DataFrame] = {}
         self._finance_indicators: Dict[str, pd.DataFrame] = {}
@@ -153,23 +153,31 @@ class SessionDataSource:
             except Exception:
                 pass
 
-        df = df.drop_duplicates(subset=['symbol', 'date'], keep='last')
+        df = df.drop_duplicates(subset=['symbol', 'date', 'adjust'], keep='last')
 
         if df.empty:
             logger.warning("stock_daily empty for %s ~ %s", lookback_start, end_date)
             return
 
         for sym, group in df.groupby("symbol", sort=False):
-            group = group.reset_index(drop=True)
-            if max_count and len(group) > max_count:
-                group = group.tail(max_count)
-            group.index = pd.to_datetime(group["date"])
-            group.index.name = None
-            self._daily[str(sym)] = group
+            sym_str = str(sym)
+            self._daily.setdefault(sym_str, {})
+            for adj_type, adj_group in group.groupby("adjust"):
+                adj_group = adj_group.reset_index(drop=True)
+                adj_group = adj_group.drop(columns=["adjust"], errors="ignore")
+                if max_count and len(adj_group) > max_count:
+                    adj_group = adj_group.tail(max_count)
+                adj_group.index = pd.to_datetime(adj_group["date"])
+                adj_group.index.name = None
+                self._daily[sym_str][str(adj_type).lower()] = adj_group
+
+        total_rows = sum(
+            len(df) for sym_dict in self._daily.values() for df in sym_dict.values()
+        )
 
         logger.info(
             "Cached stock_daily: %d symbols, %d dates (%d rows, %.1f MB)",
-            len(self._daily), df["date"].nunique(), len(df),
+            len(self._daily), df["date"].nunique(), total_rows,
             df.memory_usage(deep=True).sum() / 1024 / 1024,
         )
 
@@ -281,7 +289,6 @@ class SessionDataSource:
                     numeric_cols = g.select_dtypes(include='number').columns
                     if len(numeric_cols) > 0:
                         g[numeric_cols] = g[numeric_cols].ffill()
-                        g[numeric_cols] = g[numeric_cols].bfill()
                     if name == "financial_balance":
                         if "total_equity" in g.columns and "total_assets" in g.columns and "total_liabilities" in g.columns:
                             g["total_equity"] = g["total_equity"].fillna(g["total_assets"] - g["total_liabilities"])
@@ -318,7 +325,11 @@ class SessionDataSource:
                     for s in symbol}
 
         sym_str = str(symbol)
-        cached = self._daily.get(sym_str)
+        cached_dict = self._daily.get(sym_str, {})
+        adj_key = str(adjust).lower()
+        cached = cached_dict.get(adj_key)
+        if cached is None:
+            cached = cached_dict.get("qfq")
         if cached is not None:
             if count is not None and len(cached) > count:
                 df = cached.tail(count)

@@ -31,7 +31,7 @@ class CMF20Factor(FactorBase):
     description = "Chaikin Money Flow（20日资金流向）"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：资金流量乘数(MFM)=[(C-L)-(H-C)]/(H-L)；MFV=MFM×V；CMF=20日MFV之和/20日V之和\n"
+        "构造/计算方法：\n1. MFV = ((Close - Low) - (High - Close)) / (High - Low) × Volume\n2. CMF = Σ(MFV, 20) / Σ(Volume, 20)\n注：-1到1之间，>0为资金流入，<0为资金流出\n"
         "经济含义：衡量20日内资金流入/流出的累积强度\n"
         "符号处理/解读：正值=资金净流入，负值=资金净流出；CMF>0.15 强流入，CMF<-0.15 强流出\n"
         "缺失处理：行情缺失返回空 Series；H-L=0 或 V之和=0 时返回 NaN\n"
@@ -63,7 +63,7 @@ class ForceIndexFactor(FactorBase):
     description = "强力指数（价格变化方向与成交量的结合）"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：(当日收盘价-前日收盘价) × 当日成交量\n"
+        "构造/计算方法：\n1. Force(1) = (Closeₜ - Closeₜ₋₁) × Volumeₜ × 1000（放大千倍）\n2. Force(13) = EMA(Force(1), span=13)\n"
         "经济含义：将价格变化方向与成交量结合，衡量每单位价格变化背后的资金力量\n"
         "符号处理/解读：正值=上涨放量(多头力量强)，负值=下跌放量(空头力量强)；绝对值越大信号越强\n"
         "缺失处理：行情或成交量缺失返回空 Series\n"
@@ -88,7 +88,7 @@ class ForceIndexMAFactor(FactorBase):
     description = "强力指数均线（13日EMA平滑）"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：先计算强力指数(价格变化×成交量)，再取13日EMA平滑\n"
+        "构造/计算方法：\n1. Force(1) = (Closeₜ - Closeₜ₋₁) × Volumeₜ × 1000（放大千倍）\n2. Force(13) = EMA(Force(1), span=13)\n"
         "经济含义：消除强力指数的短期噪音，反映中期资金推动力\n"
         "符号处理/解读：正值=中期多头趋势，负值=中期空头趋势；零轴转折为交易信号\n"
         "缺失处理：行情或成交量缺失返回空 Series；EMA初期返回 NaN\n"
@@ -114,7 +114,7 @@ class VWMA20Factor(FactorBase):
     description = "20日成交量加权移动平均"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：20日收盘价的成交量加权移动平均 ≈ sum(C×V)/sum(V)\n"
+        "构造/计算方法：\n1. VWMA(N) = Σ(Closeᵢ × Volumeᵢ) / Σ(Volumeᵢ)，i 从 t-N+1 到 t\n"
         "经济含义：相比简单移动平均(SMA)，更重视高成交量日的价格水平\n"
         "符号处理/解读：价格在VWMA之上=多头支撑，在VWMA之下=空头压制\n"
         "缺失处理：行情或成交量缺失返回空 Series；窗口初期返回 NaN\n"
@@ -167,7 +167,7 @@ class OBVSlopeFactor(FactorBase):
     description = "OBV近5日斜率（变化量）"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：OBV(基于收盘涨跌累积成交量)；slope = OBV当日值 - 5日前OBV值\n"
+        "构造/计算方法：\n1. 如果 Closeₜ > Closeₜ₋₁：OBVₜ = OBVₜ₋₁ + Volumeₜ\n2. 如果 Closeₜ < Closeₜ₋₁：OBVₜ = OBVₜ₋₁ - Volumeₜ\n3. 如果 Closeₜ = Closeₜ₋₁：OBVₜ = OBVₜ₋₁\n4. slope = OBVₜ - OBVₜ₋₅\n"
         "经济含义：OBV的短期变化量，反映近5日量能累积速度\n"
         "符号处理/解读：正值=近5日OBV上升(量能正累积)，负值=OBV下降(量能负累积)\n"
         "缺失处理：行情或成交量缺失返回空 Series；不足5日数据返回 NaN\n"

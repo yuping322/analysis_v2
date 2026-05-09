@@ -17,6 +17,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "ga_batch")
+
 # ── Factor groups (from the 44 common cached factors) ──────────────────
 FACTOR_GROUPS: dict[str, list[str]] = {
     "value_size": [
@@ -149,7 +153,7 @@ def run_batch_explore(
     parallel: int = 4,
 ) -> dict:
     """GA网格搜索 x 多期OOS验证，返回结果摘要"""
-    output_dir = Path.cwd() / "output" / "ga_batch" / datetime.now().strftime("%Y%m%d_%H%M%S")
+    output_dir = Path(DEFAULT_OUTPUT_DIR) / datetime.now().strftime("%Y%m%d_%H%M%S")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     worker = Path(__file__).resolve().parent / "_run_one_ga.py"
