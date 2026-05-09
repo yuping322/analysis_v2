@@ -13,14 +13,14 @@ rule_search.py — YAML 驱动的规则库回测/搜索入口。
       --aliases v2/rule_library/configs/column_aliases.yaml \\
       --base v2/rule_library/configs/small_cap_base.yaml \\
       --strategies v2/rule_library/configs/candidates.yaml \\
-      --out output/rule_search/candidates.csv
+      --out data_cache/temp/rule_search/candidates.csv
 
   python v2/rule_search.py grid \\
       --data skills/autoresearch_ml_joinquant_factor_v2/data_cache/ml_data/factors_weekly \\
       --aliases v2/rule_library/configs/column_aliases.yaml \\
       --base v2/rule_library/configs/small_cap_base.yaml \\
       --search v2/rule_library/configs/search_space.yaml \\
-      --out output/rule_search/grid.csv \\
+      --out data_cache/temp/rule_search/grid.csv \\
       --topk 50
 
 数据格式:
@@ -291,14 +291,14 @@ def build_parser() -> argparse.ArgumentParser:
     _common(sp_c)
     sp_c.add_argument("--strategies",
                       default=str(_HERE / "rule_library/configs/candidates.yaml"))
-    sp_c.add_argument("--out", default="output/rule_search/candidates.csv")
+    sp_c.add_argument("--out", default="data_cache/temp/rule_search/candidates.csv")
     sp_c.set_defaults(func=cmd_candidates)
 
     sp_g = sub.add_parser("grid", help="跑 search_space.yaml 展开的网格")
     _common(sp_g)
     sp_g.add_argument("--search",
                       default=str(_HERE / "rule_library/configs/search_space.yaml"))
-    sp_g.add_argument("--out", default="output/rule_search/grid.csv")
+    sp_g.add_argument("--out", default="data_cache/temp/rule_search/grid.csv")
     sp_g.add_argument("--log-every", type=int, default=25)
     sp_g.set_defaults(func=cmd_grid)
 

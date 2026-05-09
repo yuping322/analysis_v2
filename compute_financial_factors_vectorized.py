@@ -125,7 +125,8 @@ def compute_all_financial_factors_for_stock(sym, session):
         val = ttm_val.dropna()
         return float(val.iloc[-1]) if len(val) > 0 else np.nan
 
-    def _growth_last(series):
+    def _growth_last(series, min_prev_ttm=0.0):
+        """TTM 同比增长率。prev_TTM <= min_prev_ttm 时返回 NaN（亏损标跳过）"""
         if series is None or series.empty:
             return np.nan
         is_q1 = series.index.month == 3
@@ -133,6 +134,12 @@ def compute_all_financial_factors_for_stock(sym, session):
         discrete[is_q1] = series[is_q1]
         ttm_val = discrete.rolling(4, min_periods=4).sum()
         prev = ttm_val.shift(4)
+
+        latest_idx = ttm_val.dropna().index[-1] if ttm_val.notna().any() else None
+        if latest_idx is None:
+            return np.nan
+        if pd.notna(prev.loc[latest_idx]) and prev.loc[latest_idx] <= min_prev_ttm:
+            return np.nan
         growth = safe_divide(ttm_val - prev, prev.abs())
         val = growth.dropna()
         return float(val.iloc[-1]) if len(val) > 0 else np.nan
@@ -184,14 +191,13 @@ def compute_all_financial_factors_for_stock(sym, session):
             eps_val = safe_divide(np_ttm.loc[idx], total_shares.loc[idx])
             result['eps_ttm'] = _last(eps_val)
 
-    # ── Growth rates (TTM-based) ──
+    # ── Growth rates (TTM-based, only for profitable periods) ──
     if op_rev is not None:
         result['operating_revenue_growth_rate'] = _growth_last(op_rev)
-    if net_profit is not None:
-        result['net_profit_growth_rate'] = _growth_last(net_profit)
+        result['revenue_growth'] = _growth_last(op_rev)
     if np_parent is not None:
+        result['net_profit_growth_rate'] = _growth_last(np_parent)
         result['np_parent_growth'] = _growth_last(np_parent)
-        result['revenue_growth'] = _growth_last(op_rev) if op_rev is not None else np.nan
     if total_profit is not None:
         result['total_profit_growth_rate'] = _growth_last(total_profit)
     if op_profit is not None:

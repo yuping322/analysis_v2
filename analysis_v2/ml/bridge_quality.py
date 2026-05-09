@@ -113,7 +113,7 @@ def screen_factors_with_quality_gate(
 def cache_factor_quality_gate(
     df: pd.DataFrame,
     factor_names: list[str],
-    output_path: str = "data_cache/ml/output/v3/factor_quality_gate.csv",
+    output_path: str = "data_cache/temp/v3/factor_quality_gate.csv",
     **kwargs,
 ) -> str:
     """运行 QualityGate 筛选并将结果缓存到 CSV。

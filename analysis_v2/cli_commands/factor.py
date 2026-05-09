@@ -410,7 +410,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             print(f'  {m["date"]}: {m["symbols"]} symbols, {m["elapsed_s"]}s, {m["result_rows"]} rows × {m["result_cols"]} cols')
         import pandas as pd
         from pathlib import Path
-        proj_root = Path(__file__).parent.parent.parent.parent
+        proj_root = Path(__file__).parent.parent.parent
         cache_dir = proj_root / "data_cache" / "temp" / "compare"
         cache_dir.mkdir(parents=True, exist_ok=True)
         pd.DataFrame(combined_metrics).to_csv(str(cache_dir / f'compare_metrics_{dates[0]}_{dates[-1]}.csv'), index=False)
@@ -450,6 +450,256 @@ def _cmd_factor_diff(args: argparse.Namespace) -> int:
         pick_dates = [common_dates[0], common_dates[len(common_dates) // 2], common_dates[-1]]
 
     run_compare_dates(pick_dates, args.output)
+    return 0
+
+
+# ═══ Complete Financial ═══════════════════════════════════
+
+def _cmd_complete_financial(args: argparse.Namespace) -> int:
+    from analysis_v2.factor_compute.complete_financial import run_complete_financial, get_dates_for_month
+
+    dates = []
+    if args.all_month:
+        dates = get_dates_for_month(args.all_month)
+        print(f"Month {args.all_month}: {len(dates)} dates: {dates[0] if dates else 'N/A'} ~ {dates[-1] if dates else 'N/A'}")
+    elif args.date:
+        dates = [args.date]
+    else:
+        import pandas as pd
+        dates = [pd.Timestamp.now().strftime("%Y-%m-%d")]
+
+    if args.dry_run:
+        print(f"[DRY RUN] Would process {len(dates)} dates")
+        for d in dates:
+            print(f"  {d}")
+        return 0
+
+    result = run_complete_financial(dates, workers=args.workers, dry_run=args.dry_run)
+    print(f"Complete: {result['dates']} dates, {result['ok']} factors ok, "
+          f"{result['errors']} errors, {result['empty']} empty")
+    return 0
+
+
+# ═══ Backfill ═════════════════════════════════════════════
+
+def _cmd_backfill(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.factor_compute.backfill import run_backfill
+    except ImportError:
+        print("Error: backfill module not available")
+        return 1
+
+    dates = args.dates
+    if not dates and args.start and args.end:
+        from analysis_v2.core.cache import FactorStore
+        from analysis_v2.core.config import FACTOR_CACHE_DIR
+        store = FactorStore(FACTOR_CACHE_DIR)
+        all_dates = store.list_dates()
+        dates = [d for d in all_dates if args.start <= d <= args.end]
+    elif not dates:
+        print("Error: specify --dates or --start + --end")
+        return 1
+
+    if args.dry_run:
+        print(f"[DRY RUN] Would backfill {len(dates)} dates")
+        for d in dates[:5]:
+            print(f"  {d}")
+        if len(dates) > 5:
+            print(f"  ... and {len(dates) - 5} more")
+        return 0
+
+    result = run_backfill(dates)
+    print(f"Backfill: {result['ok']} ok, {result['skipped']} skipped / {result['total']} total")
+    return 0
+
+
+# ═══ Full Compare ═════════════════════════════════════════
+
+def _cmd_full_compare(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.evaluation.full_compare import run_full_compare
+    except ImportError:
+        print("Error: full_compare module not available")
+        return 1
+
+    result = run_full_compare(args.date, tolerance=args.tolerance, output=args.output)
+    print(f"\nFull compare for {args.date}:")
+    print(f"  Overlapping: {result['total_overlapping']}")
+    print(f"  MATCH: {result['match']} | DIFF: {result['diff']} | NO_DATA: {result['no_data']}")
+    print(f"  Our-only: {result['our_only']} | Comm-only: {result['comm_only']}")
+    if args.output:
+        print(f"  Report: {args.output}")
+    return 0
+
+
+# ═══ Audit ════════════════════════════════════════════════
+
+def _cmd_audit(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.factor_compute.audit import run_audit
+    except ImportError:
+        print("Error: audit module not available")
+        return 1
+
+    result = run_audit(date_str=args.date)
+
+    if args.json:
+        import json
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+
+    print("\n" + "=" * 60)
+    print("  因子审计报告")
+    print("=" * 60)
+    kf = result["key_factors"]
+    print(f"\n[1] 关键因子注册: {kf['found']}/{kf['found'] + kf['missing']}")
+    if kf["missing_names"]:
+        print(f"    缺失 ({len(kf['missing_names'])}): {', '.join(kf['missing_names'][:10])}")
+        if len(kf["missing_names"]) > 10:
+            print(f"    ... 及 {len(kf['missing_names']) - 10} 个")
+
+    al = result["aliases"]
+    print(f"\n[2] 商业别名: {al['ok']} 成功, {al['fail']} 失败")
+    if al["fail_names"]:
+        print(f"    失败列表: {', '.join(al['fail_names'][:10])}")
+
+    pq = result["parquet"]
+    print(f"\n[3] Parquet ({args.date}):")
+    if pq["total_cols"] is not None:
+        print(f"    我方因子数: {pq['total_cols']}")
+        print(f"    商业匹配: {pq['matched']}")
+        print(f"    我方缺失: {pq['missing_from_ours']}")
+    else:
+        print(f"    日期 {args.date} 无 parquet 数据")
+
+    fr = result["financial_risk"]
+    print(f"\n[4] 财务/风险因子注册: {fr['registered']}/{fr['registered'] + fr['not_registered']}")
+    if fr["not_registered_names"]:
+        print(f"    未注册 ({len(fr['not_registered_names'])}): {', '.join(fr['not_registered_names'][:10])}")
+
+    print()
+    return 0
+
+
+# ═══ Verify Mapping ══════════════════════════════════════
+
+def _cmd_verify_mapping(args: argparse.Namespace) -> int:
+    import os
+    import numpy as np
+    import pandas as pd
+
+    date_str = args.date
+    date_file = date_str.replace("-", "")
+    year = date_str[:4]
+
+    comm_path = f"data_cache/ml_data/factors/{year}/factors_{date_file}.csv"
+    our_path = f"data_cache/factors/{year}/{date_str}/factors.parquet"
+
+    if not os.path.exists(comm_path):
+        print(f"Commercial data not found for {date_str}")
+        return 1
+
+    if not os.path.exists(our_path):
+        print(f"Our data not found for {date_str}")
+        return 1
+
+    comm = pd.read_csv(comm_path)
+    comm["symbol"] = comm["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
+
+    our = pd.read_parquet(our_path)
+
+    common_stocks = set(comm["symbol"]) & set(our["symbol"])
+    print(f"Date: {date_str}")
+    print(f"Commercial: {comm.shape[0]} stocks, {comm.shape[1]} cols")
+    print(f"Ours:       {our.shape[0]} stocks, {our.shape[1]} cols")
+    print(f"Common:     {len(common_stocks)}")
+    print()
+
+    our_cols = set(our.columns) - {"date", "symbol"}
+    comm_cols = set(comm.columns) - {"instrument", "trade_date", "symbol",
+                                      "is_suspended", "is_st", "risk_flag",
+                                      "future_return_1d", "label"}
+
+    exact_matches = our_cols & comm_cols
+    results = []
+
+    for col in sorted(exact_matches):
+        comm_sub = comm[comm["symbol"].isin(common_stocks)][["symbol", col]].copy()
+        comm_sub.columns = ["symbol", "comm_val"]
+        our_sub = our[our["symbol"].isin(common_stocks)][["symbol", col]].copy()
+        our_sub.columns = ["symbol", "our_val"]
+        merged = comm_sub.merge(our_sub, on="symbol", how="inner")
+        valid = merged.dropna()
+        if len(valid) < 3:
+            continue
+        cvals = valid["comm_val"].values.astype(float)
+        ovals = valid["our_val"].values.astype(float)
+        abs_diff = np.abs(cvals - ovals)
+        denom = np.maximum(np.abs(cvals), np.abs(ovals))
+        rel_diff = np.where(denom > 1e-10, abs_diff / denom, abs_diff)
+        exact = (abs_diff < 1e-8) | (np.isclose(cvals, ovals, rtol=1e-6))
+        near = (~exact) & (rel_diff < 0.01)
+        results.append({
+            "factor": col,
+            "n": len(valid),
+            "exact": exact.sum(),
+            "near": near.sum(),
+            "diff": (~(exact | near)).sum(),
+            "exact_pct": exact.sum() / len(valid),
+            "mean_rd": rel_diff.mean(),
+        })
+
+    results.sort(key=lambda x: x["exact_pct"], reverse=True)
+    print(f"{'Factor':<30s} {'N':>5s} {'Exact':>6s} {'Near':>5s} {'Diff':>5s} {'Exact%':>6s} {'RelDiff':>8s}")
+    print("-" * 70)
+    for r in results:
+        print(f"{r['factor']:<30s} {r['n']:>5d} {r['exact']:>6d} {r['near']:>5d} {r['diff']:>5d} {r['exact_pct']:>5.1%} {r['mean_rd']:>8.4f}")
+
+    total_n = sum(r["n"] for r in results)
+    total_exact = sum(r["exact"] for r in results)
+    print(f"\nTotal: {total_n} points, exact: {total_exact} ({total_exact / total_n * 100:.1f}%)" if total_n > 0 else "")
+    return 0
+
+
+# ═══ Verify Data Quality ═════════════════════════════════
+
+def _cmd_verify_data_quality(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.data_quality.verify import run_verify_data_quality
+    except ImportError:
+        print("Error: verify_data_quality module not available")
+        return 1
+
+    result = run_verify_data_quality(
+        sample_symbols=args.symbols,
+        tolerance=args.tolerance,
+        tables=args.tables,
+        output=args.output,
+    )
+
+    print("\n" + "=" * 70)
+    print("  数据质量验证报告")
+    print("=" * 70)
+    s = result["summary"]
+    print(f"  Total symbols: {s['total_symbols']}")
+    print(f"  Sampled: {s['sampled_symbols']}")
+    print(f"  Records: {s['total_records']}")
+    print(f"  Low coverage fields: {s['low_coverage_count']}")
+    print(f"  Time: {s['elapsed_seconds']:.1f}s")
+
+    print("\n  Coverage by table:")
+    for table, pct in result["coverage"].items():
+        label = {"income": "利润表", "balance": "资产负债表", "cashflow": "现金流量表"}.get(table, table)
+        print(f"    {label}: {pct}%")
+
+    for table in result["field_agreement"]:
+        if result["field_agreement"][table]:
+            print(f"\n  API agreement ({table}):")
+            for field, rate in sorted(result["field_agreement"][table].items(),
+                                      key=lambda x: x[1], reverse=True)[:10]:
+                print(f"    {field}: {rate}%")
+
+    print()
     return 0
 
 
@@ -597,3 +847,46 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pdf.add_argument("--all", action="store_true", help="对比所有公共日期")
     pdf.add_argument("--output", type=str, default=None, help="自定义CSV输出路径")
     pdf.set_defaults(handler=_cmd_factor_diff)
+
+    # ═══ Complete Financial ═══════════════════════════════════
+    pcf = sub.add_parser("complete-financial", help="补齐财务/风险因子到 parquet")
+    pcf.add_argument("--date", default=None, help="单个日期 YYYY-MM-DD")
+    pcf.add_argument("--all-month", default=None, help="指定月份所有日期, 如 2026-04")
+    pcf.add_argument("--workers", type=int, default=2, help="并发 worker 数")
+    pcf.add_argument("--dry-run", action="store_true", help="只列出要计算的因子，不实际执行")
+    pcf.set_defaults(handler=_cmd_complete_financial)
+
+    # ═══ Backfill ═════════════════════════════════════════════
+    pbf = sub.add_parser("backfill", help="批处理回填：预计算 batch 列并跨日期补齐")
+    pbf.add_argument("--start", default=None, help="起始日期 YYYY-MM-DD")
+    pbf.add_argument("--end", default=None, help="结束日期 YYYY-MM-DD")
+    pbf.add_argument("--dates", type=str, nargs="+", help="指定日期列表")
+    pbf.add_argument("--dry-run", action="store_true", help="只列出要处理的日期")
+    pbf.set_defaults(handler=_cmd_backfill)
+
+    # ═══ Full Compare ══════════════════════════════════════════
+    pfc = sub.add_parser("full-compare", help="全面因子对比（我方 vs 商业 CSV），含 Markdown 报告")
+    pfc.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
+    pfc.add_argument("--tolerance", type=float, default=0.01, help="匹配容差")
+    pfc.add_argument("--output", default=None, help="报告输出路径")
+    pfc.set_defaults(handler=_cmd_full_compare)
+
+    # ═══ Audit ════════════════════════════════════════════════
+    pa = sub.add_parser("audit", help="因子审计：验证注册/别名/parquet 状态")
+    pa.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
+    pa.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    pa.set_defaults(handler=_cmd_audit)
+
+    # ═══ Verify Mapping ═══════════════════════════════════════
+    pvm = sub.add_parser("verify-mapping", help="单日因子映射验证")
+    pvm.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
+    pvm.set_defaults(handler=_cmd_verify_mapping)
+
+    # ═══ Verify Data Quality ══════════════════════════════════
+    pvdq = sub.add_parser("verify-data-quality", help="财报数据质量验证：缓存分析 + API 交叉验证")
+    pvdq.add_argument("--symbols", type=int, default=90, help="采样股票数量")
+    pvdq.add_argument("--tolerance", type=float, default=0.05, help="比对容差")
+    pvdq.add_argument("--tables", nargs="+", choices=["income", "balance", "cashflow"],
+                      default=["income", "balance", "cashflow"])
+    pvdq.add_argument("--output", type=str, default=None, help="报告输出路径")
+    pvdq.set_defaults(handler=_cmd_verify_data_quality)

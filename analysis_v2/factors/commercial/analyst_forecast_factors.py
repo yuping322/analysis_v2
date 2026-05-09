@@ -21,17 +21,9 @@ import numpy as np
 
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.core.utils import safe_divide
+from analysis_v2.factors.commercial._commercial_utils import _col
 
 logger = logging.getLogger(__name__)
-
-
-def _col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
-    if df is None or df.empty:
-        return None
-    for col in candidates:
-        if col in df.columns:
-            return df[col].astype(float)
-    return None
 
 
 # ============================================================================

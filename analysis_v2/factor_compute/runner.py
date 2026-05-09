@@ -224,6 +224,8 @@ def compute_isolated(dates: List[str], symbols: List[str], *,
         logger.info(msg)
 
     os.unlink(helper_path)
+    if os.path.exists(sym_file):
+        os.unlink(sym_file)
     total_elapsed = time.time() - start
     logger.info("Isolated done: %d/%d dates, %.0fs (%.1fmin)", success, total, total_elapsed, total_elapsed / 60)
     return {"status": "success" if success > 0 else "error", "success": success, "total": total, "errors": errors}

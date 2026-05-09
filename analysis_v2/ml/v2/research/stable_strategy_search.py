@@ -346,7 +346,7 @@ def generate_report(df_results: pd.DataFrame):
     """生成稳定性优先的分析报告"""
     
     # 保存完整结果
-    output_path = _ROOT / "output/research/stable_strategy_results.csv"
+    output_path = _ROOT.parent.parent / "data_cache/temp/research/stable_strategy_results.csv"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df_results.to_csv(output_path, index=False, encoding='utf-8-sig')
     logger.info(f"\n完整结果已保存: {output_path}")
@@ -389,7 +389,7 @@ def generate_report(df_results: pd.DataFrame):
                   f"{row['sortino']:>8.2f} | {row['max_drawdown']*100:>9.2f}%")
     
     # 生成Markdown报告
-    report_path = _ROOT / "output/research/STABLE_STRATEGY_REPORT.md"
+    report_path = _ROOT.parent.parent / "data_cache/temp/research/STABLE_STRATEGY_REPORT.md"
     
     with open(report_path, 'w', encoding='utf-8') as f:
         f.write("# 稳定性优先策略搜索报告\n\n")

@@ -200,7 +200,7 @@ def main():
     panel = load_panel(args.train_start, args.train_end, all_factors)
 
     # 特征筛选：用 QualityGate 多维度评估（替代旧版单一 ICIR 筛选）
-    qg_cache = Path("data_cache/ml/output/v3/factor_quality_gate.csv")
+    qg_cache = Path("data_cache/temp/v3/factor_quality_gate.csv")
     neg_factors = []
     if qg_cache.exists():
         qg_df = pd.read_csv(qg_cache)
@@ -213,7 +213,7 @@ def main():
         all_factors = good_factors
     else:
         # fallback: 旧版 ICIR 筛选
-        ic_path = Path("data_cache/ml/output/v3/factor_ic_2024.csv")
+        ic_path = Path("data_cache/temp/v3/factor_ic_2024.csv")
         if ic_path.exists():
             ic_df_sel = pd.read_csv(ic_path, index_col=0)
             good_factors = [f for f in ic_df_sel[ic_df_sel["ic_ir"].abs() > 0.05].index if f in panel.columns]

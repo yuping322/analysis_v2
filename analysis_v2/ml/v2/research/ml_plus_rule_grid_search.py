@@ -11,7 +11,7 @@ ML Top10% + Rule网格搜索
         --data data_cache/ml_data/factors_weekly \
         --date-start 2024-01-01 \
         --date-end 2024-12-31 \
-        --out output/research/ml_rule_grid_2024.csv
+        --out data_cache/temp/research/ml_rule_grid_2024.csv
 """
 from __future__ import annotations
 
@@ -334,7 +334,7 @@ def main():
     parser.add_argument("--date-end", default="2024-12-31")
     parser.add_argument("--ml-top-pct", type=float, default=0.10, 
                        help="ML筛选的百分比（默认0.10即Top10%）")
-    parser.add_argument("--out", default="output/research/ml_rule_grid.csv")
+    parser.add_argument("--out", default="data_cache/temp/research/ml_rule_grid.csv")
     
     args = parser.parse_args()
     

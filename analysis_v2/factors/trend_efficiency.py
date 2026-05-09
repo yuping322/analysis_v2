@@ -29,7 +29,7 @@ class EfficiencyRatio20Factor(FactorBase):
         "其中 n=20，分子是n日内净变化，分母是n日内总波动（各日绝对收益之和）\n"
         "等价计算：ER = |price_change| / (sum of |daily_returns|)\n"
         "KAMA Ratio: KAMA = EMA(price, n, k)，其中 k = 2/(2+10)\n"
-        "注：衡量价格变动的"效率"，比率越高说明趋势越明显\n"
+        '注：衡量价格变动的"效率"，比率越高说明趋势越明显\n'
         "经济含义：Kaufman效率比率，度量趋势的确定性；1=纯趋势，0=纯噪音\n"
         "符号处理/解读：取值[0,1]，>0.6通常认为趋势较强，<0.3为震荡\n"
         "缺失处理：数据不足20日时返回空Series\n"

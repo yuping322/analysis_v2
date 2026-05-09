@@ -6,7 +6,7 @@
 使用方法:
     python3 v2/research/compare_by_year.py \
         --data data_cache/ml_data/factors_weekly \
-        --out output/research/compare_by_year.csv
+        --out data_cache/temp/research/compare_by_year.csv
 """
 from __future__ import annotations
 
@@ -260,7 +260,7 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", required=True, help="周频数据目录")
     parser.add_argument("--n-stocks", type=int, default=50, help="持仓数量")
-    parser.add_argument("--out", default="output/research/compare_by_year.csv")
+    parser.add_argument("--out", default="data_cache/temp/research/compare_by_year.csv")
     
     args = parser.parse_args()
     

@@ -28,9 +28,9 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger('train_composite_22')
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
-COMPOSITE_DATA = PROJECT_ROOT / 'evaluation_results' / 'factor_pool_scan' / 'composite_data.pkl'
-OUT_DIR = PROJECT_ROOT / 'evaluation_results' / 'factor_pool_scan'
-MODEL_DIR = PROJECT_ROOT / 'output' / 'v3' / 'models' / 'composite_22'
+COMPOSITE_DATA = PROJECT_ROOT / 'data_cache' / 'temp' / 'evaluation' / 'factor_pool_scan' / 'composite_data.pkl'
+OUT_DIR = PROJECT_ROOT / 'data_cache' / 'temp' / 'evaluation' / 'factor_pool_scan'
+MODEL_DIR = PROJECT_ROOT / 'data_cache' / 'temp' / 'v3' / 'models' / 'composite_22'
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -215,6 +215,7 @@ def main():
         'feature_importance': dict(sorted(result.feature_importance.items(), key=lambda x: -x[1])[:22]),
     }
     json_path = OUT_DIR / f'ml_v3_{args.model_type}_results.json'
+    json_path.parent.mkdir(parents=True, exist_ok=True)
     json.dump(summary, open(str(json_path), 'w'), indent=2, default=str)
     logger.info(f"Saved results to {json_path}")
 

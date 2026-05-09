@@ -211,7 +211,7 @@ FINANCIAL_FACTORS = [
     FactorMapping("net_operate_cash_flow_to_total_liability","经营CFTTM/总负债",None,"经营CFTTM/总负债","comm_only","medium","financial","需新增"),
     FactorMapping("net_operate_cash_flow_to_total_current_liability","经营CFTTM/流动负债",None,"经营CFTTM/流动负债","comm_only","medium","financial","需新增"),
     FactorMapping("net_operate_cash_flow_to_asset","经营CFTTM/总资产",None,"经营CFTTM/总资产","comm_only","medium","financial","已注册style_quality.py"),
-    FactorMapping("net_operate_cash_flow_to_net_debt","经营CFTTM/净债务",None,"经营CFTTM/净债务","comm_only","low","financial","已注册financial_ratios_mock.py"),
+    FactorMapping("net_operate_cash_flow_to_net_debt","经营CFTTM/净债务",None,"经营CFTTM/净债务","comm_only","low","financial","已注册financial_ratios_extra.py"),
     FactorMapping("net_operating_cash_flow_coverage","经营CF/总负债",None,"经营CF/总负债","comm_only","low","financial","需新增"),
     FactorMapping("goods_sale_and_service_render_cash_ttm","销售收现TTM","goods_sale_and_service_render_cash_ttm","销售收现TTM","exact","medium","financial"),
     FactorMapping("goods_service_cash_to_operating_revenue_ttm","销售收现/营收比","goods_service_cash_to_operating_revenue_ttm","同上","exact","medium","financial"),
@@ -235,14 +235,14 @@ FINANCIAL_FACTORS = [
     # 流动性
     FactorMapping("current_ratio","流动资产/流动负债","current_ratio","流动资产/流动负债","exact","high","financial"),
     FactorMapping("quick_ratio","(流动资产-存货)/流动负债",None,"(流动资产-存货)/流动负债","comm_only","medium","financial","已注册,走individual path"),
-    FactorMapping("super_quick_ratio","(货币+交易金融)/流动负债",None,"(货币+交易金融)/流动负债","comm_only","medium","financial","已注册在financial_ratios_mock.py"),
+    FactorMapping("super_quick_ratio","(货币+交易金融)/流动负债",None,"(货币+交易金融)/流动负债","comm_only","medium","financial","已注册financial_ratios_extra.py"),
     FactorMapping("cash_to_current_liability","货币资金/流动负债","cash_to_current_liability","货币资金/流动负债","exact","medium","financial"),
     FactorMapping("liquidity","换手率综合","liquidity_barra","换手率综合","semantic","high","financial"),
     FactorMapping("interest_carry_current_liability","带息流动负债","interest_carry_current_liability","带息流动负债","exact","medium","financial"),
     FactorMapping("interest_free_current_liability","无息流动负债","interest_free_current_liability","无息流动负债","exact","medium","financial"),
 
     # 周转率
-    FactorMapping("asset_turnover_ttm","营收TTM/平均总资产",None,"营收TTM/平均总资产","comm_only","medium","financial","已注册financial_ratios_mock.py"),
+    FactorMapping("asset_turnover_ttm","营收TTM/平均总资产",None,"营收TTM/平均总资产","comm_only","medium","financial","已注册financial_ratios_extra.py"),
     FactorMapping("equity_turnover_rate","营收TTM/平均总权益","equity_turnover_rate","营收TTM/平均总权益","exact","high","financial"),
     FactorMapping("fixed_assets_turnover_rate","营收TTM/平均固定资产","fixed_assets_turnover_rate","同上","exact","high","financial"),
     FactorMapping("total_asset_turnover_rate","同asset_turnover_ttm",None,"重复","comm_only","low","financial"),

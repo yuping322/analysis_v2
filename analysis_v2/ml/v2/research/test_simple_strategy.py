@@ -190,7 +190,7 @@ def test_strategies(df: pd.DataFrame):
     
     # 保存结果
     df_results = pd.DataFrame(results)
-    output_path = _ROOT / "output/research/simple_vs_complex_strategies.csv"
+    output_path = _ROOT.parent.parent / "data_cache/temp/research/simple_vs_complex_strategies.csv"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df_results.to_csv(output_path, index=False, encoding='utf-8-sig')
     logger.info(f"\n结果已保存: {output_path}")

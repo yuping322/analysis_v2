@@ -13,7 +13,7 @@
 使用方法:
     python3 v2/research/backtest_stop_loss.py \
         --data data_cache/ml_data/factors_weekly \
-        --out output/research/stop_loss_backtest.csv
+        --out data_cache/temp/research/stop_loss_backtest.csv
 """
 from __future__ import annotations
 
@@ -186,7 +186,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", required=True)
-    parser.add_argument("--out", default="output/research/stop_loss_backtest.csv")
+    parser.add_argument("--out", default="data_cache/temp/research/stop_loss_backtest.csv")
     args = parser.parse_args()
 
     panel = load_data(args.data)

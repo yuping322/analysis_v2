@@ -22,7 +22,7 @@ class OptimizationConfig:
     
     # Data paths
     csv_path: str = "data_cache/ml_data/factors_weekly"
-    output_dir: str = "output/optimization"
+    output_dir: str = "data_cache/temp/optimization"
     
     # Time periods
     train_start_year: int = 2015

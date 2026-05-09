@@ -8,6 +8,46 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+# ── 商业端 (BigQuant) 数据清理 ──────────────────────────────────────
+def clean_commercial_data(df: pd.DataFrame) -> pd.DataFrame:
+    """移除商业端明显脏数据行。"""
+    d = df.copy()
+    bad_mask = pd.Series(False, index=d.index)
+
+    for c in d.columns:
+        if c in ('date', 'symbol', 'instrument', 'trade_date', 'is_suspended', 'is_st'):
+            continue
+        d[c] = pd.to_numeric(d[c], errors='coerce')
+
+    # 1. cost_ttm=0 且 revenue>0 → 缺成本
+    if 'operating_cost_ttm' in d.columns and 'operating_revenue_ttm' in d.columns:
+        bad_mask |= ((d['operating_cost_ttm'] == 0) &
+                     d['operating_revenue_ttm'].notna() &
+                     (d['operating_revenue_ttm'] > 0))
+
+    # 2. net_profit > revenue*2 → 数据矛盾
+    if 'net_profit_ttm' in d.columns and 'operating_revenue_ttm' in d.columns:
+        bad_mask |= (d['net_profit_ttm'].notna() &
+                     d['operating_revenue_ttm'].notna() &
+                     (d['net_profit_ttm'] > d['operating_revenue_ttm'] * 2))
+
+    # 3. growth rate 极端值
+    for gr_col in [c for c in d.columns if 'growth_rate' in c.lower()]:
+        bad_mask |= (pd.to_numeric(d[gr_col], errors='coerce').abs() > 100)
+
+    # 4. gross_profit=0 且 revenue>0 → 缺数据
+    if 'gross_profit_ttm' in d.columns and 'operating_revenue_ttm' in d.columns:
+        bad_mask |= ((d['gross_profit_ttm'] == 0) &
+                     d['operating_revenue_ttm'].notna() &
+                     (d['operating_revenue_ttm'] > 0))
+
+    if bad_mask.any():
+        n_bad = bad_mask.sum()
+        print(f'  [CleanBigQuant] filtered {n_bad} bad rows: {list(d.index[bad_mask][:5])}...')
+        d = d[~bad_mask]
+    return d
 from analysis_factors.factor_mapping import ALL_MAPPINGS
 
 import os
@@ -65,7 +105,7 @@ def load_a(date_str):
     return df
 
 
-def load_b(date_str):
+def load_b(date_str, clean=True):
     ds = date_str.replace('-', '')
     path = os.path.join(B_DIR, f'factors_{ds}.csv')
     if not os.path.exists(path):
@@ -80,6 +120,8 @@ def load_b(date_str):
     df = df[~df.index.duplicated(keep='first')]
     df.columns = [c.strip().lower() for c in df.columns]
     df = df.loc[:, ~df.columns.duplicated(keep='first')]
+    if clean:
+        df = clean_commercial_data(df)
     return df
 
 
@@ -279,11 +321,13 @@ def analyze_date(date_str, verbose=True):
         n_pair = mask.sum()
         if n_pair >= 10:
             corr = s_a[mask].corr(s_b[mask])
+            spearman = s_a[mask].rank().corr(s_b[mask].rank())
             abs_diff_mean = (s_a - s_b).abs()[mask].mean()
             rel_diff_mean = ((s_a - s_b).abs() / (s_b.abs() + 1e-12))[mask].mean()
             exact_pct = (np.abs(s_a[mask] - s_b[mask]) < 1e-8).mean()
         else:
             corr = np.nan
+            spearman = np.nan
             abs_diff_mean = np.nan
             rel_diff_mean = np.nan
             exact_pct = np.nan
@@ -294,6 +338,7 @@ def analyze_date(date_str, verbose=True):
             'nan_rate_a': na_a, 'nan_rate_b': na_b,
             'n_pairs': n_pair,
             'correlation': corr,
+            'spearman': spearman,
             'abs_diff_mean': abs_diff_mean,
             'rel_diff_mean': rel_diff_mean,
             'exact_pct': exact_pct,

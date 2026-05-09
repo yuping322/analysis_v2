@@ -34,7 +34,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("train_daily_model")
 
 FACTORS_DIR = "data_cache/ml_data/factors"
-MODEL_DIR   = "data_cache/ml/output/v3/models"
+MODEL_DIR   = "data_cache/temp/v3/models"
 
 
 # ── 数据加载 ──────────────────────────────────────────────────────────────────
@@ -196,7 +196,7 @@ def main():
 
     # 特征筛选：用 QualityGate 多维度评估（替代旧版单一 ICIR 筛选）
     # fallback: 如果质量门禁缓存 CSV 存在则直接读取，否则运行时计算
-    qg_cache = Path("data_cache/ml/output/v3/factor_quality_gate.csv")
+    qg_cache = Path("data_cache/temp/v3/factor_quality_gate.csv")
     if qg_cache.exists():
         qg_df = pd.read_csv(qg_cache)
         good_factors = [f for f in qg_df[qg_df["score"] >= 40.0]["factor"].tolist() if f in panel.columns]
@@ -208,7 +208,7 @@ def main():
         all_factors = good_factors
     else:
         logger.warning("未找到 factor_quality_gate.csv，回退到旧版 |ICIR|>0.05 筛选")
-        ic_path = Path("data_cache/ml/output/v3/factor_ic_2024.csv")
+        ic_path = Path("data_cache/temp/v3/factor_ic_2024.csv")
         if ic_path.exists():
             ic_df_sel = pd.read_csv(ic_path, index_col=0)
             good_factors = [f for f in ic_df_sel[ic_df_sel["ic_ir"].abs() > 0.05].index if f in panel.columns]

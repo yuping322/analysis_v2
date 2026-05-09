@@ -269,6 +269,8 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         sys.argv = ["scan"]
         if args.table:
             sys.argv.extend(["--table", args.table])
+        if args.layer:
+            sys.argv.extend(["--layer", args.layer])
         if args.latest_only:
             sys.argv.append("--latest-only")
         if args.json:

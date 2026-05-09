@@ -12,15 +12,7 @@ import numpy as np
 
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.core.utils import safe_divide
-
-
-def _col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
-    if df is None or df.empty:
-        return None
-    for col in candidates:
-        if col in df.columns:
-            return df[col].astype(float)
-    return None
+from analysis_v2.factors.commercial._commercial_utils import _col, _apply_filter
 
 
 def _geomean_8y(series: pd.Series) -> pd.Series:
@@ -61,12 +53,7 @@ class DEGMFactor(FactorBase):
         gm = gm.sort_index()
         result = safe_divide(gm - gm.shift(4), gm.shift(4).abs())
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 @FactorRegistry.register("DEGM_8y", aliases=["degm_8y", "8年复合毛利率增长"])
@@ -100,12 +87,7 @@ class DEGM8YFactor(FactorBase):
                     [rolling_result, pd.Series([val], index=[degm.index[i]])]
                 )
 
-        if end_date:
-            rolling_result = rolling_result[rolling_result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            rolling_result = rolling_result.tail(count)
-        return rolling_result
+        return _apply_filter(rolling_result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -137,12 +119,7 @@ class RoeTTM8YFactor(FactorBase):
                     [result, pd.Series([val], index=[roe.index[i]])]
                 )
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -174,12 +151,7 @@ class RoaTTM8YFactor(FactorBase):
                     [result, pd.Series([val], index=[roa.index[i]])]
                 )
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -204,9 +176,4 @@ class MarginStabilityFactor(FactorBase):
         gm = gm.sort_index()
         result = gm.rolling(window=periods, min_periods=2).std()
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)

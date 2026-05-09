@@ -11,7 +11,7 @@
 使用方法:
     python3 v2/research/compare_ml_plus_rule.py \
         --data data_cache/ml_data/factors_weekly \
-        --out output/research/ml_plus_rule_15years.csv
+        --out data_cache/temp/research/ml_plus_rule_15years.csv
 """
 from __future__ import annotations
 
@@ -464,7 +464,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", required=True, help="历史训练数据CSV文件")
-    parser.add_argument("--out", default="output/research/ml_plus_rule_15years.csv")
+    parser.add_argument("--out", default="data_cache/temp/research/ml_plus_rule_15years.csv")
     
     args = parser.parse_args()
     

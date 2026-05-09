@@ -510,7 +510,7 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
             output = args.output
         else:
             from pathlib import Path
-            proj_root = Path(__file__).parent.parent.parent.parent
+            proj_root = Path(__file__).parent.parent.parent
             cache_dir = proj_root / "data_cache" / "temp" / "reports"
             cache_dir.mkdir(parents=True, exist_ok=True)
             output = str(cache_dir / f"{args.factor}_tear_sheet.md")
@@ -540,7 +540,7 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
             output = args.output
         else:
             from pathlib import Path
-            proj_root = Path(__file__).parent.parent.parent.parent
+            proj_root = Path(__file__).parent.parent.parent
             cache_dir = proj_root / "data_cache" / "temp" / "reports"
             cache_dir.mkdir(parents=True, exist_ok=True)
             output = str(cache_dir / "report.md")

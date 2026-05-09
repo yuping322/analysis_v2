@@ -29,15 +29,15 @@ from analysis_v2.evaluation.data_quality import (
     generate_trust_matrix,
     format_trust_matrix,
     write_spot_check_report,
-
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
     write_report_to_md,
     ANCHOR_DATES,
     get_source_reliability,
     check_source_warnings,
 )
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 
 def _guess_recent_date() -> str:

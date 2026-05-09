@@ -10,7 +10,7 @@
 使用方法:
     python3 v2/research/compare_live_strategies.py \
         --data data_cache/ml_data/factors_weekly \
-        --out output/research/live_strategies_15years.csv
+        --out data_cache/temp/research/live_strategies_15years.csv
 """
 from __future__ import annotations
 
@@ -407,7 +407,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", required=True, help="周频数据目录")
-    parser.add_argument("--out", default="output/research/live_strategies_15years.csv")
+    parser.add_argument("--out", default="data_cache/temp/research/live_strategies_15years.csv")
     
     args = parser.parse_args()
     

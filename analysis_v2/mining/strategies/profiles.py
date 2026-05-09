@@ -16,8 +16,7 @@ from .templates import (
 )
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-MINING_DIR = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-PROJECT_ROOT = os.path.dirname(os.path.dirname(MINING_DIR))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
 DEFAULT_PROFILES_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "profiles")
 
 

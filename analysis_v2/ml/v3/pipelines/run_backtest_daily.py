@@ -8,7 +8,7 @@
         feature_cols=["feat_mom_1m", "feat_roe", ...],
         config=DailyConfig(top_k=50, ...),
         model=trained_model,           # 可选，None 时用等权打分
-        output_dir="data_cache/ml/output/v3/backtest",
+        output_dir="data_cache/temp/v3/backtest",
     )
 """
 from __future__ import annotations
@@ -58,7 +58,7 @@ def select_oos_model(model_dir: Path, backtest_start: str) -> Path:
     
     示例
     ----
-    >>> model_path = select_oos_model(Path("data_cache/ml/output/v3/models"), "2025-01-01")
+    >>> model_path = select_oos_model(Path("data_cache/temp/v3/models"), "2025-01-01")
     >>> # 返回 train_end < 2025-01-01 的最新模型
     """
     start_dt = pd.Timestamp(backtest_start)

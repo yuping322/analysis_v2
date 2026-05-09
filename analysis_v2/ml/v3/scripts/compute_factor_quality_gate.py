@@ -8,7 +8,7 @@
         --start 2024-01-01 --end 2025-12-31
 
 输出:
-    data_cache/ml/output/v3/factor_quality_gate.csv
+    data_cache/temp/v3/factor_quality_gate.csv
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ logging.basicConfig(
 logger = logging.getLogger("compute_factor_quality_gate")
 
 FACTORS_DIR = "data_cache/ml_data/factors"
-OUTPUT_DIR = "data_cache/ml/output/v3"
+OUTPUT_DIR = "data_cache/temp/v3"
 
 
 def main():

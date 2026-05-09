@@ -12,7 +12,7 @@
         --data data_cache/ml_data/factors_weekly \
         --date-start 2024-01-01 \
         --date-end 2024-12-31 \
-        --out output/research/ml_vs_rule_2024.csv
+        --out data_cache/temp/research/ml_vs_rule_2024.csv
 """
 from __future__ import annotations
 
@@ -385,7 +385,7 @@ def main():
     parser.add_argument("--date-start", default="2024-01-01")
     parser.add_argument("--date-end", default="2024-12-31")
     parser.add_argument("--n-stocks", type=int, default=50, help="持仓数量")
-    parser.add_argument("--out", default="output/research/ml_vs_rule.csv")
+    parser.add_argument("--out", default="data_cache/temp/research/ml_vs_rule.csv")
     
     args = parser.parse_args()
     

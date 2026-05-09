@@ -70,11 +70,8 @@ def _collect_parquet_files(table_path: Path, partition_value: str | None = None)
         if not part_dir.exists():
             return []
         return sorted(p for p in part_dir.glob("*.parquet") if p.name != ".gitkeep")
-    files = []
-    for p in table_path.rglob("*.parquet"):
-        if p.parent.name.startswith("=") or p.name != "data.parquet":
-            files.append(p)
-    return sorted(files)
+    files = sorted(p for p in table_path.rglob("*.parquet") if p.name != ".gitkeep")
+    return files
 
 
 def _quote(s: str) -> str:
@@ -108,17 +105,18 @@ def scan_table(
         return {"table": table_name, "layer": layer, "error": "no_files"}
 
     paths_str = ", ".join(f"'{p.resolve()}'" for p in files)
-    sql = f"SELECT * FROM read_parquet([{paths_str}], union_by_name=true)"
+    base_sql = f"SELECT * FROM read_parquet([{paths_str}], union_by_name=true)"
+    subquery_sql = f"({base_sql})"
 
     try:
-        cols_df = con.execute(f"SELECT column_name FROM (DESCRIBE {sql}) ORDER BY column_name").fetchdf()
+        cols_df = con.execute(f"SELECT column_name FROM (DESCRIBE {base_sql}) ORDER BY column_name").fetchdf()
     except Exception as e:
         return {"table": table_name, "layer": layer, "error": str(e)}
 
     col_names = cols_df["column_name"].tolist()
 
     try:
-        total_df = con.execute(f"SELECT count(*) as _cnt FROM {sql}").fetchdf()
+        total_df = con.execute(f"SELECT count(*) as _cnt FROM {subquery_sql}").fetchdf()
         total = int(total_df["_cnt"].iloc[0])
     except Exception:
         total = 0
@@ -136,7 +134,7 @@ def scan_table(
         f'SUM(CASE WHEN "{_quote(c)}" IS NULL THEN 1 ELSE 0 END) AS "{_quote(c)}_null"'
         for c in col_names
     )
-    null_sql = f"SELECT {null_checks} FROM {sql}"
+    null_sql = f"SELECT {null_checks} FROM {subquery_sql}"
     try:
         null_row = con.execute(null_sql).fetchone()
     except Exception as e:
@@ -149,7 +147,9 @@ def scan_table(
 
     null_col_count = sum(1 for c, v in columns.items() if v["null_count"] > 0)
 
-    return {
+    schema_drift = _detect_schema_drift(con, files, col_names)
+
+    result: dict[str, Any] = {
         "table": table_name,
         "layer": layer,
         "partition": partition_value or "all",
@@ -160,6 +160,60 @@ def scan_table(
             "null_cols": null_col_count,
             "clean_cols": len(col_names) - null_col_count,
         },
+    }
+    if schema_drift:
+        result["schema_drift"] = schema_drift
+    return result
+
+
+def _detect_schema_drift(
+    con: duckdb.DuckDBPyConnection, files: list[Path], union_cols: list[str]
+) -> dict[str, Any] | None:
+    """Compare schemas across partitions; return drift info if differences found."""
+    part_files: dict[str, list[Path]] = {}
+    for f in files:
+        parent = f.parent.name
+        part_files.setdefault(parent, []).append(f)
+
+    if len(part_files) < 2:
+        return None
+
+    parts = sorted(part_files)
+    if len(parts) <= 5:
+        sampled_parts = parts
+    else:
+        sampled_parts = parts[:2] + parts[-2:] + [parts[len(parts) // 2]]
+    schemas: dict[str, set[str]] = {}
+    for p in sampled_parts:
+        sample = part_files[p][0]
+        try:
+            df = con.execute(
+                f"SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet('{sample.resolve()}'))"
+            ).fetchdf()
+            schemas[p] = set(df["column_name"].tolist())
+        except Exception:
+            continue
+
+    if len(schemas) < 2:
+        return None
+
+    common = set.intersection(*schemas.values()) if schemas else set()
+    drift_by_part = {}
+    for p, cols in schemas.items():
+        extra = cols - common
+        if extra:
+            drift_by_part[p] = {"extra_cols": sorted(extra)}
+
+    if not drift_by_part:
+        return None
+
+    all_union = set(union_cols)
+    missing_from_union = all_union - common
+    return {
+        "partitions_compared": len(schemas),
+        "common_cols": len(common),
+        "drift": drift_by_part,
+        "cols_missing_from_some_partitions": sorted(missing_from_union) if missing_from_union else None,
     }
 
 
@@ -185,10 +239,19 @@ def print_report(results: list[dict[str, Any]], json_output: bool = False) -> No
         cols = r.get("columns", {})
         summary = r.get("summary", {})
         total = rows
+        drift = r.get("schema_drift")
 
         print(f"\n{header}")
         print(f"  📊 {table} [{layer}]  partition={partition}  rows={total:,}")
         print(f"  ✅ {summary.get('clean_cols', 0)}/{summary.get('total_cols', 0)} cols 0% null")
+        if drift:
+            print(f"  ⚠️  Schema drift detected across {drift['partitions_compared']} partitions")
+            for part, info in drift.get("drift", {}).items():
+                extra = info.get("extra_cols", [])
+                if extra:
+                    print(f"      partition {part}: +{extra}")
+            if drift.get("cols_missing_from_some_partitions"):
+                print(f"      columns missing from some partitions: {drift['cols_missing_from_some_partitions']}")
         print(header)
 
         if not cols:

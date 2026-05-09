@@ -814,6 +814,31 @@ def compare_with_commercial(our_df: pd.DataFrame, commercial_csv: str) -> pd.Dat
     comm = pd.read_csv(commercial_csv)
     comm['symbol'] = comm['instrument'].str.replace('.XSHE', '.SZ').str.replace('.XSHG', '.SH')
 
+    # ── Clean BigQuant commercial data ──
+    bad_mask = pd.Series(False, index=comm.index)
+    for c in comm.columns:
+        if c in ('symbol', 'instrument', 'trade_date', 'date'):
+            continue
+        comm[c] = pd.to_numeric(comm[c], errors='coerce')
+    if 'operating_cost_ttm' in comm.columns and 'operating_revenue_ttm' in comm.columns:
+        bad_mask |= ((comm['operating_cost_ttm'] == 0) &
+                     comm['operating_revenue_ttm'].notna() &
+                     (comm['operating_revenue_ttm'] > 0))
+    if 'net_profit_ttm' in comm.columns and 'operating_revenue_ttm' in comm.columns:
+        bad_mask |= (comm['net_profit_ttm'].notna() &
+                     comm['operating_revenue_ttm'].notna() &
+                     (comm['net_profit_ttm'] > comm['operating_revenue_ttm'] * 2))
+    for gr_col in [c for c in comm.columns if 'growth_rate' in c.lower()]:
+        bad_mask |= (pd.to_numeric(comm[gr_col], errors='coerce').abs() > 100)
+    if 'gross_profit_ttm' in comm.columns and 'operating_revenue_ttm' in comm.columns:
+        bad_mask |= ((comm['gross_profit_ttm'] == 0) &
+                     comm['operating_revenue_ttm'].notna() &
+                     (comm['operating_revenue_ttm'] > 0))
+
+    n_bad = bad_mask.sum()
+    if n_bad > 0:
+        comm = comm[~bad_mask]
+
     our = our_df.drop_duplicates(subset=['symbol'], keep='first').set_index('symbol').sort_index()
     comm = comm.drop_duplicates(subset=['symbol'], keep='first').set_index('symbol').sort_index()
     common = our.index.intersection(comm.index)
@@ -829,12 +854,15 @@ def compare_with_commercial(our_df: pd.DataFrame, commercial_csv: str) -> pd.Dat
         mask = o.notna() & c.notna()
         n = mask.sum()
         if n < 5:
-            results.append({'factor': col, 'n': n, 'corr': None, 'mean_diff': None, 'status': 'N/A'})
+            results.append({'factor': col, 'n': n, 'corr': None, 'spearman': None, 'mean_diff': None, 'status': 'N/A'})
             continue
         corr = o[mask].corr(c[mask])
+        spearman = o[mask].rank().corr(c[mask].rank())
         mean_diff = (o[mask] - c[mask]).abs().mean()
         status = 'OK' if corr > 0.99 else 'DIFF' if corr > 0.9 else 'BAD'
-        results.append({'factor': col, 'n': n, 'corr': round(corr, 6), 'mean_diff': round(mean_diff, 6), 'status': status})
+        results.append({'factor': col, 'n': n, 'corr': round(corr, 6),
+                        'spearman': round(spearman, 6),
+                        'mean_diff': round(mean_diff, 6), 'status': status})
 
     results_df = pd.DataFrame(results).sort_values('corr', ascending=False, na_position='last')
 

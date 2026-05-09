@@ -487,7 +487,7 @@ class QualityGate:
         score = 0
 
         # IC得分 (40%)
-        ic_score = min(100, max(0, ic_result.ic_ir * 100))
+        ic_score = min(100, max(0, abs(ic_result.ic_ir) * 100))
         score += ic_score * 0.4
 
         # 分组收益得分 (30%)

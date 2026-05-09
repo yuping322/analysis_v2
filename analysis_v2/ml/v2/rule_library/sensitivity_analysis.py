@@ -8,13 +8,13 @@
         --data data_cache/ml_data/factors_weekly \
         --param 毛利率 \
         --values 0.15,0.20,0.25,0.30,0.35,0.40 \
-        --out output/rule_search/sensitivity_毛利率.csv
+        --out data_cache/temp/rule_search/sensitivity_毛利率.csv
 
     python3 v2/rule_library/sensitivity_analysis.py \
         --data data_cache/ml_data/factors_weekly \
         --param ROE \
         --values 0.05,0.08,0.10,0.12,0.15,0.18 \
-        --out output/rule_search/sensitivity_ROE.csv
+        --out data_cache/temp/rule_search/sensitivity_ROE.csv
 """
 from __future__ import annotations
 

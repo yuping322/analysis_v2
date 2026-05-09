@@ -220,7 +220,7 @@ def main():
     if baseline_df is None and rolling_df is None:
         print(f"\n⚠️  无可用数据，请先运行回测")
         print(f"   1. 滚动回测：python3 v3/pipelines/rolling_backtest.py")
-        print(f"   2. 当前基线：需要 data_cache/ml/output/v3/performance_20260424.csv\n")
+        print(f"   2. 当前基线：需要 data_cache/temp/v3/performance_20260424.csv\n")
 
     out_dir = _OUTPUT_V3 / "comparison_charts"
     out_dir.mkdir(parents=True, exist_ok=True)

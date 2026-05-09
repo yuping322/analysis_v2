@@ -10,7 +10,7 @@ Rule Library策略的历史回测
 使用方法:
     python3 v2/research/backtest_historical.py \
         --data data_cache/ml_data/factors_weekly \
-        --out output/research/historical_backtest.csv
+        --out data_cache/temp/research/historical_backtest.csv
 """
 from __future__ import annotations
 
@@ -262,7 +262,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", required=True, help="周频数据目录")
-    parser.add_argument("--out", default="output/research/historical_backtest.csv")
+    parser.add_argument("--out", default="data_cache/temp/research/historical_backtest.csv")
     
     args = parser.parse_args()
     

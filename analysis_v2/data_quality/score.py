@@ -21,11 +21,11 @@ from typing import Any, Dict, List
 import numpy as np
 import pandas as pd
 
-from analysis_v2.evaluation.data_quality import (
-
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
+
+from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
     fetch_from_sources,
     available_sources,

@@ -16,21 +16,7 @@ import numpy as np
 
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.core.utils import safe_divide, calc_ttm
-
-
-def _col(df: pd.DataFrame, candidates: list[str]) -> Optional[pd.Series]:
-    """从 DataFrame 中按候选列名查找并返回 Series。"""
-    if df is None or df.empty:
-        return None
-    for col in candidates:
-        if col in df.columns:
-            return df[col].astype(float)
-    return None
-
-
-def _ttm(series: pd.Series) -> pd.Series:
-    """计算TTM值（使用核心工具类的去累计逻辑）。"""
-    return calc_ttm(series)
+from analysis_v2.factors.commercial._commercial_utils import _col, _apply_filter
 
 
 # ============================================================================
@@ -58,12 +44,7 @@ class LongDebtToAssetRatioFactor(FactorBase):
 
         result = safe_divide(ltd.loc[common], ta.loc[common])
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -93,12 +74,7 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
         working_capital = ca.loc[common] - cl.loc[common]
         result = safe_divide(ltd.loc[common], working_capital)
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -126,12 +102,7 @@ class SuperQuickRatioFactor(FactorBase):
 
         result = safe_divide(cash.loc[common], cl.loc[common])
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -164,12 +135,7 @@ class CashEarningsToPriceRatioFactor(FactorBase):
 
         result = safe_divide(ocf.loc[common], mcap_ye.loc[common])
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -201,12 +167,7 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
 
         result = safe_divide(ocf.loc[common], tl.loc[common])
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -238,12 +199,7 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
 
         result = safe_divide(ocf.loc[common], cl.loc[common])
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -277,12 +233,7 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
         net_debt = tl.loc[common] - cash.loc[common]
         result = safe_divide(ocf.loc[common], net_debt)
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -314,12 +265,7 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
 
         result = safe_divide(ocf.loc[common], tl.loc[common])
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -351,12 +297,7 @@ class InventoryTurnoverRateFactor(FactorBase):
         avg_inv = (inv + inv.shift(1)) / 2
         result = safe_divide(cost, avg_inv)
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -388,12 +329,7 @@ class AssetTurnoverTTMFactor(FactorBase):
         avg_ta = (ta + ta.shift(1)) / 2
         result = safe_divide(revenue, avg_ta)
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -421,12 +357,7 @@ class CurrentRatioFactor(FactorBase):
 
         result = safe_divide(ca.loc[common], cl.loc[common])
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -456,12 +387,7 @@ class QuickRatioFactor(FactorBase):
         quick_assets = ca.loc[common] - inv.loc[common]
         result = safe_divide(quick_assets, cl.loc[common])
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -484,7 +410,7 @@ class RoeTTMFactor(FactorBase):
         if np_parent is None or te is None:
             return pd.Series(dtype=float)
 
-        np_ttm = _ttm(np_parent)
+        np_ttm = calc_ttm(np_parent)
 
         common = np_ttm.index.intersection(te.index)
         if len(common) == 0:
@@ -495,12 +421,7 @@ class RoeTTMFactor(FactorBase):
         avg_te = (te + te.shift(1)) / 2
         result = safe_divide(np_ttm, avg_te)
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -523,7 +444,7 @@ class RoaTTMFactor(FactorBase):
         if np_parent is None or ta is None:
             return pd.Series(dtype=float)
 
-        np_ttm = _ttm(np_parent)
+        np_ttm = calc_ttm(np_parent)
 
         common = np_ttm.index.intersection(ta.index)
         if len(common) == 0:
@@ -534,12 +455,7 @@ class RoaTTMFactor(FactorBase):
         avg_ta = (ta + ta.shift(1)) / 2
         result = safe_divide(np_ttm, avg_ta)
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -578,9 +494,4 @@ class RoicTTMFactor(FactorBase):
         numerator = op * 0.75
         result = safe_divide(numerator, invested_capital)
 
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+        return _apply_filter(result, end_date, **kwargs)

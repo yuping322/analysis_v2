@@ -65,7 +65,7 @@ def _cmd_chart(args: argparse.Namespace) -> int:
         else:
             from pathlib import Path
             import os
-            proj_root = Path(__file__).parent.parent.parent.parent
+            proj_root = Path(__file__).parent.parent.parent
             cache_dir = proj_root / "data_cache" / "temp" / "reports"
             os.makedirs(cache_dir, exist_ok=True)
             output = str(cache_dir / f"chart_{args.type}.html")
