@@ -2072,7 +2072,7 @@ class MockDataSource(AbstractDataSource):
     def get_dragon_tiger_summary(self, symbol: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:

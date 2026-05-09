@@ -1,6 +1,9 @@
 """
 日内模式/周期性因子
-包括开盘收益率、收盘收益率、日内反转和午间收益等因子。
+
+包括开盘收益率（OpeningReturn）、收盘收益率（ClosingReturn）、
+日内反转（IntradayReversal）和午间收益（MiddayReturn）等因子。
+基于 5 分钟分时数据计算。
 """
 from __future__ import annotations
 
@@ -26,6 +29,20 @@ class OpeningReturnFactor(FactorBase):
     name = "opening_return"
     category = "intraday"
     description = "开盘收益率，(首根K线开盘价 - 前一日收盘价) / 前一日收盘价"
+    detail = (
+        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "使用首根 K 线 open 价格与前一交易日的 close 价格（来自 get_stock_daily）。\n"
+        "构造/计算方法：(first_bar_open - prev_close) / prev_close。"
+        "首根 K 线开盘价取自当日第一条记录，前收盘价优先从当日数据中的 prev_close 字段获取，"
+        "否则通过 get_stock_daily 接口获取前一交易日收盘价。\n"
+        "经济含义：度量隔夜信息对开盘价格的影响程度。"
+        "大幅高开或低开通常反映了隔夜新闻或外盘变化。\n"
+        "符号处理/解读：正值表示高开（隔夜利好），"
+        "负值表示低开（隔夜利空），绝对值越大表示隔夜冲击越强。\n"
+        "缺失处理：数据为空、缺少 open/prev_close、前收盘接近零或获取失败时返回空 Series。\n"
+        "使用场景/局限：常用于事件驱动分析与隔夜效应研究。"
+        "对前收盘数据质量敏感，需处理停牌等特殊情况。"
+    )
 
     def compute(
         self,
@@ -78,6 +95,19 @@ class ClosingReturnFactor(FactorBase):
     name = "closing_return"
     category = "intraday"
     description = "收盘收益率，(最后一根K线收盘价 - 首根K线开盘价) / 首根K线开盘价"
+    detail = (
+        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "使用首根 K 线 open 与最后一根 K 线的 close 价格。\n"
+        "构造/计算方法：(last_bar_close - first_bar_open) / first_bar_open。\n"
+        "经济含义：度量当日开盘至收盘的整体价格变化方向与幅度，"
+        "反映当日日内行情的总体趋势。\n"
+        "符号处理/解读：正值表示日内整体上涨，负值表示整体下跌，"
+        "零值表示收盘价与开盘价持平。\n"
+        "缺失处理：数据为空、缺少 open 或 close 列、首根开盘价接近零时返回空 Series。\n"
+        "使用场景/局限：作为最直观的日内收益率指标，"
+        "常与开盘收益率联合使用以分离隔夜效应与日内效应。"
+        "仅反映价格变化总量，不包含日内路径信息。"
+    )
 
     def compute(
         self,
@@ -113,6 +143,20 @@ class IntradayReversalFactor(FactorBase):
     name = "intraday_reversal"
     category = "intraday"
     description = "日内反转指标，(收盘价 - 日内中位价) / 日内中位价"
+    detail = (
+        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "使用当日所有 K 线的 close 价格序列。\n"
+        "构造/计算方法：(last_close - median_close) / median_close。"
+        "日内中位价通过当日所有 K 线收盘价的中位数计算。\n"
+        "经济含义：度量收盘价相对于日内价格中枢的偏离程度，"
+        "反映价格在日内是否出现均值回复特征。\n"
+        "符号处理/解读：正值表示收盘价高于日内中位价（尾盘走强），"
+        "负值表示收盘价低于日内中位价（尾盘走弱），"
+        "绝对值大小表示偏离程度。\n"
+        "缺失处理：数据为空、缺少 close 列或中位价接近零时返回空 Series。\n"
+        "使用场景/局限：作为简单的日内反转/趋势指标，"
+        "可用于识别尾盘动量效应。中位数比均值对极端值更稳健。"
+    )
 
     def compute(
         self,
@@ -148,6 +192,20 @@ class MiddayReturnFactor(FactorBase):
     name = "midday_return"
     category = "intraday"
     description = "午间收益率，衡量11:30至13:00午休前后的价格变化"
+    detail = (
+        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "将数据按时间分为午前（≤ 11:30）和午后（≥ 13:00）两个时段。\n"
+        "构造/计算方法：(first_afternoon_open - last_morning_close) / last_morning_close。"
+        "午前最后一根 K 线的 close 与午后第一根 K 线的 open 之间的收益率。\n"
+        "经济含义：捕捉中国股市特有的午休效应（lunch break effect），"
+        "度量午休期间信息积累对开盘价的冲击。\n"
+        "符号处理/解读：正值表示午后高开（午间利好），"
+        "负值表示午后低开（午间利空），绝对值表示冲击力度。\n"
+        "缺失处理：数据为空、缺少 close 列、午前或午后无数据、"
+        "午前收盘价接近零时返回空 Series。\n"
+        "使用场景/局限：仅适用于存在午休机制的中国 A 股市场。"
+        "对分时数据的时段划分精度敏感，需确保时间索引格式一致。"
+    )
 
     def compute(
         self,

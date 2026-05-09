@@ -1,5 +1,8 @@
 """
 日内高频特征因子
+
+包含已实现波动率（RealizedVolatility）与日内收益率偏度（IntradaySkewness）等基础高频特征因子。
+基于 5 分钟分时数据计算。
 """
 from __future__ import annotations
 
@@ -19,6 +22,19 @@ class RealizedVolatilityFactor(FactorBase):
     name = "realized_volatility"
     category = "intraday"
     description = "基于日内 5 分钟收益率计算的已实现波动率 (Realized Volatility)"
+    detail = (
+        "数据来源：基于 AKShare 接口获取的 5 分钟 K 线数据（get_stock_minute），"
+        "使用 close 价格序列计算。\n"
+        "构造/计算方法：对 5 分钟收盘价计算百分比收益率，"
+        "将日内各期收益率的平方加总后开平方，再乘以 sqrt(252 * 48) 进行年化。\n"
+        "经济含义：衡量股票在日内的价格波动剧烈程度，"
+        "是经典已实现波动率（Realized Volatility）的高频实现。\n"
+        "符号处理/解读：始终为非负值。值越大表示日内波动越剧烈，风险越高。\n"
+        "缺失处理：当日分时数据为空、缺少 close 列或收益率不足 2 个时返回 NaN。\n"
+        "使用场景/局限：适用于高频波动率建模、风险管理与资产定价。"
+        "年化假设 252 个交易日 × 48 个 5 分钟时段，"
+        "实际交易时段数可能因市场不同而存在差异。"
+    )
 
     def compute(
         self,
@@ -56,6 +72,19 @@ class IntradaySkewnessFactor(FactorBase):
     name = "intraday_skewness"
     category = "intraday"
     description = "基于日内 5 分钟收益率计算的偏度 (Skewness)"
+    detail = (
+        "数据来源：基于 AKShare 接口获取的 5 分钟 K 线数据（get_stock_minute），"
+        "使用 close 价格序列计算。\n"
+        "构造/计算方法：对 5 分钟收盘价计算百分比收益率，"
+        "使用 pandas 内置 skew 方法计算收益率的偏度。\n"
+        "经济含义：衡量日内收益率分布的不对称性。正偏表示正收益率尾部更长，"
+        "负偏表示负收益率尾部更长。\n"
+        "符号处理/解读：正值表示收益分布右偏（极端正收益频率较高），"
+        "负值表示左偏（极端负收益频率较高），零值表示对称。\n"
+        "缺失处理：当日分时数据为空、缺少 close 列或收益率不足 10 个时返回空 Series。\n"
+        "使用场景/局限：用于识别日内价格运动的非对称性，"
+        "可结合其他因子判断市场情绪与买卖压力。偏度对极端值较为敏感。"
+    )
 
     def compute(
         self,

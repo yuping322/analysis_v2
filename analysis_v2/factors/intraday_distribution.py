@@ -1,6 +1,9 @@
 """
 日内收益率分布形态因子
-包括峰度、涨跌区间比、上涨下跌比和肥尾比率。
+
+包含峰度（IntradayKurtosis）、涨跌区间比（ReturnRangeRatio）、
+上涨下跌比（UpDownRatio）和肥尾比率（TailRatio）等因子。
+基于 5 分钟收益率计算。
 """
 from __future__ import annotations
 
@@ -22,6 +25,19 @@ class IntradayKurtosisFactor(FactorBase):
     name = "intraday_kurtosis"
     category = "intraday"
     description = "5分钟收益率的峰度 (Kurtosis)，衡量收益率分布的厚尾程度"
+    detail = (
+        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "使用 close 价格序列。\n"
+        "构造/计算方法：对 5 分钟收盘价计算百分比收益率后，"
+        "使用 scipy.stats.kurtosis(..., fisher=True) 计算 Fisher 峰度。\n"
+        "经济含义：衡量日内收益率分布的厚尾程度。"
+        "高峰度意味着极端收益率（大涨或大跌）出现的频率高于正态分布预期。\n"
+        "符号处理/解读：Fisher 峰度以正态分布为基准（峰度为 0）。"
+        "正值表示尖峰厚尾分布（存在极端值），负值表示扁平分布。\n"
+        "缺失处理：数据为空、缺少 close 列或收益率不足 4 个时返回空 Series。\n"
+        "使用场景/局限：用于识别收益率的极端值风险（尾部风险），"
+        "配合偏度可全面描述分布形态。峰度对极值非常敏感。"
+    )
 
     def compute(
         self,
@@ -55,6 +71,19 @@ class ReturnRangeRatioFactor(FactorBase):
     name = "return_range_ratio"
     category = "intraday"
     description = "涨跌区间比 (Return Range Ratio)，收盘价波动范围占全天高低点范围的比例"
+    detail = (
+        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "使用 close、high 和 low 列。\n"
+        "构造/计算方法：RR_Ratio = (max(close) - min(close)) / (max(high) - min(low))。"
+        "收盘价序列的极差除以高低点极差。\n"
+        "经济含义：度量收盘价波动的范围占全天最大波动范围的比例。"
+        "比值越接近 1 表示收盘价几乎遍历了全天的高低点区间。\n"
+        "符号处理/解读：取值范围为 [0, 1]。"
+        "值越接近 1 表示收盘价覆盖了大部分日内波动区间。\n"
+        "缺失处理：数据为空、缺少 close/high/low 列或价格极差接近零时返回 0。\n"
+        "使用场景/局限：用于判断收盘价相对于日内极端价格的覆盖程度。"
+        "可辅助判断价格是否在日内经历了完整的波动周期。"
+    )
 
     def compute(
         self,
@@ -96,6 +125,20 @@ class UpDownRatioFactor(FactorBase):
     name = "up_down_ratio"
     category = "intraday"
     description = "上涨下跌比 (Up/Down Ratio)，5分钟正收益次数与负收益次数之比"
+    detail = (
+        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "使用 close 价格序列。\n"
+        "构造/计算方法：UD_Ratio = count(returns > 0) / count(returns < 0)。"
+        "正收益率时段数量除以负收益率时段数量。\n"
+        "经济含义：度量日内上涨时段与下跌时段的次数比，"
+        "反映日内多头与空头的持续力量对比。\n"
+        "符号处理/解读：大于 1 表示上涨时段多于下跌时段，"
+        "小于 1 表示下跌时段多于上涨时段。"
+        "无下跌时段时返回 inf，无涨跌时段时返回 1。\n"
+        "缺失处理：数据为空、缺少 close 列或收益率不足 2 个时返回空 Series。\n"
+        "使用场景/局限：作为日内多空力量的简单度量。"
+        "仅统计方向次数，不包含收益率幅度信息（上涨幅度可能很小而下跌幅度巨大）。"
+    )
 
     def compute(
         self,
@@ -137,6 +180,20 @@ class TailRatioFactor(FactorBase):
     name = "tail_ratio"
     category = "intraday"
     description = "肥尾比率 (Tail Ratio)，95分位绝对值与5分位绝对值之比，衡量尾部不对称性"
+    detail = (
+        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "使用 close 价格序列。\n"
+        "构造/计算方法：Tail_Ratio = |percentile(0.95)| / |percentile(0.05)|。"
+        "95% 分位数绝对值和 5% 分位数绝对值的比值。\n"
+        "经济含义：衡量收益率分布左右尾部的不对称性。"
+        "比值偏离 1 的程度反映了正负极端收益的非对称程度。\n"
+        "符号处理/解读：大于 1 表示右尾更厚（正极端收益更极端），"
+        "小于 1 表示左尾更厚（负极端收益更极端），等于 1 表示尾部对称。\n"
+        "缺失处理：数据为空、缺少 close 列或收益率不足 20 个时返回空 Series。"
+        "5% 分位数接近零时返回 inf（1 若 95% 分位数也接近零）。\n"
+        "使用场景/局限：用于分析收益率分布尾部不对称性。"
+        "比偏度更聚焦于极值区域。需要足够多的样本以保证分位数估计稳定。"
+    )
 
     def compute(
         self,

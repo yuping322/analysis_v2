@@ -415,85 +415,6 @@ class FactorComputer:
 
         return FactorResult(df=merged, errors=errors, postprocess=pp_status)
 
-    def _compute_size_derived_factors(
-        self,
-        factor_names: List[str],
-        symbols: List[str],
-        date: str,
-    ) -> Optional[pd.DataFrame]:
-        """Compute size-derived factors requiring cross-sectional standardization.
-
-        cube_of_size and non_linear_size need z-scored ln(market_cap),
-        which requires cross-sectional mean/std across all stocks.
-        The FactorRegistry per-stock path cannot compute these, so we
-        compute them here from the full cross-section of valuation data.
-
-        Formulas (Barra/Axioma standard):
-          size_z = zscore(ln(market_cap))   # cross-sectional
-          cube_of_size = size_z ** 3
-          non_linear_size = size_z ** 3 - 0.5 * size_z
-
-        The negation produces the correct sign: small caps → positive,
-        large caps → negative, matching the commercial reference data.
-        """
-        from ..data.abstract_data_source import DataSourceContext
-
-        ds = DataSourceContext.get_data_source()
-        if ds is None:
-            logger.warning("No data source for size-derived factors")
-            return None
-
-        val_data = ds.get_valuation(symbols, end_date=date)
-        if not val_data:
-            logger.warning("No valuation data for size-derived factors")
-            return None
-
-        market_caps: Dict[str, float] = {}
-        if isinstance(val_data, dict):
-            for sym, df in val_data.items():
-                if df is not None and not df.empty and "market_cap" in df.columns:
-                    mc = df["market_cap"].astype(float).iloc[-1]
-                    if pd.notna(mc) and mc > 0:
-                        market_caps[sym] = float(mc)
-        elif isinstance(val_data, pd.DataFrame) and not val_data.empty:
-            if "market_cap" in val_data.columns:
-                for sym in symbols:
-                    subset = val_data[val_data["symbol"] == sym] if "symbol" in val_data.columns else val_data
-                    if not subset.empty:
-                        mc = subset["market_cap"].astype(float).iloc[-1]
-                        if pd.notna(mc) and mc > 0:
-                            market_caps[sym] = float(mc)
-
-        if len(market_caps) < 2:
-            logger.warning("Insufficient valid market_cap data for size-derived factors")
-            return None
-
-        mc_s = pd.Series(market_caps)
-        ln_mc = np.log(mc_s)
-        size_mean = ln_mc.mean()
-        size_std = ln_mc.std()
-        size_z = (ln_mc - size_mean) / size_std
-
-        result = pd.DataFrame({"symbol": mc_s.index.tolist()})
-        result["date"] = date
-
-        for name in factor_names:
-            z3 = size_z ** 3
-            if name == "non_linear_size":
-                values = z3 - 0.5 * size_z
-            else:
-                # cube_of_size: orthogonalize z^3 against z (regression residual)
-                X = np.column_stack([np.ones(len(size_z)), size_z.values])
-                coeff, _, _, _ = np.linalg.lstsq(X, z3.values, rcond=None)
-                values = pd.Series(z3.values - X @ coeff, index=size_z.index)
-            result[name] = values.values
-
-        logger.info(
-            "Computed %d size-derived factors for %d symbols on %s (mean_ln=%.2f, std_ln=%.2f)",
-            len(factor_names), len(result), date, size_mean, size_std,
-        )
-        return result
-
     def _compute_batch_factors(
         self,
         factor_names: List[str],
@@ -1411,7 +1332,7 @@ class FactorComputer:
         Formula (matches commercial reference data):
           1. z = zscore(ln(market_cap)) across all symbols
           2. cube_of_size = residuals(z^3 ~ z)  [orthogonalized cube]
-          3. non_linear_size = residuals(z^3 ~ z)  [same as cube_of_size]
+          3. non_linear_size = z^3 - 0.5 * z  [Barra/Axioma formula]
         """
         if not factor_names:
             return None
@@ -1457,6 +1378,10 @@ class FactorComputer:
         coeff, _, _, _ = np.linalg.lstsq(X, z3.values, rcond=None)
         resid = z3.values - X @ coeff
 
+        # BUGFIX: non_linear_size 不应等于 cube_of_size
+        # Barra 公式: non_linear_size = z^3 - 0.5*z
+        non_linear = z3.values - 0.5 * z.values
+
         # Build result DataFrame
         records = []
         for sym in symbols:
@@ -1466,7 +1391,7 @@ class FactorComputer:
                 if "cube_of_size" in factor_names:
                     row["cube_of_size"] = float(resid[s_idx])
                 if "non_linear_size" in factor_names:
-                    row["non_linear_size"] = float(resid[s_idx])
+                    row["non_linear_size"] = float(non_linear[s_idx])
                 records.append(row)
 
         if not records:

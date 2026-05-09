@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.signal_loader import SignalLoader, SignalLoaderWithFilter
-from analysis_v2.backtesting.sparse_signal import daily_hold_backtest, EqualWeightAllocator
+from analysis_v2.backtesting.sparse_signal import daily_hold_backtest
 from analysis_v2.visualization.charts import (
     plot_equity_curves_multi,
     plot_cumulative_returns_comparison,
@@ -302,7 +303,7 @@ class BacktestFramework:
         volatility = float(daily_rets.std() * np.sqrt(252))
 
         downside = daily_rets[daily_rets < 0]
-        sortino = float(np.sqrt(252) * daily_rets.mean() / downside.std()) if len(downside) > 0 and downside.std() > 0 else 0.0
+        sortino = float(np.sqrt(252) * daily_rets.mean() / downside.std()) if len(downside) > 1 and downside.std() > 0 else 0.0
 
         return {
             "total_return": total_return,
@@ -340,7 +341,7 @@ class BacktestFramework:
             path = output / f"{prefix}equity_curves.png"
             p.savefig(path, dpi=150, bbox_inches="tight")
             paths.append(path)
-            import matplotlib.pyplot as plt; plt.close(p)
+            plt.close(p)
         except Exception as e:
             logger.warning("Equity curves chart failed: %s", e)
 
@@ -353,7 +354,7 @@ class BacktestFramework:
             path = output / f"{prefix}cumulative_returns.png"
             p.savefig(path, dpi=150, bbox_inches="tight")
             paths.append(path)
-            import matplotlib.pyplot as plt; plt.close(p)
+            plt.close(p)
         except Exception as e:
             logger.warning("Cumulative returns chart failed: %s", e)
 
@@ -363,7 +364,7 @@ class BacktestFramework:
             path = output / f"{prefix}holdings.png"
             p.savefig(path, dpi=150, bbox_inches="tight")
             paths.append(path)
-            import matplotlib.pyplot as plt; plt.close(p)
+            plt.close(p)
         except Exception as e:
             logger.warning("Holdings chart failed: %s", e)
 
@@ -372,7 +373,7 @@ class BacktestFramework:
             path = output / f"{prefix}monthly_distribution.png"
             p.savefig(path, dpi=150, bbox_inches="tight")
             paths.append(path)
-            import matplotlib.pyplot as plt; plt.close(p)
+            plt.close(p)
         except Exception as e:
             logger.warning("Monthly distribution chart failed: %s", e)
 
@@ -381,7 +382,7 @@ class BacktestFramework:
             path = output / f"{prefix}metrics_comparison.png"
             p.savefig(path, dpi=150, bbox_inches="tight")
             paths.append(path)
-            import matplotlib.pyplot as plt; plt.close(p)
+            plt.close(p)
         except Exception as e:
             logger.warning("Metrics comparison chart failed: %s", e)
 
@@ -395,7 +396,7 @@ class BacktestFramework:
                 path = output / f"{prefix}drawdown_{safe}.png"
                 p.savefig(path, dpi=150, bbox_inches="tight")
                 paths.append(path)
-                import matplotlib.pyplot as plt; plt.close(p)
+                plt.close(p)
             except Exception as e:
                 logger.warning("Drawdown chart for %s failed: %s", label, e)
 
@@ -407,7 +408,7 @@ class BacktestFramework:
                 path = output / f"{prefix}monthly_{safe}.png"
                 p.savefig(path, dpi=150, bbox_inches="tight")
                 paths.append(path)
-                import matplotlib.pyplot as plt; plt.close(p)
+                plt.close(p)
             except Exception as e:
                 logger.warning("Monthly returns chart for %s failed: %s", label, e)
 

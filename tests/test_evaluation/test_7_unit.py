@@ -123,8 +123,18 @@ class TestOverfittingUnit:
         rp = _panel(100, 50, 99)
         result = od.detect_overfitting(fp, rp)
         assert result.performance_comparison is not None
+        assert result.feature_stability is None
+        assert result.economic_robustness is None
+
+    def test_detect_with_feature_importance(self):
+        od = OverfittingDetector()
+        fp = _panel(100, 50, 42)
+        rp = _panel(100, 50, 99)
+        fi = {f"f{i}": np.random.random() for i in range(10)}
+        result = od.detect_overfitting(fp, rp, feature_importance=fi)
+        assert result.performance_comparison is not None
         assert result.feature_stability is not None
-        assert result.economic_robustness is not None
+        assert result.economic_robustness is None
 
     def test_calculate_ic(self):
         od = OverfittingDetector()

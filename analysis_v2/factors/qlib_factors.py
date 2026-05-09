@@ -7,6 +7,8 @@ Qlib Alpha158/360 因子注册
 - qlib_alpha158vwap_*: 基于 VWAP 的 Alpha158 变体 (~158 个)
 - qlib_alpha360vwap_*: 基于 VWAP 的 Alpha360 变体 (~360 个)
 
+每个因子包含 detail 字段，提供数据来源、构造方法、经济含义等详细说明。
+
 用法:
     from analysis_v2.factors import compute_factor
 
@@ -46,6 +48,18 @@ class QlibAlphaFactor(FactorBase):
     - qlib_alpha158vwap_XXX -> Alpha158vwap
     - qlib_alpha360vwap_XXX -> Alpha360vwap
     """
+
+    detail = (
+        "数据来源：qlib数据源，通过get_stock_daily获取个股日线OHLCV数据\n"
+        "构造/计算方法：通过QlibFactorExtractor.extract_all()批量计算整个因子集，再按列名提取单个因子值；"
+        "支持Alpha158/Alpha360/Alpha158vwap/Alpha360vwap四种因子集，缓存已计算的因子集避免重复计算\n"
+        "经济含义：因子提取动态计算，实际含义取决于具体的因子名称和因子集；BETA测量市场风险暴露度，"
+        "RSI衡量超买超卖，MOM/ROC测量动量，VOL/STD测量波动率，MA/VMA测量趋势\n"
+        "符号处理/解读：值取决于具体因子，符号直接反映指标方向；需查阅对应因子集的原始定义获得准确解读\n"
+        "缺失处理：首次计算时调用extract_all缓存整个因子集，后续直接读取缓存；数据不足60日时返回空Series\n"
+        "使用场景/局限：适用于需要完整qlib Alpha因子集的场景；依赖qlib环境（pip install qlib），"
+        "因子释义需参考qlib官方文档"
+    )
 
     def __init__(
         self,

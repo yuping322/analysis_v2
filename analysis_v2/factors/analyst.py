@@ -18,6 +18,14 @@ class AnalystEpsGrowthFactor(FactorBase):
     name = "analyst_eps_growth"
     category = "analyst"
     description = "分析师一致预期下一年度 EPS 增长率"
+    detail = (
+        "数据来源：分析师预测 (analyst_forecast: eps_mean)，按年份字段过滤\n"
+        "构造/计算方法：(下一年度预测EPS - 当前年度预测EPS) / |当前年度预测EPS|\n"
+        "经济含义：分析师一致预期的下一年度EPS相对于本年度的增长率\n"
+        "符号处理/解读：正值表示市场预期盈利增长，负值表示预期下降\n"
+        "缺失处理：当年或下年预测数据缺失时返回空序列；当前EPS过小（<1e-6）时返回NaN\n"
+        "使用场景/局限：用于衡量市场一致盈利预期，是成长因子的重要组成部分"
+    )
 
     def compute(
         self,
@@ -63,6 +71,14 @@ class AnalystConsensusStrengthFactor(FactorBase):
     name = "analyst_consensus_strength"
     category = "analyst"
     description = "分析师预测一致度：1 - (最高价-最低价)/均值"
+    detail = (
+        "数据来源：分析师预测 (analyst_forecast: eps_mean, eps_max, eps_min)\n"
+        "构造/计算方法：1 - (最高预测-最低预测) / |预测均值|，值越接近1表示分析师分歧越小\n"
+        "经济含义：分析师预测一致度，衡量市场对该股票盈利预期的分歧程度\n"
+        "符号处理/解读：值越接近1表示分析师观点越一致；越低表示分歧越大\n"
+        "缺失处理：eps_mean为0或最大值/最小值字段缺失时返回空序列\n"
+        "使用场景/局限：用于衡量市场预期不确定性，分歧大往往意味着未来波动性高"
+    )
 
     def compute(
         self,

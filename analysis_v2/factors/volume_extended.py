@@ -1,7 +1,8 @@
 """
-量价因子（扩展）
+量价因子（扩展）—— 成交量类因子
 
-成交量Z值、量比等
+成交量Z值、量比等成交量形态因子。
+提供成交量的标准化和相对度量，用于捕捉量能异常与量价配合信号。
 """
 from __future__ import annotations
 
@@ -18,6 +19,14 @@ class VolumeZScore20Factor(FactorBase):
     name = "volume_zscore_20"
     category = "volume"
     description = "成交量Z-Score（相对20日均量的标准差倍数）"
+    detail = (
+        "数据来源：日线行情 (stock_daily: volume)\n"
+        "构造/计算方法：20日滚动窗口，对成交量计算Z-Score = (volume - MA20) / STD20，分母加1e-12防止除零\n"
+        "经济含义：衡量当前成交量偏离其20日正常水平的程度，以标准差为单位，反映量能异常程度\n"
+        "符号处理/解读：正值表示放量（高于20日均量），负值表示缩量（低于20日均量）；绝对值越大异常越显著\n"
+        "缺失处理：至少需要前20笔数据才能计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：用于量能异常检测、放量突破/缩量见底信号确认、量价配合分析；极端行情下Z值可能失真"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -37,6 +46,14 @@ class VolumeMARatioFactor(FactorBase):
     name = "volume_ma_ratio"
     category = "volume"
     description = "当日量能vs近期均量（10日）"
+    detail = (
+        "数据来源：日线行情 (stock_daily: volume)\n"
+        "构造/计算方法：当前成交量 / 10日滚动均量，分母加1e-12防止除零\n"
+        "经济含义：量比，衡量当日成交量相对于近期（10日）平均水平的倍数，反映短期量能变化\n"
+        "符号处理/解读：值>1表示当日放量（高于10日均量），值<1表示缩量；值越大放量越显著\n"
+        "缺失处理：至少需要前10笔数据才能计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：适用于短期量能突变检测、日内放量异动监控；窗口较短，对噪音敏感，可配合成交量Z值使用"
+    )
     
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

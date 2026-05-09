@@ -47,8 +47,8 @@ class ValuationMixin(ABC):
     def get_valuation(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_index_valuation(self, index_symbol, start_date=None, end_date=None): ...
-    @abstractmethod
-    def get_peer_comparison(self, symbol, comparison_type: str = "growth") -> pd.DataFrame: ...
+    def get_peer_comparison(self, symbol, comparison_type: str = "growth") -> pd.DataFrame:
+        raise NotImplementedError
 
 
 class FinancialMixin(ABC):
@@ -60,8 +60,8 @@ class FinancialMixin(ABC):
     def get_finance_indicators(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_dividend(self, symbol): ...
-    @abstractmethod
-    def get_dividend_plan(self, symbol=None, year=None) -> pd.DataFrame: ...
+    def get_dividend_plan(self, symbol=None, year=None) -> pd.DataFrame:
+        raise NotImplementedError
 
 
 class IndexIndustryMixin(ABC):
@@ -188,8 +188,8 @@ class TradingEventMixin(ABC):
     def get_block_deal(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_block_deal_summary(self, date): ...
-    @abstractmethod
-    def get_market_anomalies(self) -> pd.DataFrame: ...
+    def get_market_anomalies(self) -> pd.DataFrame:
+        raise NotImplementedError
 
 
 class CorporateEventMixin(ABC):
@@ -256,8 +256,8 @@ class ShareholderMixin(ABC):
     def get_institution_holdings(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_shareholder_changes(self, symbol, start_date=None, end_date=None): ...
-    @abstractmethod
-    def get_management_holdings(self, symbol) -> pd.DataFrame: ...
+    def get_management_holdings(self, symbol) -> pd.DataFrame:
+        raise NotImplementedError
 
 
 class AuxiliaryMixin(ABC):
@@ -271,12 +271,12 @@ class AuxiliaryMixin(ABC):
     def get_ah_premium(self, symbol, start_date=None, end_date=None): ...
     @abstractmethod
     def get_margin_trading(self, symbol, start_date=None, end_date=None): ...
-    @abstractmethod
-    def get_share_structure(self, symbol) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_new_high_low_stat(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_below_net_asset_stat(self) -> pd.DataFrame: ...
+    def get_share_structure(self, symbol) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_new_high_low_stat(self) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_below_net_asset_stat(self) -> pd.DataFrame:
+        raise NotImplementedError
 
 
 class NewsMixin(ABC):
@@ -1456,7 +1456,6 @@ class AbstractDataSource(
     # 第十三类：情绪、排名与扩展数据 (7个)
     # =========================================================================
 
-    @abstractmethod
     def get_esg_rating(
         self,
         source: str = "sina",
@@ -1470,18 +1469,20 @@ class AbstractDataSource(
             DataFrame 列: symbol, name, esg_score, esg_rating, env_score,
                           social_score, gov_score, source
         """
-        ...
+        raise NotImplementedError(
+            "ESG rating not supported by this data source"
+        )
 
-    @abstractmethod
     def get_stock_hot_rank(self) -> pd.DataFrame:
         """获取个股热度排行
 
         Returns:
             DataFrame 列: date, symbol, name, hot_rank, hot_score, change_pct
         """
-        ...
+        raise NotImplementedError(
+            "Stock hot rank not supported by this data source"
+        )
 
-    @abstractmethod
     def get_stock_comment(
         self,
         symbol: Optional[str] = None,
@@ -1494,9 +1495,10 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: symbol, name, rating, score, market_type, overall_rating
         """
-        ...
+        raise NotImplementedError(
+            "Stock comment not supported by this data source"
+        )
 
-    @abstractmethod
     def get_technical_ranking(
         self,
         ranking_type: str = "cxg",
@@ -1512,9 +1514,10 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: symbol, name, close, change_pct, 以及其他排行相关字段
         """
-        ...
+        raise NotImplementedError(
+            "Technical ranking not supported by this data source"
+        )
 
-    @abstractmethod
     def get_dividend_plan(
         self,
         symbol: Optional[str] = None,
@@ -1530,9 +1533,10 @@ class AbstractDataSource(
             DataFrame 列: symbol, name, dividend_plan, cash_dividend,
                           stock_dividend, ex_date, record_date, announce_date
         """
-        ...
+        raise NotImplementedError(
+            "Dividend plan not supported by this data source"
+        )
 
-    @abstractmethod
     def get_management_holdings(
         self,
         symbol: str,
@@ -1546,9 +1550,10 @@ class AbstractDataSource(
             DataFrame 列: symbol, name, change_date, shareholder_name,
                           position, change_shares, change_ratio, change_reason
         """
-        ...
+        raise NotImplementedError(
+            "Management holdings not supported by this data source"
+        )
 
-    @abstractmethod
     def get_share_structure(
         self,
         symbol: str,
@@ -1561,9 +1566,10 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: 股本类型、数量、占比等
         """
-        ...
+        raise NotImplementedError(
+            "Share structure not supported by this data source"
+        )
 
-    @abstractmethod
     def get_new_high_low_stat(self) -> pd.DataFrame:
         """获取创新高新低股票统计
 
@@ -1571,18 +1577,20 @@ class AbstractDataSource(
             DataFrame 列: date, new_high_count, new_low_count,
                           break_high_count, break_low_count
         """
-        ...
+        raise NotImplementedError(
+            "New high/low stat not supported by this data source"
+        )
 
-    @abstractmethod
     def get_below_net_asset_stat(self) -> pd.DataFrame:
         """获取破净股统计
 
         Returns:
             DataFrame 列: date, symbol, name, close, pb_ratio, change_pct
         """
-        ...
+        raise NotImplementedError(
+            "Below net asset stat not supported by this data source"
+        )
 
-    @abstractmethod
     def get_peer_comparison(
         self,
         symbol: str,
@@ -1599,16 +1607,19 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: 根据 comparison_type 不同，返回对应的同行比较指标
         """
-        ...
+        raise NotImplementedError(
+            "Peer comparison not supported by this data source"
+        )
 
-    @abstractmethod
     def get_market_anomalies(self) -> pd.DataFrame:
         """获取盘口异动数据
 
         Returns:
             DataFrame 列: symbol, name, time, change_pct, reason, description
         """
-        ...
+        raise NotImplementedError(
+            "Market anomalies not supported by this data source"
+        )
 
     @abstractmethod
     def is_available(self) -> bool:

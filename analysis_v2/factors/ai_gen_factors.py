@@ -4,6 +4,8 @@ AI-Gen 插件因子桥接层
 从 lixinger-openapi/output/daily/{date}/{plugin}.csv 读取标准化每日输出，
 注册为 FactorBase 因子，自动参与 FactorComputer 批量计算。
 
+每个因子包含 detail 字段，提供数据来源、构造方法、经济含义等详细说明。
+
 配置（按优先级）:
   1. 环境变量 ANALYSIS_AI_GEN_DIR
   2. 同级目录 lixinger-openapi/output/daily/
@@ -128,6 +130,16 @@ class AiGenFactor(FactorBase):
 
     当 CSV 文件不存在或 stock 不在文件中时，对应位置为 NaN。
     """
+
+    detail = (
+        "数据来源：从lixinger-openapi/output/daily/{date}/{csv_basename}.csv读取预生成的标准化因子数据\n"
+        "构造/计算方法：按日期和股票代码定位CSV文件，读取指定列的值；"
+        "批量计算时只读一次CSV文件，将300次IO降为1次\n"
+        "经济含义：由AI-Gen插件生成的另类数据因子，涵盖估值、市场状态、业绩预期差、财务鉴证、资金微观结构等维度\n"
+        "符号处理/解读：具体含义取决于因子子类别；部分因子为负向因子（值越大越差），ML预处理需取反\n"
+        "缺失处理：CSV文件不存在或股票不在文件中时对应位置为NaN；稀疏因子仅部分股票有值\n"
+        "使用场景/局限：作为传统量价因子的互补信号，AI生成数据可能存在模型偏差和过拟合风险"
+    )
 
     error_policy: ClassVar[str] = "tolerant"
 

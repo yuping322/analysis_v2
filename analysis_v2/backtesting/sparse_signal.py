@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -38,7 +39,7 @@ def read_strategy_csvs(
 
     all_factors = []
     for f in sorted(Path(csv_dir).glob(pattern)):
-        date_match = __import__("re").search(r"_(\d{8})\.csv$", f.name)
+        date_match = re.search(r"_(\d{8})\.csv$", f.name)
         if not date_match:
             continue
         date_label = date_match.group(1)

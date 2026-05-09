@@ -195,7 +195,7 @@ class OverfittingDetector:
         rank_stability = 0
         if len(importance_series) > 1:
             ranks = [pd.Series(imp).rank() for imp in importance_series]
-            rank_corr = np.mean([r1.corr(r2) for r1, r2 in itertools.pairwise(ranks)])
+            rank_corr = np.mean([ranks[i].corr(ranks[i+1]) for i in range(len(ranks)-1)])
             rank_stability = rank_corr
 
         # 时间变异性
@@ -419,4 +419,6 @@ class OverfittingDetector:
         for i in range(0, n_periods - window_size + 1, window_size // 2):
             window = factor_panel.iloc[i:i + window_size]
             windows.append(window)
+
+        return windows
 

@@ -10,6 +10,8 @@ This closes the feedback loop::
 
 so that GA-discovered factors are immediately usable in batch compute,
 signals, backtesting, and the :class:`~.api.FactorAPI`.
+
+每个因子包含 detail 字段，提供数据来源、构造方法、经济含义等详细说明。
 """
 from __future__ import annotations
 

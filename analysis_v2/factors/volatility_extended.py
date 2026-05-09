@@ -1,7 +1,8 @@
 """
-高阶波动率因子
+高阶波动率因子 —— 波动率类因子扩展
 
-Parkinson、Garman-Klass 等高效波动率估计
+Parkinson、Garman-Klass 等高效波动率估计，以及下行风险、VaR、多周期年化波动率。
+涵盖高频波动率估计方法、尾部风险度量及不同时间窗口的历史波动率。
 """
 from __future__ import annotations
 
@@ -21,6 +22,14 @@ class ATRNormFactor(FactorBase):
     name = "atr_norm"
     category = "volatility"
     description = "ATR标准化（ATR相对价格水平）"
+    detail = (
+        "数据来源：日线行情 (stock_daily: high, low, close)\n"
+        "构造/计算方法：14日ATR / 收盘价，结果截断至[0, 1]区间，inf/-inf替换为NaN\n"
+        "经济含义：平均真实波幅相对于价格的比率，衡量单位价格的日内波动剧烈程度\n"
+        "符号处理/解读：值域[0, 1]，值越大表示相对波动越剧烈；接近0表示价格极度平稳\n"
+        "缺失处理：至少需要前14+1笔数据计算首个ATR值，不足时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：跨股票波动率横向比较（消除了价格尺度差异）；适用于止损设定、仓位管理；极端低价股因分母小可能导致值偏高"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -45,6 +54,14 @@ class ParkinsonVol20Factor(FactorBase):
     name = "parkinson_vol_20"
     category = "volatility"
     description = "Parkinson波动率（基于高低价的高效波动率估计）"
+    detail = (
+        "数据来源：日线行情 (stock_daily: high, low)\n"
+        "构造/计算方法：对每日 log(high/low)² 取20日均值，除以 4*log(2) 后开方，再乘以 sqrt(252) 年化；分母加1e-10防负\n"
+        "经济含义：利用日内高低价区间估计波动率，相比传统收盘价波动率信息效率更高（包含日内极值信息）\n"
+        "符号处理/解读：输出为年化波动率（小数形式），值越大波动越剧烈\n"
+        "缺失处理：至少需要前20笔数据，不足时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：比收盘价波动率更高效，适用于包含日内极值信息的波动率估计；在趋势市中可能低估真实波动（因忽略跳空）"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -70,6 +87,14 @@ class GarmanKlassVol20Factor(FactorBase):
     name = "garman_klass_vol_20"
     category = "volatility"
     description = "Garman-Klass波动率（基于OHLC的高效波动率估计）"
+    detail = (
+        "数据来源：日线行情 (stock_daily: open, high, low, close)\n"
+        "构造/计算方法：0.5 * log(high/low)² - (2*log(2)-1) * log(close/open)²，20日滚动均值取正值后开方，乘以 sqrt(252) 年化\n"
+        "经济含义：利用开盘价、最高价、最低价、收盘价联合估计波动率，信息效率优于Parkinson估计量\n"
+        "符号处理/解读：输出为年化波动率（小数形式），值越大波动越剧烈\n"
+        "缺失处理：至少需要前20笔数据，不足时返回NaN；滚动均值取max(0, ·)避免负方差；返回时截断至请求长度\n"
+        "使用场景/局限：最有效的OHLC波动率估计量之一，适用于量化研究中的波动率建模；在开盘跳空较大时仍有偏差"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -98,6 +123,14 @@ class DownsideRiskFactor(FactorBase):
     name = "downside_risk"
     category = "volatility"
     description = "下行风险（仅计算负收益的标准差）"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：计算对数收益率 log(close/shift(close))，滚动20日窗口内仅取负收益率计算标准差，年化乘以 sqrt(252)\n"
+        "经济含义：仅度量价格下跌一侧的波动风险，区分投资者关注的下行波动与上行波动，符合前景理论\n"
+        "符号处理/解读：输出为正数（年化波动率），值越大表示下行风险越高；零表示窗口内无负收益\n"
+        "缺失处理：窗口内负收益样本数<2时返回0；至少需要前20笔数据；返回时截断至请求长度\n"
+        "使用场景/局限：风险预算、下行风险规避策略、Sortino比率计算组件；窗口较短时估计不稳定，建议结合较长周期使用"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -132,6 +165,14 @@ class VaR95_20Factor(FactorBase):
     name = "var_95_20"
     category = "volatility"
     description = "20日95% VaR（在险价值）"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：计算对数收益率 log(close/shift(close))，滚动20日窗口取5%分位数（历史模拟法）\n"
+        "经济含义：在95%置信水平下，未来20个交易日可能的最大损失；VaR是金融风险管理核心指标\n"
+        "符号处理/解读：输出为负值（表示损失），数值越小（越负）表示尾部风险越大；如-0.05表示95%概率下最大日损失不超过5%\n"
+        "缺失处理：窗口内有效值<2或唯一值≤1时返回NaN；需满20个min_periods才计算；返回时截断至请求长度\n"
+        "使用场景/局限：风险限额设定、组合风险监控；历史模拟法假设历史分布可重复，极端行情下VaR可能低估尾部风险"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -166,6 +207,14 @@ class Volatility20Factor(FactorBase):
     name = "volatility_20"
     category = "volatility"
     description = "20日年化波动率"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：调用 indicators.volatility()，基于收盘价计算对数收益率的标准差，20日滚动窗口，年化乘以 sqrt(252)\n"
+        "经济含义：20日历史波动率，衡量过去20个交易日价格的波动剧烈程度，是经典的风险度量指标\n"
+        "符号处理/解读：输出为年化波动率（小数形式），值越大表示短期风险越高\n"
+        "缺失处理：至少需要前20笔数据计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：短期波动率度量，用于风险评价、波动率择时；窗口较短，对突发事件反应灵敏但噪音较大"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -186,6 +235,14 @@ class Volatility60Factor(FactorBase):
     name = "volatility_60"
     category = "volatility"
     description = "60日年化波动率"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：调用 indicators.volatility()，基于收盘价对数收益率的标准差，60日滚动窗口，年化乘以 sqrt(252)\n"
+        "经济含义：中期历史波动率，衡量过去60个交易日（约一个季度）的价格波动程度\n"
+        "符号处理/解读：输出为年化波动率（小数形式），值越大表示中期风险越高\n"
+        "缺失处理：至少需要前60笔数据计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：中期波动率度量，用于组合风险预算、波动率趋势判断；相比20日更平滑，但滞后性更大"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -206,6 +263,14 @@ class Volatility120Factor(FactorBase):
     name = "volatility_120"
     category = "volatility"
     description = "120日年化波动率"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：调用 indicators.volatility()，基于收盘价对数收益率的标准差，120日滚动窗口，年化乘以 sqrt(252)\n"
+        "经济含义：中长期历史波动率，衡量过去120个交易日（约半年）的价格波动程度\n"
+        "符号处理/解读：输出为年化波动率（小数形式），值越大表示中长期风险越高\n"
+        "缺失处理：至少需要前120笔数据计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：中长期波动率度量，用于大类资产配置、波动率长期趋势研判；对短期突变反应迟钝"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -226,6 +291,14 @@ class Volatility250Factor(FactorBase):
     name = "volatility_250"
     category = "volatility"
     description = "250日年化波动率"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：调用 indicators.volatility()，基于收盘价对数收益率的标准差，250日滚动窗口，年化乘以 sqrt(252)\n"
+        "经济含义：长期历史波动率，衡量过去250个交易日（约一年）的价格波动程度，是标准年化波动率\n"
+        "符号处理/解读：输出为年化波动率（小数形式），值越大表示长期风险越高\n"
+        "缺失处理：至少需要前250笔数据计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：长期波动率度量，用于因子风险模型、长期资本成本估算、衍生品定价参考；对近期波动变化最不敏感"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs

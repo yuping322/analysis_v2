@@ -860,6 +860,14 @@ class SharpeRatio20RiskFactor(FactorBase):
     name = "sharpe_ratio_20"
     category = "risk_factors"
     description = "20日夏普比率 = (Rp - Rf) / Sigma_p"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：20日滚动窗口，年化超额收益率(Rp-Rf) / 年化收益波动率(Sigma_p)，窗口20个交易日\n"
+        "经济含义：衡量单位风险获得的超额回报，20日短期风险调整后收益\n"
+        "符号处理/解读：正值表示风险调整后为正收益；负值表示跑输无风险利率；年化无风险利率默认3%\n"
+        "缺失处理：至少需要前50+20个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：短期风险调整收益评估，用于动量策略和风险评价"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -887,6 +895,14 @@ class SharpeRatio60RiskFactor(FactorBase):
     name = "sharpe_ratio_60"
     category = "risk_factors"
     description = "60日夏普比率 = (Rp - Rf) / Sigma_p"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：60日滚动窗口，年化超额收益率(Rp-Rf) / 年化收益波动率(Sigma_p)，窗口60个交易日\n"
+        "经济含义：中期风险调整后收益，60日夏普比率\n"
+        "符号处理/解读：正值表示风险调整后为正收益，负值表示跑输无风险利率\n"
+        "缺失处理：至少需要前50+60个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：中期风险调整收益评估，比20日更平滑"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -914,6 +930,14 @@ class SharpeRatio120RiskFactor(FactorBase):
     name = "sharpe_ratio_120"
     category = "risk_factors"
     description = "120日夏普比率 = (Rp - Rf) / Sigma_p"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：120日滚动窗口，年化超额收益率(Rp-Rf) / 年化收益波动率(Sigma_p)，窗口120个交易日\n"
+        "经济含义：长期风险调整后收益，120日夏普比率\n"
+        "符号处理/解读：正值表示风险调整后为正收益，负值表示跑输无风险利率\n"
+        "缺失处理：至少需要前50+120个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：长期风险调整收益评估，用于基金绩效评价"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -944,6 +968,14 @@ class Variance20RiskFactor(FactorBase):
     name = "variance_20"
     category = "risk_factors"
     description = "20日年化收益方差"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：20日滚动窗口，日收益率方差 × 252 年化\n"
+        "经济含义：20日年化收益方差，衡量短期价格波动风险\n"
+        "符号处理/解读：值越高短期波动越大，风险越高\n"
+        "缺失处理：至少需要前50+20个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：用于短期风险度量和波动率分析"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -965,6 +997,14 @@ class Variance60RiskFactor(FactorBase):
     name = "variance_60"
     category = "risk_factors"
     description = "60日年化收益方差"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：60日滚动窗口，日收益率方差 × 252 年化\n"
+        "经济含义：60日年化收益方差，衡量中期价格波动风险\n"
+        "符号处理/解读：值越高中期波动越大，风险越高\n"
+        "缺失处理：至少需要前50+60个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：用于中期风险度量和波动率分析"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -986,6 +1026,14 @@ class Variance120RiskFactor(FactorBase):
     name = "variance_120"
     category = "risk_factors"
     description = "120日年化收益方差"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：120日滚动窗口，日收益率方差 × 252 年化\n"
+        "经济含义：120日年化收益方差，衡量长期价格波动风险\n"
+        "符号处理/解读：值越高长期波动越大，风险越高\n"
+        "缺失处理：至少需要前50+120个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：用于长期风险度量和波动率分析"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -1010,6 +1058,14 @@ class Skewness20RiskFactor(FactorBase):
     name = "skewness_20"
     category = "risk_factors"
     description = "个股收益的20日偏度"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：20日滚动窗口，日收益率的三阶矩偏度计算\n"
+        "经济含义：个股收益的20日偏度，衡量收益分布不对称性\n"
+        "符号处理/解读：正偏度表示右尾长（偶发大正收益），负偏度表示左尾长（偶发大负收益）\n"
+        "缺失处理：至少需要前50+20个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：用于分析收益分布特征和尾部风险"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -1031,6 +1087,14 @@ class Skewness60RiskFactor(FactorBase):
     name = "skewness_60"
     category = "risk_factors"
     description = "个股收益的60日偏度"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：60日滚动窗口，日收益率的三阶矩偏度计算\n"
+        "经济含义：个股收益的60日偏度，中期收益分布不对称性\n"
+        "符号处理/解读：正偏度表示右尾长，负偏度表示左尾长\n"
+        "缺失处理：至少需要前50+60个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：用于中期收益分布特征分析"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -1052,6 +1116,14 @@ class Skewness120RiskFactor(FactorBase):
     name = "skewness_120"
     category = "risk_factors"
     description = "个股收益的120日偏度"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：120日滚动窗口，日收益率的三阶矩偏度计算\n"
+        "经济含义：个股收益的120日偏度，长期收益分布不对称性\n"
+        "符号处理/解读：正偏度表示右尾长，负偏度表示左尾长\n"
+        "缺失处理：至少需要前50+120个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：用于长期收益分布特征分析"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -1076,6 +1148,14 @@ class Kurtosis20RiskFactor(FactorBase):
     name = "kurtosis_20"
     category = "risk_factors"
     description = "个股收益的20日峰度"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：20日滚动窗口，日收益率的四阶矩峰度计算\n"
+        "经济含义：个股收益的20日峰度，衡量收益分布的尖峰厚尾特征\n"
+        "符号处理/解读：值>3表示肥尾（极端值概率高于正态分布），<3表示瘦尾\n"
+        "缺失处理：至少需要前50+20个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：用于分析极端收益风险（尾部风险）"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -1097,6 +1177,14 @@ class Kurtosis60RiskFactor(FactorBase):
     name = "kurtosis_60"
     category = "risk_factors"
     description = "个股收益的60日峰度"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：60日滚动窗口，日收益率的四阶矩峰度计算\n"
+        "经济含义：个股收益的60日峰度，中期收益分布的尖峰厚尾特征\n"
+        "符号处理/解读：>3肥尾（极端值多），<3瘦尾\n"
+        "缺失处理：至少需要前50+60个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：用于中期尾部风险分析"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs
@@ -1118,6 +1206,14 @@ class Kurtosis120RiskFactor(FactorBase):
     name = "kurtosis_120"
     category = "risk_factors"
     description = "个股收益的120日峰度"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：120日滚动窗口，日收益率的四阶矩峰度计算\n"
+        "经济含义：个股收益的120日峰度，长期收益分布的尖峰厚尾特征\n"
+        "符号处理/解读：>3肥尾（极端值多），<3瘦尾\n"
+        "缺失处理：至少需要前50+120个交易日数据，不足时返回空序列\n"
+        "使用场景/局限：用于长期尾部风险分析"
+    )
 
     def compute(
         self, symbol: str, end_date: Optional[str] = None, **kwargs

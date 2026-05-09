@@ -3,6 +3,8 @@
 Migrated from qlib DSL expression engine to pure pandas/numpy.
 Implements a representative subset of Alpha101 and Alpha191 factors
 using the FactorRegistry pattern and AbstractDataSource.
+
+每个因子包含 detail 字段，提供数据来源、构造方法、经济含义等详细说明。
 """
 
 from __future__ import annotations
@@ -291,6 +293,14 @@ class Alpha101_001(FactorBase):
     name = "alpha101_001"
     category = "alpha101"
     description = "Alpha101 factor 001"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -319,6 +329,14 @@ class Alpha101_002(FactorBase):
     name = "alpha101_002"
     category = "alpha101"
     description = "Alpha101 factor 002"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -346,6 +364,14 @@ class Alpha101_003(FactorBase):
     name = "alpha101_003"
     category = "alpha101"
     description = "Alpha101 factor 003"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -370,6 +396,14 @@ class Alpha101_004(FactorBase):
     name = "alpha101_004"
     category = "alpha101"
     description = "Alpha101 factor 004"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -392,6 +426,14 @@ class Alpha101_006(FactorBase):
     name = "alpha101_006"
     category = "alpha101"
     description = "Alpha101 factor 006"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -415,6 +457,14 @@ class Alpha101_009(FactorBase):
     name = "alpha101_009"
     category = "alpha101"
     description = "Alpha101 factor 009"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -443,6 +493,14 @@ class Alpha101_010(FactorBase):
     name = "alpha101_010"
     category = "alpha101"
     description = "Alpha101 factor 010"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -472,6 +530,14 @@ class Alpha101_005(FactorBase):
     name = "alpha101_005"
     category = "alpha101"
     description = "Alpha101 factor 005"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -494,6 +560,14 @@ class Alpha101_007(FactorBase):
     name = "alpha101_007"
     category = "alpha101"
     description = "Alpha101 factor 007"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -523,6 +597,14 @@ class Alpha101_008(FactorBase):
     name = "alpha101_008"
     category = "alpha101"
     description = "Alpha101 factor 008"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -549,6 +631,14 @@ class Alpha101_011(FactorBase):
     name = "alpha101_011"
     category = "alpha101"
     description = "Alpha101 factor 011"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -574,6 +664,14 @@ class Alpha101_012(FactorBase):
     name = "alpha101_012"
     category = "alpha101"
     description = "Alpha101 factor 012"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -600,6 +698,14 @@ class Alpha101_013(FactorBase):
     name = "alpha101_013"
     category = "alpha101"
     description = "Alpha101 factor 013"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -624,6 +730,14 @@ class Alpha101_014(FactorBase):
     name = "alpha101_014"
     category = "alpha101"
     description = "Alpha101 factor 014"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -648,6 +762,14 @@ class Alpha101_015(FactorBase):
     name = "alpha101_015"
     category = "alpha101"
     description = "Alpha101 factor 015"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -670,6 +792,14 @@ class Alpha101_016(FactorBase):
     name = "alpha101_016"
     category = "alpha101"
     description = "Alpha101 factor 016"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -694,6 +824,14 @@ class Alpha101_017(FactorBase):
     name = "alpha101_017"
     category = "alpha101"
     description = "Alpha101 factor 017"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -716,6 +854,14 @@ class Alpha101_018(FactorBase):
     name = "alpha101_018"
     category = "alpha101"
     description = "Alpha101 factor 018"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -742,6 +888,14 @@ class Alpha101_019(FactorBase):
     name = "alpha101_019"
     category = "alpha101"
     description = "Alpha101 factor 019"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -764,6 +918,14 @@ class Alpha101_020(FactorBase):
     name = "alpha101_020"
     category = "alpha101"
     description = "Alpha101 factor 020"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -788,6 +950,14 @@ class Alpha101_021(FactorBase):
     name = "alpha101_021"
     category = "alpha101"
     description = "Alpha101 factor 021"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -815,6 +985,14 @@ class Alpha101_022(FactorBase):
     name = "alpha101_022"
     category = "alpha101"
     description = "Alpha101 factor 022"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -839,6 +1017,14 @@ class Alpha101_023(FactorBase):
     name = "alpha101_023"
     category = "alpha101"
     description = "Alpha101 factor 023"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -863,6 +1049,14 @@ class Alpha101_024(FactorBase):
     name = "alpha101_024"
     category = "alpha101"
     description = "Alpha101 factor 024"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -888,6 +1082,14 @@ class Alpha101_025(FactorBase):
     name = "alpha101_025"
     category = "alpha101"
     description = "Alpha101 factor 025"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -912,6 +1114,14 @@ class Alpha101_026(FactorBase):
     name = "alpha101_026"
     category = "alpha101"
     description = "Alpha101 factor 026"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -937,6 +1147,14 @@ class Alpha101_027(FactorBase):
     name = "alpha101_027"
     category = "alpha101"
     description = "Alpha101 factor 027"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -962,6 +1180,14 @@ class Alpha101_028(FactorBase):
     name = "alpha101_028"
     category = "alpha101"
     description = "Alpha101 factor 028"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -986,6 +1212,14 @@ class Alpha101_029(FactorBase):
     name = "alpha101_029"
     category = "alpha101"
     description = "Alpha101 factor 029"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1011,6 +1245,14 @@ class Alpha101_030(FactorBase):
     name = "alpha101_030"
     category = "alpha101"
     description = "Alpha101 factor 030"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1039,6 +1281,14 @@ class Alpha101_031(FactorBase):
     name = "alpha101_031"
     category = "alpha101"
     description = "Alpha101 factor 031"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1062,6 +1312,14 @@ class Alpha101_032(FactorBase):
     name = "alpha101_032"
     category = "alpha101"
     description = "Alpha101 factor 032"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1086,6 +1344,14 @@ class Alpha101_033(FactorBase):
     name = "alpha101_033"
     category = "alpha101"
     description = "Alpha101 factor 033"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1118,6 +1384,14 @@ class Alpha101_034(FactorBase):
     name = "alpha101_034"
     category = "alpha101"
     description = "Alpha101 factor 034"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1142,6 +1416,14 @@ class Alpha101_035(FactorBase):
     name = "alpha101_035"
     category = "alpha101"
     description = "Alpha101 factor 035"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1168,6 +1450,14 @@ class Alpha101_036(FactorBase):
     name = "alpha101_036"
     category = "alpha101"
     description = "Alpha101 factor 036"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1191,6 +1481,14 @@ class Alpha101_037(FactorBase):
     name = "alpha101_037"
     category = "alpha101"
     description = "Alpha101 factor 037"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1218,6 +1516,14 @@ class Alpha101_038(FactorBase):
     name = "alpha101_038"
     category = "alpha101"
     description = "Alpha101 factor 038"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1242,6 +1548,14 @@ class Alpha101_039(FactorBase):
     name = "alpha101_039"
     category = "alpha101"
     description = "Alpha101 factor 039"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1266,6 +1580,14 @@ class Alpha101_040(FactorBase):
     name = "alpha101_040"
     category = "alpha101"
     description = "Alpha101 factor 040"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1290,6 +1612,14 @@ class Alpha101_041(FactorBase):
     name = "alpha101_041"
     category = "alpha101"
     description = "Alpha101 factor 041"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1315,6 +1645,14 @@ class Alpha101_042(FactorBase):
     name = "alpha101_042"
     category = "alpha101"
     description = "Alpha101 factor 042"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1340,6 +1678,14 @@ class Alpha101_043(FactorBase):
     name = "alpha101_043"
     category = "alpha101"
     description = "Alpha101 factor 043"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1365,6 +1711,14 @@ class Alpha101_044(FactorBase):
     name = "alpha101_044"
     category = "alpha101"
     description = "Alpha101 factor 044"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1393,6 +1747,14 @@ class Alpha101_045(FactorBase):
     name = "alpha101_045"
     category = "alpha101"
     description = "Alpha101 factor 045"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1417,6 +1779,14 @@ class Alpha101_046(FactorBase):
     name = "alpha101_046"
     category = "alpha101"
     description = "Alpha101 factor 046"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1440,6 +1810,14 @@ class Alpha101_047(FactorBase):
     name = "alpha101_047"
     category = "alpha101"
     description = "Alpha101 factor 047"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1464,6 +1842,14 @@ class Alpha101_048(FactorBase):
     name = "alpha101_048"
     category = "alpha101"
     description = "Alpha101 factor 048"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1487,6 +1873,14 @@ class Alpha101_049(FactorBase):
     name = "alpha101_049"
     category = "alpha101"
     description = "Alpha101 factor 049"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1510,6 +1904,14 @@ class Alpha101_050(FactorBase):
     name = "alpha101_050"
     category = "alpha101"
     description = "Alpha101 factor 050"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1533,6 +1935,14 @@ class Alpha101_051(FactorBase):
     name = "alpha101_051"
     category = "alpha101"
     description = "Alpha101 factor 051"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1557,6 +1967,14 @@ class Alpha101_052(FactorBase):
     name = "alpha101_052"
     category = "alpha101"
     description = "Alpha101 factor 052"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1584,6 +2002,14 @@ class Alpha101_053(FactorBase):
     name = "alpha101_053"
     category = "alpha101"
     description = "Alpha101 factor 053"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1609,6 +2035,14 @@ class Alpha101_054(FactorBase):
     name = "alpha101_054"
     category = "alpha101"
     description = "Alpha101 factor 054"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1632,6 +2066,14 @@ class Alpha101_055(FactorBase):
     name = "alpha101_055"
     category = "alpha101"
     description = "Alpha101 factor 055"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1655,6 +2097,14 @@ class Alpha101_056(FactorBase):
     name = "alpha101_056"
     category = "alpha101"
     description = "Alpha101 factor 056"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1678,6 +2128,14 @@ class Alpha101_057(FactorBase):
     name = "alpha101_057"
     category = "alpha101"
     description = "Alpha101 factor 057"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1701,6 +2159,14 @@ class Alpha101_058(FactorBase):
     name = "alpha101_058"
     category = "alpha101"
     description = "Alpha101 factor 058"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1724,6 +2190,14 @@ class Alpha101_059(FactorBase):
     name = "alpha101_059"
     category = "alpha101"
     description = "Alpha101 factor 059"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1749,6 +2223,14 @@ class Alpha101_060(FactorBase):
     name = "alpha101_060"
     category = "alpha101"
     description = "Alpha101 factor 060"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1773,6 +2255,14 @@ class Alpha101_061(FactorBase):
     name = "alpha101_061"
     category = "alpha101"
     description = "Alpha101 factor 061"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1797,6 +2287,14 @@ class Alpha101_062(FactorBase):
     name = "alpha101_062"
     category = "alpha101"
     description = "Alpha101 factor 062"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1821,6 +2319,14 @@ class Alpha101_063(FactorBase):
     name = "alpha101_063"
     category = "alpha101"
     description = "Alpha101 factor 063"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1844,6 +2350,14 @@ class Alpha101_064(FactorBase):
     name = "alpha101_064"
     category = "alpha101"
     description = "Alpha101 factor 064"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1867,6 +2381,14 @@ class Alpha101_065(FactorBase):
     name = "alpha101_065"
     category = "alpha101"
     description = "Alpha101 factor 065"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1890,6 +2412,14 @@ class Alpha101_066(FactorBase):
     name = "alpha101_066"
     category = "alpha101"
     description = "Alpha101 factor 066"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1914,6 +2444,14 @@ class Alpha101_067(FactorBase):
     name = "alpha101_067"
     category = "alpha101"
     description = "Alpha101 factor 067"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1939,6 +2477,14 @@ class Alpha101_068(FactorBase):
     name = "alpha101_068"
     category = "alpha101"
     description = "Alpha101 factor 068"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1964,6 +2510,14 @@ class Alpha101_069(FactorBase):
     name = "alpha101_069"
     category = "alpha101"
     description = "Alpha101 factor 069"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -1989,6 +2543,14 @@ class Alpha101_070(FactorBase):
     name = "alpha101_070"
     category = "alpha101"
     description = "Alpha101 factor 070"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2014,6 +2576,14 @@ class Alpha101_071(FactorBase):
     name = "alpha101_071"
     category = "alpha101"
     description = "Alpha101 factor 071"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2039,6 +2609,14 @@ class Alpha101_072(FactorBase):
     name = "alpha101_072"
     category = "alpha101"
     description = "Alpha101 factor 072"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2064,6 +2642,14 @@ class Alpha101_073(FactorBase):
     name = "alpha101_073"
     category = "alpha101"
     description = "Alpha101 factor 073"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2089,6 +2675,14 @@ class Alpha101_074(FactorBase):
     name = "alpha101_074"
     category = "alpha101"
     description = "Alpha101 factor 074"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2114,6 +2708,14 @@ class Alpha101_075(FactorBase):
     name = "alpha101_075"
     category = "alpha101"
     description = "Alpha101 factor 075"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2139,6 +2741,14 @@ class Alpha101_076(FactorBase):
     name = "alpha101_076"
     category = "alpha101"
     description = "Alpha101 factor 076"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2164,6 +2774,14 @@ class Alpha101_077(FactorBase):
     name = "alpha101_077"
     category = "alpha101"
     description = "Alpha101 factor 077"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2189,6 +2807,14 @@ class Alpha101_078(FactorBase):
     name = "alpha101_078"
     category = "alpha101"
     description = "Alpha101 factor 078"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2214,6 +2840,14 @@ class Alpha101_079(FactorBase):
     name = "alpha101_079"
     category = "alpha101"
     description = "Alpha101 factor 079"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2239,6 +2873,14 @@ class Alpha101_080(FactorBase):
     name = "alpha101_080"
     category = "alpha101"
     description = "Alpha101 factor 080"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2264,6 +2906,14 @@ class Alpha101_081(FactorBase):
     name = "alpha101_081"
     category = "alpha101"
     description = "Alpha101 factor 081"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2289,6 +2939,14 @@ class Alpha101_082(FactorBase):
     name = "alpha101_082"
     category = "alpha101"
     description = "Alpha101 factor 082"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2314,6 +2972,14 @@ class Alpha101_083(FactorBase):
     name = "alpha101_083"
     category = "alpha101"
     description = "Alpha101 factor 083"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2338,6 +3004,14 @@ class Alpha101_084(FactorBase):
     name = "alpha101_084"
     category = "alpha101"
     description = "Alpha101 factor 084"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2363,6 +3037,14 @@ class Alpha101_085(FactorBase):
     name = "alpha101_085"
     category = "alpha101"
     description = "Alpha101 factor 085"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2388,6 +3070,14 @@ class Alpha101_086(FactorBase):
     name = "alpha101_086"
     category = "alpha101"
     description = "Alpha101 factor 086"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2413,6 +3103,14 @@ class Alpha101_087(FactorBase):
     name = "alpha101_087"
     category = "alpha101"
     description = "Alpha101 factor 087"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2438,6 +3136,14 @@ class Alpha101_088(FactorBase):
     name = "alpha101_088"
     category = "alpha101"
     description = "Alpha101 factor 088"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2463,6 +3169,14 @@ class Alpha101_089(FactorBase):
     name = "alpha101_089"
     category = "alpha101"
     description = "Alpha101 factor 089"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2488,6 +3202,14 @@ class Alpha101_090(FactorBase):
     name = "alpha101_090"
     category = "alpha101"
     description = "Alpha101 factor 090"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2513,6 +3235,14 @@ class Alpha101_091(FactorBase):
     name = "alpha101_091"
     category = "alpha101"
     description = "Alpha101 factor 091"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2538,6 +3268,14 @@ class Alpha101_092(FactorBase):
     name = "alpha101_092"
     category = "alpha101"
     description = "Alpha101 factor 092"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2563,6 +3301,14 @@ class Alpha101_093(FactorBase):
     name = "alpha101_093"
     category = "alpha101"
     description = "Alpha101 factor 093"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2588,6 +3334,14 @@ class Alpha101_094(FactorBase):
     name = "alpha101_094"
     category = "alpha101"
     description = "Alpha101 factor 094"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2613,6 +3367,14 @@ class Alpha101_095(FactorBase):
     name = "alpha101_095"
     category = "alpha101"
     description = "Alpha101 factor 095"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2638,6 +3400,14 @@ class Alpha101_096(FactorBase):
     name = "alpha101_096"
     category = "alpha101"
     description = "Alpha101 factor 096"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2663,6 +3433,14 @@ class Alpha101_097(FactorBase):
     name = "alpha101_097"
     category = "alpha101"
     description = "Alpha101 factor 097"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2688,6 +3466,14 @@ class Alpha101_098(FactorBase):
     name = "alpha101_098"
     category = "alpha101"
     description = "Alpha101 factor 098"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2713,6 +3499,14 @@ class Alpha101_099(FactorBase):
     name = "alpha101_099"
     category = "alpha101"
     description = "Alpha101 factor 099"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2738,6 +3532,14 @@ class Alpha101_100(FactorBase):
     name = "alpha101_100"
     category = "alpha101"
     description = "Alpha101 factor 100"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -2763,6 +3565,14 @@ class Alpha101_101(FactorBase):
     name = "alpha101_101"
     category = "alpha101"
     description = "Alpha101 factor 101"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha101定义表达式，使用纯pandas/numpy实现时序算子（ts_rank/corr/ts_sum/ts_mean/covariance等）；\n"
+        "经济含义：通过价格-成交量关系、动量反转、波动率模式等维度捕捉市场异象信号\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读；许多Alpha101因子的原始值为负\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；对极端价格跳空敏感，建议配合前后处理\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3007,6 +3817,14 @@ class Alpha191_001(FactorBase):
     name = "alpha191_001"
     category = "alpha191"
     description = "Alpha191 factor 001"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3044,6 +3862,14 @@ class Alpha191_002(FactorBase):
     name = "alpha191_002"
     category = "alpha191"
     description = "Alpha191 factor 002"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3070,6 +3896,14 @@ class Alpha191_003(FactorBase):
     name = "alpha191_003"
     category = "alpha191"
     description = "Alpha191 factor 003"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3106,6 +3940,14 @@ class Alpha191_004(FactorBase):
     name = "alpha191_004"
     category = "alpha191"
     description = "Alpha191 factor 004"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3143,6 +3985,14 @@ class Alpha191_005(FactorBase):
     name = "alpha191_005"
     category = "alpha191"
     description = "Alpha191 factor 005"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3168,6 +4018,14 @@ class Alpha191_006(FactorBase):
     name = "alpha191_006"
     category = "alpha191"
     description = "Alpha191 factor 006"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3193,6 +4051,14 @@ class Alpha191_007(FactorBase):
     name = "alpha191_007"
     category = "alpha191"
     description = "Alpha191 factor 007"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3219,6 +4085,14 @@ class Alpha191_008(FactorBase):
     name = "alpha191_008"
     category = "alpha191"
     description = "Alpha191 factor 008"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3245,6 +4119,14 @@ class Alpha191_009(FactorBase):
     name = "alpha191_009"
     category = "alpha191"
     description = "Alpha191 factor 009"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3276,6 +4158,14 @@ class Alpha191_010(FactorBase):
     name = "alpha191_010"
     category = "alpha191"
     description = "Alpha191 factor 010"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3303,6 +4193,14 @@ class Alpha191_011(FactorBase):
     name = "alpha191_011"
     category = "alpha191"
     description = "Alpha191 factor 011"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3331,6 +4229,14 @@ class Alpha191_012(FactorBase):
     name = "alpha191_012"
     category = "alpha191"
     description = "Alpha191 factor 012"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3357,6 +4263,14 @@ class Alpha191_013(FactorBase):
     name = "alpha191_013"
     category = "alpha191"
     description = "Alpha191 factor 013"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3380,6 +4294,14 @@ class Alpha191_014(FactorBase):
     name = "alpha191_014"
     category = "alpha191"
     description = "Alpha191 factor 014"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3404,6 +4326,14 @@ class Alpha191_015(FactorBase):
     name = "alpha191_015"
     category = "alpha191"
     description = "Alpha191 factor 015"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3430,6 +4360,14 @@ class Alpha191_016(FactorBase):
     name = "alpha191_016"
     category = "alpha191"
     description = "Alpha191 factor 016"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3456,6 +4394,14 @@ class Alpha191_017(FactorBase):
     name = "alpha191_017"
     category = "alpha191"
     description = "Alpha191 factor 017"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3479,6 +4425,14 @@ class Alpha191_018(FactorBase):
     name = "alpha191_018"
     category = "alpha191"
     description = "Alpha191 factor 018"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3512,6 +4466,14 @@ class Alpha191_019(FactorBase):
     name = "alpha191_019"
     category = "alpha191"
     description = "Alpha191 factor 019"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3535,6 +4497,14 @@ class Alpha191_020(FactorBase):
     name = "alpha191_020"
     category = "alpha191"
     description = "Alpha191 factor 020"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3568,6 +4538,14 @@ class Alpha191_021(FactorBase):
     name = "alpha191_021"
     category = "alpha191"
     description = "Alpha191 factor 021"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3600,6 +4578,14 @@ class Alpha191_022(FactorBase):
     name = "alpha191_022"
     category = "alpha191"
     description = "Alpha191 factor 022"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3623,6 +4609,14 @@ class Alpha191_023(FactorBase):
     name = "alpha191_023"
     category = "alpha191"
     description = "Alpha191 factor 023"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3653,6 +4647,14 @@ class Alpha191_024(FactorBase):
     name = "alpha191_024"
     category = "alpha191"
     description = "Alpha191 factor 024"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3680,6 +4682,14 @@ class Alpha191_025(FactorBase):
     name = "alpha191_025"
     category = "alpha191"
     description = "Alpha191 factor 025"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3713,6 +4723,14 @@ class Alpha191_026(FactorBase):
     name = "alpha191_026"
     category = "alpha191"
     description = "Alpha191 factor 026"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3744,6 +4762,14 @@ class Alpha191_027(FactorBase):
     name = "alpha191_027"
     category = "alpha191"
     description = "Alpha191 factor 027"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3768,6 +4794,14 @@ class Alpha191_028(FactorBase):
     name = "alpha191_028"
     category = "alpha191"
     description = "Alpha191 factor 028"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3801,6 +4835,14 @@ class Alpha191_029(FactorBase):
     name = "alpha191_029"
     category = "alpha191"
     description = "Alpha191 factor 029: Price deviation from 12-day mean"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3825,6 +4867,14 @@ class Alpha191_030(FactorBase):
     name = "alpha191_030"
     category = "alpha191"
     description = "Alpha191 factor 030: Negative sum of rank correlation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3849,6 +4899,14 @@ class Alpha191_031(FactorBase):
     name = "alpha191_031"
     category = "alpha191"
     description = "Alpha191 factor 031: Negative sum of rank correlation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3873,6 +4931,14 @@ class Alpha191_032(FactorBase):
     name = "alpha191_032"
     category = "alpha191"
     description = "Alpha191 factor 032: Low-based momentum"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3904,6 +4970,14 @@ class Alpha191_033(FactorBase):
     name = "alpha191_033"
     category = "alpha191"
     description = "Alpha191 factor 033: 12-day mean price relative to close"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3927,6 +5001,14 @@ class Alpha191_034(FactorBase):
     name = "alpha191_034"
     category = "alpha191"
     description = "Alpha191 factor 034: Min rank of decay linear delta and correlation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3959,6 +5041,14 @@ class Alpha191_035(FactorBase):
     name = "alpha191_035"
     category = "alpha191"
     description = "Alpha191 factor 035"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -3992,6 +5082,14 @@ class Alpha191_036(FactorBase):
     name = "alpha191_036"
     category = "alpha191"
     description = "Alpha191 factor 036"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4027,6 +5125,14 @@ class Alpha191_037(FactorBase):
     name = "alpha191_037"
     category = "alpha191"
     description = "Alpha191 factor 037"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4060,6 +5166,14 @@ class Alpha191_038(FactorBase):
     name = "alpha191_038"
     category = "alpha191"
     description = "Alpha191 factor 038"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4100,6 +5214,14 @@ class Alpha191_039(FactorBase):
     name = "alpha191_039"
     category = "alpha191"
     description = "Alpha191 factor 039"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4135,6 +5257,14 @@ class Alpha191_040(FactorBase):
     name = "alpha191_040"
     category = "alpha191"
     description = "Alpha191 factor 040: Rank of 5-day max of VWAP delta"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4160,6 +5290,14 @@ class Alpha191_041(FactorBase):
     name = "alpha191_041"
     category = "alpha191"
     description = "Alpha191 factor 041"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4193,6 +5331,14 @@ class Alpha191_042(FactorBase):
     name = "alpha191_042"
     category = "alpha191"
     description = "Alpha191 factor 042"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4227,6 +5373,14 @@ class Alpha191_043(FactorBase):
     name = "alpha191_043"
     category = "alpha191"
     description = "Alpha191 factor 043"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4265,6 +5419,14 @@ class Alpha191_044(FactorBase):
     name = "alpha191_044"
     category = "alpha191"
     description = "Alpha191 factor 044"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4302,6 +5464,14 @@ class Alpha191_045(FactorBase):
     name = "alpha191_045"
     category = "alpha191"
     description = "Alpha191 factor 045: Average of multiple moving averages divided by close"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4325,6 +5495,14 @@ class Alpha191_046(FactorBase):
     name = "alpha191_046"
     category = "alpha191"
     description = "Alpha191 factor 046"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4359,6 +5537,14 @@ class Alpha191_047(FactorBase):
     name = "alpha191_047"
     category = "alpha191"
     description = "Alpha191 factor 047"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4397,6 +5583,14 @@ class Alpha191_048(FactorBase):
     name = "alpha191_048"
     category = "alpha191"
     description = "Alpha191 factor 048"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4436,6 +5630,14 @@ class Alpha191_049(FactorBase):
     name = "alpha191_049"
     category = "alpha191"
     description = "Alpha191 factor 049"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4475,6 +5677,14 @@ class Alpha191_050(FactorBase):
     name = "alpha191_050"
     category = "alpha191"
     description = "Alpha191 factor 050: Williams %R-like indicator"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4504,6 +5714,14 @@ class Alpha191_051(FactorBase):
     name = "alpha191_051"
     category = "alpha191"
     description = "Alpha191 factor 051"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4537,6 +5755,14 @@ class Alpha191_052(FactorBase):
     name = "alpha191_052"
     category = "alpha191"
     description = "Alpha191 factor 052"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4571,6 +5797,14 @@ class Alpha191_053(FactorBase):
     name = "alpha191_053"
     category = "alpha191"
     description = "Alpha191 factor 053"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4613,6 +5847,14 @@ class Alpha191_054(FactorBase):
     name = "alpha191_054"
     category = "alpha191"
     description = "Alpha191 factor 054"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4652,6 +5894,14 @@ class Alpha191_055(FactorBase):
     name = "alpha191_055"
     category = "alpha191"
     description = "Alpha191 factor 055"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4686,6 +5936,14 @@ class Alpha191_056(FactorBase):
     name = "alpha191_056"
     category = "alpha191"
     description = "Alpha191 factor 056"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4719,6 +5977,14 @@ class Alpha191_057(FactorBase):
     name = "alpha191_057"
     category = "alpha191"
     description = "Alpha191 factor 057"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4751,6 +6017,14 @@ class Alpha191_058(FactorBase):
     name = "alpha191_058"
     category = "alpha191"
     description = "Alpha191 factor 058"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4790,6 +6064,14 @@ class Alpha191_059(FactorBase):
     name = "alpha191_059"
     category = "alpha191"
     description = "Alpha191 factor 059"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4822,6 +6104,14 @@ class Alpha191_060(FactorBase):
     name = "alpha191_060"
     category = "alpha191"
     description = "Alpha191 factor 060: RSI-like indicator with 6-period"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4846,6 +6136,14 @@ class Alpha191_061(FactorBase):
     name = "alpha191_061"
     category = "alpha191"
     description = "Alpha191 factor 061"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4889,6 +6187,14 @@ class Alpha191_062(FactorBase):
     name = "alpha191_062"
     category = "alpha191"
     description = "Alpha191 factor 062: 6-day mean price relative to close"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4912,6 +6218,14 @@ class Alpha191_063(FactorBase):
     name = "alpha191_063"
     category = "alpha191"
     description = "Alpha191 factor 063: Price deviation from 6-day mean"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4935,6 +6249,14 @@ class Alpha191_064(FactorBase):
     name = "alpha191_064"
     category = "alpha191"
     description = "Alpha191 factor 064"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -4969,6 +6291,14 @@ class Alpha191_065(FactorBase):
     name = "alpha191_065"
     category = "alpha191"
     description = "Alpha191 factor 065"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5005,6 +6335,14 @@ class Alpha191_066(FactorBase):
     name = "alpha191_066"
     category = "alpha191"
     description = "Alpha191 factor 066"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5044,6 +6382,14 @@ class Alpha191_067(FactorBase):
     name = "alpha191_067"
     category = "alpha191"
     description = "Alpha191 factor 067"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5079,6 +6425,14 @@ class Alpha191_068(FactorBase):
     name = "alpha191_068"
     category = "alpha191"
     description = "Alpha191 factor 068: Price deviation from 24-day mean"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5102,6 +6456,14 @@ class Alpha191_069(FactorBase):
     name = "alpha191_069"
     category = "alpha191"
     description = "Alpha191 factor 069"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5136,6 +6498,14 @@ class Alpha191_070(FactorBase):
     name = "alpha191_070"
     category = "alpha191"
     description = "Alpha191 factor 070"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5175,6 +6545,14 @@ class Alpha191_071(FactorBase):
     name = "alpha191_071"
     category = "alpha191"
     description = "Alpha191 factor 071"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5216,6 +6594,14 @@ class Alpha191_072(FactorBase):
     name = "alpha191_072"
     category = "alpha191"
     description = "Alpha191 factor 072"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5248,6 +6634,14 @@ class Alpha191_073(FactorBase):
     name = "alpha191_073"
     category = "alpha191"
     description = "Alpha191 factor 073"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5282,6 +6676,14 @@ class Alpha191_074(FactorBase):
     name = "alpha191_074"
     category = "alpha191"
     description = "Alpha191 factor 074"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5320,6 +6722,14 @@ class Alpha191_075(FactorBase):
     name = "alpha191_075"
     category = "alpha191"
     description = "Alpha191 factor 075"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5353,6 +6763,14 @@ class Alpha191_076(FactorBase):
     name = "alpha191_076"
     category = "alpha191"
     description = "Alpha191 factor 076: RSI-like indicator with 12-period"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5377,6 +6795,14 @@ class Alpha191_077(FactorBase):
     name = "alpha191_077"
     category = "alpha191"
     description = "Alpha191 factor 077: Volume change rate over 5 periods"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5400,6 +6826,14 @@ class Alpha191_078(FactorBase):
     name = "alpha191_078"
     category = "alpha191"
     description = "Alpha191 factor 078"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5431,6 +6865,14 @@ class Alpha191_079(FactorBase):
     name = "alpha191_079"
     category = "alpha191"
     description = "Alpha191 factor 079"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5465,6 +6907,14 @@ class Alpha191_080(FactorBase):
     name = "alpha191_080"
     category = "alpha191"
     description = "Alpha191 factor 080"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5499,6 +6949,14 @@ class Alpha191_081(FactorBase):
     name = "alpha191_081"
     category = "alpha191"
     description = "Alpha191 factor 081"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5533,6 +6991,14 @@ class Alpha191_082(FactorBase):
     name = "alpha191_082"
     category = "alpha191"
     description = "Alpha191 factor 082"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5568,6 +7034,14 @@ class Alpha191_083(FactorBase):
     name = "alpha191_083"
     category = "alpha191"
     description = "Alpha191 factor 083"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5606,6 +7080,14 @@ class Alpha191_084(FactorBase):
     name = "alpha191_084"
     category = "alpha191"
     description = "Alpha191 factor 084: Volume EMA"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5629,6 +7111,14 @@ class Alpha191_085(FactorBase):
     name = "alpha191_085"
     category = "alpha191"
     description = "Alpha191 factor 085: 20-day price change percentage"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5652,6 +7142,14 @@ class Alpha191_086(FactorBase):
     name = "alpha191_086"
     category = "alpha191"
     description = "Alpha191 factor 086"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5687,6 +7185,14 @@ class Alpha191_087(FactorBase):
     name = "alpha191_087"
     category = "alpha191"
     description = "Alpha191 factor 087"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5719,6 +7225,14 @@ class Alpha191_088(FactorBase):
     name = "alpha191_088"
     category = "alpha191"
     description = "Alpha191 factor 088"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5755,6 +7269,14 @@ class Alpha191_089(FactorBase):
     name = "alpha191_089"
     category = "alpha191"
     description = "Alpha191 factor 089"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5795,6 +7317,14 @@ class Alpha191_090(FactorBase):
     name = "alpha191_090"
     category = "alpha191"
     description = "Alpha191 factor 090"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5828,6 +7358,14 @@ class Alpha191_091(FactorBase):
     name = "alpha191_091"
     category = "alpha191"
     description = "Alpha191 factor 091"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5862,6 +7400,14 @@ class Alpha191_092(FactorBase):
     name = "alpha191_092"
     category = "alpha191"
     description = "Alpha191 factor 092: 20-day amount volatility"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5885,6 +7431,14 @@ class Alpha191_093(FactorBase):
     name = "alpha191_093"
     category = "alpha191"
     description = "Alpha191 factor 093"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5919,6 +7473,14 @@ class Alpha191_094(FactorBase):
     name = "alpha191_094"
     category = "alpha191"
     description = "Alpha191 factor 094: 10-day volume volatility"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5942,6 +7504,14 @@ class Alpha191_095(FactorBase):
     name = "alpha191_095"
     category = "alpha191"
     description = "Alpha191 factor 095"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -5978,6 +7548,14 @@ class Alpha191_096(FactorBase):
     name = "alpha191_096"
     category = "alpha191"
     description = "Alpha191 factor 096"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6012,6 +7590,14 @@ class Alpha191_097(FactorBase):
     name = "alpha191_097"
     category = "alpha191"
     description = "Alpha191 factor 097: 20-day volume volatility"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6035,6 +7621,14 @@ class Alpha191_098(FactorBase):
     name = "alpha191_098"
     category = "alpha191"
     description = "Alpha191 factor 098"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6075,6 +7669,14 @@ class Alpha191_099(FactorBase):
     name = "alpha191_099"
     category = "alpha191"
     description = "Alpha191 factor 099"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6109,6 +7711,14 @@ class Alpha191_100(FactorBase):
     name = "alpha191_100"
     category = "alpha191"
     description = "Alpha191 factor 100"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6142,6 +7752,14 @@ class Alpha191_101(FactorBase):
     name = "alpha191_101"
     category = "alpha191"
     description = "Alpha191 factor 101"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6177,6 +7795,14 @@ class Alpha191_102(FactorBase):
     name = "alpha191_102"
     category = "alpha191"
     description = "Alpha191 factor 102"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6208,6 +7834,14 @@ class Alpha191_103(FactorBase):
     name = "alpha191_103"
     category = "alpha191"
     description = "Alpha191 factor 103: 20-day price change"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6231,6 +7865,14 @@ class Alpha191_104(FactorBase):
     name = "alpha191_104"
     category = "alpha191"
     description = "Alpha191 factor 104"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6265,6 +7907,14 @@ class Alpha191_105(FactorBase):
     name = "alpha191_105"
     category = "alpha191"
     description = "Alpha191 factor 105"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6301,6 +7951,14 @@ class Alpha191_106(FactorBase):
     name = "alpha191_106"
     category = "alpha191"
     description = "Alpha191 factor 106"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6334,6 +7992,14 @@ class Alpha191_107(FactorBase):
     name = "alpha191_107"
     category = "alpha191"
     description = "Alpha191 factor 107"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6368,6 +8034,14 @@ class Alpha191_108(FactorBase):
     name = "alpha191_108"
     category = "alpha191"
     description = "Alpha191 factor 108"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6400,6 +8074,14 @@ class Alpha191_109(FactorBase):
     name = "alpha191_109"
     category = "alpha191"
     description = "Alpha191 factor 109"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6436,6 +8118,14 @@ class Alpha191_110(FactorBase):
     name = "alpha191_110"
     category = "alpha191"
     description = "Alpha191 factor 110"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6476,6 +8166,14 @@ class Alpha191_111(FactorBase):
     name = "alpha191_111"
     category = "alpha191"
     description = "Alpha191 factor 111"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6515,6 +8213,14 @@ class Alpha191_112(FactorBase):
     name = "alpha191_112"
     category = "alpha191"
     description = "Alpha191 factor 112"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6555,6 +8261,14 @@ class Alpha191_113(FactorBase):
     name = "alpha191_113"
     category = "alpha191"
     description = "Alpha191 factor 113"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6594,6 +8308,14 @@ class Alpha191_114(FactorBase):
     name = "alpha191_114"
     category = "alpha191"
     description = "Alpha191 factor 114"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6630,6 +8352,14 @@ class Alpha191_115(FactorBase):
     name = "alpha191_115"
     category = "alpha191"
     description = "Alpha191 factor 115: High-Open vs Open-Low ratio"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6655,6 +8385,14 @@ class Alpha191_116(FactorBase):
     name = "alpha191_116"
     category = "alpha191"
     description = "Alpha191 factor 116"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6698,6 +8436,14 @@ class Alpha191_117(FactorBase):
     name = "alpha191_117"
     category = "alpha191"
     description = "Alpha191 factor 117: VWAP relative position"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6722,6 +8468,14 @@ class Alpha191_118(FactorBase):
     name = "alpha191_118"
     category = "alpha191"
     description = "Alpha191 factor 118: Complex VWAP momentum"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6749,6 +8503,14 @@ class Alpha191_119(FactorBase):
     name = "alpha191_119"
     category = "alpha191"
     description = "Alpha191 factor 119: Triple SMA of log close"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6774,6 +8536,14 @@ class Alpha191_120(FactorBase):
     name = "alpha191_120"
     category = "alpha191"
     description = "Alpha191 factor 120: Open position vs correlation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6805,6 +8575,14 @@ class Alpha191_121(FactorBase):
     name = "alpha191_121"
     category = "alpha191"
     description = "Alpha191 factor 121"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6839,6 +8617,14 @@ class Alpha191_122(FactorBase):
     name = "alpha191_122"
     category = "alpha191"
     description = "Alpha191 factor 122"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6878,6 +8664,14 @@ class Alpha191_123(FactorBase):
     name = "alpha191_123"
     category = "alpha191"
     description = "Alpha191 factor 123: Typical price"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6903,6 +8697,14 @@ class Alpha191_124(FactorBase):
     name = "alpha191_124"
     category = "alpha191"
     description = "Alpha191 factor 124"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6936,6 +8738,14 @@ class Alpha191_125(FactorBase):
     name = "alpha191_125"
     category = "alpha191"
     description = "Alpha191 factor 125"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -6975,6 +8785,14 @@ class Alpha191_126(FactorBase):
     name = "alpha191_126"
     category = "alpha191"
     description = "Alpha191 factor 126: 12-day cumulative negative returns"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7000,6 +8818,14 @@ class Alpha191_127(FactorBase):
     name = "alpha191_127"
     category = "alpha191"
     description = "Alpha191 factor 127"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7039,6 +8865,14 @@ class Alpha191_128(FactorBase):
     name = "alpha191_128"
     category = "alpha191"
     description = "Alpha191 factor 128"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7075,6 +8909,14 @@ class Alpha191_129(FactorBase):
     name = "alpha191_129"
     category = "alpha191"
     description = "Alpha191 factor 129: 20-day average amount"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7098,6 +8940,14 @@ class Alpha191_130(FactorBase):
     name = "alpha191_130"
     category = "alpha191"
     description = "Alpha191 factor 130"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7131,6 +8981,14 @@ class Alpha191_131(FactorBase):
     name = "alpha191_131"
     category = "alpha191"
     description = "Alpha191 factor 131: 12-day price change weighted by volume"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7155,6 +9013,14 @@ class Alpha191_132(FactorBase):
     name = "alpha191_132"
     category = "alpha191"
     description = "Alpha191 factor 132"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7188,6 +9054,14 @@ class Alpha191_133(FactorBase):
     name = "alpha191_133"
     category = "alpha191"
     description = "Alpha191 factor 133: Open-volume correlation weighted by return delta"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7215,6 +9089,14 @@ class Alpha191_134(FactorBase):
     name = "alpha191_134"
     category = "alpha191"
     description = "Alpha191 factor 134"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7257,6 +9139,14 @@ class Alpha191_135(FactorBase):
     name = "alpha191_135"
     category = "alpha191"
     description = "Alpha191 factor 135"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7298,6 +9188,14 @@ class Alpha191_136(FactorBase):
     name = "alpha191_136"
     category = "alpha191"
     description = "Alpha191 factor 136: Open-volume correlation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7322,6 +9220,14 @@ class Alpha191_137(FactorBase):
     name = "alpha191_137"
     category = "alpha191"
     description = "Alpha191 factor 137"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7366,6 +9272,14 @@ class Alpha191_138(FactorBase):
     name = "alpha191_138"
     category = "alpha191"
     description = "Alpha191 factor 138: High-volume rank correlation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7390,6 +9304,14 @@ class Alpha191_139(FactorBase):
     name = "alpha191_139"
     category = "alpha191"
     description = "Alpha191 factor 139: Triple interaction factor"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7418,6 +9340,14 @@ class Alpha191_140(FactorBase):
     name = "alpha191_140"
     category = "alpha191"
     description = "Alpha191 factor 140"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7449,6 +9379,14 @@ class Alpha191_141(FactorBase):
     name = "alpha191_141"
     category = "alpha191"
     description = "Alpha191 factor 141"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7489,6 +9427,14 @@ class Alpha191_142(FactorBase):
     name = "alpha191_142"
     category = "alpha191"
     description = "Alpha191 factor 142: Volume moving average difference"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7512,6 +9458,14 @@ class Alpha191_143(FactorBase):
     name = "alpha191_143"
     category = "alpha191"
     description = "Alpha191 factor 143"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7549,6 +9503,14 @@ class Alpha191_144(FactorBase):
     name = "alpha191_144"
     category = "alpha191"
     description = "Alpha191 factor 144"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7588,6 +9550,14 @@ class Alpha191_145(FactorBase):
     name = "alpha191_145"
     category = "alpha191"
     description = "Alpha191 factor 145"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7625,6 +9595,14 @@ class Alpha191_146(FactorBase):
     name = "alpha191_146"
     category = "alpha191"
     description = "Alpha191 factor 146"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7656,6 +9634,14 @@ class Alpha191_147(FactorBase):
     name = "alpha191_147"
     category = "alpha191"
     description = "Alpha191 factor 147: Typical price weighted by volume"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7682,6 +9668,14 @@ class Alpha191_148(FactorBase):
     name = "alpha191_148"
     category = "alpha191"
     description = "Alpha191 factor 148: 20-day price change smoothed"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7705,6 +9699,14 @@ class Alpha191_149(FactorBase):
     name = "alpha191_149"
     category = "alpha191"
     description = "Alpha191 factor 149: MACD-like indicator"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7731,6 +9733,14 @@ class Alpha191_150(FactorBase):
     name = "alpha191_150"
     category = "alpha191"
     description = "Alpha191 factor 150: Average of multiple moving averages"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7754,6 +9764,14 @@ class Alpha191_151(FactorBase):
     name = "alpha191_151"
     category = "alpha191"
     description = "Alpha191 factor 151: VWAP range vs correlation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7781,6 +9799,14 @@ class Alpha191_152(FactorBase):
     name = "alpha191_152"
     category = "alpha191"
     description = "Alpha191 factor 152: Volume MACD"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7806,6 +9832,14 @@ class Alpha191_153(FactorBase):
     name = "alpha191_153"
     category = "alpha191"
     description = "Alpha191 factor 153"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7845,6 +9879,14 @@ class Alpha191_154(FactorBase):
     name = "alpha191_154"
     category = "alpha191"
     description = "Alpha191 factor 154"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7877,6 +9919,14 @@ class Alpha191_155(FactorBase):
     name = "alpha191_155"
     category = "alpha191"
     description = "Alpha191 factor 155: Price distance from SMA"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7903,6 +9953,14 @@ class Alpha191_156(FactorBase):
     name = "alpha191_156"
     category = "alpha191"
     description = "Alpha191 factor 156"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7941,6 +9999,14 @@ class Alpha191_157(FactorBase):
     name = "alpha191_157"
     category = "alpha191"
     description = "Alpha191 factor 157: Downside volatility"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7967,6 +10033,14 @@ class Alpha191_158(FactorBase):
     name = "alpha191_158"
     category = "alpha191"
     description = "Alpha191 factor 158: Average of true range components"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -7997,6 +10071,14 @@ class Alpha191_159(FactorBase):
     name = "alpha191_159"
     category = "alpha191"
     description = "Alpha191 factor 159: RSI position"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8024,6 +10106,14 @@ class Alpha191_160(FactorBase):
     name = "alpha191_160"
     category = "alpha191"
     description = "Alpha191 factor 160: Complex momentum factor"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8051,6 +10141,14 @@ class Alpha191_161(FactorBase):
     name = "alpha191_161"
     category = "alpha191"
     description = "Alpha191 factor 161: Inverse return weighted"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8079,6 +10177,14 @@ class Alpha191_162(FactorBase):
     name = "alpha191_162"
     category = "alpha191"
     description = "Alpha191 factor 162"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8112,6 +10218,14 @@ class Alpha191_163(FactorBase):
     name = "alpha191_163"
     category = "alpha191"
     description = "Alpha191 factor 163"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8148,6 +10262,14 @@ class Alpha191_164(FactorBase):
     name = "alpha191_164"
     category = "alpha191"
     description = "Alpha191 factor 164: 12-day cumulative positive returns"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8173,6 +10295,14 @@ class Alpha191_165(FactorBase):
     name = "alpha191_165"
     category = "alpha191"
     description = "Alpha191 factor 165: 20-day average true range"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8203,6 +10333,14 @@ class Alpha191_166(FactorBase):
     name = "alpha191_166"
     category = "alpha191"
     description = "Alpha191 factor 166: Relative volume"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8226,6 +10364,14 @@ class Alpha191_167(FactorBase):
     name = "alpha191_167"
     category = "alpha191"
     description = "Alpha191 factor 167: MACD-like on price change"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8253,6 +10399,14 @@ class Alpha191_168(FactorBase):
     name = "alpha191_168"
     category = "alpha191"
     description = "Alpha191 factor 168: Complex volume-price factor"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8283,6 +10437,14 @@ class Alpha191_169(FactorBase):
     name = "alpha191_169"
     category = "alpha191"
     description = "Alpha191 factor 169: Price range factor"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8309,6 +10471,14 @@ class Alpha191_170(FactorBase):
     name = "alpha191_170"
     category = "alpha191"
     description = "Alpha191 factor 170"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8351,6 +10521,14 @@ class Alpha191_171(FactorBase):
     name = "alpha191_171"
     category = "alpha191"
     description = "Alpha191 factor 171: Triple EMA composite"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8378,6 +10556,14 @@ class Alpha191_172(FactorBase):
     name = "alpha191_172"
     category = "alpha191"
     description = "Alpha191 factor 172: Upside volatility"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8404,6 +10590,14 @@ class Alpha191_173(FactorBase):
     name = "alpha191_173"
     category = "alpha191"
     description = "Alpha191 factor 173: 6-day average true range"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8434,6 +10628,14 @@ class Alpha191_174(FactorBase):
     name = "alpha191_174"
     category = "alpha191"
     description = "Alpha191 factor 174: Stochastic-volume correlation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8461,6 +10663,14 @@ class Alpha191_175(FactorBase):
     name = "alpha191_175"
     category = "alpha191"
     description = "Alpha191 factor 175: High position indicator"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8484,6 +10694,14 @@ class Alpha191_176(FactorBase):
     name = "alpha191_176"
     category = "alpha191"
     description = "Alpha191 factor 176: Return volume product"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8508,6 +10726,14 @@ class Alpha191_177(FactorBase):
     name = "alpha191_177"
     category = "alpha191"
     description = "Alpha191 factor 177: VWAP-volume and low-volume correlation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8534,6 +10760,14 @@ class Alpha191_178(FactorBase):
     name = "alpha191_178"
     category = "alpha191"
     description = "Alpha191 factor 178: Volume-weighted momentum"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8561,6 +10795,14 @@ class Alpha191_179(FactorBase):
     name = "alpha191_179"
     category = "alpha191"
     description = "Alpha191 factor 179"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8594,6 +10836,14 @@ class Alpha191_180(FactorBase):
     name = "alpha191_180"
     category = "alpha191"
     description = "Alpha191 factor 180"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8626,6 +10876,14 @@ class Alpha191_181(FactorBase):
     name = "alpha191_181"
     category = "alpha191"
     description = "Alpha191 factor 181: Accumulation range"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8652,6 +10910,14 @@ class Alpha191_182(FactorBase):
     name = "alpha191_182"
     category = "alpha191"
     description = "Alpha191 factor 182: Open-close momentum"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8677,6 +10943,14 @@ class Alpha191_183(FactorBase):
     name = "alpha191_183"
     category = "alpha191"
     description = "Alpha191 factor 183: Win rate over 20 days"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8704,6 +10978,14 @@ class Alpha191_184(FactorBase):
     name = "alpha191_184"
     category = "alpha191"
     description = "Alpha191 factor 184: Open-close gap"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8728,6 +11010,14 @@ class Alpha191_185(FactorBase):
     name = "alpha191_185"
     category = "alpha191"
     description = "Alpha191 factor 185: Chande momentum oscillator"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8758,6 +11048,14 @@ class Alpha191_186(FactorBase):
     name = "alpha191_186"
     category = "alpha191"
     description = "Alpha191 factor 186: 20-day bullish range"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8785,6 +11083,14 @@ class Alpha191_187(FactorBase):
     name = "alpha191_187"
     category = "alpha191"
     description = "Alpha191 factor 187: High-low normalized"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8810,6 +11116,14 @@ class Alpha191_188(FactorBase):
     name = "alpha191_188"
     category = "alpha191"
     description = "Alpha191 factor 188: Mean absolute deviation"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8833,6 +11147,14 @@ class Alpha191_189(FactorBase):
     name = "alpha191_189"
     category = "alpha191"
     description = "Alpha191 factor 189: Logarithmic count-weighted returns"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8857,6 +11179,14 @@ class Alpha191_190(FactorBase):
     name = "alpha191_190"
     category = "alpha191"
     description = "Alpha191 factor 190: Volume-low correlation composite"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)
@@ -8883,6 +11213,14 @@ class Alpha191_191(FactorBase):
     name = "alpha191_191"
     category = "alpha191"
     description = "Alpha191 factor 191: Triple SMA of 20-day returns"
+    detail = (
+        "数据来源：get_stock_daily（个股日线OHLCV数据，前复权qfq）\n"
+        "构造/计算方法：基于WorldQuant Alpha191定义表达式，使用pandas/numpy实现；\n"
+        "经济含义：涵盖价格动量、均值回复、成交量确认、波动率结构等多种因子类型\n"
+        "符号处理/解读：值越大/越小表示信号越强，具体方向需结合因子定义解读\n"
+        "缺失处理：计算窗口内数据不足时返回NaN，尾部截取指定count长度\n"
+        "使用场景/局限：用于A股多因子选股，需配合截面中性化和极值处理；Alpha191部分因子计算复杂度较高\n"
+    )
 
     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", FACTOR_FALLBACK_COUNT)

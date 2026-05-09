@@ -616,15 +616,19 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.forecast(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            # BUGFIX: pro.forecast() 返回业绩预告(预告类型/净利润变动), 不是EPS预测
+            # 改为 pro.consensus() 获取分析师一致预期EPS
+            df = self._pro.consensus(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                df["date"] = pd.to_datetime(df["date"])
-                df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index)
-            return df.sort_index()
+            df = df.rename(columns={
+                "ann_date": "date",
+                "end_date": "report_date",
+                "eps_avg": "eps_mean",
+            })
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.set_index("date").sort_index()
+            return df
         except Exception as e:
             logger.error(f"get_analyst_forecast for {symbol}: {e}")
             return pd.DataFrame()

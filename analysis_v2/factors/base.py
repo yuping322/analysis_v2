@@ -297,7 +297,7 @@ class ExpressionFactor(FactorBase):
         self.description = description
         self.category = category
         self.dependencies = dependencies or []
-        self.detail = detail
+        self.detail = detail if detail else getattr(type(self), 'detail', '')
         self._compiled_code: Optional[str] = None
 
     def compute(
