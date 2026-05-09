@@ -64,7 +64,7 @@ try:
     from . import trend_efficiency
 except ModuleNotFoundError:
     import logging
-    logging.getLogger(__name__).warning("numba not installed, trend_efficiency factors disabled")
+    logging.getLogger(__name__).debug("numba not installed, trend_efficiency factors disabled")
 from . import return_derived
 from . import gs_quant_factors
 from . import qlib_factors

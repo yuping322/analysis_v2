@@ -73,10 +73,21 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
         "利息净支出": "net_interest_expense",
     }
     for old, new in field_map.items():
-        if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
+        if old in df.columns:
+            mapped = pd.to_numeric(df[old], errors="coerce")
+            if new in df.columns:
+                df[new] = df[new].fillna(mapped)  # prefer English data, fill gaps from Chinese
+            else:
+                df[new] = mapped
     for col in _FIN_INCOME_EN_COLS:
         if col in df.columns and col not in df.columns.intersection(set(field_map.values())):
             df[col] = pd.to_numeric(df[col], errors="coerce")
+    # Fill NaN for expense fields (they're often 0, not truly missing)
+    for col in ["interest_expense", "income_tax_expense", "sale_expense", "admin_expense",
+                 "financial_expense", "non_operating_income", "non_operating_expense",
+                 "asset_impairment_loss", "fair_value_change_income"]:
+        if col in df.columns:
+            df[col] = df[col].fillna(0)
     return df.sort_index()
 
 def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
@@ -102,7 +113,12 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
         "应交税费": "tax_payable",
     }
     for old, new in field_map.items():
-        if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
+        if old in df.columns:
+            mapped = pd.to_numeric(df[old], errors="coerce")
+            if new in df.columns:
+                df[new] = df[new].fillna(mapped)
+            else:
+                df[new] = mapped
     for col in _FIN_BALANCE_EN_COLS:
         if col in df.columns and col not in df.columns.intersection(set(field_map.values())):
             df[col] = pd.to_numeric(df[col], errors="coerce")
@@ -1869,7 +1885,7 @@ class NetProfitTTMFactor(FactorBase):
         if income.empty:
             return pd.Series(dtype=float)
 
-        col = "adjusted_net_profit" if "adjusted_net_profit" in income.columns else "net_profit"
+        col = "adjusted_net_profit" if "adjusted_net_profit" in income.columns else "net_profit_parent" if "net_profit_parent" in income.columns else "net_profit"
         if col not in income.columns:
             return pd.Series(dtype=float)
 

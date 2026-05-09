@@ -178,6 +178,11 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         if f'momentum_{w}' in mom_df.columns:
             cols[f'momentum_{w}'] = mom_df[f'momentum_{w}']
 
+    # 20-day return for Rank1M (cross-sectional percentile rank)
+    cols['_ret_20'] = daily.groupby('symbol')['close'].transform(
+        lambda x: x / x.shift(20) - 1
+    )
+
     # Volume MA
     for w in [5, 10, 20]:
         vol_ma = daily.groupby('symbol')['volume'].transform(
@@ -277,8 +282,8 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         ho = (g['high'] - g['open']).rolling(26, min_periods=1).sum()
         ol = (g['open'] - g['low']).rolling(26, min_periods=1).sum().replace(0, np.nan)
         ar = ho / ol * 100
-        hc = (g['high'] - g['close'].shift(1)).clip(lower=0)
-        lc = (g['close'].shift(1) - g['low']).clip(lower=0)
+        hc = g['high'] - g['close'].shift(1)
+        lc = g['close'].shift(1) - g['low']
         br_num = hc.rolling(26, min_periods=1).sum()
         br_den = lc.rolling(26, min_periods=1).sum().replace(0, np.nan)
         br = br_num / br_den * 100
@@ -354,32 +359,22 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
             return (e3 - e3.shift(1)) / e3.shift(1) * 100
         cols[f'trix_{w}'] = daily.groupby('symbol')['close'].transform(_trix_transform)
 
-    # Price 1M / 3M / 1Y (commercial: calendar month offsets)
-    def _calendar_return(g, months):
-        dates = pd.to_datetime(g['date']).values
-        target_dates = dates - np.timedelta64(30 * months, 'D')
-        positions = np.searchsorted(dates, target_dates, side='right') - 1
-        valid = positions >= 0
-        closes = g['close'].values
-        result = np.full(len(g), np.nan)
-        result[valid] = (closes[valid] - closes[positions[valid]]) / np.where(closes[positions[valid]] == 0, np.nan, closes[positions[valid]])
-        return pd.Series(result, index=g.index)
-
-    for months, name in [(1, 'price_1m'), (3, 'price_3m'), (12, 'price_1y')]:
-        cols[name] = daily.groupby('symbol').apply(
-            lambda g: _calendar_return(g, months)
-        ).reset_index(level=0, drop=True).reindex(daily.index)
+    # Price 1M / 3M / 1Y (C/SMA-1, matching commercial)
+    for d, name in [(21, 'price_1m'), (63, 'price_3m')]:
+        sma = daily.groupby('symbol')['close'].transform(lambda x, dd=d: x.rolling(dd, min_periods=dd).mean())
+        cols[name] = daily['close'] / sma - 1
+    shifted252_p = daily.groupby('symbol')['close'].transform(lambda x: x.shift(252))
+    cols['price_1y'] = (daily['close'] - shifted252_p) / shifted252_p
 
     # Single Day VPT
     grp_vpt = daily.groupby('symbol')
     _pc = grp_vpt['close'].transform(lambda x: x.pct_change().fillna(0))
-    _vpt_vol = _pc * daily['volume']
-    _vpt_cumsum = _vpt_vol.groupby(daily['symbol']).transform(lambda x: x.cumsum())
-    cols['single_day_vpt'] = _vpt_cumsum
-    cols['single_day_vpt_6'] = _vpt_cumsum.groupby(daily['symbol']).transform(
+    _vpt_single = _pc * daily['volume']
+    cols['single_day_vpt'] = _vpt_single
+    cols['single_day_vpt_6'] = _vpt_single.groupby(daily['symbol']).transform(
         lambda x: x.rolling(6, min_periods=1).mean()
     )
-    cols['single_day_vpt_12'] = _vpt_cumsum.groupby(daily['symbol']).transform(
+    cols['single_day_vpt_12'] = _vpt_single.groupby(daily['symbol']).transform(
         lambda x: x.rolling(12, min_periods=1).mean()
     )
 
@@ -421,19 +416,20 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         cols[f'skewness_{w}'] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).skew())
         cols[f'kurtosis_{w}'] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).kurt())
 
-    # Momentum (126d)
-    shifted126 = daily.groupby('symbol')['close'].transform(lambda x: x.shift(126))
-    cols['momentum'] = (daily['close'] - shifted126) / shifted126
+    # Momentum (252d)
+    shifted252 = daily.groupby('symbol')['close'].transform(lambda x: x.shift(252))
+    cols['momentum'] = (daily['close'] - shifted252) / shifted252
 
-    # Cumulative Range
-    h20 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(20, min_periods=1).max())
-    l20 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(20, min_periods=1).min())
-    m20 = daily.groupby('symbol')['close'].transform(lambda x: x.rolling(20, min_periods=1).mean())
-    cols['cumulative_range'] = (h20 - l20) / m20
+    # Cumulative Range = mean((H-L)/prev_close, 20)
+    prev_close = daily.groupby('symbol')['close'].transform(lambda x: x.shift(1)).replace(0, np.nan)
+    daily_range = (daily['high'] - daily['low']) / prev_close
+    cols['cumulative_range'] = daily_range.groupby(daily['symbol']).transform(
+        lambda x: x.rolling(20, min_periods=1).mean()
+    )
 
     # Historical Sigma
     cols['historical_sigma'] = daily.groupby('symbol')['close'].transform(
-        lambda x: x.pct_change().rolling(126, min_periods=2).std()
+        lambda x: x.pct_change().rolling(252, min_periods=2).std() * np.sqrt(252)
     )
 
     # Fifty-two week close rank
@@ -619,13 +615,11 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     if 'atr_6' in atr6_raw.columns:
         cols['ATR6_raw'] = atr6_raw['atr_6']
 
-    # ATR pct (ATR/close, not annualized)
-    if 'atr_14' in cols:
-        cols['ATR14'] = cols['atr_14'] / daily['close'].replace(0, np.nan)
-        cols['ATR14'] = cols['ATR14'].replace([np.inf, -np.inf], np.nan)
-    if 'atr_6' in cols:
-        cols['ATR6'] = cols['atr_6'] / daily['close'].replace(0, np.nan)
-        cols['ATR6'] = cols['ATR6'].replace([np.inf, -np.inf], np.nan)
+    # ATR (raw value, matching commercial data source)
+    if 'ATR14_raw' in cols:
+        cols['ATR14'] = cols['ATR14_raw']
+    if 'ATR6_raw' in cols:
+        cols['ATR6'] = cols['ATR6_raw']
 
     # ── Alias mapping ──
     _ALIAS_MAP = {
@@ -753,8 +747,8 @@ def run_compute_and_compare(
     full_result = pd.concat(all_dfs, ignore_index=True)
 
     # Post-merge cross-sectional ranks
-    if 'Price1M' in full_result.columns:
-        full_result['Rank1M'] = 1 - full_result['Price1M'].rank(pct=True)
+    if '_ret_20' in full_result.columns:
+        full_result['Rank1M'] = 1 - full_result['_ret_20'].rank(pct=True)
     if 'fifty_two_week_close_rank' in full_result.columns:
         full_result['fifty_two_week_close_rank'] = full_result['fifty_two_week_close_rank'].rank(ascending=False)
 

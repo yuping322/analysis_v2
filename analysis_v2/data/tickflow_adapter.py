@@ -90,7 +90,7 @@ class TickFlowClient:
                 self._use_free = True
             self._available = True
         except ImportError:
-            logger.error("tickflow package not installed. Run: pip install tickflow")
+            logger.debug("tickflow package not installed. Run: pip install tickflow")
             self._tf = None
             self._use_free = True
             self._available = False

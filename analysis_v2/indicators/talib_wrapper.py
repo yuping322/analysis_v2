@@ -17,7 +17,7 @@ try:
 except ImportError:
     _TALIB_AVAILABLE = False
     import logging
-    logging.getLogger(__name__).warning(
+    logging.getLogger(__name__).debug(
         "TA-Lib not installed, talib_wrapper functions will not be available"
     )
 import pandas as pd

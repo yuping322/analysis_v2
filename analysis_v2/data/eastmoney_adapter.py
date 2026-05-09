@@ -553,7 +553,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     if old in df.columns:
                         df[new] = df[old]
             elif table == "balance":
-                field_map = {"资产总计": "total_assets", "负债合计": "total_liabilities", "股东权益合计": "total_equity", "所有者权益合计": "total_equity", "归属于母公司股东权益合计": "equity_parent", "流动资产合计": "current_assets", "流动负债合计": "current_liabilities", "存货": "inventory", "应收账款": "accounts_receivable", "应付账款": "accounts_payable", "货币资金": "cash_equivalents", "固定资产": "fixed_assets", "总股本": "total_shares", "实收资本(或股本)": "total_shares", "资本公积金": "capital_reserve", "盈余公积金": "surplus_reserve", "未分配利润": "undistributed_profit", "长期借款": "long_term_debt", "短期借款": "short_term_loan", "应付债券": "bonds_payable", "其他权益工具": "other_equity_instruments", "在建工程": "construction_in_progress", "无形资产": "intangible_assets"}
+                field_map = {"资产总计": "total_assets", "负债合计": "total_liabilities", "股东权益合计": "total_equity", "所有者权益合计": "total_equity", "归属于母公司股东权益合计": "equity_parent", "流动资产合计": "current_assets", "流动负债合计": "current_liabilities", "存货": "inventory", "应收账款": "accounts_receivable", "应付账款": "accounts_payable", "货币资金": "cash_equivalents", "固定资产": "fixed_assets", "固定资产净额": "fixed_assets", "固定资产合计": "fixed_assets", "总股本": "total_shares", "实收资本(或股本)": "total_shares", "资本公积金": "capital_reserve", "盈余公积金": "surplus_reserve", "未分配利润": "undistributed_profit", "长期借款": "long_term_debt", "短期借款": "short_term_loan", "应付债券": "bonds_payable", "其他权益工具": "other_equity_instruments", "在建工程": "construction_in_progress", "无形资产": "intangible_assets"}
                 for old, new in field_map.items():
                     if old in df.columns:
                         df[new] = df[old]

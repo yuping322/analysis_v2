@@ -878,6 +878,8 @@ class AKShareDataSource(AbstractDataSource):
                     "NETCASH_INVEST": "investing_cf",
                     "NETCASH_FINANCE": "financing_cf",
                     "CCE_ADD": "net_increase_cash",
+                    "PAY_STAFF_CASH": "employee_cash",
+                    "PAY_ALL_TAX": "tax_cash",
                 }
                 new_cols = {new: df[old] for old, new in field_map.items() if old in df.columns}
                 if new_cols:
@@ -907,6 +909,7 @@ class AKShareDataSource(AbstractDataSource):
                 standard_cols += [
                     "operating_cf", "investing_cf", "financing_cf",
                     "goods_service_cash", "net_increase_cash",
+                    "employee_cash", "tax_cash",
                 ]
             df = df[[c for c in standard_cols if c in df.columns]]
 

@@ -120,6 +120,10 @@ class DataNormalizer:
             "业绩变动幅度": "change_ratio_lower",
             "业绩变动原因": "change_reason", "预测指标": "period",
             "资产总计": "total_assets", "负债合计": "total_liabilities",
+            "流动资产合计": "current_assets", "流动负债合计": "current_liabilities",
+            "流动负债": "current_liabilities",
+            "固定资产净额": "fixed_assets", "固定资产合计": "fixed_assets",
+            "在建工程合计": "construction_in_progress",
             "每股收益": "eps", "每股净资产": "bps", "净资产收益率": "roe",
             "销售毛利率": "gross_margin", "净利润率": "net_margin",
             # 股东数据

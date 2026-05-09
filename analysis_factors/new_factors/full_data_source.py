@@ -16,7 +16,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-DATA_CACHE = Path(__file__).resolve().parents[3] / "data_cache"
+DATA_CACHE = Path(__file__).resolve().parents[2] / "data_cache"
 
 
 class FullDataSource:
@@ -62,9 +62,30 @@ class FullDataSource:
     def _load_valuation(self, date: str) -> pd.DataFrame:
         path = DATA_CACHE / "market_data" / "daily" / "stock_valuation" / f"date={date}" / "data.parquet"
         if not path.exists():
-            logger.warning("Valuation data not found: %s", path)
-            return pd.DataFrame()
-        df = pd.read_parquet(path)
+            # Try parent dir with part files
+            parent = DATA_CACHE / "market_data" / "daily" / "stock_valuation" / f"date={date}"
+            if parent.exists():
+                import glob
+                part_files = sorted(glob.glob(f"{parent}/part_*.parquet"))
+                if part_files:
+                    dfs = []
+                    for pf in part_files:
+                        dfs.append(pd.read_parquet(pf))
+                    df = pd.concat(dfs, ignore_index=True)
+                else:
+                    alt = parent / "data.parquet"
+                    if alt.exists():
+                        logger.info("Trying alternative path: %s", alt)
+                        df = pd.read_parquet(alt)
+                    else:
+                        logger.warning("No parquet files in %s", parent)
+                        return pd.DataFrame()
+            else:
+                logger.warning("Valuation data not found: %s", path)
+                return pd.DataFrame()
+        else:
+            df = pd.read_parquet(path)
+        logger.info("Loaded valuation: %d rows, %d symbols matching", len(df), len(self._symbols & set(df["symbol"])))
         df = df[df["symbol"].isin(self._symbols)]
         return df.set_index("symbol")
 
@@ -74,8 +95,41 @@ class FullDataSource:
             logger.warning("Financial table not found: %s", base)
             return pd.DataFrame()
         parts = sorted(glob.glob(f"{base}/report_date=*"))
+
+        # Handle flat parquet file (no report_date subdirs)
+        if not parts:
+            flat = base / "data.parquet"
+            if flat.exists():
+                df = pd.read_parquet(flat)
+                if "symbol" in df.columns:
+                    df = df[df["symbol"].isin(self._symbols)]
+                if "report_date" in df.columns:
+                    df["report_date"] = pd.to_datetime(df["report_date"])
+                return df
+            # Also try part_*.parquet in the base dir
+            parts_flat = sorted(glob.glob(f"{base}/part_*.parquet"))
+            if parts_flat:
+                frames = []
+                for pf in parts_flat:
+                    seg = pd.read_parquet(pf)
+                    if "symbol" in seg.columns:
+                        seg = seg[seg["symbol"].isin(self._symbols)]
+                    if not seg.empty:
+                        frames.append(seg)
+                if frames:
+                    df = pd.concat(frames, ignore_index=True)
+                    if "report_date" in df.columns:
+                        df["report_date"] = pd.to_datetime(df["report_date"])
+                    return df
+            return pd.DataFrame()
+
+        # Handle Hive-partitioned data (report_date=YYYY-MM-DD/data.parquet)
+        cutoff = (pd.Timestamp(self._date) - pd.Timedelta(days=1460)).strftime("%Y-%m-%d")
+        recent_parts = [p for p in parts if p.split("=")[-1] >= cutoff]
+        if not recent_parts:
+            recent_parts = parts[-8:]
         frames = []
-        for p in parts:
+        for p in recent_parts:
             seg = pd.read_parquet(f"{p}/data.parquet")
             seg = seg[seg["symbol"].isin(self._symbols)]
             if not seg.empty:
@@ -156,6 +210,14 @@ class FullDataSource:
             index=idx,
         )
 
+    @staticmethod
+    def _drop_chinese_cols(df: pd.DataFrame) -> pd.DataFrame:
+        """Drop Chinese-named columns — they confuse _normalize_* functions."""
+        import re
+        chinese = re.compile(r'[\u4e00-\u9fff]')
+        cols = [c for c in df.columns if not chinese.search(str(c))]
+        return df[cols]
+
     def get_financial(
         self, symbol: str, table: str, period: str = "quarterly"
     ) -> pd.DataFrame:
@@ -170,6 +232,7 @@ class FullDataSource:
             return pd.DataFrame()
         if df.empty:
             return df
+        df = self._drop_chinese_cols(df)
         df = df.set_index("report_date")
         return df
 

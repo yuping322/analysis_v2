@@ -174,7 +174,22 @@ class DataFetcher:
             return 0
         total = 0
         for adj in needed:
-            all_frames = self._fetch_stock_daily_adj(ctx, adj)
+            all_frames = []
+            for i in range(0, len(ctx.symbols), 30):
+                batch = ctx.symbols[i:i + 30]
+                raw = self._ds.get_stock_daily(
+                    batch, start_date=ctx.start_date_str, end_date=ctx.end_date_str, adjust=adj,
+                )
+                if raw is None:
+                    continue
+                if isinstance(raw, dict):
+                    normalized = self._flatten_symbol_dict(raw, "stock_daily")
+                else:
+                    normalized = self._normalizer.normalize("stock_daily", raw)
+                if normalized.empty:
+                    continue
+                normalized["adjust"] = adj
+                all_frames.append(normalized)
             if not all_frames:
                 continue
             combined = pd.concat(all_frames, ignore_index=True)
@@ -195,45 +210,6 @@ class DataFetcher:
         if total:
             logger.info("  stock_daily: total %d rows (adjust=%s)", total, ",".join(needed))
         return total
-
-    def _fetch_stock_daily_adj(self, ctx: FetchContext, adj: str) -> list[pd.DataFrame]:
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-        symbols = ctx.symbols
-        all_frames: list[pd.DataFrame] = []
-        batch_size = 100
-        max_workers = 4
-        for i in range(0, len(symbols), batch_size):
-            batch = symbols[i:i + batch_size]
-            with ThreadPoolExecutor(max_workers=min(max_workers, len(batch))) as pool:
-                future_map = {}
-                for sym in batch:
-                    future = pool.submit(
-                        self._fetch_stock_daily_one, sym, ctx.start_date_str, ctx.end_date_str, adj,
-                    )
-                    future_map[future] = sym
-                for future in as_completed(future_map):
-                    try:
-                        df = future.result()
-                        if df is not None and not df.empty:
-                            all_frames.append(df)
-                    except Exception as e:
-                        logger.debug("stock_daily %s %s: %s", adj, future_map[future], e)
-            logger.info("  stock_daily adjust=%s: %d/%d symbols", adj, min(i + batch_size, len(symbols)), len(symbols))
-        return all_frames
-
-    def _fetch_stock_daily_one(self, symbol: str, start_date: str | None, end_date: str | None, adj: str) -> pd.DataFrame | None:
-        try:
-            raw = self._ds.get_stock_daily(symbol, start_date=start_date, end_date=end_date, adjust=adj)
-            if raw is None or (isinstance(raw, pd.DataFrame) and raw.empty):
-                return None
-            df = self._normalizer.normalize("stock_daily", raw, {"symbol": symbol})
-            if df.empty:
-                return None
-            df["adjust"] = adj
-            return df
-        except Exception as e:
-            logger.debug("stock_daily_one %s %s: %s", adj, symbol, e)
-            return None
 
     def _needed_stock_daily_adjusts(self, ctx: FetchContext) -> list[str]:
         """Return which adjust types still need to be fetched for stock_daily."""

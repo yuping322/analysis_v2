@@ -759,8 +759,8 @@ class FactorComputer:
             ho = (g["high"] - g["open"]).rolling(26, min_periods=1).sum()
             ol = (g["open"] - g["low"]).rolling(26, min_periods=1).sum().replace(0, np.nan)
             ar = ho / ol * 100
-            hc = (g["high"] - g["close"].shift(1)).clip(lower=0)
-            lc = (g["close"].shift(1) - g["low"]).clip(lower=0)
+            hc = g["high"] - g["close"].shift(1)
+            lc = g["close"].shift(1) - g["low"]
             br_num = hc.rolling(26, min_periods=1).sum()
             br_den = lc.rolling(26, min_periods=1).sum().replace(0, np.nan)
             br = br_num / br_den * 100
@@ -917,9 +917,9 @@ class FactorComputer:
             result[f"skewness_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).skew())
             result[f"kurtosis_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).kurt())
 
-        # ── Momentum (126d) ──
-        shifted126 = daily.groupby("symbol")["close"].transform(lambda x: x.shift(126))
-        result["momentum"] = (daily["close"] - shifted126) / shifted126
+        # ── Momentum (252d) ──
+        shifted252 = daily.groupby("symbol")["close"].transform(lambda x: x.shift(252))
+        result["momentum"] = (daily["close"] - shifted252) / shifted252
 
         # ── Cumulative Range ── mean((H-L)/prev_close, 20)
         prev_close = daily.groupby("symbol")["close"].transform(lambda x: x.shift(1)).replace(0, np.nan)
@@ -931,7 +931,7 @@ class FactorComputer:
         # ── Historical Sigma ──
         def _hist_sigma_transform(col):
             ret = col.pct_change()
-            return ret.rolling(126, min_periods=2).std() * np.sqrt(252)
+            return ret.rolling(252, min_periods=2).std() * np.sqrt(252)
         result["historical_sigma"] = daily.groupby("symbol")["close"].transform(_hist_sigma_transform)
 
         # ── Fifty-two week close rank ──
@@ -1317,7 +1317,7 @@ class FactorComputer:
             if len(df) == 0:
                 continue
 
-            last_row = df.iloc[-1]
+            last_row = df.apply(lambda col: col.dropna().iloc[-1] if col.notna().any() else np.nan)
 
             if is_multi_col:
                 for col in columns:

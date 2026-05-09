@@ -557,7 +557,7 @@ class FactorRegistry:
             return  # 自我引用（别名键与因子名完全相同），避免冗余
         existing = cls.__aliases.get(alias_lower)
         if existing is not None and existing != canonical:
-            logger.warning(
+            logger.debug(
                 "Alias conflict: '%s' was mapped to '%s', now overwritten by '%s'",
                 alias_lower,
                 existing,
@@ -576,7 +576,7 @@ class FactorRegistry:
                 factor.aliases = []
             with cls._lock:
                 if name in cls.__factors:
-                    logger.warning("Factor '%s' already registered, overwriting", name)
+                    logger.debug("Factor '%s' already registered, overwriting", name)
                 cls.__factors[name] = factor
                 if name.lower() != name:
                     cls._register_alias_locked(name.lower(), name)
@@ -617,7 +617,7 @@ class FactorRegistry:
 
         with cls._lock:
             if name in cls.__factors:
-                logger.warning("Factor '%s' already registered, overwriting", name)
+                logger.debug("Factor '%s' already registered, overwriting", name)
             cls.__factors[name] = instance
             if name.lower() != name:
                 cls._register_alias_locked(name.lower(), name)
@@ -681,7 +681,7 @@ class FactorRegistry:
 
         with cls._lock:
             if name in cls.__factors:
-                logger.warning("Expression factor '%s' already registered, overwriting", name)
+                logger.debug("Expression factor '%s' already registered, overwriting", name)
             cls.__factors[name] = factor
             if name.lower() != name:
                 cls._register_alias_locked(name.lower(), name)

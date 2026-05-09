@@ -3,17 +3,24 @@
 """
 from __future__ import annotations
 
+import warnings
+warnings.filterwarnings("ignore")
+
+from pathlib import Path
 import logging
 import os
+import sys
 import time
 from datetime import datetime
 import multiprocessing as _mp
 Pool = _mp.get_context("spawn").Pool
-from pathlib import Path
 
 import duckdb
 import pandas as pd
-import warnings
+
+_project_root = str(Path(__file__).resolve().parent.parent.parent)
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
 
 import pyarrow.parquet as pq
 
@@ -286,3 +293,31 @@ def run_recompute(
         "wall_time": t_total,
         "cpu_time": cpu_time,
     }
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Recompute missing factor columns")
+    parser.add_argument("--start", "--start-date", default="2024-01-01",
+                        help="Start date (YYYY-MM-DD)")
+    parser.add_argument("--end", "--end-date", default="2024-06-03",
+                        help="End date (YYYY-MM-DD)")
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--min-days", type=int, default=300)
+    parser.add_argument("--skip-alpha", action="store_true")
+    parser.add_argument("--max-symbols", type=int, default=0)
+    parser.add_argument("--limit-dates", type=int, default=0)
+    args = parser.parse_args()
+
+    result = run_recompute(
+        start_date=args.start,
+        end_date=args.end,
+        workers=args.workers,
+        force=args.force,
+        min_days=args.min_days,
+        skip_alpha=args.skip_alpha,
+        max_symbols=args.max_symbols,
+        limit_dates=args.limit_dates,
+    )
+    print(f"\nResult: {result}")
