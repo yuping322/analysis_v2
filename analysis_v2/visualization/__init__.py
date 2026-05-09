@@ -13,16 +13,26 @@ from analysis_v2.visualization.charts import (
     plot_ic_distribution,
     plot_ic_timeseries,
     plot_rolling_metrics,
+    plot_equity_curves_multi,
+    plot_cumulative_returns_comparison,
+    plot_holdings_count,
+    plot_monthly_distribution,
+    plot_metrics_comparison_bar,
+    plot_drawdown_curve,
+    plot_monthly_returns_bar,
 )
 from analysis_v2.visualization.reports import (
     FactorTearSheet,
     generate_comparison_report,
     generate_full_report,
     generate_mining_report,
+    HTMLReporter,
+    ExcelReporter,
 )
 from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
 
 __all__ = [
+    # Factor charts
     "plot_ic_timeseries",
     "plot_ic_decay",
     "plot_group_returns",
@@ -31,9 +41,20 @@ __all__ = [
     "plot_equity_curve",
     "plot_rolling_metrics",
     "plot_ic_distribution",
+    # Backtest charts
+    "plot_equity_curves_multi",
+    "plot_cumulative_returns_comparison",
+    "plot_holdings_count",
+    "plot_monthly_distribution",
+    "plot_metrics_comparison_bar",
+    "plot_drawdown_curve",
+    "plot_monthly_returns_bar",
+    # Reports
     "FactorTearSheet",
     "generate_mining_report",
     "generate_comparison_report",
     "generate_full_report",
     "MarkdownReportGenerator",
+    "HTMLReporter",
+    "ExcelReporter",
 ]

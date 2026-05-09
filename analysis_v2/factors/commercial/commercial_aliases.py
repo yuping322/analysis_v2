@@ -17,7 +17,7 @@ COMMERCIAL_ALIASES = {
     "book_to_price_ratio": "book_to_price",
     "earnings_to_price_ratio": "earnings_yield",
     "book_leverage": "leverage",
-    "market_leverage": "MLEV",
+
     "equity_to_asset_ratio": "equity_ratio",
     "daily_standard_deviation": "historical_sigma",
     "debt_to_assets": "debt_to_asset_ratio",
@@ -174,7 +174,7 @@ COMMERCIAL_ALIASES = {
 
 def register_commercial_aliases():
     """在 FactorRegistry 中注册商业源别名"""
-    from analysis_v2.factors import FactorRegistry
+    from analysis_v2.factors.base import FactorRegistry
 
     count = 0
     for comm_name, our_name in COMMERCIAL_ALIASES.items():
@@ -192,7 +192,3 @@ def register_commercial_aliases():
 
     logger.info("Registered %d commercial aliases", count)
     return count
-
-
-# 自动注册
-register_commercial_aliases()

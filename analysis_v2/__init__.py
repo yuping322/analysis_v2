@@ -136,6 +136,9 @@ try:
         calculate_significance, sensitivity_analysis,
         BacktestValidator, ValidationError,
         PositionAnalysisResult, analyze_positions_from_trades, compute_holdings_snapshot,
+        SignalLoader, SignalLoaderWithFilter,
+        daily_hold_backtest, EqualWeightAllocator,
+        BacktestFramework,
     )
 except ImportError:
     pass
@@ -179,8 +182,11 @@ from .visualization import (
     plot_ic_timeseries, plot_ic_decay, plot_group_returns,
     plot_correlation_heatmap, plot_factor_radar, plot_equity_curve,
     plot_rolling_metrics, plot_ic_distribution,
+    plot_equity_curves_multi, plot_cumulative_returns_comparison,
+    plot_holdings_count, plot_monthly_distribution,
+    plot_metrics_comparison_bar, plot_drawdown_curve, plot_monthly_returns_bar,
     FactorTearSheet, generate_mining_report, generate_comparison_report, generate_full_report,
-    MarkdownReportGenerator,
+    MarkdownReportGenerator, HTMLReporter, ExcelReporter,
 )
 
 __all__ = [
@@ -227,6 +233,9 @@ __all__ = [
     "calculate_significance", "sensitivity_analysis",
     "BacktestValidator", "ValidationError",
     "PositionAnalysisResult", "analyze_positions_from_trades", "compute_holdings_snapshot",
+    "SignalLoader", "SignalLoaderWithFilter",
+    "daily_hold_backtest", "EqualWeightAllocator",
+    "BacktestFramework",
     # 因子挖掘 (可选)
     "GeneticMiner", "RobustGeneticMiner", "FactorGenerator",
     "mine_and_evaluate", "mine_with_fdr",
@@ -262,6 +271,9 @@ __all__ = [
     "plot_ic_timeseries", "plot_ic_decay", "plot_group_returns",
     "plot_correlation_heatmap", "plot_factor_radar", "plot_equity_curve",
     "plot_rolling_metrics", "plot_ic_distribution",
+    "plot_equity_curves_multi", "plot_cumulative_returns_comparison",
+    "plot_holdings_count", "plot_monthly_distribution",
+    "plot_metrics_comparison_bar", "plot_drawdown_curve", "plot_monthly_returns_bar",
     "FactorTearSheet", "generate_mining_report", "generate_comparison_report", "generate_full_report",
-    "MarkdownReportGenerator",
+    "MarkdownReportGenerator", "HTMLReporter", "ExcelReporter",
 ]

@@ -6,7 +6,7 @@
 3. 列出所有因子对齐状态
 
 用法:
-  python3 analysis_factors/scripts/verify_and_report.py [--date 2026-04-29]
+  python3 scripts/verify_and_report.py [--date 2026-04-29]
 """
 import argparse
 import os

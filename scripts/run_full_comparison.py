@@ -3,7 +3,7 @@ Full factor comparison: ours vs commercial (200+ factors)
 Compares all overlapping factors with detailed stats including volume factor analysis.
 
 Usage:
-    python3 analysis_factors/scripts/run_full_comparison.py [--date 2024-06-04]
+    python3 scripts/run_full_comparison.py [--date 2024-06-04]
 """
 import argparse, os, sys
 import numpy as np
@@ -329,7 +329,7 @@ def generate_report(date_str, results, match_stats, common_cols, our_cols, comm_
     print("  Generating Report")
     print("=" * 70)
 
-    report_path = "analysis_factors/phase5_comprehensive_report.md"
+    report_path = "reports/phase5_comprehensive_report.md"
 
     match_n = match_stats.get('match', 0)
     diff_n = match_stats.get('diff', 0)

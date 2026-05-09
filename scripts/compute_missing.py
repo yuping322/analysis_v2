@@ -1,7 +1,7 @@
 """计算商业源有但我方缺的因子
 
 用法:
-    python3 analysis_factors/compute_missing.py 2024-06-04
+    python3 scripts/compute_missing.py 2024-06-04
 """
 import sys
 import pandas as pd

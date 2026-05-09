@@ -2,7 +2,7 @@
 """验证单日因子映射 — 对比商业源和我方同名因子的值
 
 用法:
-    python3 analysis_factors/verify_mapping.py 2024-06-04
+    python3 scripts/verify_mapping.py 2024-06-04
 """
 import sys
 import pandas as pd

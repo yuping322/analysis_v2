@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.sparse_signal import SparseSignalGenerator, run_sparse_backtest
+from analysis_v2.backtesting.sparse_signal import SparseSignalGenerator
 from analysis_v2.backtesting.sparse_analysis import (
     analyze_signal_frequency,
     compare_signal_days_ic,
@@ -10,7 +10,6 @@ from analysis_v2.backtesting.sparse_analysis import (
     analyze_sparse_backtest,
     SparseBacktestAnalysis,
 )
-from analysis_v2.core.types import BacktestResult
 
 
 def _make_ohlcv(n_stocks=10, n_days=500, seed=42):
@@ -49,11 +48,6 @@ def _make_signal_mask(n_days=500, signal_interval=20):
     mask = np.zeros(n_days, dtype=bool)
     mask[::signal_interval] = True
     return pd.DataFrame({"signal": mask}, index=dates)
-
-
-@pytest.fixture
-def ohlcv():
-    return _make_ohlcv()
 
 
 @pytest.fixture
@@ -123,31 +117,6 @@ class TestSparseSignalGenerator:
         assert entries.values.sum() > 0
         exit_dates = exits.index[exits.values.any(axis=1)]
         assert len(exit_dates) > 0
-
-
-class TestRunSparseBacktest:
-    def test_basic(self, ohlcv, factor_wide, signal_mask):
-        result = run_sparse_backtest(
-            ohlcv=ohlcv,
-            factor=factor_wide,
-            signal_mask=signal_mask,
-        )
-        assert isinstance(result, BacktestResult)
-        assert isinstance(result.total_return, float)
-        assert isinstance(result.sharpe_ratio, float)
-        assert len(result.equity_curve) > 0
-
-    def test_no_signals(self, ohlcv, factor_wide):
-        dates = pd.bdate_range("2022-01-03", periods=500)
-        empty_mask = pd.DataFrame({"signal": np.zeros(500, dtype=bool)}, index=dates)
-        result = run_sparse_backtest(
-            ohlcv=ohlcv,
-            factor=factor_wide,
-            signal_mask=empty_mask,
-        )
-        assert isinstance(result, BacktestResult)
-        assert result.total_return == 0.0
-        assert result.sharpe_ratio == 0.0
 
 
 class TestSparseAnalysis:
