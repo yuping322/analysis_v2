@@ -131,7 +131,16 @@ from analysis_v2.backtesting.sparse_signal import (
     DirectSignalGenerator,
     read_strategy_csvs,
     convert_stock_code,
+    daily_hold_backtest,
+    EqualWeightAllocator,
+    HoldingRecord,
+    PortfolioState,
 )
+from analysis_v2.backtesting.signal_loader import (
+    SignalLoader,
+    SignalLoaderWithFilter,
+)
+from analysis_v2.backtesting.framework import BacktestFramework
 from analysis_v2.backtesting.sparse_analysis import (
     analyze_signal_frequency,
     compare_signal_days_ic,
@@ -245,9 +254,18 @@ __all__ = [
     "DirectSignalGenerator",
     "read_strategy_csvs",
     "convert_stock_code",
+    "daily_hold_backtest",
+    "EqualWeightAllocator",
+    "HoldingRecord",
+    "PortfolioState",
     "analyze_signal_frequency",
     "compare_signal_days_ic",
     "decompose_signal_timing",
     "analyze_sparse_backtest",
     "SparseBacktestAnalysis",
+    # Signal loading
+    "SignalLoader",
+    "SignalLoaderWithFilter",
+    # High-level framework
+    "BacktestFramework",
 ]

@@ -25,9 +25,12 @@ all_parts = sorted(glob.glob(f"{base}/date=*"))
 t0 = time.time()
 frames = []
 for p in all_parts:
+    parquet_file = f"{p}/data.parquet"
+    if not Path(parquet_file).exists():
+        continue
     dt = p.split("date=")[1]
     if start <= dt <= end:
-        seg = pd.read_parquet(f"{p}/data.parquet")
+        seg = pd.read_parquet(parquet_file)
         seg = seg[seg["adjust"] == "qfq"] if "adjust" in seg.columns else seg
         seg = seg[seg["symbol"].isin(syms)]
         if not seg.empty:
