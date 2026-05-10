@@ -234,7 +234,8 @@ def compute_batch_fast(dates: list[str], symbols: list[str]) -> dict:
 
 
 def compute_factors(date: str, symbols: list[str], force: bool = False,
-                    data_dir: str | None = None, hot_update: bool = False) -> dict:
+                    data_dir: str | None = None, hot_update: bool = False,
+                    retries: int = 0) -> dict:
     if data_dir is None:
         data_dir = str(CACHE_DIR / "market_data")
     """计算指定日期的因子值。
@@ -258,7 +259,7 @@ def compute_factors(date: str, symbols: list[str], force: bool = False,
         DataSourceContext.set_data_source(session)
         try:
             computer = FactorComputer()
-            result = computer.compute(date, symbols)
+            result = computer.compute(date, symbols, retries=retries)
 
             if result.df.empty:
                 return {"status": "error", "date": date, "reason": "no_factors"}

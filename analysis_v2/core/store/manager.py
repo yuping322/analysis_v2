@@ -117,6 +117,12 @@ class StoreManager:
                     existing[col] = None
 
             merged = pd.concat([existing, data], ignore_index=True)
+            pk = schema_def.primary_key
+            if pk is not None:
+                pk_cols = [pk] if isinstance(pk, str) else list(pk)
+                for col in pk_cols:
+                    if col in merged.columns:
+                        merged[col] = merged[col].fillna("__NULL__")
             merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
 
             self._writer.write(
@@ -175,6 +181,12 @@ class StoreManager:
             data = data[[c for c in keep_cols if c in data.columns]]
 
             merged = pd.concat([existing, data], ignore_index=True)
+            pk = schema_def.primary_key
+            if pk is not None:
+                pk_cols = [pk] if isinstance(pk, str) else list(pk)
+                for col in pk_cols:
+                    if col in merged.columns:
+                        merged[col] = merged[col].fillna("__NULL__")
             merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
 
             self._writer.write_meta(

@@ -336,6 +336,44 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_staged(args: argparse.Namespace) -> int:
+    """分阶段下载数据：每阶段独立配置 table/symbols/workers/日期范围"""
+    try:
+        from analysis_v2.data_download.fetcher import DataFetcher, _default_staged_plan
+    except ImportError:
+        print("Error: data_download module not available")
+        return 1
+
+    from datetime import datetime as _dt
+
+    today = _dt.now().strftime("%Y-%m-%d")
+    fetcher = DataFetcher()
+    plan = _default_staged_plan(today)
+
+    if args.dry_run:
+        print("=== Staged Download Plan (dry run) ===")
+        for si, stage in enumerate(plan):
+            syms = stage.get("symbols", "all")
+            if isinstance(syms, int):
+                syms_display = "all" if syms == -1 else f"first {syms}"
+            else:
+                syms_display = "all"
+            end_date = stage.get("end_date", today)
+            print(f"\nStage {si + 1}/{len(plan)}:")
+            print(f"  Tables: {stage['tables']}")
+            print(f"  Symbols: {syms_display}")
+            print(f"  Dates: {stage.get('start_date', 'N/A')} ~ {end_date}")
+            print(f"  Workers: {stage.get('workers', 2)}")
+        print(f"\nTotal stages: {len(plan)}, total tables: {sum(len(s['tables']) for s in plan)}")
+        return 0
+
+    result = fetcher.fetch_staged(plan)
+    ok = sum(len(r["ok"]) for r in result.values())
+    fail = sum(len(r["fail"]) for r in result.values())
+    print(f"\nStaged download complete: {ok} ok, {fail} fail")
+    return 0 if fail == 0 else 1
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
         "data",
@@ -377,6 +415,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pf.add_argument("--test", action="store_true",
                     help="测试所有适配器连通性（无需其他参数）")
     pf.set_defaults(handler=_cmd_fetch)
+
+    # ── staged ────────────────────────────────────────────────────
+    ps = sub.add_parser("staged", help="分阶段下载数据（覆盖所有主要表）")
+    ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")
+    ps.set_defaults(handler=_cmd_staged)
 
     # ── qa (quality) ─────────────────────────────────────────────
     pq = sub.add_parser("qa", help="质量：评分/校验/对比/抽查/扫描")

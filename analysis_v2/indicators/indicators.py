@@ -411,8 +411,10 @@ def mfi(
     tp = (high + low + close) / 3
     mf = tp * volume
 
-    positive_mf = mf.where(tp > tp.shift(1), 0).rolling(window=window).sum()
-    negative_mf = mf.where(tp < tp.shift(1), 0).rolling(window=window).sum()
+    tp_prev = tp.shift(1)
+    direction_unknown = tp.isna() | tp_prev.isna()
+    positive_mf = mf.where((tp > tp_prev) & ~direction_unknown, 0).rolling(window=window).sum()
+    negative_mf = mf.where((tp < tp_prev) & ~direction_unknown, 0).rolling(window=window).sum()
 
     ratio = np.where(
         negative_mf == 0,

@@ -112,16 +112,37 @@ def build_context(df: pd.DataFrame, extra_funcs: dict[str, Any] | None = None) -
     return context
 
 
+_AST_FORBIDDEN: tuple[type, ...] = (
+    ast.Import,
+    ast.ImportFrom,
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+    ast.Lambda,
+    ast.Assign,
+    ast.AnnAssign,
+    ast.AugAssign,
+    ast.Delete,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.If,
+    ast.With,
+    ast.AsyncWith,
+    ast.Try,
+    ast.Raise,
+    ast.Assert,
+    ast.Global,
+    ast.Nonlocal,
+    ast.Await,
+    ast.NamedExpr,
+)
+
+
 def _validate_ast(tree: ast.AST) -> None:
     """验证 AST 节点，禁止危险操作。"""
-    forbidden_nodes = (
-        ast.Import,
-        ast.ImportFrom,
-        ast.Await,
-    )
-
     for node in ast.walk(tree):
-        if isinstance(node, forbidden_nodes):
+        if isinstance(node, _AST_FORBIDDEN):
             raise ValueError(f"表达式包含禁止的操作: {type(node).__name__}")
 
         if isinstance(node, ast.Attribute):

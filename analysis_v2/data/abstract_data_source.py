@@ -2030,7 +2030,8 @@ class DataSourceContext:
         from ..core.schemas import TABLES
         from .storage import StorageDataSource
         cls._local._data_source = StorageDataSource(table_registry=TABLES)
-        cls._global_default = cls._local._data_source
+        with cls._global_lock:
+            cls._global_default = cls._local._data_source
         return cls._local._data_source
 
     @classmethod

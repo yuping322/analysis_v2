@@ -11,6 +11,10 @@ def _compute_turnover(weights: pd.DataFrame) -> pd.Series:
     换手率定义：sum(|w_t - w_{t-1}|) / 2，其中 w_{t-1} 为上一交易日持仓权重。
     新进入组合的股票视为从 0 权重变化，退出的股票视为变化到 0。
     """
+    dups = weights.duplicated(subset=["trade_date", "instrument"], keep=False)
+    if dups.any():
+        logger = logging.getLogger(__name__)
+        logger.warning("_compute_turnover: %d duplicate (trade_date, instrument) pairs found, using last occurrence", dups.sum())
     dates = sorted(weights["trade_date"].unique())
     turnovers: dict[str, float] = {}
 

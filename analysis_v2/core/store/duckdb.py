@@ -197,9 +197,9 @@ class DuckDBEngine:
             msg = str(e)
             if "No files found that match the pattern" in msg:
                 logger.debug("No parquet files for query (expected): %s", sql[:200])
-            else:
-                logger.error("Query failed: %s\nSQL: %s", e, sql[:300])
-            return pd.DataFrame()
+                return pd.DataFrame()
+            logger.error("Query failed: %s\nSQL: %s", e, sql[:300])
+            raise
 
     def _get_connection(self) -> duckdb.DuckDBPyConnection:
         if not hasattr(self._local, "conn") or self._local.conn is None:

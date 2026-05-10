@@ -10,7 +10,7 @@ def apply_risk_guard_rules(df: pd.DataFrame) -> pd.DataFrame:
         out["reject_reason"] = ""
         out["rule_id"] = "risk_guard"
         return out
-    blocked = df["risk_flag"] == 1
+    blocked = df["risk_flag"].fillna(1) == 1
     out["pass_flag"] = (~blocked).astype(int)
     out["reject_reason"] = ""
     out.loc[blocked, "reject_reason"] = "risk_flag"

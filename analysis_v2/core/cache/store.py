@@ -18,6 +18,7 @@ from pathlib import Path
 
 import duckdb
 import pandas as pd
+import pyarrow.parquet as pq
 
 from ..config import FILE_LOCK_TIMEOUT, MERGE_LOCK_TIMEOUT
 from ..lock import FileLock
@@ -335,55 +336,13 @@ class FactorStore:
         return data, target
 
     def write(self, date: str, data: pd.DataFrame, meta: dict | None = None) -> Path:
-        """直接写入因子结果（单进程模式）
+        """直接写入因子结果。
 
-        如果已有文件列数多于新数据，自动退化为安全 merge 以保护旧数据。
-
-        Args:
-            date: 日期 YYYY-MM-DD
-            data: DataFrame，包含 date 和 symbol 列
-            meta: 元数据
-
-        Returns:
-            写入的文件路径
+        委托给 merge_and_write 以确保原子性 + 列保护 + 文件锁。
+        如需强制覆盖请使用 force=True 调用 merge_and_write。
         """
-        date_dir = self._date_dir(date)
-        date_dir.mkdir(parents=True, exist_ok=True)
-
-        existing_path = date_dir / "factors.parquet"
-        if existing_path.exists():
-            try:
-                old_cols = set(pd.read_parquet(existing_path, columns=[]).columns)
-            except Exception as e:
-                logger.error("Failed to read schema from %s (corrupted): %s", existing_path, e)
-                corrupted_path = date_dir / f"factors.corrupted.{int(time.time())}.parquet"
-                os.replace(str(existing_path), str(corrupted_path))
-                old_cols = set()
-            new_cols = set(data.columns)
-            missing_in_new = old_cols - new_cols
-            if missing_in_new:
-                # Check if any of those missing columns had actual data (not just schema)
-                try:
-                    old_df = pd.read_parquet(existing_path, columns=sorted(missing_in_new))
-                except Exception as e:
-                    logger.error("Failed to read columns from %s (corrupted): %s", existing_path, e)
-                    corrupted_path = date_dir / f"factors.corrupted.{int(time.time())}.parquet"
-                    os.replace(str(existing_path), str(corrupted_path))
-                    old_df = pd.DataFrame()
-                non_null_cols = {c for c in missing_in_new if c in old_df.columns and old_df[c].notna().any()}
-                if non_null_cols:
-                    logger.warning(
-                        "write(%s): new data has %d columns but existing file has %d. "
-                        "%d columns with data would be lost (%s). "
-                        "Falling back to safe merge_and_write.",
-                        date, len(new_cols), len(old_cols),
-                        len(non_null_cols),
-                        ", ".join(sorted(non_null_cols)[:10]) if len(non_null_cols) <= 10 else
-                        ", ".join(sorted(non_null_cols)[:10]) + f" ...and {len(non_null_cols)-10} more",
-                    )
-                    return self.merge_and_write(date, data, meta=meta)
-
-        return self._write_impl(date_dir, date, data, meta)
+        _, path = self.merge_and_write(date, data, meta=meta)
+        return path
 
     def _write_impl(self, date_dir: Path, date: str, data: pd.DataFrame,
                     meta: dict | None = None) -> Path:

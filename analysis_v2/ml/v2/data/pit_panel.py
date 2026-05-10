@@ -266,7 +266,7 @@ def compute_tradable_mask(
     st_col_candidates = ["is_st", "st_status"]
     st_col = next((c for c in st_col_candidates if c in df.columns), None)
     if st_col is not None:
-        st_filter = df[st_col].astype(bool)
+        st_filter = df[st_col].fillna(0).astype(bool)
         n_filtered = st_filter.sum()
         mask &= ~st_filter
         logger.info(
@@ -288,7 +288,7 @@ def compute_tradable_mask(
         (c for c in suspended_col_candidates if c in df.columns), None
     )
     if suspended_col is not None:
-        suspended_filter = df[suspended_col].astype(bool)
+        suspended_filter = df[suspended_col].fillna(0).astype(bool)
         n_filtered = suspended_filter.sum()
         mask &= ~suspended_filter
         logger.info(
@@ -358,7 +358,7 @@ def compute_tradable_mask(
         (c for c in delisting_col_candidates if c in df.columns), None
     )
     if delisting_col is not None:
-        delisting_filter = df[delisting_col].astype(bool)
+        delisting_filter = df[delisting_col].fillna(0).astype(bool)
         n_filtered = delisting_filter.sum()
         mask &= ~delisting_filter
         logger.info(

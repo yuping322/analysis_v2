@@ -498,7 +498,7 @@ class QualityGate:
         score += stability_score * 0.2
 
         # 容量得分 (10%)
-        capacity_score = min(100, capacity_result.adv_based_capacity / 1000000 * 10)
+        capacity_score = min(100, max(0, capacity_result.adv_based_capacity / 1000000 * 10))
         score += capacity_score * 0.1
 
         return score

@@ -2168,6 +2168,137 @@ class DataFetcher:
         logger.info("Migration complete: %d ok, %d skipped/error, %d total", ok, err, len(results))
         return results
 
+    def fetch_staged(
+        self,
+        stages: list[dict],
+        symbols: list[str] | None = None,
+    ) -> dict:
+        """分阶段下载数据，每阶段可独立配置 table/symbols/workers/日期范围。
+
+        每个 stage dict 可包含:
+            tables (list[str]):        表名列表 (必需)
+            symbols (list[str]|int):   股票列表，或整数表示 symbols[:N] (默认 all)
+            start_date (str):          起始日期 (默认 "2020-01-01")
+            end_date (str):            结束日期 (默认 today)
+            workers (int):             并发线程数 (默认 2)
+            force (bool):              强制刷新 (默认 True)
+
+        Args:
+            stages: 阶段配置列表
+            symbols: 全量股票列表 (如果 stage 中 symbols 是整数，从此列表切片)
+
+        Returns:
+            {stage_idx: {"ok": [table, ...], "fail": [{"table": ..., "error": ...}], ...}}
+        """
+        from datetime import datetime as _dt
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        results: dict[int, dict] = {}
+
+        for si, stage in enumerate(stages):
+            tables = stage["tables"]
+            stage_symbols = stage.get("symbols", symbols or DEFAULT_SYMBOLS)
+            if isinstance(stage_symbols, int):
+                if stage_symbols == -1:
+                    if symbols is None:
+                        from ..core.config import ALL_SYMBOLS_FILE
+                        if ALL_SYMBOLS_FILE.exists():
+                            symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
+                        else:
+                            symbols = DEFAULT_SYMBOLS
+                    stage_symbols = symbols
+                else:
+                    if symbols is None:
+                        from ..core.config import ALL_SYMBOLS_FILE
+                        if ALL_SYMBOLS_FILE.exists():
+                            symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
+                        else:
+                            symbols = DEFAULT_SYMBOLS
+                    stage_symbols = symbols[:stage_symbols]
+
+            start_date = stage.get("start_date", "2020-01-01")
+            end_date = stage.get("end_date", today)
+            workers = stage.get("workers", 2)
+            force = stage.get("force", True)
+
+            logger.info("=" * 60)
+            logger.info("Stage %d/%d: %d tables, %d symbols, workers=%d, %s ~ %s",
+                        si + 1, len(stages), len(tables), len(stage_symbols),
+                        workers, start_date, end_date)
+
+            stage_result = {"ok": [], "fail": []}
+            for table in tables:
+                try:
+                    self.fetch(
+                        symbols=stage_symbols,
+                        start_date=start_date,
+                        end_date=end_date,
+                        tables=[table],
+                        force=force,
+                        max_workers=workers,
+                    )
+                    stage_result["ok"].append(table)
+                    logger.info("  [%d/%d] %s: OK", si + 1, len(stages), table)
+                except Exception as e:
+                    stage_result["fail"].append({"table": table, "error": str(e)})
+                    logger.error("  [%d/%d] %s: FAILED — %s", si + 1, len(stages), table, e)
+
+            results[si] = stage_result
+
+        total_ok = sum(len(r["ok"]) for r in results.values())
+        total_fail = sum(len(r["fail"]) for r in results.values())
+        logger.info("=" * 60)
+        logger.info("Staged download complete: %d ok, %d fail", total_ok, total_fail)
+        return results
+
+
+# ===== DEFAULT STAGED PLAN (based on download_all_final.py) =====
+def _default_staged_plan(today: str) -> list[dict]:
+    """生成默认分阶段下载计划，覆盖所有主要数据表。"""
+    return [
+        # Batch 1: Weekly/Monthly Kline
+        {"tables": ["stock_weekly", "stock_monthly", "index_weekly", "index_monthly"],
+         "symbols": 500, "start_date": "2020-01-01", "workers": 2},
+        # Batch 2: adj_factor / daily_basic / index_weight
+        {"tables": ["adj_factor", "daily_basic"],
+         "symbols": 500, "start_date": "2020-01-01", "workers": 2},
+        {"tables": ["index_weight"],
+         "symbols": 100, "start_date": "2026-01-01", "workers": 1},
+        # Batch 3: limit pools
+        {"tables": ["limit_up_pool", "limit_down_pool"],
+         "symbols": -1, "start_date": "2026-01-01", "workers": 1},
+        # Batch 4: call_auction
+        {"tables": ["call_auction"],
+         "symbols": 200, "start_date": "2026-04-01", "workers": 1},
+        # Batch 5: ETF/LOF/ConvertBond lists
+        {"tables": ["etf_list", "lof_list", "convert_bond_list"],
+         "symbols": -1, "start_date": today, "workers": 1},
+        # Batch 6: ETF/Fund/ConvertBond history (slow)
+        {"tables": ["etf_hist", "fund_nav", "convert_bond_hist", "fund_portfolio"],
+         "symbols": 300, "start_date": "2024-01-01", "workers": 1},
+        # Batch 7: name_history
+        {"tables": ["name_history"],
+         "symbols": 500, "start_date": "2024-01-01", "workers": 2},
+        # Batch 8: Corporate/Event tables
+        {"tables": ["audit_opinion", "disclosure_date", "dividend_plan",
+                     "management_holdings", "revenue_composition", "share_structure"],
+         "symbols": 500, "start_date": "2024-01-01", "workers": 2},
+        # Batch 9: block_deal_summary
+        {"tables": ["block_deal_summary"],
+         "symbols": -1, "start_date": "2026-04-01", "workers": 1},
+        # Batch 10: index_spot
+        {"tables": ["index_spot"],
+         "symbols": -1, "start_date": today, "workers": 1},
+        # Batch 11: top10_float_shareholders
+        {"tables": ["top10_float_shareholders"],
+         "symbols": 500, "start_date": "2024-01-01", "workers": 2},
+        # Batch 12: Macro tables
+        {"tables": ["cpi_data", "ppi_data", "pmi_index", "gdp_data", "m2_supply",
+                     "foreign_trade", "social_financing", "shibor_rate",
+                     "gold_price", "crude_oil", "currency_exchange_rate", "macro_series"],
+         "symbols": -1, "start_date": "2024-01-01", "workers": 1},
+    ]
+
 
 # ===== CLI =====
 def main():

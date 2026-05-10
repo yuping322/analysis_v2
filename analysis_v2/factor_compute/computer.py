@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import gc
 import logging
 import re
 from dataclasses import dataclass, field
@@ -361,6 +362,7 @@ class FactorComputer:
         self,
         date: str,
         symbols: list[str],
+        retries: int = 0,
     ) -> FactorResult:
         """计算所有因子
 
@@ -374,6 +376,7 @@ class FactorComputer:
         Args:
             date: 目标日期 (YYYY-MM-DD)
             symbols: 股票列表
+            retries: 失败重试次数 (0 = 不重试, 每次重试前会 gc.collect())
 
         Returns:
             FactorResult: 包含因子 DataFrame 和错误信息列表
@@ -423,6 +426,43 @@ class FactorComputer:
                 else:
                     individual_names.append(name)
 
+        # ── 重试循环 ──
+        attempt = 0
+        max_retries = retries + 1  # retries=0 → 1 attempt, retries=2 → 3 attempts
+        last_error: Exception | None = None
+
+        while attempt < max_retries:
+            if attempt > 0:
+                gc.collect()
+                logger.warning("Retry attempt %d/%d for %s (%d symbols, %d factors)",
+                               attempt, retries, date, len(symbols), len(self.factor_names))
+
+            try:
+                return self._compute_impl(
+                    date, symbols,
+                    batch_names, size_derived_names, individual_names, expr_names,
+                    all_warnings,
+                )
+            except Exception as e:
+                last_error = e
+                attempt += 1
+                if attempt >= max_retries:
+                    logger.error("Factor computation failed after %d retries: %s", retries, e)
+                    raise
+                logger.warning("Attempt %d/%d failed: %s", attempt, retries, e)
+
+        raise last_error  # type: ignore[misc]
+
+    def _compute_impl(
+        self,
+        date: str,
+        symbols: list[str],
+        batch_names: list[str],
+        size_derived_names: list[str],
+        individual_names: list[str],
+        expr_names: list[str],
+        all_warnings: list[str],
+    ) -> FactorResult:
         errors = []
 
         # 2. 计算 batch 因子
@@ -452,7 +492,7 @@ class FactorComputer:
                     errors.append({"factor": name, "error": str(e)})
 
         if _deferred_expr:
-            individual_names.extend(_deferred_expr)
+            individual_names = list(individual_names) + list(_deferred_expr)
 
         # 4. 计算 size-derived 因子（截面正交化）
         size_derived_result = None
@@ -722,9 +762,11 @@ class FactorComputer:
                         hfq_daily[col] = np.nan
                 hfq_daily = hfq_daily.sort_values(["symbol", "date"]).reset_index(drop=True)
                 for w, name in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
-                    result[name] = hfq_daily.groupby("symbol", group_keys=False).apply(
+                    hfq_atr = hfq_daily.groupby("symbol", group_keys=False).apply(
                         lambda g, ww=w: _atr_raw_ema(g, ww), include_groups=False
                     ).squeeze()
+                    hfq_aligned = hfq_atr.reindex(result.index)
+                    result[name] = hfq_aligned.where(hfq_aligned.notna(), result[name])
                 logger.info("ATR computed on HFQ data (%d rows)", len(hfq_daily))
         except Exception as e:
             logger.warning("HFQ ATR fallback to QFQ: %s", e)

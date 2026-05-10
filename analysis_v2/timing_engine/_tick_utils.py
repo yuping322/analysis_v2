@@ -83,7 +83,11 @@ def row_to_tick(row, symbol: str) -> TickEvent:
     else:
         t = int(float(time_val))
         h, m, s = t // 10000, (t // 100) % 100, t % 100
-    ts = datetime.now().replace(hour=h, minute=m, second=s, microsecond=0)
+    date_val = row.get("date", None)
+    if date_val is not None:
+        ts = pd.Timestamp(str(date_val)).replace(hour=h, minute=m, second=s, microsecond=0)
+    else:
+        ts = datetime.now().replace(hour=h, minute=m, second=s, microsecond=0)
     price = float(row.get("price", 0))
     volume = int(float(row.get("vol", row.get("volume", 0))))
     amount = float(row.get("amount", 0)) or price * volume

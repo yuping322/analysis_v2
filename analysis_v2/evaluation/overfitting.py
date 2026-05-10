@@ -46,6 +46,7 @@ class OverfittingDetector:
             "significance_level": 0.05,
             "performance_threshold": 0.5,  # 性能衰减阈值
             "stability_threshold": 0.7,  # 稳定性阈值
+            "random_state": 42,  # 随机种子，设为固定值确保结果可复现
         }
 
     def detect_overfitting(
@@ -317,9 +318,10 @@ class OverfittingDetector:
             return {"bootstrap_mean_ratio": 0, "bootstrap_std_ratio": 0, "bootstrap_samples": 0}
 
         bootstrap_ratios = []
+        rng = np.random.RandomState(self.config.get("random_state"))
 
         for _ in range(n_samples):
-            sample_indices = np.random.choice(n_periods, n_periods, replace=True)
+            sample_indices = rng.choice(n_periods, n_periods, replace=True)
             oos_indices = np.setdiff1d(np.arange(n_periods), sample_indices)
 
             if len(oos_indices) < 5:

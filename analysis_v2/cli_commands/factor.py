@@ -236,7 +236,7 @@ def _cmd_compute(args: argparse.Namespace) -> int:
         else:
             success = 0
             for date in dates:
-                result = compute_factors(date, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update)
+                result = compute_factors(date, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update, retries=args.retries)
                 if result["status"] == "success": success += 1
             logger.info("Done: success=%d/%d", success, len(dates))
             return 0 if success > 0 else 1
@@ -522,6 +522,7 @@ def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
         dates=args.dates,
         symbols=None,
         preload_session=not args.no_preload,
+        retries=args.retries,
     )
     print(f"Sequential backfill: {result['processed']} processed, {result['skipped']} skipped, {result['failed']} failed")
     return 0
@@ -539,6 +540,7 @@ def _cmd_batch_backfill(args: argparse.Namespace) -> int:
         start_date=args.start,
         end_date=args.end,
         batch_size=args.batch_size,
+        retries=args.retries,
     )
     print(f"Batch backfill: {result['dates']} dates, {result['batches']} batches in {result['total_time']:.0f}s")
     return 0
@@ -922,6 +924,150 @@ def _cmd_agents_run(args: argparse.Namespace) -> int:
     return 0 if success_count > 0 else 1
 
 
+# ═══ Perf ══════════════════════════════════════════════════
+
+def _cmd_perf(args: argparse.Namespace) -> int:
+    import time
+    import pandas as pd
+    import numpy as np
+    from analysis_v2.core.config import CACHE_DIR
+
+    data_dir = str(CACHE_DIR / "market_data")
+
+    try:
+        from analysis_v2.data.storage import StorageDataSource
+        from analysis_v2.data.session_cache import SessionDataSource
+        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.factors.base import FactorRegistry
+        from analysis_v2.factor_compute.computer import (
+            _BATCH_COMPUTABLE_FACTORS,
+            FactorComputer,
+        )
+    except ImportError as e:
+        print(f"Error: required module not available: {e}")
+        return 1
+
+    # ── Resolve test symbols ──
+    symbols_file = CACHE_DIR.parent / "analysis_v2" / "core" / "all_symbols.txt"
+    if symbols_file.exists():
+        all_syms = [s.strip() for s in symbols_file.read_text().splitlines() if s.strip()]
+    else:
+        all_syms = ["000001.SZ", "000002.SZ", "600000.SH", "000858.SZ", "600519.SH"]
+    symbols = all_syms[:args.stocks]
+    TEST_DATE = args.date or pd.Timestamp.now().strftime("%Y-%m-%d")
+
+    print("=" * 60)
+    print("Factor Compute Performance Benchmark")
+    print("=" * 60)
+    print(f"\nParameters:")
+    print(f"  Date: {TEST_DATE}")
+    print(f"  Symbols: {len(symbols)}")
+    batch_count = len(_BATCH_COMPUTABLE_FACTORS)
+    fr_count = len(FactorRegistry.list_factors())
+    print(f"  Batch factors: {batch_count}")
+    print(f"  FR factors: {fr_count}")
+
+    # ── Initialize data source ──
+    t0 = time.time()
+    base_ds = StorageDataSource(data_dir)
+    session = SessionDataSource(base_ds, symbols, end_date=TEST_DATE)
+    DataSourceContext.set_data_source(session)
+    init_time = time.time() - t0
+    print(f"\nData source init: {init_time:.2f}s")
+
+    # ── 1. Data load ──
+    t_data = time.time()
+    ds = DataSourceContext.get_data_source()
+    raw = ds.get_stock_daily(symbols, start_date="2025-05-01", end_date=TEST_DATE)
+    if isinstance(raw, pd.DataFrame):
+        daily = raw
+    else:
+        dfs = [v for v in raw.values() if isinstance(v, pd.DataFrame) and not v.empty]
+        daily = pd.concat(dfs) if dfs else pd.DataFrame()
+    data_load_time = time.time() - t_data
+    print(f"\n[1] Data load: {data_load_time:.2f}s  ({len(daily)} rows)")
+
+    if daily.empty:
+        print("  WARNING: No market data available, benchmark may be inaccurate")
+
+    # ── 2. Batch compute via FactorComputer ──
+    print(f"\n[2] Batch compute ({batch_count} factors)...")
+    t_batch = time.time()
+    try:
+        batch_computer = FactorComputer(
+            factor_names=[f for f in _BATCH_COMPUTABLE_FACTORS
+                          if not f.startswith("raw_") and f not in ("close", "open", "high", "low", "volume", "amount")],
+        )
+        batch_result = batch_computer.compute(TEST_DATE, symbols)
+        batch_elapsed = time.time() - t_batch
+        batch_ok = sum(1 for e in batch_result.errors) == 0
+        n_batch_cols = len([c for c in batch_result.df.columns if c not in ("date", "symbol")]) if not batch_result.df.empty else 0
+        print(f"  Result: {n_batch_cols} cols, {len(batch_result.errors)} errors")
+        print(f"  Time: {batch_elapsed:.2f}s  ({batch_elapsed/batch_count*1000:.1f}ms/factor)")
+    except Exception as e:
+        batch_elapsed = time.time() - t_batch
+        print(f"  FAILED: {e}")
+        print(f"  Time (before failure): {batch_elapsed:.2f}s")
+        batch_ok = False
+        n_batch_cols = 0
+
+    # ── 3. FR factors sample ──
+    batch_cats = {"technical", "volume", "momentum", "volatility", "return_derived"}
+    all_fr = FactorRegistry.list_factors()
+    fr_only = [f for f in all_fr
+               if FactorRegistry.get(f).category not in batch_cats]
+    # Exclude alpha/ai/qlib for speed
+    fr_only = [f for f in fr_only
+               if not f.startswith("alpha") and not f.startswith("ai_") and not f.startswith("qlib_")]
+    fr_sample = fr_only[:args.fr_samples]
+
+    print(f"\n[3] FR factors sample ({len(fr_sample)} factors)...")
+    t_fr = time.time()
+    try:
+        fr_computer = FactorComputer(factor_names=fr_sample)
+        fr_result = fr_computer.compute(TEST_DATE, symbols)
+        fr_elapsed = time.time() - t_fr
+        n_fr_cols = len([c for c in fr_result.df.columns if c not in ("date", "symbol")]) if not fr_result.df.empty else 0
+        print(f"  Result: {n_fr_cols} cols, {len(fr_result.errors)} errors")
+        print(f"  Time: {fr_elapsed:.2f}s  ({fr_elapsed/len(fr_sample)*1000:.1f}ms/factor)")
+    except Exception as e:
+        fr_elapsed = time.time() - t_fr
+        print(f"  FAILED: {e}")
+        n_fr_cols = 0
+
+    # ── 4. Summary ──
+    print("\n" + "=" * 60)
+    print("Summary")
+    print("=" * 60)
+
+    if batch_ok:
+        batch_est = (batch_elapsed / batch_count) * batch_count
+        print(f"  Batch factors ({batch_count}): {batch_elapsed:.1f}s total, {batch_elapsed/batch_count*1000:.1f}ms avg")
+    else:
+        batch_est = 0
+        print(f"  Batch factors: FAILED")
+
+    if fr_elapsed > 0 and len(fr_sample) > 0:
+        fr_est = (fr_elapsed / len(fr_sample)) * len(fr_only)
+        print(f"  FR factors ({len(fr_only)} excl. batch): ~{fr_est:.1f}s estimated ({fr_elapsed/len(fr_sample)*1000:.1f}ms avg)")
+    else:
+        fr_est = 0
+        print(f"  FR factors: N/A")
+
+    if batch_est > 0 and fr_est > 0:
+        ratio = fr_est / batch_est
+        print(f"\n  Total estimated: {batch_est + fr_est:.1f}s ({(batch_est + fr_est)/60:.1f}min)")
+        print(f"  FR/Batch ratio: {ratio:.1f}x")
+        if ratio > 5:
+            print("  => FR factors are the main bottleneck")
+        elif ratio > 2:
+            print("  => FR factors are significantly slower")
+        else:
+            print("  => Both paths are relatively balanced")
+
+    return 0
+
+
 # ═══ Audit ════════════════════════════════════════════════
 
 def _cmd_audit(args: argparse.Namespace) -> int:
@@ -1165,6 +1311,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pcr.add_argument("--min-days", type=int, default=60)
     pcr.add_argument("--force", action="store_true")
     pcr.add_argument("--hot-update", action="store_true")
+    pcr.add_argument("--retries", type=int, default=0, help="失败重试次数 (0=不重试)")
     pcr.set_defaults(handler=_cmd_compute)
 
     # ── compute recompute ──
@@ -1214,6 +1361,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pcb.add_argument("--workers", type=int, default=2, help="并发 worker 数")
     pcb.add_argument("--no-preload", action="store_true", help="不预加载 SessionDataSource")
     pcb.add_argument("--dry-run", action="store_true", help="只预览，不执行")
+    pcb.add_argument("--retries", type=int, default=0, help="每日期失败重试次数 (0=不重试)")
     pcb.set_defaults(handler=_cmd_backfill_dispatch)
 
     # ── compute api ──
@@ -1325,3 +1473,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pa_run.add_argument("--stocks-per-agent", type=int, default=5, help="每Agent股票数 (default: 5)")
     pa_run.add_argument("--timeout", type=int, default=300, help="单批次超时秒数 (default: 300)")
     pa_run.set_defaults(handler=_cmd_agents_run)
+
+    # ═══ factor perf (性能基准测试) ═══
+    pp = sub.add_parser("perf", help="因子计算性能基准测试")
+    pp.add_argument("--stocks", type=int, default=50, help="测试股票数 (default: 50)")
+    pp.add_argument("--date", type=str, default=None, help="测试日期 (default: 最近交易日)")
+    pp.add_argument("--fr-samples", type=int, default=50, help="FR因子采样数 (default: 50)")
+    pp.set_defaults(handler=_cmd_perf)

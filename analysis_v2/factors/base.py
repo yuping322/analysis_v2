@@ -515,8 +515,9 @@ class ExpressionFactor(FactorBase):
 
         # Inject all available dataframe columns so expression factors can
         # reference other computed factor columns (e.g. volatility_20).
+        _reserved = {"context", "df", "np", "result", "self", "eval", "exec", "compile", "globals", "locals"}
         for col in df.columns:
-            if col not in context:
+            if col not in context and col not in _reserved:
                 context[col] = df[col]
 
         return context

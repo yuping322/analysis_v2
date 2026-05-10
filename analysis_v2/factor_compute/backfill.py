@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..core.cache.store import _escape_sql_str
+from ..core.cache.store import _escape_sql_str, FactorStore
 from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, LOOKBACK_DAYS
 
 logger = logging.getLogger(__name__)
@@ -406,7 +406,8 @@ def backfill_date(
         df = df.loc[:, ~df.columns.duplicated(keep="last")]
 
     if added_alias > 0 or added_batch > 0 or overwritten > 0:
-        df.to_parquet(parquet_path, index=False)
+        store = FactorStore(factor_cache_dir)
+        df, _ = store.merge_and_write(date_str, df, force=False)
 
     final_cols = set(df.columns) - {"date", "symbol"}
     logger.info("Date %s: +%d alias, +%d batch, %d overwritten, %d total cols [%.1fs]",
@@ -444,6 +445,7 @@ def run_sequential_backfill(
     symbols: list[str] | None = None,
     end_date: str = "2026-05-04",
     preload_session: bool = True,
+    retries: int = 0,
 ) -> dict:
     """Sequential backfill using FactorComputer — one date at a time.
 
@@ -543,7 +545,7 @@ def run_sequential_backfill(
         t0 = time.time()
         try:
             computer = _FactorComputer(factor_names=core_f, postprocess=_POSTPROCESS)
-            result = computer.compute(date, symbols)
+            result = computer.compute(date, symbols, retries=retries)
             raw_df = _format_raw_data(date, symbols)
             combined = result.df.merge(raw_df, on=["date", "symbol"], how="left") if not raw_df.empty else result.df
             store.merge_and_write(date, combined, {"factor_count": len(combined.columns) - 2})
@@ -564,6 +566,7 @@ def run_batch_backfill(
     start_date: str = "2026-02-08",
     end_date: str = "2026-05-08",
     batch_size: int = 200,
+    retries: int = 0,
 ) -> dict:
     """Batch backfill — process symbols in batches to reduce memory usage.
 
@@ -649,7 +652,7 @@ def run_batch_backfill(
             date_t0 = time.time()
             try:
                 computer = _FactorComputer(factor_names=all_factors, postprocess=_POSTPROCESS)
-                result = computer.compute(date, syms)
+                result = computer.compute(date, syms, retries=retries)
                 if result.df.empty:
                     continue
                 raw_df = _format_raw_data(date, syms)

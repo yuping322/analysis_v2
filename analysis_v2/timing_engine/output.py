@@ -163,6 +163,7 @@ class SQLiteHandler:
 
     def __init__(self, db_path: str = "timing_engine.db"):
         import sqlite3
+        self._lock = threading.Lock()
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
         self._conn.execute("""
             CREATE TABLE IF NOT EXISTS scan_events (
@@ -185,7 +186,8 @@ class SQLiteHandler:
         self._conn.commit()
 
     def __call__(self, event: OutputEvent) -> None:
-        try:
+        with self._lock:
+            try:
             if event.type == "scan" and event.scan_result is not None:
                 sr = event.scan_result
                 self._conn.execute(

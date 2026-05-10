@@ -64,6 +64,8 @@ from analysis_v2.factors.batch_compute import (
     compute_zscore,
 )
 
+from analysis_v2.core.cache.store import FactorStore
+
 _proj_root = Path(__file__).resolve().parents[2]
 STOCK_DAILY_DIR = Path(os.environ.get("ANALYSIS_STOCK_DAILY_DIR",
     str(_proj_root / "data_cache" / "market_data" / "daily" / "stock_daily")))
@@ -798,22 +800,9 @@ def run_compute_and_compare(
         full_result["Rank1M"] = 1 - full_result["_ret_20"].rank(pct=True)
 
     if save:
-        output_dir = project_root / "data_cache" / "factors" / date[:4] / date
-        output_dir.mkdir(parents=True, exist_ok=True)
-        output_path = output_dir / "factors.parquet"
-        if output_path.exists():
-            existing = pd.read_parquet(output_path)
-            new_cols = [c for c in full_result.columns
-                        if c not in ("date", "symbol") and c not in existing.columns]
-            if new_cols:
-                existing = existing.merge(full_result[["date", "symbol"] + new_cols],
-                                          on=["date", "symbol"], how="left")
-            existing.to_parquet(output_path, index=False)
-            n = len(new_cols)
-            print(f"Merged {n} new cols → {output_path}  (total {len(existing.columns)} cols)")
-        else:
-            full_result.to_parquet(output_path, index=False)
-            print(f"Saved {len(full_result)} rows × {len(full_result.columns)} cols → {output_path}")
+        store = FactorStore(project_root / "data_cache" / "factors")
+        merged, output_path = store.merge_and_write(date, full_result, force=False)
+        print(f"Saved {len(full_result)} rows × {len(full_result.columns)} cols → {output_path}")
 
     comparison_df = pd.DataFrame()
     if compare:
