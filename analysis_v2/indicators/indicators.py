@@ -361,8 +361,7 @@ def obv(close: pd.Series, volume: pd.Series) -> pd.Series:
     if close.isna().all() or volume.isna().all():
         return pd.Series(np.nan, index=close.index)
     direction = np.sign(close.diff())
-    if not pd.isna(direction.iloc[0]):
-        direction.iloc[0] = 0
+    direction.iloc[0] = 0 if pd.notna(close.iloc[0]) else np.nan
     return (volume * direction).cumsum()
 
 

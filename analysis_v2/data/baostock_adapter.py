@@ -512,7 +512,7 @@ class BaoStockDataSource(AbstractDataSource):
     def get_index_components(self, index_symbol: str, date: str) -> list[str]:
         try:
             if not self._ensure_connected():
-                return pd.DataFrame()
+                return []
             code = index_symbol
             if "." in code:
                 code = code.split(".")[0]
