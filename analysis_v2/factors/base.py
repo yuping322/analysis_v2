@@ -130,7 +130,7 @@ class FactorBase(ABC):
         """
 
     def compute_batch(
-        self, symbols: list[str], end_date: str | None = None, **kwargs
+        self, symbols: list[str], end_date: str | None = None, _serial: bool = False, **kwargs
     ) -> pd.DataFrame:
         """
         批量计算因子值（默认实现为循环调用 compute）
@@ -143,18 +143,18 @@ class FactorBase(ABC):
         Args:
             symbols: 股票代码列表
             end_date: 结束日期
+            _serial: True 时顺序执行（避免嵌套线程池 GIL 竞争）
             **kwargs: 其他参数
 
         Returns:
             因子值矩阵 (index=Date, columns=Symbols)
             如果因子返回 DataFrame（如 macd, kdj, boll, adx），会展开为多列
         """
-        start_date_str = kwargs.get("start_date")
+        start_date_str = kwargs.pop("start_date", None)
         if start_date_str and "count" not in kwargs:
             start = pd.Timestamp(start_date_str)
             end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
             estimated_trading_days = max(int((end - start).days * 0.7), 252)
-            kwargs = dict(kwargs)
             kwargs["count"] = estimated_trading_days * 4
 
         computed = {}
@@ -172,11 +172,16 @@ class FactorBase(ABC):
                     errors.append({"symbol": sym, "error": str(e)})
                 return sym, pd.Series(dtype=float), e
 
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            futures = {ex.submit(_compute_one, s): s for s in symbols}
-            for fut in as_completed(futures):
-                sym, result, err = fut.result()
+        if _serial:
+            for s in symbols:
+                sym, result, err = _compute_one(s)
                 computed[sym] = result
+        else:
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                futures = {ex.submit(_compute_one, s): s for s in symbols}
+                for fut in as_completed(futures):
+                    sym, result, err = fut.result()
+                    computed[sym] = result
 
         if self.error_policy == "strict" and errors:
             raise FactorComputeError(
@@ -780,7 +785,7 @@ class FactorRegistry:
 
     @classmethod
     def compute_batch(
-        cls, name: str, symbols: list[str], end_date: str | None = None, **kwargs
+        cls, name: str, symbols: list[str], end_date: str | None = None, _serial: bool = False, **kwargs
     ) -> pd.DataFrame:
         """
         批量计算指定因子
@@ -788,7 +793,7 @@ class FactorRegistry:
         factor = cls.get(name)
         if factor is None:
             raise ValueError(f"Unknown factor: {name}")
-        return factor.compute_batch(symbols, end_date=end_date, **kwargs)
+        return factor.compute_batch(symbols, end_date=end_date, _serial=_serial, **kwargs)
 
     @classmethod
     def compute_factors_batch(
@@ -797,6 +802,7 @@ class FactorRegistry:
         symbols: list[str],
         end_date: str | None = None,
         collect_errors: bool = False,
+        _serial: bool = False,
         **kwargs,
     ) -> dict[str, pd.DataFrame]:
         """
@@ -807,6 +813,7 @@ class FactorRegistry:
             symbols: 股票代码列表
             end_date: 结束日期
             collect_errors: 如果为True，返回结果中包含错误报告
+            _serial: True 时子因子顺序执行，避免嵌套线程池 GIL 竞争
 
         Returns:
             如果 collect_errors=False: {factor_name: DataFrame}
@@ -821,7 +828,9 @@ class FactorRegistry:
         def _comp(name):
             try:
                 DataSourceContext.set_data_source(_main_ds)
-                df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs)
+                kwargs_ = dict(kwargs)
+                kwargs_['_serial'] = _serial
+                df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
                 with _lock:
                     results[name] = df
             except Exception as e:

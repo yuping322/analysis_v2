@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -327,13 +328,20 @@ class FactorComputer:
         batch_names = []
         size_derived_names = []
         individual_names = []
+        expr_names = []  # 表达式因子：可在 batch df 上直接计算
+        from analysis_v2.factors import FactorRegistry as _FR
         for name in self.factor_names:
             if name in _BATCH_COMPUTABLE_FACTORS:
                 batch_names.append(name)
             elif name in _SIZE_DERIVED_FACTORS:
                 size_derived_names.append(name)
             else:
-                individual_names.append(name)
+                f = _FR.get(name)
+                if (f is not None and hasattr(f, "expression") and f.expression
+                        and f.expression.strip()):
+                    expr_names.append(name)
+                else:
+                    individual_names.append(name)
 
         errors = []
 
@@ -349,7 +357,24 @@ class FactorComputer:
                 for name in batch_names:
                     errors.append({"factor": name, "error": str(e)})
 
-        # 3. 计算 size-derived 因子（截面正交化）
+        # 3. 计算表达式因子 — 在批处理结果 df 上直接求值，避免独立取数
+        expr_result = None
+        _deferred_expr: set[str] = set()
+        if expr_names and batch_result is not None and not batch_result.empty:
+            try:
+                expr_result, _deferred_expr = self._compute_expr_on_batch(
+                    expr_names, batch_result, date, symbols,
+                )
+            except Exception as e:
+                logger.error("Expression factor computation on batch failed: %s", e)
+                _deferred_expr = set(expr_names)
+                for name in expr_names:
+                    errors.append({"factor": name, "error": str(e)})
+
+        if _deferred_expr:
+            individual_names.extend(_deferred_expr)
+
+        # 4. 计算 size-derived 因子（截面正交化）
         size_derived_result = None
         if size_derived_names:
             try:
@@ -361,7 +386,7 @@ class FactorComputer:
                 for name in size_derived_names:
                     errors.append({"factor": name, "error": str(e)})
 
-        # 4. 计算逐因子
+        # 5. 计算逐因子（非表达式）
         individual_result = None
         if individual_names:
             self._ensure_qlib_loaded()
@@ -371,6 +396,7 @@ class FactorComputer:
                     symbols=symbols,
                     end_date=date,
                     count=self.lookback_days,
+                    _serial=True,
                 )
                 individual_result = self._merge_results(results, date, symbols)
             except Exception as e:
@@ -378,10 +404,12 @@ class FactorComputer:
                 for name in individual_names:
                     errors.append({"factor": name, "error": str(e)})
 
-        # 5. 合并结果
+        # 6. 合并结果
         all_results = []
         if batch_result is not None and not batch_result.empty:
             all_results.append(batch_result)
+        if expr_result is not None and not expr_result.empty:
+            all_results.append(expr_result)
         if size_derived_result is not None and not size_derived_result.empty:
             all_results.append(size_derived_result)
         if individual_result is not None and not individual_result.empty:
@@ -1388,6 +1416,50 @@ class FactorComputer:
 
         return pd.DataFrame(list(all_data.values()))
 
+    def _compute_expr_on_batch(
+        self, expr_names: list[str], batch_df: pd.DataFrame,
+        date: str, symbols: list[str],
+    ) -> tuple[pd.DataFrame, set[str]]:
+        """在批处理结果 df 上直接求值简单表达式因子。
+
+        简单表达式（纯列引用/算术）直接求值，返回 (result_df, deferred_set)。
+        含滚动函数的表达式放入 deferred_set，由调用方走 individual 路径。
+        """
+        from analysis_v2.factors import FactorRegistry as _FR
+        from analysis_v2.factors.expression.functions import EXPRESSION_FUNCS
+
+        _ROLLING_FUNCS = {k.lower() for k in EXPRESSION_FUNCS}
+        _BUILTINS = {'close', 'open', 'high', 'low', 'volume', 'amount',
+                     'np', 'abs', 'int', 'float', 'min', 'max', 'len', 'range',
+                     'sum', 'round', 'any', 'all', 'pow', 'str', 'list', 'bool', 'tuple'}
+        results = {}
+        deferred: set[str] = set()
+
+        for name in expr_names:
+            f = _FR.get(name)
+            expr = f.expression.strip()
+            tokens = re.findall(r'\b([A-Za-z_][A-Za-z_0-9]*)\b', expr)
+            has_func = any(t.lower() in _ROLLING_FUNCS for t in tokens
+                           if t.lower() not in _BUILTINS)
+            if has_func:
+                deferred.add(name)
+                continue
+
+            try:
+                result_series = f._evaluate_expression(batch_df)
+                if isinstance(result_series, pd.Series):
+                    result_series.index = batch_df.index
+                results[name] = pd.Series(
+                    result_series.values, index=batch_df.index)
+            except Exception as e:
+                logger.warning("Expression %s eval on batch failed (%s), deferring", name, e)
+                deferred.add(name)
+
+        if not results:
+            return pd.DataFrame(), deferred
+
+        return self._merge_results(results, date, symbols), deferred
+
     def _detect_multi_column(self, columns: list[str], symbol_set: set) -> bool:
         """判断是否为多列因子（如 macd → macd_dif, macd_dea, macd_hist）
 
@@ -1398,7 +1470,6 @@ class FactorComputer:
             return False
 
         for col in columns:
-            # 优先检查完整匹配已知symbol的情况
             for symbol in symbol_set:
                 if col.endswith(f"_{symbol}"):
                     return True
