@@ -206,7 +206,6 @@ class MacroMixin(ABC):
       - 经济景气: PMI, GDP, 外贸
       - 利率汇率: 国债收益率, 汇率
       - 大宗商品: 黄金, 原油
-      - 市场总貌: 全市场快照
       - 通用: macro_indicator, macro_series
     """
 
@@ -476,7 +475,7 @@ class AbstractDataSource(
     """
 
     # =========================================================================
-    # 第一类：行情数据 (4个)
+    # 第一类：行情数据 (5个)
     # =========================================================================
 
     @abstractmethod
@@ -594,6 +593,30 @@ class AbstractDataSource(
         """获取个股月线行情数据（可选实现）"""
         raise NotImplementedError
 
+    @abstractmethod
+    def get_market_spot(
+        self,
+        date: str,
+    ) -> pd.DataFrame:
+        """获取指定日期的全市场行情快照
+
+        Args:
+            date: 交易日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，index 为股票代码 (symbol)，列包括:
+                - name: 股票名称
+                - close: 收盘价
+                - change_pct: 涨跌幅
+                - volume: 成交量
+                - amount: 成交额
+                - market_cap: 总市值
+                - pe_ratio: 市盈率
+                - pb_ratio: 市净率
+                - turnover_rate: 换手率
+        """
+        ...
+
     # =========================================================================
     # 第二类：估值数据 (4个)
     # =========================================================================
@@ -675,7 +698,7 @@ class AbstractDataSource(
         raise NotImplementedError
 
     # =========================================================================
-    # 第三类：财务数据 (6个)
+    # 第三类：财务数据 (7个)
     # =========================================================================
 
     @abstractmethod
@@ -798,6 +821,29 @@ class AbstractDataSource(
 
         Returns:
             DataFrame 列: report_date, disclosure_date, actual_date, report_type
+        """
+        raise NotImplementedError
+
+    def get_analyst_forecast(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取分析师盈利预测数据（一致预期）
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期，格式 "YYYY-MM-DD"
+            end_date: 结束日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，index 为 DatetimeIndex，列包括:
+                - year: 预测年度 (int)
+                - num_analysts: 预测机构数
+                - eps_mean: 每股收益均值
+                - eps_min: 每股收益最小值
+                - eps_max: 每股收益最大值
         """
         raise NotImplementedError
 
@@ -1023,30 +1069,6 @@ class AbstractDataSource(
         """
         ...
 
-    @abstractmethod
-    def get_market_spot(
-        self,
-        date: str,
-    ) -> pd.DataFrame:
-        """获取指定日期的全市场行情快照
-
-        Args:
-            date: 交易日期，格式 "YYYY-MM-DD"
-
-        Returns:
-            DataFrame，index 为股票代码 (symbol)，列包括:
-                - name: 股票名称
-                - close: 收盘价
-                - change_pct: 涨跌幅
-                - volume: 成交量
-                - amount: 成交额
-                - market_cap: 总市值
-                - pe_ratio: 市盈率
-                - pb_ratio: 市净率
-                - turnover_rate: 换手率
-        """
-        ...
-
     # -- 价格指数 --
 
     @abstractmethod
@@ -1188,7 +1210,7 @@ class AbstractDataSource(
         ...
 
     # =========================================================================
-    # 第六类：资金流向 (5个)
+    # 第六类：资金流向 (3个)
     # =========================================================================
 
     @abstractmethod
@@ -1254,52 +1276,6 @@ class AbstractDataSource(
                 - hold_shares: 持股数量
                 - hold_ratio: 持股比例（占总股本）
                 - hold_amount: 持股市值
-        """
-        ...
-
-    @abstractmethod
-    def get_analyst_forecast(
-        self,
-        symbol: str,
-        start_date: str | None = None,
-        end_date: str | None = None,
-    ) -> pd.DataFrame:
-        """获取分析师盈利预测数据（一致预期）
-
-        Args:
-            symbol: 股票代码
-            start_date: 开始日期，格式 "YYYY-MM-DD"
-            end_date: 结束日期，格式 "YYYY-MM-DD"
-
-        Returns:
-            DataFrame，index 为 DatetimeIndex，列包括:
-                - year: 预测年度 (int)
-                - num_analysts: 预测机构数
-                - eps_mean: 每股收益均值
-                - eps_min: 每股收益最小值
-                - eps_max: 每股收益最大值
-        """
-        ...
-
-    @abstractmethod
-    def get_shareholder_data(
-        self,
-        symbol: str,
-        start_date: str | None = None,
-        end_date: str | None = None,
-    ) -> pd.DataFrame:
-        """获取股东人数及户均持股数据
-
-        Args:
-            symbol: 股票代码
-            start_date: 开始日期，格式 "YYYY-MM-DD"
-            end_date: 结束日期，格式 "YYYY-MM-DD"
-
-        Returns:
-            DataFrame，index 为 DatetimeIndex，列包括:
-                - num_shareholders: 股东人数
-                - num_shareholders_change: 股东人数变化比例
-                - avg_hold_shares: 户均持股数
         """
         ...
 
@@ -1690,7 +1666,7 @@ class AbstractDataSource(
         ...
 
     # =========================================================================
-    # 第十二类：股东深度 (4个)
+    # 第十二类：股东深度 (5个)
     # =========================================================================
 
     @abstractmethod
@@ -1731,6 +1707,28 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取股东增减持数据"""
+        ...
+
+    @abstractmethod
+    def get_shareholder_data(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取股东人数及户均持股数据
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期，格式 "YYYY-MM-DD"
+            end_date: 结束日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame，index 为 DatetimeIndex，列包括:
+                - num_shareholders: 股东人数
+                - num_shareholders_change: 股东人数变化比例
+                - avg_hold_shares: 户均持股数
+        """
         ...
 
     # =========================================================================
