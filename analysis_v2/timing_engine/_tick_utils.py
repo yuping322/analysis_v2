@@ -64,13 +64,14 @@ def fetch_ticks(client, symbol: str, date: str, max_ticks: int = 800) -> pd.Data
     return full
 
 
-def row_to_tick(row, symbol: str) -> TickEvent:
+def row_to_tick(row, symbol: str, date: str | None = None) -> TickEvent:
     """Convert a mootdx DataFrame row to a TickEvent.
 
     Args:
         row: DataFrame row or Series with 'time', 'price', 'vol'/'volume',
              'amount', 'buyorsell'/'direction' columns.
         symbol: Stock code with exchange suffix (e.g. "000001.SZ").
+        date: Trading date in YYYYMMDD format. If None, uses today's date.
 
     Returns:
         TickEvent populated from the row data.
@@ -83,9 +84,8 @@ def row_to_tick(row, symbol: str) -> TickEvent:
     else:
         t = int(float(time_val))
         h, m, s = t // 10000, (t // 100) % 100, t % 100
-    date_val = row.get("date", None)
-    if date_val is not None:
-        ts = pd.Timestamp(str(date_val)).replace(hour=h, minute=m, second=s, microsecond=0)
+    if date:
+        ts = datetime.strptime(date, "%Y%m%d").replace(hour=h, minute=m, second=s, microsecond=0)
     else:
         ts = datetime.now().replace(hour=h, minute=m, second=s, microsecond=0)
     price = float(row.get("price", 0))

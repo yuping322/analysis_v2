@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 import pandas as pd
 
 from analysis_v2.ml.v3.backtest.transaction_cost import apply_transaction_cost

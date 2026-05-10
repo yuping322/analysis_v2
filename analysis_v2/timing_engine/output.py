@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -188,29 +189,29 @@ class SQLiteHandler:
     def __call__(self, event: OutputEvent) -> None:
         with self._lock:
             try:
-            if event.type == "scan" and event.scan_result is not None:
-                sr = event.scan_result
-                self._conn.execute(
-                    "INSERT INTO scan_events (type, symbol, timestamp, direction, confidence, "
-                    "minute_direction, minute_confidence, daily_direction, daily_confidence) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (event.type, event.symbol, event.timestamp,
-                     sr.direction, sr.confidence,
-                     sr.minute_decision.direction if sr.minute_decision else None,
-                     sr.minute_decision.confidence if sr.minute_decision else None,
-                     sr.daily_decision.direction if sr.daily_decision else None,
-                     sr.daily_decision.confidence if sr.daily_decision else None),
-                )
-                for update in sr.position_updates:
+                if event.type == "scan" and event.scan_result is not None:
+                    sr = event.scan_result
                     self._conn.execute(
-                        "INSERT INTO position_events (symbol, action, reason, confidence, current_state) "
-                        "VALUES (?, ?, ?, ?, ?)",
-                        (update.symbol, update.action, update.reason,
-                         update.confidence, update.current_state),
+                        "INSERT INTO scan_events (type, symbol, timestamp, direction, confidence, "
+                        "minute_direction, minute_confidence, daily_direction, daily_confidence) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (event.type, event.symbol, event.timestamp,
+                         sr.direction, sr.confidence,
+                         sr.minute_decision.direction if sr.minute_decision else None,
+                         sr.minute_decision.confidence if sr.minute_decision else None,
+                         sr.daily_decision.direction if sr.daily_decision else None,
+                         sr.daily_decision.confidence if sr.daily_decision else None),
                     )
-                self._conn.commit()
-        except Exception as e:
-            logger.warning("SQLiteHandler error: %s", e)
+                    for update in sr.position_updates:
+                        self._conn.execute(
+                            "INSERT INTO position_events (symbol, action, reason, confidence, current_state) "
+                            "VALUES (?, ?, ?, ?, ?)",
+                            (update.symbol, update.action, update.reason,
+                             update.confidence, update.current_state),
+                        )
+                    self._conn.commit()
+            except Exception as e:
+                logger.warning("SQLiteHandler error: %s", e)
 
     def close(self) -> None:
         self._conn.close()

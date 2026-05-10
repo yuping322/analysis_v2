@@ -223,8 +223,8 @@ class BaoStockDataSource(AbstractDataSource):
             df = df.rename(columns={"peTTM": "pe_ratio", "psTTM": "ps_ratio"})
             df = self._to_numeric_cols(df, ["pe_ratio", "ps_ratio"])
             # Add pb_ratio and pcf_ratio as NaN since BaoStock doesn't support them
-            df["pb_ratio"] = None
-            df["pcf_ratio"] = None
+            df["pb_ratio"] = np.nan
+            df["pcf_ratio"] = np.nan
             # Remove rows where all valuation fields are empty
             val_cols = [c for c in ["pe_ratio", "ps_ratio"] if c in df.columns]
             if val_cols:

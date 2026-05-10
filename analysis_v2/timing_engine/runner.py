@@ -381,7 +381,7 @@ class ReplayTrigger(Trigger):
         return _fetch_ticks(client, self.symbol, self.date, self._max_ticks)
 
     def _row_to_tick(self, row):
-        return _row_to_tick(row, self.symbol)
+        return _row_to_tick(row, self.symbol, date=self.date)
 
 
 # ── EngineRunner ─────────────────────────────────────────

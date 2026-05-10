@@ -354,7 +354,7 @@ class ReplayVerifier:
         return _fetch_ticks(client, self.symbol, self.replay_date, self.max_ticks)
 
     def _row_to_tick(self, row) -> TickEvent:
-        return _row_to_tick(row, self.symbol)
+        return _row_to_tick(row, self.symbol, date=self.replay_date)
 
     @staticmethod
     def _get_current_ds():
