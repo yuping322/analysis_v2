@@ -60,7 +60,7 @@ def calculate_metrics(
     max_dd = float(drawdown.max())
     max_drawdown_signed = -max_dd
 
-    calmar = float(annual_return / max_dd) if max_dd > 0.0001 else (999.99 if annual_return > 0 else -999.99)
+    calmar = float(annual_return / max_dd) if abs(max_dd) > 1e-10 else float("nan")
 
     win_rate = float((returns > 0).mean())
 

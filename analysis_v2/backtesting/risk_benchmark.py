@@ -89,7 +89,7 @@ def calculate_capture_ratios(
     up_mask = bench > 0
     down_mask = bench < 0
     up_capture = float(strat[up_mask].sum() / bench[up_mask].sum()) if bench[up_mask].sum() != 0 else 0.0
-    down_capture = float(strat[down_mask].sum() / bench[down_mask].sum()) if bench[down_mask].sum() != 0 else 0.0
+    down_capture = float(abs(strat[down_mask]).sum() / abs(bench[down_mask]).sum()) if abs(bench[down_mask]).sum() != 0 else 0.0
     return up_capture, down_capture
 
 

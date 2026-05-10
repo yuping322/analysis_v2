@@ -212,7 +212,7 @@ def _build_portfolio(
             init_cash=initial_capital,
             fees=commission,
             slippage=slippage,
-            size=size * 100,
+            size=size,
             size_type=SizeType.Percent,
             freq="D",
         )
@@ -224,7 +224,7 @@ def _build_portfolio(
         init_cash=initial_capital,
         fees=commission,
         slippage=slippage,
-        size=size * 100,
+        size=size,
         size_type=SizeType.Percent,
         freq="D",
     )
@@ -286,10 +286,12 @@ def _compute_trade_analysis(
                     )
                 )
             round_trips = rebuild_round_trips(trade_log)
+            trade_log_dicts = [t.to_dict() for t in trade_log]
+            total_commission = sum(float(t.get("value", 0)) for t in trade_log_dicts) * commission
             return analyze_trades(
-                trade_log=[t.to_dict() for t in trade_log],
+                trade_log=trade_log_dicts,
                 round_trips=round_trips,
-                total_commission=float(commission * initial_capital * len(trade_log) / 2),
+                total_commission=float(total_commission),
                 total_return=total_return,
             )
     except Exception:

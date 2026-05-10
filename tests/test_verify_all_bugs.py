@@ -434,8 +434,8 @@ class TestTimingEngineBugs:
             assert result == MARKET_MORNING_CLOSE, \
                 f"11:30应仍为{MARKET_MORNING_CLOSE}, 实际={result}"
 
-    def test_signal_validator_avg_strength_always_zero(self):
-        """signal_validator.py:52-54 - avg_strength硬编码返回0"""
+    def test_signal_validator_avg_strength_fixed(self):
+        """signal_validator.py:52-54 - avg_strength确认已修复"""
         from analysis_v2.timing_engine.signal_validator import SignalForwardStats
         stats = SignalForwardStats(
             signal_name="test", total=10, directional=5,
@@ -445,8 +445,19 @@ class TestTimingEngineBugs:
             sharpe_1=0.5, sharpe_3=0.5, sharpe_5=0.5,
             details=[{"strength": 0.8}, {"strength": 0.9}]
         )
-        assert stats.avg_strength == 0.0, \
-            "BUG确认: avg_strength永远返回0.0, 忽略details中的strength数据"
+        assert stats.avg_strength == pytest.approx(0.85), \
+            f"avg_strength={stats.avg_strength}, 期望0.85=(0.8+0.9)/2"
+        # 空details时返回0
+        stats2 = SignalForwardStats(
+            signal_name="test", total=10, directional=5,
+            buy_count=3, sell_count=2,
+            avg_ret_1=0.01, avg_ret_3=0.02, avg_ret_5=0.03,
+            hit_rate_1=0.5, hit_rate_3=0.5, hit_rate_5=0.5,
+            sharpe_1=0.5, sharpe_3=0.5, sharpe_5=0.5,
+            details=[]
+        )
+        assert stats2.avg_strength == 0.0, \
+            "空details时应返回0.0"
 
     def test_position_monitor_minute_states_not_cleaned(self):
         """position_monitor.py:141-145 - remove_position不清理_minute_states"""

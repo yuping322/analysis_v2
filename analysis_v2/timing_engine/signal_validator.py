@@ -51,7 +51,10 @@ class SignalForwardStats:
 
     @property
     def avg_strength(self) -> float:
-        return 0.0
+        if not self.details:
+            return 0.0
+        strengths = [d.get("strength", 0.0) for d in self.details]
+        return sum(strengths) / len(strengths)
 
 
 @dataclass

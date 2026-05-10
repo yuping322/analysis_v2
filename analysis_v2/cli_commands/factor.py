@@ -4,6 +4,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import multiprocessing
+import os
+import re
+import subprocess
+import sys
+import time
 
 import pandas as pd
 
@@ -384,6 +390,114 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         print("Warning: factor validation module not available.")
         print("  Try: analysis-v2 factor list  (to verify factor registry)")
         print("  Try: analysis-v2 factor compute series --name ma_5 --symbol 000001.SZ  (to test single factor)")
+        return 1
+    return 0
+
+
+# ═══ Concurrent Validate ═══════════════════════════════════
+
+def _get_trading_days(start: str, end: str) -> list[str]:
+    """从 DuckDB 获取交易日列表"""
+    try:
+        import duckdb
+        from pathlib import Path
+        base = Path(__file__).resolve().parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
+        if not base.exists():
+            logger.warning("stock_daily cache not found, generating calendar range")
+            return pd.bdate_range(start=start, end=end).strftime("%Y-%m-%d").tolist()
+        with duckdb.connect() as con:
+            rows = con.execute(f"""
+                SELECT DISTINCT date::VARCHAR
+                FROM '{base}/**/*.parquet'
+                WHERE date >= '{start}' AND date <= '{end}'
+                ORDER BY date
+            """).fetchall()
+        return [r[0] for r in rows]
+    except ImportError:
+        logger.warning("duckdb not available, generating calendar range")
+        import pandas as pd
+        return pd.bdate_range(start=start, end=end).strftime("%Y-%m-%d").tolist()
+
+
+def _validate_one_date(date: str, random: int, timeout: int) -> dict:
+    """单日期验证 worker — 子进程调用 CLI"""
+    t0 = time.time()
+    cmd = [
+        sys.executable, "-W", "ignore", "-m", "analysis_v2.cli",
+        "factor", "eval", "validate",
+        "--random", str(random),
+        "--date", date,
+    ]
+    try:
+        from pathlib import Path
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout,
+            cwd=str(Path(__file__).resolve().parent.parent.parent),
+        )
+        elapsed = time.time() - t0
+        stdout = result.stdout.strip()
+        ok = result.returncode == 0
+        issues = 0
+        status = "?"
+        for line in stdout.splitlines():
+            m = re.search(r"issues:\s*(\d+)", line)
+            if m:
+                issues = int(m.group(1))
+            if "Status:" in line:
+                status = line.split("Status:")[-1].strip()
+        return {
+            "date": date,
+            "elapsed": round(elapsed, 1),
+            "ok": ok,
+            "issues": issues,
+            "status": status,
+            "error": None if ok else (result.stderr.strip() or "non-zero exit"),
+        }
+    except subprocess.TimeoutExpired:
+        return {"date": date, "elapsed": round(time.time() - t0, 1), "ok": False, "issues": 0, "status": "?", "error": "TIMEOUT"}
+    except Exception as e:
+        return {"date": date, "elapsed": round(time.time() - t0, 1), "ok": False, "issues": 0, "status": "?", "error": str(e)}
+
+
+def _cmd_concurrent_validate(args: argparse.Namespace) -> int:
+    """并发多日期因子验证 — 多进程并行跑多个日期的 factor validate"""
+    dates = _get_trading_days(args.start, args.end)
+    if not dates:
+        logger.error("No trading dates found in range %s ~ %s", args.start, args.end)
+        return 1
+
+    workers = args.workers or os.cpu_count() or 4
+    random = args.random or 20
+    timeout = 600
+
+    logger.info("Concurrent validate: %d dates, %d workers, random=%d", len(dates), workers, random)
+
+    t_all = time.time()
+    results = []
+    with multiprocessing.Pool(workers) as pool:
+        tasks = [(d, random, timeout) for d in dates]
+        for r in pool.starmap(_validate_one_date, tasks):
+            results.append(r)
+            status = "OK" if r.get("ok") else "FAIL"
+            iss = r.get("issues", "?")
+            logger.info("  %s  %s  %4.1fs  issues=%s", status, r["date"], r["elapsed"], iss)
+
+    total = time.time() - t_all
+    ok_count = sum(1 for r in results if r.get("ok"))
+    fail_count = sum(1 for r in results if not r.get("ok"))
+    issues_total = sum(r.get("issues", 0) for r in results)
+
+    print(f"\n{'='*60}")
+    print(f"  并发验证完成: {len(results)} 日期, {ok_count} OK, {fail_count} FAIL, 总计 {total:.0f}s")
+    print(f"  总问题数: {issues_total}")
+    print(f"{'='*60}")
+
+    if fail_count > 0:
+        print("\n失败的日期:")
+        for r in results:
+            if not r.get("ok"):
+                err = r.get("error") or "?"
+                print(f"  {r['date']}: {err}")
         return 1
     return 0
 
@@ -1259,6 +1373,8 @@ def _cmd_backfill_dispatch(args: argparse.Namespace) -> int:
 
 def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
     ct = args.check_type
+    if ct == "default" and getattr(args, "workers", 0) and args.workers > 1 and args.start and args.end:
+        return _cmd_concurrent_validate(args)
     if ct == "mapping":
         return _cmd_verify_mapping(args)
     elif ct == "quality":
@@ -1434,6 +1550,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                      default=["income", "balance", "cashflow"], help="财报表 (quality)")
     pev.add_argument("--output", type=str, default=None, help="报告输出路径 (quality/cleaning)")
     pev.add_argument("--no-clean", action="store_true", help="跳过商业端清洗 (cleaning)")
+    pev.add_argument("--start", type=str, default=None, help="日期范围起始 (用于并发验证)")
+    pev.add_argument("--end", type=str, default=None, help="日期范围结束 (用于并发验证)")
+    pev.add_argument("--workers", type=int, default=1, help="并发进程数 (默认=1=不并发)")
     pev.set_defaults(handler=_cmd_validate_dispatch)
 
     # ── eval compare ──

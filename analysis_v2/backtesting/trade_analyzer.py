@@ -109,6 +109,13 @@ def rebuild_round_trips(
                 if buy_size > matched:
                     leftover = buy_size - matched
                     buys[code].appendleft((buy_date, buy_price, leftover))
+            if remaining > 0:
+                # Short sale or excess sell without corresponding buy
+                trips.append(RoundTrip(
+                    code=code, buy_date=date, sell_date=date,
+                    buy_price=t.price, sell_price=t.price, shares=remaining,
+                    pnl=0.0, pnl_pct=0.0, holding_days=0,
+                ))
     return trips
 
 

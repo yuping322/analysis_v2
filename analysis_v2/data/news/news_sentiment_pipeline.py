@@ -172,8 +172,8 @@ class NewsSentimentPipeline:
             series = df.loc[mask, "sentiment_mean"]
             mean_ = series.rolling(window=window, min_periods=1).mean()
             std_ = series.rolling(window=window, min_periods=1).std(ddof=0)
-            std_ = std_.replace(0, np.nan)
-            df.loc[mask, "sentiment_zscore"] = (series - mean_) / std_
+            df.loc[mask, "sentiment_zscore"] = (series - mean_) / std_.replace(0, np.nan)
+            df.loc[mask, "sentiment_zscore"] = df.loc[mask, "sentiment_zscore"].fillna(0.0)
         return df
 
     def run(self, limit_per_source: int = 20) -> pd.DataFrame:
