@@ -1719,7 +1719,7 @@ class TushareDataSource(AbstractDataSource):
             if count is not None: df = df.tail(count)
             return df
         except Exception as e:
-            logger.error(f"get_stock_weekly for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_stock_weekly for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_stock_monthly(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None, count: int | None = None, adjust: AdjustType = "qfq") -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
@@ -1739,7 +1739,7 @@ class TushareDataSource(AbstractDataSource):
             if count is not None: df = df.tail(count)
             return df
         except Exception as e:
-            logger.error(f"get_stock_monthly for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_stock_monthly for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_index_weekly(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
         try:
@@ -1754,7 +1754,7 @@ class TushareDataSource(AbstractDataSource):
             if count is not None: df = df.tail(count)
             return df
         except Exception as e:
-            logger.error(f"get_index_weekly for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_index_weekly for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_index_monthly(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
         try:
@@ -1769,7 +1769,7 @@ class TushareDataSource(AbstractDataSource):
             if count is not None: df = df.tail(count)
             return df
         except Exception as e:
-            logger.error(f"get_index_monthly for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_index_monthly for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_adj_factor(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         try:
@@ -1783,7 +1783,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_adj_factor for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_adj_factor for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_daily_basic(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
@@ -1799,7 +1799,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_daily_basic for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_daily_basic for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_index_weight(self, index_symbol: str, date: str) -> pd.DataFrame:
         try:
@@ -1813,7 +1813,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_index_weight for {index_symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_index_weight for {index_symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_audit_opinion(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         try:
@@ -1828,7 +1828,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_audit_opinion for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_audit_opinion for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_disclosure_date(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         try:
@@ -1843,7 +1843,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_disclosure_date for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_disclosure_date for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_dividend_plan(self, symbol: str | None = None, year: str | None = None) -> pd.DataFrame:
         try:
@@ -1863,7 +1863,7 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
             return df
         except Exception as e:
-            logger.error(f"get_dividend_plan for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_dividend_plan for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_management_holdings(self, symbol: str) -> pd.DataFrame:
         try:
@@ -1877,7 +1877,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_management_holdings for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_management_holdings for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_revenue_composition(self, symbol: str, report_date: str | None = None) -> pd.DataFrame:
         try:
@@ -1896,7 +1896,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_revenue_composition for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_revenue_composition for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_share_structure(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         try:
@@ -1910,7 +1910,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_share_structure for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_share_structure for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_new_high_low_stat(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         logger.warning("get_new_high_low_stat not available in Tushare Pro")
@@ -1966,7 +1966,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index).sort_values()
             return df
         except Exception as e:
-            logger.error(f"get_index_spot: {e}"); return pd.DataFrame()
+            logger.error(f"get_index_spot: {e}", exc_info=True); return pd.DataFrame()
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         try:
@@ -1981,7 +1981,7 @@ class TushareDataSource(AbstractDataSource):
             })
             return summary
         except Exception as e:
-            logger.error(f"get_block_deal_summary for {date}: {e}"); return pd.DataFrame()
+            logger.error(f"get_block_deal_summary for {date}: {e}", exc_info=True); return pd.DataFrame()
 
     def get_index_minute(self, symbol: str, freq: str = "5min", start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         try:
@@ -1997,7 +1997,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_index_minute for {symbol}: {e}"); return pd.DataFrame()
+            logger.error(f"get_index_minute for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
 
 def init_tushare_data_source() -> None:

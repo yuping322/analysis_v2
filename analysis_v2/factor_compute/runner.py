@@ -253,18 +253,22 @@ def compute_factors(date: str, symbols: list[str], force: bool = False,
     base_ds = DataSourceContext.get_data_source()
     if hot_update and hasattr(base_ds, "set_hot_update"):
         base_ds.set_hot_update(True)
-    session = SessionDataSource(base_ds, symbols, end_date=date)
-    DataSourceContext.set_data_source(session)
     try:
-        computer = FactorComputer()
-        result = computer.compute(date, symbols)
+        session = SessionDataSource(base_ds, symbols, end_date=date)
+        DataSourceContext.set_data_source(session)
+        try:
+            computer = FactorComputer()
+            result = computer.compute(date, symbols)
 
-        if result.df.empty:
-            return {"status": "error", "date": date, "reason": "no_factors"}
+            if result.df.empty:
+                return {"status": "error", "date": date, "reason": "no_factors"}
 
-        raw_df = format_raw_data(date, symbols)
-    finally:
-        DataSourceContext.set_data_source(base_ds)
+            raw_df = format_raw_data(date, symbols)
+        finally:
+            DataSourceContext.set_data_source(base_ds)
+    except Exception as e:
+        logger.error("Factor computation failed: %s", e)
+        return {"status": "error", "date": date, "reason": f"computation_failed: {e}"}
     factors_df = result.df.merge(raw_df, on=["date", "symbol"], how="left") if not raw_df.empty else result.df
 
     # ── 合并已有文件（非 --force 时）：原子 merge + write ───

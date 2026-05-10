@@ -10,8 +10,8 @@
 - pershare: 15 个因子
 - quality: 71 个因子
 - risk: 12 个因子
-- style: 30 个因子
-- technical: 16 个因子
+- style: 29 个因子
+- technical: 17 个因子
 合计: 260 个因子
 
 **Validates: Requirements 3.1, 3.2, 3.5**
@@ -304,7 +304,7 @@ FAMILY_MAP: dict[str, list[str]] = {
         "OperatingCycle",
     ],
 
-    # ------------------------------------------------------------------ technical (16)
+    # ------------------------------------------------------------------ technical (17)
     # 技术指标
     "technical": [
         "BBIC",

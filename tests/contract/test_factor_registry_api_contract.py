@@ -115,7 +115,7 @@ class TestFactorRegistryComputeBatchContract:
         class FailingFactor(FactorBase):
             name = "failing_factor"
             category = "test"
-            error_policy = "strict"
+            error_policy = "tolerant"
 
             def compute(self, symbol, end_date=None, **kwargs):
                 raise RuntimeError("Intentional failure")

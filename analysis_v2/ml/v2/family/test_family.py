@@ -154,8 +154,8 @@ class TestFamilyMapBasics:
 
         **Validates: Requirements 3.1**
         """
-        assert len(ALL_FACTORS) == 259, (
-            f"因子总数应为 259，实际为 {len(ALL_FACTORS)}"
+        assert len(ALL_FACTORS) == 260, (
+            f"因子总数应为 260，实际为 {len(ALL_FACTORS)}"
         )
 
     def test_basics_family_has_37_factors(self) -> None:
@@ -200,7 +200,7 @@ class TestFamilyMapBasics:
             "quality": 71,
             "risk": 12,
             "style": 29,
-            "technical": 16,
+            "technical": 17,
         }
         for family, expected_count in expected.items():
             actual = len(FAMILY_MAP[family])
@@ -217,7 +217,7 @@ class TestFamilyMapBasics:
         assert result["valid"], (
             f"validate_family_map() 验证失败，错误: {result['errors']}"
         )
-        assert result["total_factors"] == 259
+        assert result["total_factors"] == 260
         assert len(result["overlaps"]) == 0
 
     def test_get_family_factors_returns_correct_list(self) -> None:
@@ -239,9 +239,9 @@ class TestFamilyMapBasics:
         """get_factor_family() 应返回正确的家族名称。"""
         assert get_factor_family("VMACD") == "emotion"
         assert get_factor_family("earnings_growth") == "growth"
-        assert get_factor_family("RSI14") == "technical"
+        assert get_factor_family("MACDC") == "technical"
         assert get_factor_family("market_cap") == "basics"
-        assert get_factor_family("gross_profit_margin") == "quality"
+        assert get_factor_family("gross_income_ratio") == "quality"
 
     def test_get_factor_family_raises_for_unknown_factor(self) -> None:
         """get_factor_family() 对未知因子应抛出 KeyError。

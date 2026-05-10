@@ -160,19 +160,16 @@ class TestExpressionFactorExpressionValidation:
             expression="close + nonexistent_column",
         )
 
-        # Create a DataFrame without the referenced column
         import pandas as pd
         df = pd.DataFrame(
-            {"open": [1.0], "high": [2.0]},
+            {"open": [1.0], "high": [2.0], "low": [0.5], "close": [1.5], "volume": [1000.0]},
             index=pd.date_range("2026-01-01", periods=1),
         )
 
-        # Should raise an error mentioning the missing column
         with pytest.raises((ValueError, KeyError, NameError)) as exc_info:
-            factor._evaluate_expression(df)
+            factor._evaluate(df)
 
         error_msg = str(exc_info.value).lower()
-        # Error should mention what's wrong
         assert "nonexistent_column" in error_msg or "close" in error_msg, (
             f"Error message should mention the problematic column, got: {exc_info.value}"
         )

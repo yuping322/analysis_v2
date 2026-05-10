@@ -254,7 +254,7 @@ class SessionDataSource:
                 )
             except Exception as e:
                 logger.error("Failed to load %s: %s", table, e)
-                continue
+                raise RuntimeError(f"Failed to load {table}: {e}") from e
             if df is None or df.empty:
                 continue
 

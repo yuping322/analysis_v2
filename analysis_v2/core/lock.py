@@ -15,6 +15,11 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
+class LockTimeoutError(Exception):
+    """Raised when file lock acquisition times out."""
+    pass
+
+
 class FileLock:
     """跨进程文件锁，基于 .lock 文件"""
 
@@ -85,11 +90,13 @@ class FileLock:
                 pass
 
     def __enter__(self):
-        self.acquire()
+        if not self.acquire():
+            raise LockTimeoutError(f"Failed to acquire lock: {self.lock_path} (timeout={self.timeout}s)")
         return self
 
-    def __exit__(self, *args):
+    def __exit__(self, exc_type, exc_val, exc_tb):
         self.release()
+        return False
 
 
-__all__ = ["FileLock"]
+__all__ = ["FileLock", "LockTimeoutError"]

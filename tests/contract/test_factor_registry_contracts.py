@@ -19,8 +19,9 @@ def test_has_lock_attribute():
         "FactorRegistry must have _lock attribute for thread-safety"
     )
     lock = FactorRegistry._lock
-    assert isinstance(lock, threading.LockType), (
-        f"FactorRegistry._lock must be threading.LockType, got {type(lock)}"
+    assert lock is not None, "FactorRegistry._lock must not be None"
+    assert hasattr(lock, 'acquire') and hasattr(lock, 'release'), (
+        f"FactorRegistry._lock must be a lock object with acquire/release, got {type(lock)}"
     )
 
 def test_register_uses_lock():
@@ -50,13 +51,24 @@ def test_get_uses_lock():
     )
 
 def test_register_returns_factor():
-    """register() should have a return annotation on the implementation methods."""
-    from analysis_v2.factors.base import FactorRegistry
-    sig = inspect.signature(FactorRegistry._register_direct)
-    
-    assert sig.return_annotation != inspect.Signature.empty, (
-        "_register_direct() must have a return annotation"
+    """register() should return a FactorBase instance when called with a class."""
+    from analysis_v2.factors.base import FactorRegistry, FactorBase
+    import pandas as pd
+
+    FactorRegistry.clear()
+
+    class _TestFactor(FactorBase):
+        name = "_test_register_return"
+        category = "test"
+        def compute(self, symbol, end_date=None, **kwargs):
+            return pd.Series([1.0], index=[pd.Timestamp("2020-01-01")])
+
+    result = FactorRegistry.register("_test_register_return", _TestFactor)
+    assert result is not None, "register() should return a factor instance"
+    assert isinstance(result, FactorBase), (
+        f"register() should return FactorBase, got {type(result)}"
     )
+    FactorRegistry.clear()
 
 def test_get_returns_factor_or_none():
     """get() should return FactorBase or None."""

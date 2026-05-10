@@ -313,7 +313,7 @@ class FactorComputer:
             return date
 
         try:
-            cal = ds.get_trading_calendar(start_date=None, end_date=date, count=1)
+            cal = ds.get_trading_calendar(end_date=date, count=1)
         except Exception:
             logger.debug("Cannot fetch trading calendar for date validation, skipping")
             return date
@@ -1420,7 +1420,16 @@ class FactorComputer:
         result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")
         result = result[result["date"] <= date]
         if not result.empty:
+            actual_date_map = result.groupby("symbol")["date"].max()
             result = result.sort_values(["symbol", "date"]).groupby("symbol").tail(1).reset_index(drop=True)
+            stale = result["symbol"].isin(actual_date_map[actual_date_map != date].index)
+            if stale.any():
+                stale_pct = stale.mean()
+                stale_list = result.loc[stale, "symbol"].tolist()
+                logger.warning(
+                    "Batch compute: %d/%d (%.1f%%) symbols fell back to prior date (target=%s): %s...",
+                    stale.sum(), len(result), stale_pct * 100, date, stale_list[:3],
+                )
             result["date"] = date
 
         # 补齐缺失的因子列（batch 内部没算出但 caller 要求的，设为 NaN）
