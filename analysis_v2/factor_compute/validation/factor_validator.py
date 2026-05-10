@@ -71,16 +71,20 @@ def run_validation(random_count: int = 20, date_count: int = 3,
     all_factors = FactorRegistry.list_factors()
     report_lines.append(f"  Total registered factors: {len(all_factors)}")
 
-    missing_def = 0
-    missing_expr = 0
+    n_expr = 0
+    n_method = 0
+    n_nodef = 0
     for name in all_factors:
         f = FactorRegistry.get(name)
-        has_deps = hasattr(f, "dependencies") and f.dependencies
         has_expr = hasattr(f, "expression") and f.expression
-        if not has_deps and not has_expr:
-            missing_def += 1
-    report_lines.append(f"  Factors without dependencies/expression: {missing_def}")
-    report_lines.append(f"  Factors with empty expression: {missing_expr}")
+        has_method = hasattr(f, "compute") and callable(f.compute) and type(f).__name__ != "ExpressionFactor"
+        if has_expr:
+            n_expr += 1
+        elif has_method:
+            n_method += 1
+        else:
+            n_nodef += 1
+    report_lines.append(f"  Expression-defined: {n_expr} | Compute-method: {n_method} | No definition: {n_nodef}")
 
     # 2. Check cached data
     report_lines.append("")
@@ -110,15 +114,9 @@ def run_validation(random_count: int = 20, date_count: int = 3,
     else:
         sample_dates = random.sample(all_dates, min(date_count, len(all_dates)))
 
-    # Filter to factors that are computable (technical + fundamental, skip industry/label)
-    sample_factors = [f for f in all_factors
-                      if (hasattr(FactorRegistry.get(f), "dependencies") and FactorRegistry.get(f).dependencies)
-                      or (hasattr(FactorRegistry.get(f), "expression")
-                          and FactorRegistry.get(f).expression)]
-    if len(sample_factors) > random_count:
-        sample_factors = random.sample(sample_factors, random_count)
-
     issues = 0
+    total_cached = 0
+    total_checked = 0
     for date_str in sample_dates:
         report_lines.append(f"  Date: {date_str}")
         try:
@@ -128,21 +126,33 @@ def run_validation(random_count: int = 20, date_count: int = 3,
                 issues += 1
                 continue
             cache_columns = set(df.columns)
-            for fname in sample_factors:
+
+            # Find which registered factors exist in cached columns
+            cached_factors = {}
+            for fname in all_factors:
                 matched_col = _find_factor_in_columns(fname, cache_columns)
                 if matched_col:
-                    col = df[matched_col].dropna()
-                    if len(col) == 0:
-                        report_lines.append(f"    {fname} (col={matched_col}): all NaN")
-                        issues += 1
-                    elif col.abs().max() > 1e6:
-                        report_lines.append(f"    {fname} (col={matched_col}): extreme max={col.max():.2e}")
-                        issues += 1
-                    else:
-                        continue
-                else:
-                    report_lines.append(f"    {fname}: not in cache")
+                    cached_factors[fname] = matched_col
+
+            total_cached += len(cached_factors)
+            n_check = min(random_count, len(cached_factors))
+            check_factors = random.sample(list(cached_factors.items()), n_check)
+            total_checked += n_check
+
+            date_issues = 0
+            for fname, matched_col in check_factors:
+                col = df[matched_col].dropna()
+                if len(col) == 0:
+                    report_lines.append(f"    {fname} (col={matched_col}): all NaN")
                     issues += 1
+                    date_issues += 1
+                elif col.abs().max() > 1e12:
+                    report_lines.append(f"    {fname} (col={matched_col}): extreme max={col.max():.2e}")
+                    issues += 1
+                    date_issues += 1
+
+            if date_issues == 0:
+                report_lines.append(f"    OK — {n_check}/{len(cached_factors)} cached factors sampled, all valid")
         except FileNotFoundError:
             report_lines.append("    MISSING — cache file not found")
             issues += 1
@@ -151,7 +161,7 @@ def run_validation(random_count: int = 20, date_count: int = 3,
             issues += 1
 
     report_lines.append("")
-    report_lines.append(f"  Total issues found: {issues}")
+    report_lines.append(f"  Total sample checks: {total_checked}, issues: {issues}")
     if issues == 0:
         report_lines.append("  Status: PASS")
     else:

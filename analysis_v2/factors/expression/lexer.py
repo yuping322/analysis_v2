@@ -10,7 +10,7 @@ FUNCTIONS = {
     "MA", "DMA", "DIFF", "SLOPE", "COUNT", "EVERY", "EXIST",
     "CROSS", "UP", "DOWN", "IF", "BETWEEN",
     "BARSLAST", "BARSLASTCOUNT", "LN",
-    "OBV", "CCI", "KDJ", "WR",
+    "OBV", "CCI", "KDJ", "WR", "WMA",
 }
 
 TOKEN_SPEC = [

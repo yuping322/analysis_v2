@@ -508,6 +508,12 @@ class ExpressionFactor(FactorBase):
 
         context.update(ExpressionFactor._expression_funcs)
 
+        # Inject all available dataframe columns so expression factors can
+        # reference other computed factor columns (e.g. volatility_20).
+        for col in df.columns:
+            if col not in context:
+                context[col] = df[col]
+
         return context
 
     @classmethod

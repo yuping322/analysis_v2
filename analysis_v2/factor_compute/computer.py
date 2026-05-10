@@ -1300,6 +1300,12 @@ class FactorComputer:
             elif src.lower() in result.columns:
                 result[dst] = result[src.lower()]
 
+        # Direct aliases: one-to-many mappings (volatility_20 -> historical_sigma, daily_standard_deviation)
+        if "volatility_20" in result.columns:
+            for _alias in ("historical_sigma", "daily_standard_deviation"):
+                if _alias not in result.columns:
+                    result[_alias] = result["volatility_20"]
+
         # 只保留目标日期的数据
         result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")
         result = result[result["date"] == date].reset_index(drop=True)

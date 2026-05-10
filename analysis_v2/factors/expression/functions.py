@@ -33,6 +33,12 @@ from ...indicators import (
 from ...indicators import (
     wr as _ind_wr,
 )
+from ...indicators import (
+    wma as _ind_wma,
+)
+from ...indicators import (
+    vwma as _ind_vwma,
+)
 
 
 def _to_scalar(v: Any) -> Any:
@@ -314,6 +320,16 @@ def WR(
     return _ind_wr(high, low, close, window=timeperiod)
 
 
+def WMA(series: pd.Series, timeperiod: int = 30) -> pd.Series:
+    timeperiod = int(_to_scalar(timeperiod))
+    return _ind_wma(series, window=timeperiod)
+
+
+def VWMA(close: pd.Series, volume: pd.Series, timeperiod: int = 20) -> pd.Series:
+    timeperiod = int(_to_scalar(timeperiod))
+    return _ind_vwma(close, volume, window=timeperiod)
+
+
 # ── 函数注册表（供 ExpressionFactor 和 formula/ 使用） ──
 
 EXPRESSION_FUNCS = {
@@ -325,6 +341,7 @@ EXPRESSION_FUNCS = {
     "LLV": LLV,
     "SUM": SUM,
     "AVE": AVE,
+    "MEAN": AVE,
     "STD": STD,
     "COUNT": COUNT,
     "EVERY": EVERY,
@@ -355,4 +372,6 @@ EXPRESSION_FUNCS = {
     "ADX": ADX,
     "KDJ": KDJ,
     "WR": WR,
+    "WMA": WMA,
+    "VWMA": VWMA,
 }
