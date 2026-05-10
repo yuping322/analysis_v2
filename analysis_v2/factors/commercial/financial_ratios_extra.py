@@ -369,8 +369,8 @@ class InventoryTurnoverRateFactor(FactorBase):
         if len(common) == 0:
             return pd.Series(dtype=float)
 
-        cost = cost.loc[common]
-        inv = inv.loc[common]
+        cost = cost.loc[common].sort_index()
+        inv = inv.loc[common].sort_index()
         avg_inv = (inv + inv.shift(1)) / 2
         result = safe_divide(cost, avg_inv)
 
@@ -409,8 +409,8 @@ class AssetTurnoverTTMFactor(FactorBase):
         if len(common) == 0:
             return pd.Series(dtype=float)
 
-        revenue = revenue.loc[common]
-        ta = ta.loc[common]
+        revenue = revenue.loc[common].sort_index()
+        ta = ta.loc[common].sort_index()
         avg_ta = (ta + ta.shift(1)) / 2
         result = safe_divide(revenue, avg_ta)
 
@@ -525,8 +525,8 @@ class RoeTTMFactor(FactorBase):
         if len(common) == 0:
             return pd.Series(dtype=float)
 
-        np_ttm = np_ttm.loc[common]
-        te = te.loc[common]
+        np_ttm = np_ttm.loc[common].sort_index()
+        te = te.loc[common].sort_index()
         avg_te = (te + te.shift(1)) / 2
         result = safe_divide(np_ttm, avg_te)
 
@@ -567,8 +567,8 @@ class RoaTTMFactor(FactorBase):
         if len(common) == 0:
             return pd.Series(dtype=float)
 
-        np_ttm = np_ttm.loc[common]
-        ta = ta.loc[common]
+        np_ttm = np_ttm.loc[common].sort_index()
+        ta = ta.loc[common].sort_index()
         avg_ta = (ta + ta.shift(1)) / 2
         result = safe_divide(np_ttm, avg_ta)
 

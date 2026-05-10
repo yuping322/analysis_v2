@@ -115,7 +115,7 @@ class SignalBase(ABC):
                 "Pass data_source explicitly via constructor.",
                 DeprecationWarning, stacklevel=2,
             )
-            return DataSourceContext.get_data_source()
+            self._data_source = DataSourceContext.get_data_source()
         return self._data_source
 
 

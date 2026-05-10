@@ -12,6 +12,7 @@ from __future__ import annotations
 # py_mini_racer Python 3.12+ ARM macOS 兼容性修复
 # 上游 issue: dlsym mr_eval_context symbol not found
 import logging
+import threading
 import warnings
 
 warnings.filterwarnings("ignore", category=UserWarning, module="py_mini_racer")
@@ -159,61 +160,70 @@ _ADAPTER_CLASSES = {
 
 # 自动初始化数据源（延迟到首次调用 API 时执行）
 _initialized = False
+_init_lock = threading.Lock()
 
 def _ensure_initialized() -> None:
     global _initialized
     if _initialized:
         return
-    _initialized = True
+    with _init_lock:
+        if _initialized:
+            return
 
-    from ..core.config import DEFAULT_DATA_SOURCE
+        from ..core.config import DEFAULT_DATA_SOURCE
 
-    def _init_and_register(name: str, ds_instance) -> None:
-        try:
-            register_provider(name, type(ds_instance))
-        except Exception as e:
-            logger.error("Failed to register provider '%s': %s — routing may be broken for this source", name, e, exc_info=True)
-        DataSourceContext.set_data_source(ds_instance)
+        def _init_and_register(name: str, ds_instance) -> None:
+            try:
+                register_provider(name, type(ds_instance))
+            except Exception as e:
+                logger.error("Failed to register provider '%s': %s — routing may be broken for this source", name, e, exc_info=True)
+            DataSourceContext.set_data_source(ds_instance)
 
-    if DEFAULT_DATA_SOURCE == "akshare":
-        from .akshare_adapter import AKShareDataSource
-        _init_and_register("akshare", AKShareDataSource())
-    elif DEFAULT_DATA_SOURCE == "eastmoney":
-        from .eastmoney_adapter import EastMoneyDataSource
-        _init_and_register("eastmoney", EastMoneyDataSource())
-    elif DEFAULT_DATA_SOURCE == "baostock":
-        from .baostock_adapter import BaoStockDataSource
-        _init_and_register("baostock", BaoStockDataSource())
-    elif DEFAULT_DATA_SOURCE == "tushare":
-        from .tushare_adapter import TushareDataSource
-        _init_and_register("tushare", TushareDataSource())
-    elif DEFAULT_DATA_SOURCE == "efinance":
-        from .efinance_adapter import EFinanceDataSource
-        _init_and_register("efinance", EFinanceDataSource())
-    elif DEFAULT_DATA_SOURCE == "lixinger" and LixingerDataSource is not None:
-        _init_and_register("lixinger", LixingerDataSource())
-    elif DEFAULT_DATA_SOURCE == "jk2bt":
-        from .jk2bt_data_adapter import Jk2btDataAdapter
-        _init_and_register("jk2bt", Jk2btDataAdapter())
-    elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
-        _init_and_register("joinquant", JoinQuantDataSource())
-    elif DEFAULT_DATA_SOURCE == "joinquant_cli" and JoinQuantCLIAdapter is not None:
-        _init_and_register("joinquant_cli", JoinQuantCLIAdapter())
-    elif DEFAULT_DATA_SOURCE == "bigquant" and BigQuantDataSource is not None:
-        _init_and_register("bigquant", BigQuantDataSource())
-    elif DEFAULT_DATA_SOURCE == "thsquant" and THSQuantDataSource is not None:
-        _init_and_register("thsquant", THSQuantDataSource())
-    elif DEFAULT_DATA_SOURCE == "mootdx" and MootdxDataSource is not None:
-        from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
-        _init_and_register("mootdx", MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT))
-    elif DEFAULT_DATA_SOURCE == "newsnow":
-        _init_and_register("newsnow", NewsNowDataSource())
-    elif DEFAULT_DATA_SOURCE == "auto":
-        try:
-            from .router import AutoDataSource
-            _init_and_register("auto", AutoDataSource())
-        except TypeError:
-            pass
+        if DEFAULT_DATA_SOURCE == "akshare":
+            from .akshare_adapter import AKShareDataSource
+            _init_and_register("akshare", AKShareDataSource())
+        elif DEFAULT_DATA_SOURCE == "eastmoney":
+            from .eastmoney_adapter import EastMoneyDataSource
+            _init_and_register("eastmoney", EastMoneyDataSource())
+        elif DEFAULT_DATA_SOURCE == "baostock":
+            from .baostock_adapter import BaoStockDataSource
+            _init_and_register("baostock", BaoStockDataSource())
+        elif DEFAULT_DATA_SOURCE == "tushare":
+            from .tushare_adapter import TushareDataSource
+            _init_and_register("tushare", TushareDataSource())
+        elif DEFAULT_DATA_SOURCE == "efinance":
+            from .efinance_adapter import EFinanceDataSource
+            _init_and_register("efinance", EFinanceDataSource())
+        elif DEFAULT_DATA_SOURCE == "lixinger" and LixingerDataSource is not None:
+            _init_and_register("lixinger", LixingerDataSource())
+        elif DEFAULT_DATA_SOURCE == "jk2bt":
+            from .jk2bt_data_adapter import Jk2btDataAdapter
+            _init_and_register("jk2bt", Jk2btDataAdapter())
+        elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
+            _init_and_register("joinquant", JoinQuantDataSource())
+        elif DEFAULT_DATA_SOURCE == "joinquant_cli" and JoinQuantCLIAdapter is not None:
+            _init_and_register("joinquant_cli", JoinQuantCLIAdapter())
+        elif DEFAULT_DATA_SOURCE == "bigquant" and BigQuantDataSource is not None:
+            _init_and_register("bigquant", BigQuantDataSource())
+        elif DEFAULT_DATA_SOURCE == "thsquant" and THSQuantDataSource is not None:
+            _init_and_register("thsquant", THSQuantDataSource())
+        elif DEFAULT_DATA_SOURCE == "mootdx" and MootdxDataSource is not None:
+            from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
+            _init_and_register("mootdx", MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT))
+        elif DEFAULT_DATA_SOURCE == "newsnow":
+            _init_and_register("newsnow", NewsNowDataSource())
+        elif DEFAULT_DATA_SOURCE == "storage":
+            from ..core.schemas import TABLES
+            from .storage import StorageDataSource
+            _init_and_register("storage", StorageDataSource(table_registry=TABLES))
+        elif DEFAULT_DATA_SOURCE == "auto":
+            try:
+                from .router import AutoDataSource
+                _init_and_register("auto", AutoDataSource())
+            except TypeError:
+                pass
+
+        _initialized = True
 
 # 暴露的便捷 API 方法（懒加载绑定到当前数据源）
 _API_METHODS = [

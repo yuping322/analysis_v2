@@ -336,9 +336,12 @@ class FactorComputer:
             elif name in _SIZE_DERIVED_FACTORS:
                 size_derived_names.append(name)
             else:
-                f = _FR.get(name)
-                if (f is not None and hasattr(f, "expression") and f.expression
-                        and f.expression.strip()):
+                try:
+                    f = _FR.get(name)
+                except ValueError:
+                    logger.warning("Factor '%s' not registered in FactorRegistry, skipping", name)
+                    continue
+                if hasattr(f, "expression") and f.expression and f.expression.strip():
                     expr_names.append(name)
                 else:
                     individual_names.append(name)
@@ -478,11 +481,13 @@ class FactorComputer:
         if isinstance(raw, dict):
             dfs = [v for v in raw.values() if isinstance(v, pd.DataFrame) and not v.empty]
             if not dfs:
+                logger.warning("Batch compute: all symbols returned empty data for %s", date)
                 return None
-            daily = pd.concat(dfs)
+            daily = pd.concat(dfs, ignore_index=False)
         elif isinstance(raw, pd.DataFrame) and not raw.empty:
             daily = raw
         else:
+            logger.warning("Batch compute: unexpected raw data type %s for %s", type(raw).__name__, date)
             daily = pd.DataFrame()
 
         if daily.empty:
@@ -496,12 +501,12 @@ class FactorComputer:
             if len(daily) < before:
                 logger.info("Deduplicated %d rows (duplicates in %s)", before - len(daily), dedup_cols)
 
-        # 规范化: 确保有 date, symbol, open, high, low, close, volume, amount
-        # 如果 index 是 date 且 columns 里也有 date，直接丢弃 index
-        if "date" in daily.columns and daily.index.name == "date":
-            daily = daily.reset_index(drop=True)
-        elif "date" not in daily.columns:
-            daily = daily.reset_index()
+        # 规范化: 确保 date 是列而不是索引
+        if isinstance(daily.index, pd.DatetimeIndex):
+            if "date" in daily.columns:
+                daily = daily.reset_index(drop=True)
+            else:
+                daily = daily.reset_index()
         for col in ["date", "symbol", "open", "high", "low", "close", "volume", "amount"]:
             if col not in daily.columns:
                 daily[col] = np.nan

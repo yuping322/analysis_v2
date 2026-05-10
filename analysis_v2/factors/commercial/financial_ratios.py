@@ -646,7 +646,7 @@ class NonCurrentAssetRatioFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        nca = _get_col(balance, ["non_current_assets", "非流动资产合计"])
+        nca = _get_col(balance, ["non_current_assets", "总非流动资产合计", "非流动资产合计", "total_non_current_assets"])
         ta = _get_col(balance, ["total_assets", "资产总计"])
         if nca is None or ta is None:
             return pd.Series(dtype=float)

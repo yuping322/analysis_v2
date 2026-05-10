@@ -384,7 +384,7 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "SVMA": {
-            "expr": "close / wma(close, volume, 5)",
+            "expr": "close / VWMA(close, volume, 5)",
             "detail": {
                 "data_source": "行情数据 close/volume，通过表达式计算",
                 "formula": "SVMA = close / WMA(close, volume, N)，以成交量为权重的收盘价均线",
@@ -812,9 +812,9 @@ def _register_data_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "daily_standard_deviation": {
-            "expr": "volatility_20",
+            "expr": "STD(close, 20) / AVE(close, 20)",
             "detail": {
-                "data_source": "行情数据 close，通过表达式 volatility_20 计算",
+                "data_source": "行情数据 close，通过表达式计算",
                 "formula": "daily_standard_deviation = STD(close, 20) / MEAN(close, 20)",
                 "economic_meaning": "日收益率标准差（年化），衡量价格波动风险",
                 "interpretation": "波动率越高表示风险越大；可用于风险控制",
@@ -823,9 +823,9 @@ def _register_data_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "historical_sigma": {
-            "expr": "volatility_20",
+            "expr": "STD(close, 20) / AVE(close, 20)",
             "detail": {
-                "data_source": "行情数据 close，通过表达式 volatility_20 计算",
+                "data_source": "行情数据 close，通过表达式计算",
                 "formula": "historical_sigma = STD(close, 20) / MEAN(close, 20)",
                 "economic_meaning": "历史波动率（年化），衡量价格波动风险",
                 "interpretation": "波动率越高表示风险越大；可用于风险控制",
@@ -834,7 +834,7 @@ def _register_data_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "bear_power": {
-            "expr": "(low - ema(close, 13)) / close",
+            "expr": "(low - EMA(close, 13)) / close",
             "detail": {
                 "data_source": "行情数据 close/low，通过表达式计算",
                 "formula": "bear_power = (low - EMA(close, 13)) / close",
@@ -845,7 +845,7 @@ def _register_data_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "bull_power": {
-            "expr": "(high - ema(close, 13)) / close",
+            "expr": "(high - EMA(close, 13)) / close",
             "detail": {
                 "data_source": "行情数据 close/high，通过表达式计算",
                 "formula": "bull_power = (high - EMA(close, 13)) / close",

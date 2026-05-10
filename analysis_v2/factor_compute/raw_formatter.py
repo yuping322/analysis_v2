@@ -55,7 +55,7 @@ def _format_daily(row, ds, symbol, date, cfg):
                     if field in series.index:
                         row[f"raw_daily_{field}_lag{i}"] = series[field]
         else:
-            logger.warning("raw_daily: no data for %s on %s", symbol, date)
+            logger.debug("raw_daily: no data for %s on %s", symbol, date)
     except Exception as e:
         logger.warning("raw_daily failed for %s on %s: %s", symbol, date, e)
 
@@ -71,7 +71,7 @@ def _format_valuation(row, ds, symbol, date, cfg):
                     if field in series.index:
                         row[f"raw_valuation_{field}_lag{i}"] = series[field]
         else:
-            logger.warning("raw_valuation: no data for %s on %s", symbol, date)
+            logger.debug("raw_valuation: no data for %s on %s", symbol, date)
     except Exception as e:
         logger.warning("raw_valuation failed for %s on %s: %s", symbol, date, e)
 
@@ -85,7 +85,7 @@ def _format_finance_indicators(row, ds, symbol, date, cfg):
                 if field in series.index:
                     row[f"raw_finance_indicators_{field}"] = series[field]
         else:
-            logger.warning("raw_finance_indicators: no data for %s on %s", symbol, date)
+            logger.debug("raw_finance_indicators: no data for %s on %s", symbol, date)
     except Exception as e:
         logger.warning("raw_finance_indicators failed for %s on %s: %s", symbol, date, e)
 
@@ -99,7 +99,7 @@ def _format_money_flow(row, ds, symbol, date, cfg):
                     if field in series.index:
                         row[f"raw_money_flow_{field}_lag{i}"] = series[field]
         else:
-            logger.warning("raw_money_flow: no data for %s on %s", symbol, date)
+            logger.debug("raw_money_flow: no data for %s on %s", symbol, date)
     except Exception as e:
         logger.warning("raw_money_flow failed for %s on %s: %s", symbol, date, e)
 
@@ -113,7 +113,7 @@ def _format_north_holdings(row, ds, symbol, date, cfg):
                 if field in series.index:
                     row[f"raw_north_holdings_{field}"] = series[field]
         else:
-            logger.warning("raw_north_holdings: no data for %s on %s", symbol, date)
+            logger.debug("raw_north_holdings: no data for %s on %s", symbol, date)
     except Exception as e:
         logger.warning("raw_north_holdings failed for %s on %s: %s", symbol, date, e)
 
@@ -126,7 +126,7 @@ def _format_industry(row, ds, symbol, date, cfg):
                 if field in ind:
                     row[f"raw_industry_{field}"] = ind[field]
         else:
-            logger.warning("raw_industry: no data for %s", symbol)
+            logger.debug("raw_industry: no data for %s", symbol)
     except Exception as e:
         logger.warning("raw_industry failed for %s: %s", symbol, e)
 
@@ -140,7 +140,7 @@ def _format_shareholder(row, ds, symbol, date, cfg):
                 if field in series.index:
                     row[f"raw_shareholder_{field}"] = series[field]
         else:
-            logger.warning("raw_shareholder: no data for %s on %s", symbol, date)
+            logger.debug("raw_shareholder: no data for %s on %s", symbol, date)
     except Exception as e:
         logger.warning("raw_shareholder failed for %s on %s: %s", symbol, date, e)
 
@@ -154,7 +154,7 @@ def _format_analyst_forecast(row, ds, symbol, date, cfg):
                 if field in series.index:
                     row[f"raw_analyst_forecast_{field}"] = series[field]
         else:
-            logger.warning("raw_analyst_forecast: no data for %s on %s", symbol, date)
+            logger.debug("raw_analyst_forecast: no data for %s on %s", symbol, date)
     except Exception as e:
         logger.warning("raw_analyst_forecast failed for %s on %s: %s", symbol, date, e)
 
@@ -168,7 +168,7 @@ def _format_financial_income(row, ds, symbol, date, cfg):
                 if field in series.index:
                     row[f"raw_financial_income_{field}"] = series[field]
         else:
-            logger.warning("raw_financial_income: no data for %s", symbol)
+            logger.debug("raw_financial_income: no data for %s", symbol)
     except Exception as e:
         logger.warning("raw_financial_income failed for %s: %s", symbol, e)
 
@@ -182,7 +182,7 @@ def _format_financial_balance(row, ds, symbol, date, cfg):
                 if field in series.index:
                     row[f"raw_financial_balance_{field}"] = series[field]
         else:
-            logger.warning("raw_financial_balance: no data for %s", symbol)
+            logger.debug("raw_financial_balance: no data for %s", symbol)
     except Exception as e:
         logger.warning("raw_financial_balance failed for %s: %s", symbol, e)
 
@@ -196,6 +196,6 @@ def _format_financial_cashflow(row, ds, symbol, date, cfg):
                 if field in series.index:
                     row[f"raw_financial_cashflow_{field}"] = series[field]
         else:
-            logger.warning("raw_financial_cashflow: no data for %s", symbol)
+            logger.debug("raw_financial_cashflow: no data for %s", symbol)
     except Exception as e:
         logger.warning("raw_financial_cashflow failed for %s: %s", symbol, e)

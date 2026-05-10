@@ -515,16 +515,20 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
     ev_dir = _PROJECT_ROOT / "evaluation_results" / "factor_pool_scan"
     ic_csv = ev_dir / "all_factors_ic.csv"
     if ic_csv.exists():
-        ic_df = pd.read_csv(ic_csv)
-        row = ic_df[ic_df.factor == args.factor]
-        if not row.empty:
-            r = row.iloc[0]
-            ic_data["ic_mean"] = float(r.ic_mean)
-            ic_data["ic_ir"] = float(r.ic_ir)
-            ic_data["ic_pos_ratio"] = float(r.ic_pos_ratio)
-            ic_data["annualized_spread"] = float(r.annualized_spread)
-            ic_data["spread_t_stat"] = float(r.spread_t_stat)
-            ic_data["ic_std"] = float(r.ic_std) if "ic_std" in r.index else 0.0
+        try:
+            ic_df = pd.read_csv(ic_csv)
+        except Exception:
+            ic_df = pd.DataFrame()
+        if not ic_df.empty:
+            row = ic_df[ic_df.factor == args.factor]
+            if not row.empty:
+                r = row.iloc[0]
+                ic_data["ic_mean"] = float(r.ic_mean)
+                ic_data["ic_ir"] = float(r.ic_ir)
+                ic_data["ic_pos_ratio"] = float(r.ic_pos_ratio)
+                ic_data["annualized_spread"] = float(r.annualized_spread)
+                ic_data["spread_t_stat"] = float(r.spread_t_stat)
+                ic_data["ic_std"] = float(r.ic_std) if "ic_std" in r.index else 0.0
 
     try:
         sheet = FactorTearSheet(
@@ -563,7 +567,10 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
     try:
         with open(args.input) as f:
             data = json.load(f)
-        report = MarkdownReportGenerator(data)
+        from analysis_v2.core.types import BacktestResult
+
+        result_obj = BacktestResult.from_dict(data) if isinstance(data, dict) else data
+        report = MarkdownReportGenerator(result_obj)
         if args.output:
             output = args.output
         else:

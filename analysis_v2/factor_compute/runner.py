@@ -8,6 +8,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -69,6 +70,26 @@ def _check_date_has_data(data_dir: str, date: str) -> bool:
         con.close()
 
 
+def _extract_compute_result_json(stdout: str) -> dict | None:
+    """Parse isolate subprocess result; stdout may contain DuckDB progress noise."""
+    if not stdout or not stdout.strip():
+        return None
+    dec = json.JSONDecoder()
+    text = stdout.strip()
+    i = len(text)
+    while i > 0:
+        i = text.rfind("{", 0, i)
+        if i < 0:
+            return None
+        try:
+            obj, _ = dec.raw_decode(text, i)
+            if isinstance(obj, dict) and "status" in obj:
+                return obj
+        except json.JSONDecodeError:
+            i -= 1
+    return None
+
+
 def compute_isolated(dates: list[str], symbols: list[str], *,
                      force: bool = False, data_dir: str | None = None,
                      hot_update: bool = False) -> dict:
@@ -76,31 +97,33 @@ def compute_isolated(dates: list[str], symbols: list[str], *,
 
     Prevents memory leak accumulation across dates in long-running batch jobs.
     """
-    import json
     import subprocess
 
     if data_dir is None:
         data_dir = str(CACHE_DIR / "market_data")
+    data_dir = str(Path(data_dir).resolve())
 
     total = len(dates)
     success = 0
     errors = []
 
     helper_code = (
-        "import sys, os, json, warnings; warnings.filterwarnings('ignore'); "
+        "import sys, os, json; "
         "os.chdir(%r); sys.path.insert(0, '.'); "
         "date = sys.argv[1]; sym_file = sys.argv[2]; "
-        "with open(sym_file) as fh: syms = [l.strip() for l in fh if l.strip()]; "
+        "syms = [ln.strip() for ln in open(sym_file, encoding='utf-8') if ln.strip()]; "
+        "from analysis_v2.core.logging_config import setup_logging; "
+        "setup_logging(); "
         "from analysis_v2.factor_compute.data import init_data_source; "
         "from analysis_v2.factor_compute.runner import compute_factors; "
         "init_data_source(%r); "
         "r = compute_factors(date, syms, force=%r, data_dir=%r, hot_update=%r); "
         "meta = r.get('meta', {}); "
         "print(json.dumps({'status': r.get('status','error'), 'date': date, "
-        "'symbols': meta.get('symbol_count', 0), 'factors': meta.get('factor_count', 0)}))"
+        "'symbols': meta.get('symbol_count', 0), 'factors': meta.get('factor_count', 0)}), flush=True)"
     ) % (str(CACHE_DIR.parent), data_dir, force, data_dir, hot_update)
 
-    sym_file = str(Path(data_dir).parent / "_isolated_syms.txt")
+    sym_file = str((Path(data_dir).parent / "_isolated_syms.txt").resolve())
     with open(sym_file, "w") as f:
         f.writelines(s + "\n" for s in symbols)
 
@@ -114,6 +137,7 @@ def compute_isolated(dates: list[str], symbols: list[str], *,
         if k.lower() in ("http_proxy", "https_proxy"):
             env.pop(k, None)
     env["MPLBACKEND"] = "Agg"
+    env["PYTHONUNBUFFERED"] = "1"
 
     python = sys.executable
     start = time.time()
@@ -126,22 +150,32 @@ def compute_isolated(dates: list[str], symbols: list[str], *,
                 capture_output=True, text=True, timeout=3600, env=env,
             )
             elapsed = time.time() - t0
-            out = r.stdout.strip().split("\n")[-1] if r.stdout.strip() else ""
-            try:
-                result = json.loads(out)
-                if result["status"] == "success":
-                    success += 1
-                    msg = f"[{i+1}/{total}] {date}: {result['symbols']} syms, {result['factors']} factors ({elapsed:.0f}s)"
-                else:
-                    msg = f"[{i+1}/{total}] {date}: FAILED ({elapsed:.0f}s)"
-                    errors.append(date)
-            except (json.JSONDecodeError, KeyError):
+            out_full = r.stdout or ""
+            if r.returncode != 0 or not out_full.strip():
+                logger.warning(
+                    "[%d/%d] %s subprocess rc=%s stderr=%s",
+                    i + 1, total, date, r.returncode,
+                    (r.stderr or "")[-2000:],
+                )
+            result = _extract_compute_result_json(out_full)
+            if result is None:
                 msg = f"[{i+1}/{total}] {date}: bad output ({elapsed:.0f}s)"
                 errors.append(date)
+            elif result.get("status") == "success":
+                success += 1
+                msg = (
+                    f"[{i+1}/{total}] {date}: {result.get('symbols', 0)} syms, "
+                    f"{result.get('factors', 0)} factors ({elapsed:.0f}s)"
+                )
+            else:
+                msg = f"[{i+1}/{total}] {date}: FAILED ({elapsed:.0f}s)"
+                errors.append(date)
         except subprocess.TimeoutExpired:
+            elapsed = time.time() - t0
             msg = f"[{i+1}/{total}] {date}: TIMEOUT ({elapsed:.0f}s)"
             errors.append(date)
         except Exception as e:
+            elapsed = time.time() - t0
             msg = f"[{i+1}/{total}] {date}: ERROR {e}"
             errors.append(date)
         logger.info(msg)
@@ -271,11 +305,8 @@ def main():
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    )
-    logging.getLogger("duckdb").setLevel(logging.WARNING)
+    from analysis_v2.core.logging_config import setup_logging
+    setup_logging(level="DEBUG" if args.verbose else "INFO")
 
     init_data_source(args.data_dir)
 

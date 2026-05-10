@@ -1824,6 +1824,7 @@ class NetFinanceCashFlowTTMFactor(FactorBase):
             "net_finance_cash_flow",
             "筹资活动现金流量净额",
             "financing_cash_flow",
+            "financing_cf",
         ])
         if fcf is None:
             return pd.Series(dtype=float)
@@ -2033,6 +2034,7 @@ class NetInvestCashFlowTTMFactor(FactorBase):
             "net_invest_cash_flow",
             "投资活动现金流量净额",
             "investing_cash_flow",
+            "investing_cf",
         ])
         if icf is None:
             return pd.Series(dtype=float)
@@ -2073,6 +2075,7 @@ class NetOperateCashFlowPerShareFactor(FactorBase):
                 "net_operate_cash_flow",
                 "经营活动现金流量净额",
                 "operating_cash_flow",
+                "operating_cf",
             ])
 
         if ocf is None:

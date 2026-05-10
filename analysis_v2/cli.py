@@ -52,27 +52,27 @@ import logging
 import sys
 
 from .cli_commands import DOMAINS
-from .core.config import LOG_FORMAT, LOG_LEVEL
+from .core.logging_config import setup_logging
 
 
 def main() -> int:
-    logging.basicConfig(
-        level=logging.DEBUG if LOG_LEVEL == "DEBUG" else logging.INFO,
-        format=LOG_FORMAT,
-    )
-
     parser = argparse.ArgumentParser(
         prog="analysis-v2",
         description="量化分析与因子研究命令行工具 | 4层架构: data→factor→signal→backtest/timing→research→viz",
     )
+    parser.add_argument("--log-dir", type=str, default=None,
+                        help="per-run 日志目录路径（默认不写文件）")
+    parser.add_argument("--verbose", action="store_true",
+                        help="DEBUG 级别日志")
     sub = parser.add_subparsers(dest="domain", required=True)
 
     for mod in DOMAINS:
         mod.register(sub)
 
     args = parser.parse_args()
-    if getattr(args, "verbose", False):
-        logging.getLogger().setLevel(logging.DEBUG)
+
+    level = "DEBUG" if args.verbose else "INFO"
+    setup_logging(log_dir=args.log_dir, level=level)
 
     handler = getattr(args, "handler", None)
     if handler is None:

@@ -45,6 +45,7 @@ def _calc_ttm_growth(series: pd.Series) -> pd.Series:
     if series.empty or len(series) < 2:
         return pd.Series(dtype=float)
 
+    series = series.sort_index()
     is_q1 = series.index.month == 3
     discrete = series.diff()
     discrete[is_q1] = series[is_q1]

@@ -269,8 +269,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 def _cmd_compare(args: argparse.Namespace) -> int:
     """Multi-source cross-comparison."""
     try:
-        from analysis_v2.data_quality.compare import compare_sources
-        summaries = compare_sources(
+        from analysis_v2.data_quality.compare import compare_sources_cli
+
+        summaries = compare_sources_cli(
             method=args.method,
             symbol=args.symbol,
             sources=args.sources,

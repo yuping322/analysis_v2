@@ -221,11 +221,15 @@ class SessionDataSource:
         base = self._base_dir
 
         from ..core.schemas import TABLES as _TABLES
+        # Tables already preloaded by dedicated methods — skip them here
+        _SKIP_DUPLICATE = {"stock_daily", "stock_valuation"}
         tables = []
         for t in _TABLES.list_all().values():
             if t.session_cache_enabled and t.storage_layer not in ("daily", "quarterly"):
                 continue
             if t.session_cache_enabled:
+                if t.name in _SKIP_DUPLICATE:
+                    continue
                 # Per-symbol DuckDB preload uses default column "symbol".
                 # e.g. index_daily uses index_code (handled by _preload_index_daily).
                 if "symbol" not in t.schema:
@@ -381,7 +385,7 @@ class SessionDataSource:
     def get_stock_industry(self, symbol):
         cached = self._industry.get(str(symbol))
         if cached is not None:
-            return pd.DataFrame([cached])
+            return cached
         return self._ds.get_stock_industry(symbol)
 
     # ── 其余方法透传 ──────────────────────────────────────────────────

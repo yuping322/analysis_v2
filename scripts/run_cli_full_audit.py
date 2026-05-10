@@ -4,7 +4,9 @@
 环境变量:
   CLI_AUDIT_CMD_TIMEOUT   单命令超时秒数，默认 600
   CLI_AUDIT_INCLUDE_HEAVY 设为 1 时增加 GA/全管道/因子池等重任务
-  CLI_AUDIT_FULL_COMPARE  设为 1 时增加 factor eval full
+  CLI_AUDIT_INCLUDE_SLOW   设为 1 时增加 spot-check / stability / timing scan / ensemble 等长耗时
+  CLI_AUDIT_DATA_FETCH_TEST 设为 1 时执行 data fetch --test（可能极慢）
+  CLI_AUDIT_FULL_COMPARE    设为 1 时增加 factor eval full
 """
 from __future__ import annotations
 
@@ -45,8 +47,16 @@ def _run_one(item: tuple[str, list[str]]) -> dict:
         stdout = proc.stdout or ""
     except subprocess.TimeoutExpired as e:
         exit_code = 124
-        stdout = (e.stdout or "") if e.stdout else ""
-        stderr = ((e.stderr or "") if e.stderr else "") + f"\n[timeout after {_CMD_TIMEOUT}s]"
+
+        def _txt(x: object | None) -> str:
+            if x is None:
+                return ""
+            if isinstance(x, bytes):
+                return x.decode(errors="replace")
+            return str(x)
+
+        stdout = _txt(getattr(e, "stdout", None))
+        stderr = _txt(getattr(e, "stderr", None)) + f"\n[timeout after {_CMD_TIMEOUT}s]"
     elapsed = time.perf_counter() - t0
     out = stdout + (("\n--- stderr ---\n" + stderr) if stderr else "")
     if len(out) > MAX_OUT:
@@ -84,6 +94,8 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
                 "2025-01-01",
                 "--end",
                 "2025-03-01",
+                "--output-dir",
+                "data_cache/temp/backtest",
             ],
         ),
     ]
@@ -107,7 +119,6 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
                 "2025-01-20",
             ],
         ),
-        ("data_fetch_test", py + ["data", "fetch", "--test"]),
         ("data_qa_quality", py + ["data", "qa", "quality", "--samples", "2"]),
         ("data_qa_validate", py + ["data", "qa", "validate", "--mode", "daily"]),
         (
@@ -123,7 +134,6 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
                 "5",
             ],
         ),
-        ("data_qa_spot_check", py + ["data", "qa", "spot-check", "--mode", "quick", "--samples", "2"]),
         ("data_qa_scan", py + ["data", "qa", "scan", "--latest-only"]),
         ("factor_list_categories", py + ["factor", "list", "--categories"]),
         ("factor_list_status", py + ["factor", "list", "--status"]),
@@ -182,7 +192,6 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
                 "--quick",
             ],
         ),
-        ("factor_eval_stability", py + ["factor", "eval", "stability"]),
         (
             "factor_eval_validate",
             py
@@ -191,18 +200,16 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
                 "eval",
                 "validate",
                 "--check-type",
-                "default",
+                "mapping",
                 "--mode",
                 "mock",
-                "--random",
-                "1",
-                "--dates",
-                "1",
+                "--date",
+                "2024-01-15",
             ],
         ),
         (
             "factor_eval_diff",
-            py + ["factor", "eval", "diff", "--dates", "2025-01-15,2025-01-16"],
+            py + ["factor", "eval", "diff", "--all"],
         ),
         (
             "factor_compute_backfill_dryrun",
@@ -214,8 +221,10 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
                 "--mode",
                 "raw",
                 "--dry-run",
-                "--date",
-                "2025-01-15",
+                "--start",
+                "2025-01-01",
+                "--end",
+                "2025-01-10",
             ],
         ),
         ("signal_list", py + ["signal", "list", "--json"]),
@@ -303,20 +312,6 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
         ),
         ("backtest_strategy_list", py + ["backtest", "strategy", "--list"]),
         (
-            "timing_scan",
-            py
-            + [
-                "timing",
-                "scan",
-                "--symbol",
-                "600000.SH",
-                "--scan-type",
-                "pre_market",
-                "--date",
-                "2025-01-02",
-            ],
-        ),
-        (
             "timing_calibrate_quick",
             py
             + [
@@ -339,8 +334,6 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
             "research_explore_dryrun",
             py + ["research", "explore", "--dry-run"],
         ),
-        ("research_validate", py + ["research", "validate"]),
-        ("research_ensemble", py + ["research", "ensemble"]),
         ("research_champions_sync", py + ["research", "champions-sync"]),
         (
             "research_tear_sheet",
@@ -359,6 +352,9 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
             ],
         ),
     ]
+
+    if os.environ.get("CLI_AUDIT_DATA_FETCH_TEST") == "1":
+        parallel.append(("data_fetch_test", py + ["data", "fetch", "--test"]))
 
     heavy_parallel: list[tuple[str, list[str]]] = [
         (
@@ -525,9 +521,32 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
                 "--ignore-errors",
             ],
         ),
+        ("heavy_research_validate", py + ["research", "validate"]),
     ]
     if os.environ.get("CLI_AUDIT_INCLUDE_HEAVY") == "1":
         parallel.extend(heavy_parallel)
+
+    slow_parallel: list[tuple[str, list[str]]] = [
+        ("data_qa_spot_check", py + ["data", "qa", "spot-check", "--mode", "quick", "--samples", "2"]),
+        ("factor_eval_stability", py + ["factor", "eval", "stability"]),
+        (
+            "timing_scan",
+            py
+            + [
+                "timing",
+                "scan",
+                "--symbol",
+                "600000.SH",
+                "--scan-type",
+                "pre_market",
+                "--date",
+                "2025-01-02",
+            ],
+        ),
+        ("research_ensemble", py + ["research", "ensemble"]),
+    ]
+    if os.environ.get("CLI_AUDIT_INCLUDE_SLOW") == "1":
+        parallel.extend(slow_parallel)
 
     phase2: list[tuple[str, list[str]]] = [
         (
@@ -626,6 +645,9 @@ def main() -> int:
         "workers_parallel_phase": WORKERS,
         "cmd_timeout_seconds": _CMD_TIMEOUT,
         "include_heavy": os.environ.get("CLI_AUDIT_INCLUDE_HEAVY") == "1",
+        "include_slow": os.environ.get("CLI_AUDIT_INCLUDE_SLOW") == "1",
+        "data_fetch_test": os.environ.get("CLI_AUDIT_DATA_FETCH_TEST") == "1",
+        "full_compare": os.environ.get("CLI_AUDIT_FULL_COMPARE") == "1",
         "generated_at_unix": time.time(),
     }
     payload = {"meta": meta, "results": sorted(all_results, key=lambda r: r["id"])}

@@ -285,6 +285,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: str | None = None,
         end_date: str | None = None,
         count: int | None = None,
+        **kwargs,
     ) -> pd.DataFrame:
         import datetime as dt
         index_codes = [symbol]

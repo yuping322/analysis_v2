@@ -140,8 +140,8 @@ INDEX_NAME_MAP = {
 # 4. 数据源
 # =====================================================================
 
-# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "auto"
-DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "auto")  # 默认使用 akshare，避免 auto 路由 fallback 到受限源
+# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "storage" | "auto"
+DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "storage")
 
 # 默认复权类型
 DEFAULT_ADJUST_TYPE = "qfq"
