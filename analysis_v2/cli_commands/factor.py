@@ -415,7 +415,6 @@ def _get_trading_days(start: str, end: str) -> list[str]:
         return [r[0] for r in rows]
     except ImportError:
         logger.warning("duckdb not available, generating calendar range")
-        import pandas as pd
         return pd.bdate_range(start=start, end=end).strftime("%Y-%m-%d").tolist()
 
 

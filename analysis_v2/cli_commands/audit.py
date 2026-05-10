@@ -1,15 +1,17 @@
-#!/usr/bin/env python3
-"""并发执行 analysis-v2 CLI 代表性命令（默认 10 线程），输出 docs/cli_audit_results.json。
+"""Audit domain — concurrent CLI audit / self-test harness.
 
-环境变量:
-  CLI_AUDIT_CMD_TIMEOUT   单命令超时秒数，默认 600
-  CLI_AUDIT_INCLUDE_HEAVY 设为 1 时增加 GA/全管道/因子池等重任务
-  CLI_AUDIT_INCLUDE_SLOW   设为 1 时增加 spot-check / stability / timing scan / ensemble 等长耗时
-  CLI_AUDIT_DATA_FETCH_TEST 设为 1 时执行 data fetch --test（可能极慢）
-  CLI_AUDIT_FULL_COMPARE    设为 1 时增加 factor eval full
+Usage:
+  analysis-v2 audit run                          # 标准审计
+  analysis-v2 audit run --include-heavy          # 含 GA/全管道等重任务
+  analysis-v2 audit run --include-slow           # 含 spot-check/stability 等慢任务
+  analysis-v2 audit run --data-fetch-test        # 含 data fetch --test
+  analysis-v2 audit run --full-compare           # 含 factor eval full
+  analysis-v2 audit run --workers 8 --timeout 300
+  analysis-v2 audit run --output path/to/results.json
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -18,18 +20,16 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-OUT_JSON = REPO_ROOT / "docs" / "cli_audit_results.json"
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+OUT_JSON_DEFAULT = REPO_ROOT / "docs" / "cli_audit_results.json"
 MAX_OUT = 12000
-WORKERS = 10
-# 单命令超时（秒）；避免网络/GA 等任务拖死整批并发
-_CMD_TIMEOUT = int(os.environ.get("CLI_AUDIT_CMD_TIMEOUT", "600"))
+DEFAULT_WORKERS = 10
+DEFAULT_TIMEOUT = 600
 
 
-def _run_one(item: tuple[str, list[str]]) -> dict:
+def _run_one(item: tuple[str, list[str]], cmd_timeout: int) -> dict:
     cmd_id, argv = item
     env = os.environ.copy()
-    # 稳定 UTF-8 日志
     env.setdefault("PYTHONUTF8", "1")
     env.setdefault("PYTHONIOENCODING", "utf-8")
     t0 = time.perf_counter()
@@ -40,7 +40,7 @@ def _run_one(item: tuple[str, list[str]]) -> dict:
             capture_output=True,
             text=True,
             env=env,
-            timeout=_CMD_TIMEOUT,
+            timeout=cmd_timeout,
         )
         exit_code = proc.returncode
         stderr = proc.stderr or ""
@@ -56,7 +56,7 @@ def _run_one(item: tuple[str, list[str]]) -> dict:
             return str(x)
 
         stdout = _txt(getattr(e, "stdout", None))
-        stderr = _txt(getattr(e, "stderr", None)) + f"\n[timeout after {_CMD_TIMEOUT}s]"
+        stderr = _txt(getattr(e, "stderr", None)) + f"\n[timeout after {cmd_timeout}s]"
     elapsed = time.perf_counter() - t0
     out = stdout + (("\n--- stderr ---\n" + stderr) if stderr else "")
     if len(out) > MAX_OUT:
@@ -74,7 +74,12 @@ def _bash_cmd(cmd_id: str, shell: str) -> tuple[str, list[str]]:
     return (cmd_id, ["bash", "-lc", f"cd {REPO_ROOT} && {shell}"])
 
 
-def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[str]]], list[tuple[str, list[str]]]]:
+def _build_commands(
+    include_heavy: bool = False,
+    include_slow: bool = False,
+    include_data_fetch_test: bool = False,
+    include_full_compare: bool = False,
+) -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[str]]], list[tuple[str, list[str]]]]:
     py = [sys.executable, "-m", "analysis_v2.cli"]
     bt_ret = "data_cache/temp/backtest/rsi_14_returns.csv"
     bt_json = "data_cache/temp/backtest/rsi_14_result.json"
@@ -353,7 +358,7 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
         ),
     ]
 
-    if os.environ.get("CLI_AUDIT_DATA_FETCH_TEST") == "1":
+    if include_data_fetch_test:
         parallel.append(("data_fetch_test", py + ["data", "fetch", "--test"]))
 
     heavy_parallel: list[tuple[str, list[str]]] = [
@@ -523,7 +528,7 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
         ),
         ("heavy_research_validate", py + ["research", "validate"]),
     ]
-    if os.environ.get("CLI_AUDIT_INCLUDE_HEAVY") == "1":
+    if include_heavy:
         parallel.extend(heavy_parallel)
 
     slow_parallel: list[tuple[str, list[str]]] = [
@@ -545,7 +550,7 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
         ),
         ("research_ensemble", py + ["research", "ensemble"]),
     ]
-    if os.environ.get("CLI_AUDIT_INCLUDE_SLOW") == "1":
+    if include_slow:
         parallel.extend(slow_parallel)
 
     phase2: list[tuple[str, list[str]]] = [
@@ -601,7 +606,6 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
                 "data_cache/temp/cli_audit_golden_config.json",
             ],
         ),
-        # 依赖 holdings；仓库内不一定有样例，用 shell 生成最小持仓后调用
         _bash_cmd(
             "backtest_analyze_holdings",
             f"HOLD={REPO_ROOT / 'data_cache/temp/holdings_cli_audit.csv'}; "
@@ -610,8 +614,7 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
         ),
     ]
 
-    # 可选：全量因子对比（较重，单独开关）
-    if os.environ.get("CLI_AUDIT_FULL_COMPARE") == "1":
+    if include_full_compare:
         parallel.append(
             (
                 "factor_eval_full",
@@ -622,43 +625,96 @@ def build_commands() -> tuple[list[tuple[str, list[str]]], list[tuple[str, list[
     return phase0, parallel, phase2
 
 
-def main() -> int:
-    phase0, parallel, phase2 = build_commands()
+def _cmd_run(args: argparse.Namespace) -> int:
+    phase0, parallel, phase2 = _build_commands(
+        include_heavy=args.include_heavy,
+        include_slow=args.include_slow,
+        include_data_fetch_test=args.data_fetch_test,
+        include_full_compare=args.full_compare,
+    )
+    cmd_timeout = args.timeout
+    workers = args.workers
     all_results: list[dict] = []
 
     print("Phase 0: preflight (sequential)...", flush=True)
     for item in phase0:
-        all_results.append(_run_one(item))
+        all_results.append(_run_one(item, cmd_timeout))
 
-    print(f"Phase 1: parallel ({WORKERS} workers), {len(parallel)} jobs...", flush=True)
-    with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-        futs = {ex.submit(_run_one, it): it[0] for it in parallel}
+    print(f"Phase 1: parallel ({workers} workers), {len(parallel)} jobs...", flush=True)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = {ex.submit(_run_one, it, cmd_timeout): it[0] for it in parallel}
         for fut in as_completed(futs):
             all_results.append(fut.result())
 
     print("Phase 2: dependents (sequential)...", flush=True)
     for item in phase2:
-        all_results.append(_run_one(item))
+        all_results.append(_run_one(item, cmd_timeout))
 
     meta = {
         "repo": str(REPO_ROOT),
-        "workers_parallel_phase": WORKERS,
-        "cmd_timeout_seconds": _CMD_TIMEOUT,
-        "include_heavy": os.environ.get("CLI_AUDIT_INCLUDE_HEAVY") == "1",
-        "include_slow": os.environ.get("CLI_AUDIT_INCLUDE_SLOW") == "1",
-        "data_fetch_test": os.environ.get("CLI_AUDIT_DATA_FETCH_TEST") == "1",
-        "full_compare": os.environ.get("CLI_AUDIT_FULL_COMPARE") == "1",
+        "workers_parallel_phase": workers,
+        "cmd_timeout_seconds": cmd_timeout,
+        "include_heavy": args.include_heavy,
+        "include_slow": args.include_slow,
+        "data_fetch_test": args.data_fetch_test,
+        "full_compare": args.full_compare,
         "generated_at_unix": time.time(),
     }
     payload = {"meta": meta, "results": sorted(all_results, key=lambda r: r["id"])}
-    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Wrote {OUT_JSON}", flush=True)
+    output_path = Path(args.output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Wrote {output_path}", flush=True)
 
     failed = [r for r in all_results if r["exit_code"] != 0]
     print(f"Done. ok={len(all_results) - len(failed)} failed={len(failed)}", flush=True)
     return 1 if failed else 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+def register(subparsers: argparse._SubParsersAction) -> None:
+    p = subparsers.add_parser(
+        "audit",
+        help="并发 CLI 审计/自检工具 — 批量执行代表性命令并生成报告",
+    )
+    sub = p.add_subparsers(dest="audit_action", required=True)
+
+    pr = sub.add_parser("run", help="执行审计命令并输出 JSON 报告")
+    pr.add_argument(
+        "--workers", "-w",
+        type=int,
+        default=DEFAULT_WORKERS,
+        help=f"并发线程数（默认 {DEFAULT_WORKERS}）",
+    )
+    pr.add_argument(
+        "--timeout", "-t",
+        type=int,
+        default=DEFAULT_TIMEOUT,
+        help=f"单命令超时秒数（默认 {DEFAULT_TIMEOUT}）",
+    )
+    pr.add_argument(
+        "--include-heavy",
+        action="store_true",
+        help="增加 GA/全管道/因子池等重任务",
+    )
+    pr.add_argument(
+        "--include-slow",
+        action="store_true",
+        help="增加 spot-check / stability / timing scan / ensemble 等长耗时",
+    )
+    pr.add_argument(
+        "--data-fetch-test",
+        action="store_true",
+        help="执行 data fetch --test（可能极慢）",
+    )
+    pr.add_argument(
+        "--full-compare",
+        action="store_true",
+        help="增加 factor eval full 全量因子对比",
+    )
+    pr.add_argument(
+        "--output", "-o",
+        type=str,
+        default=str(OUT_JSON_DEFAULT),
+        help=f"输出 JSON 路径（默认 {OUT_JSON_DEFAULT}）",
+    )
+    pr.set_defaults(handler=_cmd_run)

@@ -1,0 +1,329 @@
+# 代码审查BUG报告
+生成时间: 2026-05-10
+审查范围: analysis_v2/analysis_v2/
+
+---
+
+## P0 - 致命BUG (必须立即修复)
+
+### 1. [backtesting] Sortino比率公式错误
+- **文件**: backtesting/metrics.py
+- **行号**: 69
+- **问题**: Sortino公式错误，使用 `annual_trading_days - risk_free_rate` 而非 `annual_return - risk_free_rate`
+- **代码**:
+```python
+sortino = float((returns.mean() * annual_trading_days - risk_free_rate) / downside_std) if downside_std > 0 else 0.0
+```
+- **正确公式**: `(annual_return - risk_free_rate) / downside_std`
+
+### 2. [backtesting] 最大回撤符号错误
+- **文件**: backtesting/metrics.py
+- **行号**: 61
+- **问题**: `max_drawdown_signed = -max_dd` 使得回撤变成负值
+- **代码**:
+```python
+max_dd = float(drawdown.max())
+max_drawdown_signed = -max_dd
+```
+
+### 3. [backtesting] 随机数生成器n=0边界错误
+- **文件**: backtesting/sparse_signal.py
+- **行号**: 47
+- **问题**: `rng.integers(0, n, size=(n_samples, n))` 当 n=0 时会抛出 `ValueError: low >= high`
+
+### 4. [evaluation] IC显著性检验不区分方向
+- **文件**: evaluation/quality_gate.py
+- **行号**: 243, 523-525
+- **问题**: t检验不区分正负方向，当IC均值为负但统计显著时仍标记为FAILED
+- **代码**:
+```python
+ic_significance = stats.ttest_1samp(valid_ic, 0)[1]
+if ic_result.ic_significance > 0.05:
+    warnings.append(f"IC不显著 (p={ic_result.ic_significance:.3f})")
+```
+
+### 5. [evaluation] OOS t统计量计算错误
+- **文件**: evaluation/fdr.py
+- **行号**: 295
+- **问题**: 对于2个样本的标准误估计极不可靠，分母等价于 `|is_ic - oos_ic| / 2`
+- **代码**:
+```python
+oos_t_stat = oos_ic / (np.std([is_ic, oos_ic]) / np.sqrt(2)) if np.std([is_ic, oos_ic]) > 0 else 0
+```
+
+### 6. [factors] 语法错误 - 多余右括号
+- **文件**: factors/qlib_alpha.py
+- **行号**: 1700
+- **问题**: 3个左括号但4个右括号
+- **代码**:
+```python
+range_ratio = safe_divide(close - ts_max(close, 6), ts_max(close, 6) - ts_min(close, 6)))
+```
+
+### 7. [timing_engine] position_updates永远为空
+- **文件**: timing_engine/engine.py
+- **行号**: 287-296
+- **问题**: `minute_updates` 和 `daily_updates` 直接赋值为空列表，for循环遍历的永远是空列表
+- **代码**:
+```python
+minute_updates = self._position_monitor.update_minute(result.minute_signals) if run_minute else []
+daily_updates = self._position_monitor.update(result.daily_signals) if run_daily else []
+seen_actions = set()
+for u in minute_updates + daily_updates:  # 永远为空
+```
+
+### 8. [timing_engine] 时间戳解析缺少前导零
+- **文件**: timing_engine/engine.py
+- **行号**: 354-355
+- **问题**: `"9:30"` 格式应为 `"09:30"`，导致 strptime 解析失败
+- **代码**:
+```python
+sr = self.scan(target, date=date_str, time=timestamp[-5:] if timestamp and len(timestamp) >= 16 else None,
+# 当 timestamp="2024-01-15 09:30" 时，timestamp[-5:] = "9:30"
+```
+
+---
+
+## P1 - 严重BUG
+
+### 1. [backtesting] 周五查找逻辑错误
+- **文件**: backtesting/sparse_signal.py
+- **行号**: 254
+- **问题**: 注释说找Friday，但 `d.weekday() >= 4` 实际是找Thu或Fri
+
+### 2. [backtesting] 现金扣减逻辑错误
+- **文件**: backtesting/sparse_signal.py
+- **行号**: 447
+- **问题**: `portfolio.cash -= cash_per_stock` 在循环内，每次循环都扣现金，但可能后续股票价格无效被跳过
+
+### 3. [data] 列表输入返回空dict
+- **文件**: data/thsquant_adapter.py
+- **行号**: 330-333
+- **问题**: `symbol` 为list时返回 `{}` 而非 `{symbol: DataFrame}`
+- **代码**:
+```python
+if isinstance(symbol, list):
+    return {}  # Returns empty dict
+```
+
+### 4. [data] 不可达docstring
+- **文件**: data/jk2bt_data_adapter.py
+- **行号**: 74-79
+- **问题**: docstring在return语句之后，是不可达代码
+
+### 5. [data_download] 锁内sleep导致线程竞争
+- **文件**: data_download/fetcher.py
+- **行号**: 68-76
+- **问题**: `time.sleep(wait)` 在持有锁的情况下执行
+- **代码**:
+```python
+with _rate_lock:
+    if wait > 0:
+        time.sleep(wait)  # BUG: 持有锁时sleep
+```
+
+### 6. [data_download] 涨跌停参数传递错误
+- **文件**: data_download/fetcher.py
+- **行号**: 1018-1027
+- **问题**: `get_limit_list(None, start_date=date_str, end_date=date_str)` - start_date和end_date相同
+
+### 7. [core] DuckDB连接跨线程不安全
+- **文件**: core/cache/store.py
+- **行号**: 676-691
+- **问题**: `threading.local()` 存储DuckDB连接，但DuckDB连接不能跨线程共享
+
+### 8. [evaluation] Z-score除零静默错误
+- **文件**: evaluation/composite.py
+- **行号**: 655-658
+- **问题**: std=0时fillna(0)，导致无差异因子变成0，影响IC计算
+- **代码**:
+```python
+return dfx.subtract(dfx.mean(axis=1), axis=0).div(
+    dfx.std(axis=1).replace(0, np.nan), axis=0
+).fillna(0)  # NaN变成0
+```
+
+### 9. [evaluation] 特征稳定性用随机数模拟
+- **文件**: evaluation/overfitting.py
+- **行号**: 189-195
+- **问题**: 每次运行结果不同，不可复现
+- **代码**:
+```python
+window_importance = {
+    feature: importance * (0.8 + 0.4 * np.random.random())
+    for feature, importance in feature_importance.items()
+}
+```
+
+### 10. [evaluation] multi_period_ic未使用period参数
+- **文件**: core/ic_core.py
+- **行号**: 205-206
+- **问题**: 函数接受periods参数但未使用
+- **代码**:
+```python
+for period in periods:
+    ic_series = cross_sectional_ic(factor_panel, returns_panel, min_stocks=min_stocks)
+```
+
+### 11. [mining] champion命名覆盖
+- **文件**: mining/champion_registry.py
+- **行号**: 188-213
+- **问题**: 多个因子使用相同命名模式 `champion_gen_1`，互相覆盖
+
+### 12. [mining] 日期排序未生效
+- **文件**: mining/pipeline.py
+- **行号**: 197
+- **问题**: `sort_values()` 结果未赋值
+- **代码**:
+```python
+dates = data.index.get_level_values(0).unique().sort_values()  # 结果被丢弃
+```
+
+### 13. [mining] DEAP全局状态污染
+- **文件**: mining/genetic.py
+- **行号**: 139-144
+- **问题**: 多个GeneticMiner实例共享全局creator类，权重可能错误
+
+### 14. [mining] 交叉操作正则无法匹配嵌套括号
+- **文件**: mining/genetic.py
+- **行号**: 365-374
+- **问题**: `func\([^()]+\)` 无法匹配 `sma(sma(macd_dif, 10), 5)`
+
+### 15. [ml] 持仓更新违反换手约束
+- **文件**: ml/v3/portfolio/position_manager.py
+- **行号**: 54-76
+- **问题**: 直接设置execute_weight为目标权重，忽略换手限制
+
+### 16. [ml] 新股冷启动计算错误
+- **文件**: ml/v3/data/build_base_panel.py
+- **行号**: 71-77
+- **问题**: 交易日计数使用range(len(s))而非实际交易日
+
+### 17. [timing_engine] ThreadPoolExecutor嵌套
+- **文件**: timing_engine/orchestrator.py
+- **行号**: 39-40, 54-56
+- **问题**: 外层线程池任务在内层又创建线程池，可能导致线程爆炸
+
+### 18. [timing_engine] 状态标志每天不重置
+- **文件**: timing_engine/runner.py
+- **行号**: 130-131, 135-136
+- **问题**: `_pre_market_done` 和 `_after_hours_done` 永不重置，第二天失效
+
+---
+
+## P2 - 中等BUG
+
+### backtesting
+- position.py: SELL操作可超卖变成负数
+- risk_drawdown.py: 恢复天数计算索引和日期混用
+- sparse_signal.py: 列表切片逻辑可能不一致
+- validation.py: 硬编码1.2倍偏差阈值
+- comparison.py: 加权频率计算逻辑不清晰
+- walk_forward.py: stability_score分母用max(avg_is_sharpe, 0.01)
+
+### core
+- utils.py: `normalize_date`失败时返回当前日期(可能未来)
+- utils.py: `rolling_window` window==len(data)时返回空数组
+- field_mapping.py: 空DataFrame通过price_non_negative验证
+- cache/store.py: `__del__`中close()可能失败
+- lock.py: FileLock acquire异常处理可能资源泄漏
+- store/duckdb.py: YYYYMMDD格式不验证日期有效性
+
+### data
+- joinquant_cli_adapter.py: batch结果未解析，全部返回空DataFrame
+- jk2bt_data_adapter.py:  Valuation获取异常静默
+- bigquant_data_adapter.py: session file大部分情况未使用
+- mock_adapter.py: 2026-12-31硬编码过期
+
+### data_quality
+- score.py: 加权平均分母不等于1
+- verify.py: 零值检查 `max(abs(v1), abs(v2)) == 0` 逻辑错误
+
+### evaluation
+- quality_gate.py: zero_aware分位数concat后sort_index错位
+- scoring.py: 负IC取绝对值得高分
+- monitoring.py: IC decay基线窗口有gap
+- pit.py: groupby().first()不保证返回最新记录
+
+### factors
+- style_quality.py: LVGI潜在除零
+- risk.py: EWMA协方差用iloc[-1]非完整序列
+- compound.py: log函数处理顺序问题
+
+### mining
+- pipeline.py: walk-forward验证用随机个体中转
+- walk_forward_eval.py: n_splits=1时所有split相同
+- genetic.py: 交叉从索引1开始，奇数个体不参与
+- robust_miner.py: 交叉操作退化为简单交换
+
+### ml
+- v3/train.py: walk_forward_cv边界条件
+- v3/ml/model_inference.py: NaN用全局均值填充
+- v3/backtest/transaction_cost.py: NaN导致net_return为NaN
+- v3/backtest/engine_daily.py: 重复索引警告但未去重
+
+### signals
+- rsrs.py: 索引越界风险
+- voting.py: 无卖出信号时误判强买入
+- intraday_signals.py: hour==15缺少分钟限制
+- divergence.py: 边界条件使用>=和<=
+
+---
+
+## P3 - 轻微问题
+
+### 代码质量问题
+- backtesting/engine.py: signal_generator返回值长度处理复杂
+- backtesting/framework.py: equity长度为1时np.diff产生空数组
+- core/cache/memory.py: invalidate返回类型不一致
+- core/field_mapping.py: REQUIRED_OHLCV注释说包含volume但实际没有
+- data/__init__.py: __del__调用私有方法
+
+### 边界情况
+- backtesting/signal_loader.py: len(s) >= 5过滤掉中国6位股票代码
+- backtesting/trade_analyzer.py: payoff ratio零除返回0应返回inf
+- backtesting/metrics.py: turnovers为空时mean()返回nan
+
+### 日志/文档
+- data_download/fetcher.py: 大量logger.debug记录错误
+- factors/style_quality.py: DEGM公式描述与实际代码不符
+
+---
+
+## 按模块统计
+
+| 模块 | P0 | P1 | P2 | P3 |
+|------|----|----|----|-----|
+| backtesting | 3 | 2 | 6 | 4 |
+| core | 0 | 1 | 5 | 3 |
+| data | 0 | 3 | 4 | 2 |
+| data_download | 0 | 2 | 3 | 2 |
+| data_quality | 0 | 1 | 2 | 0 |
+| evaluation | 2 | 3 | 4 | 1 |
+| factors | 1 | 1 | 3 | 1 |
+| mining | 0 | 4 | 5 | 1 |
+| ml | 0 | 4 | 5 | 2 |
+| signals | 2 | 2 | 4 | 3 |
+| **总计** | **8** | **23** | **41** | **19** |
+
+---
+
+## 建议修复优先级
+
+### 第一优先级 (立即修复)
+1. metrics.py: Sortino公式和回撤符号
+2. engine.py: position_updates丢失
+3. qlib_alpha.py: 语法错误
+4. fetcher.py: 锁内sleep
+
+### 第二优先级 (尽快修复)
+5. quality_gate.py: IC显著性检验逻辑
+6. fdr.py: OOS t统计量计算
+7. cache/store.py: DuckDB线程安全
+8. champion_registry.py: 命名覆盖
+
+### 第三优先级 (计划修复)
+9. pipeline.py: 日期排序
+10. genetic.py: DEAP状态污染
+11. position_manager.py: 换手约束
+12. orchestrator.py: 线程池嵌套

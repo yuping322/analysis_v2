@@ -17,9 +17,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 DOMAINS = []
-_domain_names = ("data", "factor", "signal", "backtest", "timing", "research", "viz")
+_domain_names = ("data", "factor", "signal", "backtest", "timing", "research", "viz", "audit")
 
-data = factor = signal = backtest = timing = research = viz = None
+data = factor = signal = backtest = timing = research = viz = audit = None
 
 for _name in _domain_names:
     try:
@@ -32,9 +32,10 @@ for _name in _domain_names:
         elif _name == "timing": timing = mod
         elif _name == "research": research = mod
         elif _name == "viz": viz = mod
+        elif _name == "audit": audit = mod
     except ImportError as e:
         logger.warning("Failed to load domain '%s': %s", _name, e)
     except Exception as e:
         logger.error("Unexpected error loading domain '%s': %s", _name, e)
 
-__all__ = ["DOMAINS", "backtest", "data", "factor", "research", "signal", "timing", "viz"]
+__all__ = ["DOMAINS", "audit", "backtest", "data", "factor", "research", "signal", "timing", "viz"]
