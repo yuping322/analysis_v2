@@ -623,6 +623,30 @@ def _cmd_comprehensive_validation(args: argparse.Namespace) -> int:
     return 0
 
 
+def _generate_dates_from_range(start: str | None, end: str | None) -> list[str] | None:
+    """从 --start/--end 生成日期列表，或 None 表示全部"""
+    if start is None and end is None:
+        return None
+    import duckdb
+    from ..core.config import CACHE_DIR
+    con = duckdb.connect()
+    try:
+        path_glob = str(CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**")
+        where = []
+        if start:
+            where.append(f"date >= '{start}'")
+        if end:
+            where.append(f"date <= '{end}'")
+        sql = f"SELECT DISTINCT date::VARCHAR FROM '{path_glob}/*.parquet'"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY date"
+        dates = [r[0] for r in con.execute(sql).fetchall()]
+    finally:
+        con.close()
+    return dates
+
+
 def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
     """顺序回填因子 — 使用 FactorComputer 逐日期计算"""
     try:
@@ -631,8 +655,14 @@ def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
         print("Error: backfill module not available")
         return 1
 
+    dates = args.dates if args.dates else _generate_dates_from_range(args.start, args.end)
+
+    if args.dry_run:
+        print(f"[DRY RUN] Sequential backfill would process {len(dates)} dates ({dates[0]} ~ {dates[-1]})")
+        return 0
+
     result = run_sequential_backfill(
-        dates=args.dates,
+        dates=dates,
         symbols=None,
         preload_session=not args.no_preload,
         retries=args.retries,
@@ -654,6 +684,7 @@ def _cmd_batch_backfill(args: argparse.Namespace) -> int:
         end_date=args.end,
         batch_size=args.batch_size,
         retries=args.retries,
+        dry_run=args.dry_run,
     )
     print(f"Batch backfill: {result['dates']} dates, {result['batches']} batches in {result['total_time']:.0f}s")
     return 0

@@ -1785,22 +1785,6 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_adj_factor for {symbol}: {e}", exc_info=True); return pd.DataFrame()
 
-    def get_daily_basic(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame | dict[str, pd.DataFrame]:
-        if isinstance(symbol, list):
-            return {s: self.get_daily_basic(s, start_date, end_date) for s in symbol}
-        try:
-            self._ensure_pro()
-            ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.daily_basic(ts_code=ts_symbol, start_date=self._normalize_date(start_date) if start_date else None, end_date=self._normalize_date(end_date) if end_date else None)
-            if df is None or df.empty: return pd.DataFrame()
-            df = df.rename(columns={"trade_date": "date"})
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
-            return df
-        except Exception as e:
-            logger.error(f"get_daily_basic for {symbol}: {e}", exc_info=True); return pd.DataFrame()
-
     def get_index_weight(self, index_symbol: str, date: str) -> pd.DataFrame:
         try:
             self._ensure_pro()

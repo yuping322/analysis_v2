@@ -561,34 +561,6 @@ ADJ_FACTOR = CacheTable(
     fetch_batch_size=500,
 )
 
-DAILY_BASIC = CacheTable(
-    name="daily_basic",
-    partition_by="date",
-    ttl_hours=0,
-    schema={
-        "symbol": "string",
-        "date": "date",
-        "turnover_rate": "float64",
-        "volume_ratio": "float64",
-        "amplitude": "float64",
-        "total_mv": "float64",
-        "circ_mv": "float64",
-        "pe_ttm": "float64",
-        "pb": "float64",
-    },
-    primary_key=["symbol", "date"],
-    storage_layer="daily",
-    frequency="daily",
-    provider_method="get_daily_basic",
-    concurrent_fetch=True,
-    fetch_workers=8,
-    fetch_batch_size=500,
-    session_cache_enabled=True,
-    flatten_enabled=True,
-    flatten_max_lag=30,
-    flatten_fields=["turnover_rate", "volume_ratio", "pe_ttm", "pb", "total_mv"],
-)
-
 INDEX_MINUTE = CacheTable(
     name="index_minute",
     partition_by="date",
@@ -1006,7 +978,6 @@ PEER_COMPARISON = CacheTable(
 TABLES.register(STOCK_MINUTE)
 TABLES.register(CALL_AUCTION)
 TABLES.register(ADJ_FACTOR)
-TABLES.register(DAILY_BASIC)
 TABLES.register(INDEX_MINUTE)
 TABLES.register(INDEX_WEIGHT)
 TABLES.register(CPI_DATA)

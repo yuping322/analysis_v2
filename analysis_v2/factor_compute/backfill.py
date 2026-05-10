@@ -567,6 +567,7 @@ def run_batch_backfill(
     end_date: str = "2026-05-08",
     batch_size: int = 200,
     retries: int = 0,
+    dry_run: bool = False,
 ) -> dict:
     """Batch backfill — process symbols in batches to reduce memory usage.
 
@@ -581,6 +582,8 @@ def run_batch_backfill(
         End date (YYYY-MM-DD).
     batch_size : int
         Number of symbols per batch.
+    dry_run : bool
+        If True, only print what would be done without computing.
 
     Returns
     -------
@@ -634,6 +637,12 @@ def run_batch_backfill(
             except Exception:
                 pass
         todo.append(d)
+
+    if dry_run:
+        logger.info("[DRY RUN] Batch backfill: %d dates (%s ~ %s), %d symbol batches",
+                     len(todo), todo[0] if todo else "N/A", todo[-1] if todo else "N/A",
+                     (len(symbols) + batch_size - 1) // batch_size)
+        return {"dates": len(todo), "batches": (len(symbols) + batch_size - 1) // batch_size, "total_time": 0}
 
     all_factors = [f for f in _FactorRegistry.list_factors()
                    if not f.startswith("alpha") and not f.startswith("ai_") and not f.startswith("qlib_alpha")]

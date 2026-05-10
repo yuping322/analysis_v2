@@ -38,7 +38,6 @@ TABLE_TEST_PARAMS = {
     "stock_valuation":     {"symbol": S, **dfr(5)},
     "index_valuation":     {"index_symbol": "000300.XSHG", **dfr(5)},
     "adj_factor":          {"symbol": S, **dfr(5)},
-    "daily_basic":         {"symbol": S, **dfr(5)},
     "index_daily":         {"symbol": "000001.SH", **dfr(5)},
     "index_minute":        {"symbol": "000001", "freq": "5min", **dfr(5)},
     "index_weekly":        {"symbol": "000001.SH", **dfr(60)},
@@ -138,7 +137,7 @@ TABLE_TEST_PARAMS = {
 LIST_RETURN = {"industry_list", "st_stocks", "st_history"}
 # tables where method is not in TushareDataSource
 NOT_IMPLEMENTED = {
-    "adj_factor", "call_auction", "daily_basic", "index_minute", "index_spot",
+    "adj_factor", "call_auction", "index_minute", "index_spot",
     "index_weight", "dividend_plan", "revenue_composition", "audit_opinion",
     "disclosure_date", "management_holdings", "share_structure", "esg_rating",
     "stock_comment", "stock_hot_rank", "peer_comparison", "market_anomalies",

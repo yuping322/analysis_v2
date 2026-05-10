@@ -2259,8 +2259,8 @@ def _default_staged_plan(today: str) -> list[dict]:
         # Batch 1: Weekly/Monthly Kline
         {"tables": ["stock_weekly", "stock_monthly", "index_weekly", "index_monthly"],
          "symbols": 500, "start_date": "2020-01-01", "workers": 2},
-        # Batch 2: adj_factor / daily_basic / index_weight
-        {"tables": ["adj_factor", "daily_basic"],
+        # Batch 2: adj_factor / index_weight
+        {"tables": ["adj_factor"],
          "symbols": 500, "start_date": "2020-01-01", "workers": 2},
         {"tables": ["index_weight"],
          "symbols": 100, "start_date": "2026-01-01", "workers": 1},

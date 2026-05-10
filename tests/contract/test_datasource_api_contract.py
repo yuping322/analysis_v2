@@ -189,7 +189,6 @@ class TestDataSourceOptionalMixins:
             "get_stock_weekly",
             "get_stock_monthly",
             "get_adj_factor",
-            "get_daily_basic",
             "get_revenue_composition",
             "get_audit_opinion",
             "get_disclosure_date",

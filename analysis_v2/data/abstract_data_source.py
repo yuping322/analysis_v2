@@ -69,6 +69,8 @@ class MarketDataMixin(ABC):
     def get_stock_monthly(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None, count: int | None = None, adjust: AdjustType = "qfq") -> pd.DataFrame | dict[str, pd.DataFrame]:
         """获取个股月线行情（可选实现）"""
         raise NotImplementedError
+    @abstractmethod
+    def get_market_spot(self, date: str) -> pd.DataFrame: ...
 
 
 class ValuationMixin(ABC):
@@ -87,24 +89,6 @@ class ValuationMixin(ABC):
             DataFrame，index 为 DatetimeIndex，列: adj_factor
         """
         raise NotImplementedError
-    def get_daily_basic(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame | dict[str, pd.DataFrame]:
-        """获取每日基础指标（可选实现）
-
-        包含换手率、量比、振幅、总市值、流通市值、市盈率、市净率等。
-
-        Returns:
-            DataFrame，index 为 DatetimeIndex，列包括:
-                - turnover_rate: 换手率
-                - volume_ratio: 量比
-                - amplitude: 振幅
-                - total_mv: 总市值（万元）
-                - circ_mv: 流通市值（万元）
-                - pe_ttm: 滚动市盈率
-                - pb: 市净率
-        """
-        raise NotImplementedError
-
-
 class FinancialMixin(ABC):
     """第三类：财务数据"""
 
@@ -139,6 +123,9 @@ class FinancialMixin(ABC):
         Returns:
             DataFrame 列: report_date, actual_date, disclosure_date, report_type
         """
+        raise NotImplementedError
+    def get_analyst_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        """获取分析师盈利预测数据（可选实现）"""
         raise NotImplementedError
 
 
@@ -227,10 +214,6 @@ class MacroMixin(ABC):
     @abstractmethod
     def get_bond_yield(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
 
-    # -- 市场总貌 --
-    @abstractmethod
-    def get_market_spot(self, date: str) -> pd.DataFrame: ...
-
     # -- 通用 --
     @abstractmethod
     def get_macro_indicator(self, indicator_type: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
@@ -281,10 +264,6 @@ class MoneyFlowMixin(ABC):
     def get_north_money(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
     @abstractmethod
     def get_north_money_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_analyst_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_shareholder_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
 
 
 class TradingEventMixin(ABC):
@@ -375,6 +354,9 @@ class ShareholderMixin(ABC):
     @abstractmethod
     def get_shareholder_changes(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
     def get_management_holdings(self, symbol: str) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_shareholder_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        """获取股东人数数据（可选实现）"""
         raise NotImplementedError
 
 
@@ -689,34 +671,6 @@ class AbstractDataSource(
         Returns:
             DataFrame，index 为 DatetimeIndex，列包括:
                 - adj_factor: 复权因子
-        """
-        raise NotImplementedError
-
-    def get_daily_basic(
-        self,
-        symbol: str | list[str],
-        start_date: str | None = None,
-        end_date: str | None = None,
-    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
-        """获取每日基础指标（可选实现）
-
-        包含换手率、量比、振幅、总市值、流通市值、市盈率、市净率等，
-        数据粒度细于 get_valuation，适合日频策略。
-
-        Args:
-            symbol: 股票代码，也支持 List[str] 批量查询
-            start_date: 开始日期
-            end_date: 结束日期
-
-        Returns:
-            当 symbol 为 str 时，返回 DataFrame，index 为 DatetimeIndex，列包括:
-                - turnover_rate: 换手率
-                - volume_ratio: 量比
-                - amplitude: 振幅
-                - total_mv: 总市值（万元）
-                - circ_mv: 流通市值（万元）
-                - pe_ttm: 滚动市盈率
-                - pb: 市净率
         """
         raise NotImplementedError
 
