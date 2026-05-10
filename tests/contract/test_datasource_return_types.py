@@ -28,9 +28,13 @@ class TestGetIndexComponentsReturnType:
 
     def test_joinquant_return_type_consistency(self):
         """JoinQuant get_index_components returns list consistently."""
-        from analysis_v2.data.joinquant_adapter import JoinQuantDataSource
-
+        try:
+            from analysis_v2.data.joinquant_adapter import JoinQuantDataSource
+        except ImportError:
+            pytest.skip("jqdatasdk not installed")
         ds = JoinQuantDataSource()
+        if not ds.is_available():
+            pytest.skip("JoinQuant data source not available")
         result = ds.get_index_components("000300.XSHG", "2026-01-01")
 
         assert isinstance(result, list), f"Expected list, got {type(result).__name__}"
@@ -54,7 +58,6 @@ class TestGetIndexComponentsDateValidation:
             ("AKShareDataSource", "akshare_adapter"),
             ("BaoStockDataSource", "baostock_adapter"),
             ("EastMoneyDataSource", "eastmoney_adapter"),
-            ("JoinQuantDataSource", "joinquant_adapter"),
             ("TushareDataSource", "tushare_adapter"),
         ],
     )
@@ -69,13 +72,13 @@ class TestGetIndexComponentsDateValidation:
 
         ds = cls()
 
-        # Empty string for date should be handled gracefully
+        if hasattr(ds, "is_available") and not ds.is_available():
+            pytest.skip(f"{adapter_class} not available")
+
         try:
             result = ds.get_index_components("000300.XSHG", "")
-            # Should return list, even if empty
             assert isinstance(result, list), f"Expected list, got {type(result).__name__}"
         except Exception as e:
-            # If it raises, the error message should be informative
             assert "date" in str(e).lower() or "empty" in str(e).lower(), (
                 f"Empty date should raise descriptive error, got: {e}"
             )
@@ -166,7 +169,7 @@ class TestExpressionFactorExpressionValidation:
 
         # Should raise an error mentioning the missing column
         with pytest.raises((ValueError, KeyError, NameError)) as exc_info:
-            factor._evaluate(df)
+            factor._evaluate_expression(df)
 
         error_msg = str(exc_info.value).lower()
         # Error should mention what's wrong

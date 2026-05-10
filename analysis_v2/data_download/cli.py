@@ -111,11 +111,12 @@ def main():
                 )
             return
 
-        if args.backfill and not args.symbols:
+        if not args.symbols:
             symbols = _get_default_symbols_for_backfill()
-            logging.info("Using commercial 900 symbols for backfill (override with --symbols)")
+            if args.backfill:
+                logging.info("Using commercial 900 symbols for backfill (override with --symbols)")
         else:
-            symbols = args.symbols or DEFAULT_SYMBOLS
+            symbols = args.symbols
         start_time = time.time()
         tables = args.table or None
 

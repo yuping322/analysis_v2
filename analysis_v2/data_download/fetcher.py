@@ -1026,6 +1026,145 @@ class DataFetcher:
             logger.debug("  limit_data %s failed: %s", date_str, e)
         return 0
 
+    @register_handler("limit_up_pool")
+    def _fetch_limit_up_pool(self, ctx: FetchContext) -> int:
+        try:
+            calendar = self._ds.get_trading_calendar()
+            if calendar is None or len(calendar) == 0:
+                logger.warning("  limit_up_pool: no trading calendar")
+                return 0
+            if ctx.is_single_day:
+                dates = [pd.Timestamp(ctx.end_date_str)]
+            else:
+                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                end_ts = pd.Timestamp(ctx.end_date_str)
+                dates = [d for d in calendar if start_ts <= d <= end_ts]
+            dates = sorted(dates, reverse=True)
+
+            total = 0
+            for dt in dates:
+                date_str = dt.strftime("%Y-%m-%d")
+                try:
+                    raw = self._ds.get_limit_up_pool(date_str)
+                    if raw is not None and not raw.empty:
+                        df = self._normalizer.normalize("limit_up_pool", raw)
+                        self._upsert_write("limit_up_pool", df)
+                        total += len(df)
+                except Exception as e:
+                    logger.debug("  limit_up_pool %s: %s", date_str, e)
+            if total:
+                logger.info("  limit_up_pool: stored %d rows (%d dates)", total, len(dates))
+            return total
+        except Exception as e:
+            logger.warning("  limit_up_pool handler failed: %s", e)
+            return 0
+
+    @register_handler("limit_down_pool")
+    def _fetch_limit_down_pool(self, ctx: FetchContext) -> int:
+        try:
+            calendar = self._ds.get_trading_calendar()
+            if calendar is None or len(calendar) == 0:
+                logger.warning("  limit_down_pool: no trading calendar")
+                return 0
+            if ctx.is_single_day:
+                dates = [pd.Timestamp(ctx.end_date_str)]
+            else:
+                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                end_ts = pd.Timestamp(ctx.end_date_str)
+                dates = [d for d in calendar if start_ts <= d <= end_ts]
+            dates = sorted(dates, reverse=True)
+
+            total = 0
+            for dt in dates:
+                date_str = dt.strftime("%Y-%m-%d")
+                try:
+                    raw = self._ds.get_limit_down_pool(date_str)
+                    if raw is not None and not raw.empty:
+                        df = self._normalizer.normalize("limit_down_pool", raw)
+                        self._upsert_write("limit_down_pool", df)
+                        total += len(df)
+                except Exception as e:
+                    logger.debug("  limit_down_pool %s: %s", date_str, e)
+            if total:
+                logger.info("  limit_down_pool: stored %d rows (%d dates)", total, len(dates))
+            return total
+        except Exception as e:
+            logger.warning("  limit_down_pool handler failed: %s", e)
+            return 0
+
+    @register_handler("call_auction")
+    def _fetch_call_auction(self, ctx: FetchContext) -> int:
+        try:
+            calendar = self._ds.get_trading_calendar()
+            if calendar is None or len(calendar) == 0:
+                logger.warning("  call_auction: no trading calendar")
+                return 0
+            if ctx.is_single_day:
+                dates = [pd.Timestamp(ctx.end_date_str)]
+            else:
+                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                end_ts = pd.Timestamp(ctx.end_date_str)
+                dates = [d for d in calendar if start_ts <= d <= end_ts]
+            dates = sorted(dates, reverse=True)
+
+            total = 0
+            for dt in dates:
+                date_str = dt.strftime("%Y-%m-%d")
+                for sym in ctx.symbols:
+                    try:
+                        raw = self._ds.get_call_auction(sym, date_str)
+                        if raw is not None and not raw.empty:
+                            df = self._normalizer.normalize("call_auction", raw, {"symbol": sym, "date": date_str})
+                            self._upsert_write("call_auction", df)
+                            total += len(df)
+                    except Exception as e:
+                        logger.debug("  call_auction %s %s: %s", sym, date_str, e)
+            if total:
+                logger.info("  call_auction: stored %d rows", total)
+            return total
+        except Exception as e:
+            logger.warning("  call_auction handler failed: %s", e)
+            return 0
+
+    @register_handler("etf_list")
+    def _fetch_etf_list(self, ctx: FetchContext) -> int:
+        try:
+            raw = self._ds.get_etf_list()
+            if raw is not None and not raw.empty:
+                df = self._normalizer.normalize("etf_list", raw)
+                self._upsert_write("etf_list", df)
+                logger.info("  etf_list: stored %d etfs", len(df))
+                return len(df)
+        except Exception as e:
+            logger.warning("  etf_list: %s", e)
+        return 0
+
+    @register_handler("lof_list")
+    def _fetch_lof_list(self, ctx: FetchContext) -> int:
+        try:
+            raw = self._ds.get_lof_list()
+            if raw is not None and not raw.empty:
+                df = self._normalizer.normalize("lof_list", raw)
+                self._upsert_write("lof_list", df)
+                logger.info("  lof_list: stored %d lofs", len(df))
+                return len(df)
+        except Exception as e:
+            logger.warning("  lof_list: %s", e)
+        return 0
+
+    @register_handler("convert_bond_list")
+    def _fetch_convert_bond_list(self, ctx: FetchContext) -> int:
+        try:
+            raw = self._ds.get_convert_bond_list()
+            if raw is not None and not raw.empty:
+                df = self._normalizer.normalize("convert_bond_list", raw)
+                self._upsert_write("convert_bond_list", df)
+                logger.info("  convert_bond_list: stored %d bonds", len(df))
+                return len(df)
+        except Exception as e:
+            logger.warning("  convert_bond_list: %s", e)
+        return 0
+
     @register_handler("block_trade")
     def _fetch_block_trade(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
@@ -1191,7 +1330,7 @@ class DataFetcher:
         return self._fetch_and_store(
             "performance_forecast",
             lambda s, sd, ed: self._ds.get_performance_forecast(s, start_date=sd, end_date=ed),
-            None,
+            ctx.symbols,
             start_date=ctx.start_date,
             end_date=ctx.end_date,
         )
@@ -1201,7 +1340,7 @@ class DataFetcher:
         return self._fetch_and_store(
             "performance_express",
             lambda s, sd, ed: self._ds.get_performance_express(s, start_date=sd, end_date=ed),
-            None,
+            ctx.symbols,
             start_date=ctx.start_date,
             end_date=ctx.end_date,
         )
@@ -1452,17 +1591,28 @@ class DataFetcher:
         sig = _inspect.signature(method)
         params = set(sig.parameters.keys())
 
-        def handler(ctx: FetchContext) -> int:
+        def handler(_, ctx: FetchContext) -> int:
             if self._should_skip(table_name, ctx):
                 return 0
             try:
                 kwargs = {}
-                if "symbol" in params:
-                    kwargs["symbol"] = ctx.symbols
                 if "start_date" in params:
                     kwargs["start_date"] = ctx.start_date_str
                 if "end_date" in params:
                     kwargs["end_date"] = ctx.end_date_str
+
+                if "symbol" in params:
+                    return self._fetch_and_store(
+                        table_name,
+                        lambda s, sd, ed: method(
+                            symbol=s,
+                            **{k: v for k, v in kwargs.items() if k != "symbol"}
+                        ),
+                        ctx.symbols,
+                        start_date=ctx.start_date_str,
+                        end_date=ctx.end_date_str,
+                    )
+
                 raw = method(**kwargs)
                 if raw is None:
                     return 0

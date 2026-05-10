@@ -358,8 +358,11 @@ def obv(close: pd.Series, volume: pd.Series) -> pd.Series:
     Returns:
         OBV序列
     """
+    if close.isna().all() or volume.isna().all():
+        return pd.Series(np.nan, index=close.index)
     direction = np.sign(close.diff())
-    direction.iloc[0] = 0
+    if not pd.isna(direction.iloc[0]):
+        direction.iloc[0] = 0
     return (volume * direction).cumsum()
 
 
@@ -403,6 +406,9 @@ def mfi(
     Returns:
         MFI序列 (0-100)
     """
+    if high.isna().all() or low.isna().all() or close.isna().all() or volume.isna().all():
+        return pd.Series(np.nan, index=close.index)
+
     tp = (high + low + close) / 3
     mf = tp * volume
 
@@ -411,7 +417,7 @@ def mfi(
 
     ratio = np.where(
         negative_mf == 0,
-        np.where(positive_mf == 0, 1.0, np.inf),
+        np.where(positive_mf == 0, np.nan, np.inf),
         positive_mf / negative_mf,
     )
     mfi_value = 100 - (100 / (1 + ratio))

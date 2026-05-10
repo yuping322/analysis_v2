@@ -283,7 +283,7 @@ def step5_verify(names):
 
     # 保存报告
     out_dir = Path(__file__).parent / "demo_output"
-    out_dir.mkdir(exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     report = {
         "seed_factors": SEED_FACTORS,
         "n_generated": "见 step3",

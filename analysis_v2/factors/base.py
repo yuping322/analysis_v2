@@ -521,6 +521,8 @@ class ExpressionFactor(FactorBase):
 
         return context
 
+    _evaluate = _evaluate_expression
+
     @classmethod
     def register_func(cls, name: str, func: Callable) -> None:
         """
@@ -580,7 +582,7 @@ class FactorRegistry:
         factor_or_cls=None,
         aliases: list[str] | None = None,
         **kwargs,
-    ):
+    ) -> "FactorBase | type":
         """
         统一注册入口
 
@@ -594,9 +596,10 @@ class FactorRegistry:
             - 装饰器模式: 返回装饰器函数
             - 直接调用模式: 返回注册的因子实例
         """
-        if factor_or_cls is None:
-            return cls._register_decorator(name, aliases)
-        return cls._register_direct(name, factor_or_cls, aliases, **kwargs)
+        with cls._lock:
+            if factor_or_cls is None:
+                return cls._register_decorator(name, aliases)
+            return cls._register_direct(name, factor_or_cls, aliases, **kwargs)
 
     @classmethod
     def _register_alias_locked(cls, alias_lower: str, canonical: str):

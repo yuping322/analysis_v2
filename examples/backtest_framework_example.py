@@ -42,8 +42,8 @@ def main():
     print("=" * 70)
 
     ROOT = Path(__file__).parent.parent
-    signal_dir = ROOT / "analysis_v2" / "data_cache" / "repurchase" / "30d"
-    cache_dir = ROOT / "analysis_v2" / "data_cache" / "repurchase" / "ohlcv_cache"
+    signal_dir = ROOT / "data_cache" / "repurchase" / "30d"
+    cache_dir = ROOT / "data_cache" / "repurchase" / "ohlcv_cache"
     output_dir = ROOT / "examples" / "backtest_output"
 
     print(f"\n信号目录: {signal_dir}")

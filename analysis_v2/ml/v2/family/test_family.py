@@ -154,8 +154,8 @@ class TestFamilyMapBasics:
 
         **Validates: Requirements 3.1**
         """
-        assert len(ALL_FACTORS) == 260, (
-            f"因子总数应为 260，实际为 {len(ALL_FACTORS)}"
+        assert len(ALL_FACTORS) == 259, (
+            f"因子总数应为 259，实际为 {len(ALL_FACTORS)}"
         )
 
     def test_basics_family_has_37_factors(self) -> None:
@@ -190,10 +190,7 @@ class TestFamilyMapBasics:
         )
 
     def test_family_sizes_match_spec(self) -> None:
-        """各家族因子数量应符合规格。
-
-        **Validates: Requirements 3.1**
-        """
+        """各家族因子数量应符合规格（去重后）。"""
         expected = {
             "basics": 37,
             "emotion": 36,
@@ -202,7 +199,7 @@ class TestFamilyMapBasics:
             "pershare": 15,
             "quality": 71,
             "risk": 12,
-            "style": 30,
+            "style": 29,
             "technical": 16,
         }
         for family, expected_count in expected.items():
@@ -220,16 +217,13 @@ class TestFamilyMapBasics:
         assert result["valid"], (
             f"validate_family_map() 验证失败，错误: {result['errors']}"
         )
-        assert result["total_factors"] == 260
+        assert result["total_factors"] == 259
         assert len(result["overlaps"]) == 0
 
     def test_get_family_factors_returns_correct_list(self) -> None:
-        """get_family_factors() 应返回正确的因子列表。
-
-        **Validates: Requirements 3.1**
-        """
+        """get_family_factors() 应返回正确的因子列表。"""
         growth_factors = get_family_factors("growth")
-        assert "eps_growth" in growth_factors
+        assert "earnings_growth" in growth_factors
         assert "net_profit_growth_rate" in growth_factors
         assert len(growth_factors) == 9
 
@@ -242,12 +236,9 @@ class TestFamilyMapBasics:
             get_family_factors("nonexistent_family")
 
     def test_get_factor_family_returns_correct_family(self) -> None:
-        """get_factor_family() 应返回正确的家族名称。
-
-        **Validates: Requirements 3.1**
-        """
-        assert get_factor_family("MACD") == "emotion"
-        assert get_factor_family("eps_growth") == "growth"
+        """get_factor_family() 应返回正确的家族名称。"""
+        assert get_factor_family("VMACD") == "emotion"
+        assert get_factor_family("earnings_growth") == "growth"
         assert get_factor_family("RSI14") == "technical"
         assert get_factor_family("market_cap") == "basics"
         assert get_factor_family("gross_profit_margin") == "quality"

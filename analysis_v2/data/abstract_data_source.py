@@ -2026,12 +2026,10 @@ class DataSourceContext:
         if g_ds is not None:
             cls._local._data_source = g_ds
             return cls._local._data_source
-        # 无默认源时自动创建一份 AutoDataSource
-        from ..data.router import AutoDataSource
-        import logging
-        _logger = logging.getLogger(__name__)
-        _logger.warning("No data source set, auto-creating AutoDataSource (all external adapters)")
-        cls._local._data_source = AutoDataSource()
+        # 无默认源时自动创建 StorageDataSource（本地优先，避免导入时触发网络源）
+        from ..core.schemas import TABLES
+        from .storage import StorageDataSource
+        cls._local._data_source = StorageDataSource(table_registry=TABLES)
         cls._global_default = cls._local._data_source
         return cls._local._data_source
 

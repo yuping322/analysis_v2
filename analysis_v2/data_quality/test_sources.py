@@ -542,6 +542,10 @@ def print_issues_summary(issues: list[IssueReport]):
             print(f"  • {issue.interface} ({issue.data_source})")
 
 
+import pytest
+
+
+@pytest.mark.slow
 def test_all_sources() -> dict:
     """全适配器健康检测，返回统计摘要"""
     print("="*60)

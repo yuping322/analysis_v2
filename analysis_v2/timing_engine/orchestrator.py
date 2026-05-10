@@ -51,15 +51,25 @@ class SignalOrchestrator:
                        signal_names: list[str],
                        end_date: str | None = None) -> list[SignalResult]:
         results: list[SignalResult] = []
-        for name in signal_names:
-            try:
-                df = self._detector.detect(name, symbol, end_date)
-                if df is not None and not df.empty:
-                    for _, row in df.iterrows():
-                        results.append(self._row_to_result(row, name, symbol))
-            except Exception as e:
-                logger.debug("Signal %s failed for %s: %s", name, symbol, e)
+        max_workers = min(16, len(signal_names) or 1)
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            fut_map = {pool.submit(self._detect_single, name, symbol, end_date): name
+                       for name in signal_names}
+            for fut in as_completed(fut_map):
+                try:
+                    results.extend(fut.result())
+                except Exception as e:
+                    logger.debug("Signal batch failed for %s: %s", symbol, e)
         return results
+
+    def _detect_single(self, name: str, symbol: str, end_date: str | None = None) -> list[SignalResult]:
+        try:
+            df = self._detector.detect(name, symbol, end_date)
+            if df is not None and not df.empty:
+                return [self._row_to_result(row, name, symbol) for _, row in df.iterrows()]
+        except Exception as e:
+            logger.debug("Signal %s failed for %s: %s", name, symbol, e)
+        return []
 
     def _row_to_result(self, row, signal_name: str, symbol: str) -> SignalResult:
         return SignalResult(

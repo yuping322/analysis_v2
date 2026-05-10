@@ -317,7 +317,7 @@ class RiceQuantDataSource(AbstractDataSource):
     def get_index_components(
         self,
         index_symbol: str,
-        date: str | None = None,
+        date: str,
     ) -> list[str]:
         self._require_available()
         kwargs = {"index_symbol": index_symbol}

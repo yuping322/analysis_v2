@@ -269,8 +269,9 @@ FAMILY_MAP: dict[str, list[str]] = {
         "historical_sigma",
     ],
 
-    # ------------------------------------------------------------------ style (30)
+    # ------------------------------------------------------------------ style (29)
     # 风格因子（Barra 类）
+    # market_leverage 已移至 quality 家族，避免跨家族重复
     "style": [
         "average_share_turnover_annual",
         "average_share_turnover_quarterly",
@@ -285,7 +286,6 @@ FAMILY_MAP: dict[str, list[str]] = {
         "growth",
         "leverage",
         "liquidity",
-        "market_leverage",
         "natural_log_of_market_cap",
         "non_linear_size",
         "predicted_earnings_to_price_ratio",

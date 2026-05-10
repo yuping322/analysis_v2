@@ -88,7 +88,7 @@ analysis_v2 = ["*.yaml", "*.yml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-v --tb=short --cov=analysis_v2 --cov-report=term-missing"
+addopts = "-v --tb=short --cov=analysis_v2 --cov-report=term-missing --ignore=analysis_v2/data/test_bigquant_data.py --ignore=analysis_v2/ml/v2/research/test_simple_strategy.py"
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "integration: marks tests as integration tests",

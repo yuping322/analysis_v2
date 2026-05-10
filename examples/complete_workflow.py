@@ -69,7 +69,7 @@ def _to_multiindex(stock_data: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return combined.set_index(["date", "symbol"]).sort_index()
 
 
-OUTPUT_DIR = Path("demo_output")
+OUTPUT_DIR = Path(__file__).parent / "demo_output"
 
 
 # ==============================================================================
@@ -204,6 +204,9 @@ def stage_2_factor_computation(symbols: list[str], start_date: str, end_date: st
     logger.info("阶段 2: 因子计算 — FactorAPI")
     logger.info("=" * 60)
 
+    from analysis_v2.data.abstract_data_source import DataSourceContext
+    DataSourceContext.set_data_source(AutoDataSource())
+
     api = FactorAPI()
     logger.info("可用因子类别: %s", api.list_categories())
 
@@ -242,7 +245,7 @@ def stage_3_factor_evaluation(factor_result, close_wide: pd.DataFrame):
     logger.info("阶段 3: 因子评估 — Evaluator")
     logger.info("=" * 60)
 
-    evaluator = Evaluator(output_dir="demo_output/evaluation")
+    evaluator = Evaluator(output_dir=str(OUTPUT_DIR / "evaluation"))
     results = []
 
     for factor_name in factor_result.factors:

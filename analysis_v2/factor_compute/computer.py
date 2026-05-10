@@ -167,7 +167,7 @@ _BATCH_COMPUTABLE_FACTORS = {
     "Skewness20", "Skewness60", "Skewness120",
     "Kurtosis20", "Kurtosis60", "Kurtosis120",
     "BIAS5", "BIAS10", "BIAS20", "BIAS60",
-    "ROC6", "ROC12", "ROC20", "ROC60", "ROC120",
+    "ROC6", "ROC10", "ROC12", "ROC20", "ROC60", "ROC120",
     "CCI10", "CCI15", "CCI20", "CCI88",
     "ATR14", "ATR6",
     "EMA5",
@@ -249,6 +249,7 @@ class FactorResult:
     """因子计算结果"""
     df: pd.DataFrame
     errors: list[dict] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     postprocess: dict[str, str] = field(default_factory=dict)
 
 
@@ -299,6 +300,63 @@ class FactorComputer:
             from ..factors import qlib_alpha, qlib_factors  # noqa: F401
             self._qlib_loaded = True
 
+    def _validate_trade_date(self, date: str) -> str:
+        """校验并退避交易日。
+
+        如果 date 不是交易日，自动退避到最近的前一个交易日并记录 warning。
+        """
+        from ..data.abstract_data_source import DataSourceContext
+
+        ds = DataSourceContext.get_data_source()
+        if ds is None:
+            logger.warning("No data source available, skipping trade date validation")
+            return date
+
+        try:
+            cal = ds.get_trading_calendar(start_date=None, end_date=date, count=1)
+        except Exception:
+            logger.debug("Cannot fetch trading calendar for date validation, skipping")
+            return date
+
+        if cal is None or len(cal) == 0:
+            return date
+
+        last_trade_date = str(cal[-1].date())
+        if last_trade_date != date:
+            logger.warning("%s 非交易日，退避到最近交易日 %s", date, last_trade_date)
+            return last_trade_date
+        return date
+
+    def _validate_symbols(self, symbols: list[str]) -> tuple[list[str], list[str], list[str]]:
+        """校验股票代码列表。
+
+        Returns:
+            (valid_symbols, invalid_symbols, warnings): 有效代码、无效代码、告警信息
+        """
+        from ..core.symbols import _get_symbols_with_data
+        from ..core.config import CACHE_DIR
+
+        stock_list = _get_symbols_with_data(str(CACHE_DIR / "market_data"), min_days=1)
+        valid_set = {s["symbol"] for s in stock_list}
+
+        if not valid_set:
+            logger.warning("Empty stock pool, skipping symbol validation")
+            return symbols, [], []
+
+        ok = [s for s in symbols if s in valid_set]
+        bad = [s for s in symbols if s not in valid_set]
+        warn_list = []
+
+        if bad:
+            msg = f"跳过 {len(bad)}/{len(symbols)} 个不在数据缓存中的代码: {bad[:5]}{'...' if len(bad) > 5 else ''}"
+            logger.warning(msg)
+            warn_list.append(msg)
+
+        if not ok:
+            logger.warning("所有股票代码都不在数据缓存中，计算将返回空结果")
+
+        return ok, bad, warn_list
+
     def compute(
         self,
         date: str,
@@ -307,6 +365,7 @@ class FactorComputer:
         """计算所有因子
 
         流程:
+        0. 交易日校验 + 股票代码校验
         1. 将因子分为"batch类别"和"逐因子类别"
         2. batch类别: 用 batch_compute 向量化计算（groupby + transform）
         3. 逐因子类别: 用 FactorRegistry 传统路径
@@ -319,6 +378,23 @@ class FactorComputer:
         Returns:
             FactorResult: 包含因子 DataFrame 和错误信息列表
         """
+        all_warnings: list[str] = []
+
+        # 0a. 交易日校验
+        date = self._validate_trade_date(date)
+
+        # 0b. 股票代码校验
+        symbols, invalid_symbols, sym_warnings = self._validate_symbols(symbols)
+        all_warnings.extend(sym_warnings)
+
+        if not symbols:
+            logger.warning("No valid symbols after validation, returning empty result")
+            return FactorResult(
+                df=pd.DataFrame(),
+                errors=[],
+                warnings=all_warnings,
+            )
+
         logger.info("Computing %d factors for %d symbols on %s",
                     len(self.factor_names), len(symbols), date)
 
@@ -339,7 +415,8 @@ class FactorComputer:
                 try:
                     f = _FR.get(name)
                 except ValueError:
-                    logger.warning("Factor '%s' not registered in FactorRegistry, skipping", name)
+                    # 只在 batch 也不支持时才 warn（避免大小写别名误报）
+                    logger.warning("Factor '%s' not registered, skipping", name)
                     continue
                 if hasattr(f, "expression") and f.expression and f.expression.strip():
                     expr_names.append(name)
@@ -448,7 +525,7 @@ class FactorComputer:
         logger.info("Factor computation complete: %d rows, %d columns, %d errors",
                     len(merged), len(merged.columns) if not merged.empty else 0, len(errors))
 
-        return FactorResult(df=merged, errors=errors, postprocess=pp_status)
+        return FactorResult(df=merged, errors=errors, warnings=all_warnings, postprocess=pp_status)
 
     def _compute_batch_factors(
         self,
@@ -487,10 +564,10 @@ class FactorComputer:
         elif isinstance(raw, pd.DataFrame) and not raw.empty:
             daily = raw
         else:
-            logger.warning("Batch compute: unexpected raw data type %s for %s", type(raw).__name__, date)
-            daily = pd.DataFrame()
-
-        if daily.empty:
+            if isinstance(raw, pd.DataFrame) and raw.empty:
+                logger.warning("Batch compute: empty DataFrame returned for %s (no data in range)", date)
+            else:
+                logger.warning("Batch compute: unexpected raw data type %s for %s", type(raw).__name__, date)
             return None
 
         # 去重：源数据中同一 symbol+date+adjust 可能有多条记录
@@ -1339,9 +1416,12 @@ class FactorComputer:
                 if _alias not in result.columns:
                     result[_alias] = result["volatility_20"]
 
-        # 只保留目标日期的数据
+        # 只保留目标日期（当天/最接近前一天）的数据
         result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")
-        result = result[result["date"] == date].reset_index(drop=True)
+        result = result[result["date"] <= date]
+        if not result.empty:
+            result = result.sort_values(["symbol", "date"]).groupby("symbol").tail(1).reset_index(drop=True)
+            result["date"] = date
 
         # 补齐缺失的因子列（batch 内部没算出但 caller 要求的，设为 NaN）
         missing = [name for name in factor_names if name not in result.columns]

@@ -225,7 +225,16 @@ class DataNormalizer:
                 result = result.rename(columns={src: tgt})
 
         # 1b. 日期列自动重命名（adapter可能返回date但schema用其他名字）
-        date_aliases = {"report_date": "report_date", "announce_date": "announce_date", "release_date": "release_date"}
+        date_aliases = {
+            "report_date": "report_date",
+            "announce_date": "announce_date",
+            "release_date": "release_date",
+            "effective_date": "effective_date",
+            "change_date": "change_date",
+            "survey_date": "survey_date",
+            "ex_date": "ex_date",
+            "fetch_date": "fetch_date",
+        }
         for target_col, _ in date_aliases.items():
             if target_col in schema_def.schema and "date" in result.columns and target_col not in result.columns:
                 result = result.rename(columns={"date": target_col})
@@ -258,6 +267,29 @@ class DataNormalizer:
                 result["net_profit_upper"] = result["net_profit_lower"] if "net_profit_lower" in result.columns else pd.NA
             if "change_ratio_upper" in result.columns and result["change_ratio_upper"].isna().all():
                 result["change_ratio_upper"] = result["change_ratio_lower"] if "change_ratio_lower" in result.columns else pd.NA
+
+        # 1f. ETF / LOF / 可转债列表列名映射（Tushare → Schema）
+        _ts_col_map = {}
+        if table_name == "etf_list":
+            _ts_col_map = {"ts_code": "etf_code", "list_date": "listing_date"}
+        elif table_name == "lof_list":
+            _ts_col_map = {"ts_code": "lof_code", "list_date": "listing_date"}
+        elif table_name == "convert_bond_list":
+            _ts_col_map = {"ts_code": "bond_code", "st_code": "stock_code", "st_name": "stock_name", "list_date": "listing_date"}
+        elif table_name == "name_history":
+            _ts_col_map = {"change_date": "effective_date"}
+        elif table_name == "top10_float_shareholders":
+            _ts_col_map = {"trade_date": "date"}
+        if _ts_col_map:
+            rename_map = {k: v for k, v in _ts_col_map.items() if k in result.columns and v not in result.columns}
+            if rename_map:
+                result = result.rename(columns=rename_map)
+
+        # 1g. 自动补充 fetch_date（meta 类型的表）
+        fetch_date_cols = ("etf_list", "lof_list", "convert_bond_list", "concept_list", "concept_member")
+        if table_name in fetch_date_cols and "fetch_date" in schema_def.schema and "fetch_date" not in result.columns:
+            from datetime import date as _date
+            result["fetch_date"] = _date.today()
 
         # 2. 从上下文补全缺失的 PK 列
         for pk_col in schema_def.primary_key:

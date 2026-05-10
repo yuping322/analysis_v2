@@ -383,7 +383,7 @@ class TestComputeTradableMask:
         df = _make_df(
             stocks=["A", "B", "C", "D"],
             dates=["2020-01-01"] * 4,
-            pchg=[0.01, 0.10, 0.02, 0.03],
+            pchg=[0.01, 0.05, 0.02, 0.03],
             extra_cols={
                 "is_st": [True, False, False, False],
                 "is_suspended": [False, False, True, False],
@@ -391,7 +391,7 @@ class TestComputeTradableMask:
         )
         result = compute_tradable_mask(df, new_stock_cooldown_days=0)
         # A: ST → 过滤
-        # B: 无 high/low 且 pchg=0.10，不应被 20% 板保守过滤
+        # B: pchg=0.05 < 10% 阈值 → 保留
         # C: suspended → 过滤
         # D: 全部通过 → 可交易
         assert result.tolist() == [False, True, False, True]

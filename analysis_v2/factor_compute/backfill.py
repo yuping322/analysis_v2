@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.cache.store import _escape_sql_str
-from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
+from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, LOOKBACK_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -37,22 +37,31 @@ def _precompute_batch_columns(
     t_total = time.time()
 
     base = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")
-    start = (pd.Timestamp(dates[0]) - pd.Timedelta(days=600)).strftime("%Y-%m-%d")
+    start = (pd.Timestamp(dates[0]) - pd.Timedelta(days=LOOKBACK_DAYS)).strftime("%Y-%m-%d")
     end = dates[-1]
 
     all_parts = sorted(glob.glob(f"{base}/date=*"))
     t0 = time.time()
     frames = []
+    skipped_corrupt = 0
     for p in all_parts:
         dt = p.split("date=")[1]
         parquet_file = Path(f"{p}/data.parquet")
         if start <= dt <= end and parquet_file.exists():
-            seg = pd.read_parquet(parquet_file)
+            try:
+                seg = pd.read_parquet(parquet_file)
+            except Exception as e:
+                logger.warning("Skipping corrupt parquet %s: %s", dt, e)
+                skipped_corrupt += 1
+                continue
+            seg["date"] = pd.to_datetime(seg["date"], errors="coerce").dt.strftime("%Y-%m-%d")
             seg = seg[seg["adjust"] == "qfq"] if "adjust" in seg.columns else seg
             if symbols:
                 seg = seg[seg["symbol"].isin(symbols)]
             if not seg.empty:
                 frames.append(seg)
+    if skipped_corrupt:
+        logger.warning("Skipped %d corrupt parquet files", skipped_corrupt)
 
     daily = pd.concat(frames, ignore_index=True)
     daily["date"] = pd.to_datetime(daily["date"]).dt.strftime("%Y-%m-%d")
@@ -363,18 +372,19 @@ def backfill_date(
     df = pd.read_parquet(parquet_path)
     our_cols = set(df.columns) - {"date", "symbol"}
     target_mask = daily["date"] == date_str
-    res = pd.DataFrame({"date": date_str, "symbol": daily.loc[target_mask, "symbol"].values})
-    for col_name, col_vals in C.items():
-        res[col_name] = col_vals[target_mask.values]
+    data = {"date": date_str, "symbol": daily.loc[target_mask, "symbol"].values}
+    data.update({col_name: col_vals[target_mask.values] for col_name, col_vals in C.items()})
+    res = pd.DataFrame(data)
 
     added_alias = 0
     our_lower = {c.lower().replace("_", ""): c for c in our_cols}
+    new_cols = {}
     for c in sorted(res.columns):
         if c in ("date", "symbol"):
             continue
         cl = c.lower().replace("_", "")
         if c not in df.columns and cl in our_lower and our_lower[cl] in df.columns:
-            df[c] = df[our_lower[cl]]
+            new_cols[c] = df[our_lower[cl]].copy()
             added_alias += 1
 
     overwritten = 0
@@ -385,11 +395,15 @@ def backfill_date(
         merge_map = res.set_index("symbol")[col].to_dict()
         new_vals = df["symbol"].map(merge_map)
         if col in df.columns:
-            df[col] = new_vals.where(new_vals.notna(), df[col])
+            new_cols[col] = new_vals.where(new_vals.notna(), df[col])
             overwritten += 1
         else:
-            df[col] = new_vals
+            new_cols[col] = new_vals
             added_batch += 1
+
+    if new_cols:
+        df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
+        df = df.loc[:, ~df.columns.duplicated(keep="last")]
 
     if added_alias > 0 or added_batch > 0 or overwritten > 0:
         df.to_parquet(parquet_path, index=False)

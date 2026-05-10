@@ -106,7 +106,7 @@ class TestFactorRegistryComputeBatchContract:
 
     def test_compute_batch_returns_dataframe(self):
         """compute_batch must return pd.DataFrame even on error."""
-        from analysis_v2.factors.base import FactorRegistry
+        from analysis_v2.factors.base import FactorRegistry, FactorBase
 
         FactorRegistry.clear()
 

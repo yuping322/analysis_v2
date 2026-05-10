@@ -1,10 +1,7 @@
 """
-10个子agent并行计算因子 - 2026年随机一天
-Each agent computes 10 factors for 1 stock
+10个子agent并行计算因子 - 2025年随机一天
+Each agent computes 10 factors for 5 stocks (50 total)
 """
-import sys
-sys.path.insert(0, '/Users/fengzhi/Downloads/git2/analysis_v2')
-
 import random
 import time
 import os
@@ -12,26 +9,19 @@ import glob
 from datetime import date, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FutureTimeout
 
-# 设置数据源为 storage
 from analysis_v2.core import config
 config.DEFAULT_DATA_SOURCE = "storage"
 
-from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.core.config import CACHE_DIR, DEFAULT_TEST_STOCKS
 from analysis_v2.data import _ensure_initialized
 from analysis_v2.factor_compute.computer import FactorComputer
 
-# 生成2026年随机一天
-random_day = date(2026, 1, 1) + timedelta(days=random.randint(0, 364))
+random_day = date(2025, 1, 1) + timedelta(days=random.randint(0, 364))
 random_date_str = random_day.strftime("%Y-%m-%d")
 print(f"随机日期: {random_date_str}")
 
-# 10只股票
-STOCKS = [
-    "000001.SZ", "000002.SZ", "000004.SZ", "000005.SZ", "000006.SZ",
-    "000007.SZ", "000008.SZ", "000009.SZ", "000010.SZ", "000011.SZ",
-]
+STOCKS = list(DEFAULT_TEST_STOCKS)
 
-# 10个因子 (仅使用已注册的)
 FACTORS = [
     "ma_5", "ma_10", "ma_20",
     "rsi_6", "rsi_14",
@@ -41,7 +31,6 @@ FACTORS = [
     "volume_ratio",
 ]
 
-# 检查storage中有哪些日期的数据
 def check_data_availability():
     data_dir = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")
     available_dates = set()
@@ -53,88 +42,105 @@ def check_data_availability():
                 pass
     return available_dates
 
-def compute_single_stock(stock_code, stock_index):
-    """单个agent计算一只股票的10个因子"""
+def compute_batch(stock_codes, agent_id):
     start_time = time.time()
-    print(f"[Agent-{stock_index}] 开始计算 {stock_code} 在 {random_date_str} 的因子...")
+    results = []
 
     try:
         _ensure_initialized()
-
         computer = FactorComputer(
             factor_names=FACTORS,
             lookback_days=100,
         )
 
-        result = computer.compute(random_date_str, [stock_code])
+        for i, stock_code in enumerate(stock_codes):
+            stock_start = time.time()
+            print(f"[Agent-{agent_id}] 计算 {stock_code} ({i+1}/{len(stock_codes)})...")
 
-        elapsed = time.time() - start_time
+            try:
+                result = computer.compute(random_date_str, [stock_code])
+                elapsed = time.time() - stock_start
 
-        if result.df.empty:
-            print(f"[Agent-{stock_index}] {stock_code} - 结果为空 ({elapsed:.1f}s)")
-            return {
-                "agent_id": stock_index,
-                "stock": stock_code,
-                "status": "empty",
-                "elapsed": elapsed,
-                "error": "no_data"
-            }
+                if result.df.empty:
+                    print(f"[Agent-{agent_id}] {stock_code} - 空数据 ({elapsed:.1f}s)")
+                    results.append({
+                        "agent_id": agent_id,
+                        "stock": stock_code,
+                        "status": "empty",
+                        "elapsed": elapsed,
+                    })
+                    continue
 
-        # 提取该股票的因子值
-        stock_row = result.df[result.df["symbol"] == stock_code]
-        factor_values = {}
-        if not stock_row.empty:
-            for factor in FACTORS:
-                if factor in stock_row.columns:
-                    val = stock_row[factor].iloc[0]
-                    if val is not None and not (hasattr(val, 'isna') and val.isna()):
-                        factor_values[factor] = float(val)
-                    else:
-                        factor_values[factor] = None
-                else:
-                    factor_values[factor] = None
+                stock_row = result.df[result.df["symbol"] == stock_code]
+                factor_values = {}
+                if not stock_row.empty:
+                    for factor in FACTORS:
+                        if factor in stock_row.columns:
+                            val = stock_row[factor].iloc[0]
+                            if val is not None and not (hasattr(val, 'isna') and val.isna()):
+                                factor_values[factor] = float(val)
+                            else:
+                                factor_values[factor] = None
+                        else:
+                            factor_values[factor] = None
 
-        print(f"[Agent-{stock_index}] {stock_code} 完成 - {len(result.df.columns)} 列, {len(result.df)} 行 ({elapsed:.1f}s)")
+                na_count = sum(1 for v in factor_values.values() if v is None)
+                print(f"[Agent-{agent_id}] {stock_code} 完成 - {len(result.df.columns)}列 {na_count}个N/A ({elapsed:.1f}s)")
 
-        return {
-            "agent_id": stock_index,
-            "stock": stock_code,
-            "status": "success",
-            "elapsed": elapsed,
-            "factors": factor_values,
-            "errors": result.errors[:5] if result.errors else []
-        }
+                results.append({
+                    "agent_id": agent_id,
+                    "stock": stock_code,
+                    "status": "success",
+                    "elapsed": elapsed,
+                    "factors": factor_values,
+                    "errors": result.errors[:3] if result.errors else [],
+                    "total_cols": len(result.df.columns),
+                })
+
+            except Exception as e:
+                elapsed = time.time() - stock_start
+                print(f"[Agent-{agent_id}] {stock_code} 失败: {e} ({elapsed:.1f}s)")
+                results.append({
+                    "agent_id": agent_id,
+                    "stock": stock_code,
+                    "status": "error",
+                    "elapsed": elapsed,
+                    "error": str(e),
+                })
 
     except ImportError as e:
-        elapsed = time.time() - start_time
-        print(f"[Agent-{stock_index}] {stock_code} 导入失败: {e} ({elapsed:.1f}s)")
-        return {
-            "agent_id": stock_index,
-            "stock": stock_code,
-            "status": "error",
-            "elapsed": elapsed,
-            "error": f"ImportError: {e}"
-        }
+        print(f"[Agent-{agent_id}] 导入失败: {e}")
+        for stock_code in stock_codes:
+            results.append({
+                "agent_id": agent_id,
+                "stock": stock_code,
+                "status": "error",
+                "elapsed": 0,
+                "error": f"ImportError: {e}",
+            })
     except Exception as e:
-        elapsed = time.time() - start_time
-        print(f"[Agent-{stock_index}] {stock_code} 失败: {e} ({elapsed:.1f}s)")
-        return {
-            "agent_id": stock_index,
-            "stock": stock_code,
-            "status": "error",
-            "elapsed": elapsed,
-            "error": str(e)
-        }
+        print(f"[Agent-{agent_id}] 初始化失败: {e}")
+        for stock_code in stock_codes:
+            results.append({
+                "agent_id": agent_id,
+                "stock": stock_code,
+                "status": "error",
+                "elapsed": 0,
+                "error": str(e),
+            })
+
+    total_elapsed = time.time() - start_time
+    print(f"[Agent-{agent_id}] 批次完成: {len(stock_codes)}只股票, 总耗时: {total_elapsed:.1f}s")
+    return results
 
 def main():
     print("=" * 70)
     print(f"10个子Agent并行计算因子 - 日期: {random_date_str}")
     print(f"数据源: storage (本地Parquet文件)")
-    print(f"股票列表: {STOCKS}")
-    print(f"因子列表: {FACTORS}")
+    print(f"股票数: {len(STOCKS)}只 (每agent 5只)")
+    print(f"因子数: {len(FACTORS)}个/股")
     print("=" * 70)
 
-    # 检查数据可用性
     available_dates = check_data_availability()
     if available_dates:
         min_date = min(available_dates)
@@ -145,71 +151,76 @@ def main():
     else:
         print(f"\n⚠️  storage中没有任何数据!")
 
-    overall_start = time.time()
-    results = []
+    stocks_per_agent = 5
+    batches = [STOCKS[i:i+stocks_per_agent] for i in range(0, len(STOCKS), stocks_per_agent)]
 
-    # 使用ThreadPoolExecutor并行启动10个agent
+    overall_start = time.time()
+    all_results = []
+
     with ThreadPoolExecutor(max_workers=10) as executor:
         futures = {
-            executor.submit(compute_single_stock, stock, i): i
-            for i, stock in enumerate(STOCKS)
+            executor.submit(compute_batch, batch, i): i
+            for i, batch in enumerate(batches)
         }
 
-        for future in as_completed(futures, timeout=120):
+        for future in as_completed(futures, timeout=300):
             agent_id = futures[future]
             try:
-                result = future.result(timeout=120)
-                results.append(result)
+                batch_results = future.result(timeout=300)
+                all_results.extend(batch_results)
             except FutureTimeout:
-                print(f"[Agent-{agent_id}] 任务超时 (>120s)")
-                results.append({
-                    "agent_id": agent_id,
-                    "status": "timeout",
-                    "error": "timeout > 120s"
-                })
+                print(f"[Agent-{agent_id}] 批次超时 (>300s)")
+                for stock in batches[agent_id]:
+                    all_results.append({
+                        "agent_id": agent_id,
+                        "stock": stock,
+                        "status": "timeout",
+                        "elapsed": 300,
+                        "error": "timeout > 300s",
+                    })
             except Exception as e:
-                print(f"[Agent-{agent_id}] 任务执行失败: {e}")
-                results.append({
-                    "agent_id": agent_id,
-                    "status": "error",
-                    "error": str(e)
-                })
+                print(f"[Agent-{agent_id}] 批次执行失败: {e}")
+                for stock in batches[agent_id]:
+                    all_results.append({
+                        "agent_id": agent_id,
+                        "stock": stock,
+                        "status": "error",
+                        "elapsed": 0,
+                        "error": str(e),
+                    })
 
     overall_elapsed = time.time() - overall_start
 
-    # 汇总结果
     print("\n" + "=" * 70)
     print("执行结果汇总")
     print("=" * 70)
 
-    success_count = sum(1 for r in results if r["status"] == "success")
-    error_count = sum(1 for r in results if r["status"] == "error")
-    empty_count = sum(1 for r in results if r["status"] == "empty")
-    timeout_count = sum(1 for r in results if r["status"] == "timeout")
+    success_count = sum(1 for r in all_results if r["status"] == "success")
+    error_count = sum(1 for r in all_results if r["status"] == "error")
+    empty_count = sum(1 for r in all_results if r["status"] == "empty")
+    timeout_count = sum(1 for r in all_results if r["status"] == "timeout")
 
     print(f"\n成功: {success_count}  失败: {error_count}  空数据: {empty_count}  超时: {timeout_count}")
     print(f"总耗时: {overall_elapsed:.1f}s")
+    print(f"平均每只: {overall_elapsed/len(all_results):.1f}s")
 
-    print("\n详细结果:")
-    for r in sorted(results, key=lambda x: x["agent_id"]):
-        icon = {"success": "✓", "error": "✗", "empty": "?", "timeout": "⏱"}.get(r["status"], "?")
-        print(f"  {icon} Agent-{r['agent_id']} {r.get('stock', '?')}: {r['status']} ({r.get('elapsed', 0):.1f}s)")
-        if r["status"] == "success" and r.get("factors"):
-            for factor, value in r["factors"].items():
-                if value is not None:
-                    print(f"      {factor}: {value:.6f}")
-                else:
-                    print(f"      {factor}: N/A")
-        if r.get("error"):
-            print(f"      Error: {r['error']}")
+    na_by_factor = {f: 0 for f in FACTORS}
+    for r in all_results:
+        if r["status"] == "success" and "factors" in r:
+            for f, v in r["factors"].items():
+                if v is None:
+                    na_by_factor[f] += 1
+
+    print(f"\n各因子N/A统计:")
+    for f, na_count in sorted(na_by_factor.items(), key=lambda x: -x[1]):
+        print(f"  {f}: {na_count}个N/A ({na_count/len(all_results)*100:.1f}%)")
 
     print("\n" + "=" * 70)
     print("遇到的问题")
     print("=" * 70)
 
-    # 分析问题
     errors_by_type = {}
-    for r in results:
+    for r in all_results:
         if r["status"] in ("error", "timeout"):
             err = r.get("error", "unknown")
             errors_by_type[err] = errors_by_type.get(err, 0) + 1
@@ -220,7 +231,18 @@ def main():
             print(f"  - {err}: {count}次")
 
     if empty_count > 0:
-        print(f"  - 数据为空: {empty_count}只股票 (storage中无{random_date_str}数据)")
+        print(f"  - 数据为空: {empty_count}只股票")
+
+    print("\n详细结果 (每只股票):")
+    for r in sorted(all_results, key=lambda x: (x["agent_id"], x["stock"])):
+        icon = {"success": "✓", "error": "✗", "empty": "?", "timeout": "⏱"}.get(r["status"], "?")
+        print(f"  {icon} Agent-{r['agent_id']} {r['stock']}: {r['status']} ({r.get('elapsed', 0):.1f}s)")
+        if r["status"] == "success" and r.get("factors"):
+            na_vals = [f for f, v in r["factors"].items() if v is None]
+            if na_vals:
+                print(f"      N/A: {na_vals}")
+            else:
+                print(f"      10因子全部有值")
 
 if __name__ == "__main__":
     main()
