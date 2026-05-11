@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from numpy.random import default_rng
 from scipy import stats
 from scipy.optimize import curve_fit
 
@@ -142,8 +143,6 @@ def ic_confidence_interval(
     ci: float = 0.95,
     random_state: int = 42,
 ) -> tuple[float, float]:
-    from numpy.random import default_rng
-
     rng = default_rng(random_state)
     n = len(ic_series)
     boot_means = np.array(
@@ -169,11 +168,14 @@ def ic_newey_west_tstat(
         return 0.0, 1.0
     if maxlags is None:
         maxlags = int(np.ceil(n**0.25))
+    maxlags = min(maxlags, n - 1)
     mean_ic = ic_series.mean()
     residuals = ic_series - mean_ic
     var_hat = (residuals**2).mean()
     for lag in range(1, maxlags + 1):
         cov_lag = (residuals.iloc[lag:] * residuals.iloc[:-lag].values).mean()
+        if np.isnan(cov_lag):
+            continue
         weight = 1 - lag / (maxlags + 1)
         var_hat += 2 * weight * cov_lag
     if var_hat <= 0:

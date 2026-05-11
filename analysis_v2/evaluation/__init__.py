@@ -46,6 +46,14 @@ from .data import (
     multiindex_to_panel,
     panel_to_multiindex,
 )
+from .factor_correlation import (
+    FactorCorrelationResult,
+    compute_factor_correlation,
+    compute_factor_orthogonality,
+    effective_number_of_bets,
+    partial_ic,
+)
+from .factor_quality import run_factor_cleaning_verification
 from .fdr import FDRController
 from .monitoring import FactorMonitor
 from .overfitting import OverfittingDetector
@@ -84,6 +92,7 @@ __all__ = [
     "Evaluator",
     "FDRController",
     "FDRResult",
+    "FactorCorrelationResult",
     "FactorMetadata",
     "FactorMonitor",
     "FactorRegistry",
@@ -107,12 +116,15 @@ __all__ = [
     "build_factor_panel",
     "build_returns_panel",
     "composite_mod",
+    "compute_factor_correlation",
+    "compute_factor_orthogonality",
     "compute_ic_weight",
     "create_summary_table",
     "create_tear_sheet",
     "cross_sectional_ic",
     "cross_sectional_ic_long",
     "data_quality_mod",
+    "effective_number_of_bets",
     "ic_decay",
     "ic_half_life",
     "ic_ir",
@@ -123,7 +135,9 @@ __all__ = [
     "ic_summary",
     "multiindex_to_panel",
     "panel_to_multiindex",
+    "partial_ic",
     "plot_ic_timeseries",
     "quantize_factor",
     "rank_factors",
+    "run_factor_cleaning_verification",
 ]

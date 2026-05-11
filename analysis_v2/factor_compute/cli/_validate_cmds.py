@@ -409,9 +409,11 @@ def _cmd_verify_data_quality(args: argparse.Namespace) -> int:
 
 def _cmd_verify_cleaning(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.data_quality.verify import run_factor_cleaning_verification
+        from analysis_v2.evaluation.factor_quality import (
+            run_factor_cleaning_verification,
+        )
     except ImportError:
-        print("Error: data_quality.verify module not available")
+        print("Error: evaluation.factor_quality module not available")
         return 1
 
     result = run_factor_cleaning_verification(date=args.date, clean=not args.no_clean)

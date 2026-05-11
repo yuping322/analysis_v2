@@ -5,12 +5,37 @@
 from __future__ import annotations
 
 import logging
+import os
+import threading
+from collections.abc import Generator, Iterable
+from contextlib import contextmanager
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
+
+_bypass_proxy_lock = threading.Lock()
+
+
+@contextmanager
+def bypass_proxy() -> Generator[None, None, None]:
+    """Temporarily bypass system proxy settings (thread-safe)."""
+    _vars = ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"]
+    saved = {}
+    with _bypass_proxy_lock:
+        for v in _vars:
+            saved[v] = os.environ.pop(v, None)
+        try:
+            yield
+        finally:
+            for v, val in saved.items():
+                if val is not None:
+                    os.environ[v] = val
+                else:
+                    os.environ.pop(v, None)
 
 
 def safe_divide(
@@ -663,3 +688,84 @@ def merge_on_date(
         else:
             result = pd.concat([result, df], axis=1)
     return result
+
+
+# ── 跨模块共享的常量与校验 ──────────────────────────────────────────
+
+# ML 训练流程必需的列
+REQUIRED_ML_COLUMNS = {
+    "trade_date",
+    "instrument",
+    "close",
+    "volume",
+    "is_suspended",
+    "is_st",
+    "risk_flag",
+    "future_return_1d",
+}
+
+
+def validate_required_columns(columns: Iterable[str]) -> None:
+    """校验 DataFrame 是否包含必需的列。"""
+    missing = REQUIRED_ML_COLUMNS.difference(set(columns))
+    if missing:
+        raise ValueError(f"Missing required columns: {sorted(missing)}")
+
+
+# ── 可重复性 ────────────────────────────────────────────────────────
+
+
+def set_seed(seed: int = 42) -> None:
+    """设置随机种子以确保可重复性。"""
+    import random
+
+    random.seed(seed)
+    np.random.seed(seed)
+
+
+# ── 文件 I/O ────────────────────────────────────────────────────────
+
+
+def read_table(path: str) -> pd.DataFrame:
+    """按扩展名自动读取 parquet 或 CSV 文件。"""
+    local_path = Path(path)
+    if local_path.suffix == ".parquet":
+        return pd.read_parquet(local_path)
+    if local_path.suffix == ".csv":
+        return pd.read_csv(local_path)
+    raise ValueError(f"Unsupported input format: {path}")
+
+
+def write_table(df: pd.DataFrame, path: str) -> None:
+    """按扩展名自动写入 parquet 或 CSV 文件。"""
+    local_path = Path(path)
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+    if local_path.suffix == ".parquet":
+        df.to_parquet(local_path, index=False)
+    elif local_path.suffix == ".csv":
+        df.to_csv(local_path, index=False)
+    else:
+        raise ValueError(f"Unsupported output format: {path}")
+
+
+# ── 交易日历 ────────────────────────────────────────────────────────
+
+
+def get_sorted_trade_dates(df: pd.DataFrame) -> list[pd.Timestamp]:
+    """从 DataFrame 的 trade_date 列获取排序后的交易日列表。"""
+    return sorted(pd.to_datetime(df["trade_date"]).unique().tolist())
+
+
+# ── 日志 ────────────────────────────────────────────────────────────
+
+
+def get_logger(name: str) -> logging.Logger:
+    """获取或创建命名 logger，添加 StreamHandler（如尚无 handler）。"""
+    logger = logging.getLogger(name)
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        fmt = logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+        handler.setFormatter(fmt)
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+    return logger

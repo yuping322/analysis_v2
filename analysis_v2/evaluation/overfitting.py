@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -459,3 +460,111 @@ class OverfittingDetector:
             windows.append(window)
 
         return windows
+
+
+def purged_kfold_cv(
+    factor_panel: pd.DataFrame,
+    returns_panel: pd.DataFrame,
+    n_splits: int = 5,
+    embargo: int = 5,
+    min_train_size: int = 60,
+    evaluate_fn: Callable | None = None,
+) -> dict[str, Any]:
+    """
+    Purged K-Fold Cross-Validation for financial time series.
+
+    Prevents information leakage by:
+    1. Purging: removing overlapping observations between train/test
+    2. Embargo: adding a gap after each test set to prevent leakage
+
+    Args:
+        factor_panel: date x symbol factor data
+        returns_panel: date x symbol returns data
+        n_splits: number of folds
+        embargo: embargo period after each test set (business days)
+        min_train_size: minimum training set size
+        evaluate_fn: evaluation function, defaults to cross_sectional_ic
+
+    Returns:
+        dict with per-fold IC results and aggregate statistics
+    """
+    from analysis_v2.core.ic_core import cross_sectional_ic
+
+    if evaluate_fn is None:
+        evaluate_fn = cross_sectional_ic
+
+    n_dates = len(factor_panel)
+    if n_dates < n_splits * 2:
+        return {"error": "insufficient data"}
+
+    fold_size = n_dates // n_splits
+    dates = factor_panel.index
+    results = []
+
+    for fold in range(n_splits):
+        test_start = max(fold * fold_size, 0)
+        test_end = min((fold + 1) * fold_size, n_dates)
+
+        train_end = test_start - embargo
+        if train_end < min_train_size:
+            continue
+
+        train_idx = dates[:train_end]
+        test_idx = dates[test_start:test_end]
+
+        if len(train_idx) < min_train_size or len(test_idx) < 5:
+            continue
+
+        train_fp = factor_panel.loc[train_idx]
+        train_rp = (
+            returns_panel.loc[train_idx]
+            if isinstance(returns_panel, pd.DataFrame)
+            and len(returns_panel) > train_idx[-1]
+            else returns_panel
+        )
+        try:
+            train_ic = evaluate_fn(train_fp, train_rp).dropna()
+        except Exception:
+            continue
+
+        test_fp = factor_panel.loc[test_idx]
+        test_rp = (
+            returns_panel.loc[test_idx]
+            if isinstance(returns_panel, pd.DataFrame)
+            and len(returns_panel) > test_idx[-1]
+            else returns_panel
+        )
+        try:
+            test_ic = evaluate_fn(test_fp, test_rp).dropna()
+        except Exception:
+            continue
+
+        results.append(
+            {
+                "fold": fold,
+                "train_dates": f"{train_idx[0][:10] if hasattr(train_idx[0], 'strftime') else str(train_idx[0])} \u2192 {train_idx[-1][:10] if hasattr(train_idx[-1], 'strftime') else str(train_idx[-1])}",
+                "test_dates": f"{test_idx[0][:10] if hasattr(test_idx[0], 'strftime') else str(test_idx[0])} \u2192 {test_idx[-1][:10] if hasattr(test_idx[-1], 'strftime') else str(test_idx[-1])}",
+                "train_ic_mean": float(train_ic.mean()),
+                "test_ic_mean": float(test_ic.mean()),
+                "ic_drop": float(train_ic.mean() - test_ic.mean()),
+            }
+        )
+
+    if not results:
+        return {"error": "no valid folds"}
+
+    df = pd.DataFrame(results)
+    avg_train_ic = df["train_ic_mean"].mean()
+    avg_test_ic = df["test_ic_mean"].mean()
+    avg_ic_drop = df["ic_drop"].mean()
+
+    return {
+        "per_fold": results,
+        "avg_train_ic": float(avg_train_ic),
+        "avg_test_ic": float(avg_test_ic),
+        "avg_ic_drop": float(avg_ic_drop),
+        "stability_score": float(
+            max(0, 1 - avg_ic_drop / max(abs(avg_train_ic), 0.01))
+        ),
+        "n_folds": len(results),
+    }

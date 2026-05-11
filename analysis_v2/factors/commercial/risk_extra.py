@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.utils import safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 
@@ -95,7 +96,7 @@ class RelativeStrengthFactor(FactorBase):
             market_ret = pd.Series(0, index=ret.index)
         cum_market = (1 + market_ret.fillna(0)).cumprod()
 
-        strength = safe_divide(cum_ret, cum_market)
+        strength = safe_divide(cum_ret, cum_market, fill_value=0.0)
         return strength
 
 
@@ -123,11 +124,3 @@ class MaximumMarginFactor(FactorBase):
         ret = df["close"].pct_change()
         max_margin = ret.rolling(20, min_periods=5).max()
         return max_margin
-
-
-def safe_divide(a, b, fill=0.0):
-    """安全除法"""
-    with np.errstate(divide="ignore", invalid="ignore"):
-        result = a / b
-        result = result.replace([np.inf, -np.inf], fill).fillna(fill)
-    return result

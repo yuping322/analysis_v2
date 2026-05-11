@@ -27,6 +27,7 @@ STANDARD_COLUMNS = [
 
 REQUIRED_OHLCV = {"open", "high", "low", "close", "amount"}
 REQUIRED_OHLCVA = {"open", "high", "low", "close", "volume", "amount"}
+NUMERIC_COLS = {"open", "high", "low", "close", "volume", "amount", "prev_close"}
 
 FIELD_UNITS: dict[str, str] = {
     "open": "元",

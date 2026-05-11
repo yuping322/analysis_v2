@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from analysis_v2.core.types import BacktestResult
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -28,6 +32,27 @@ class WalkForwardResult:
     oos_sharpe_std: float = 0.0
     sharpe_drop: float = 0.0
     stability_score: float = 0.0
+
+
+@dataclass
+class PurgedWalkForwardConfig:
+    n_splits: int = 5
+    n_test: int = 63
+    n_train: int = 252
+    embargo: int = 5
+    purge: int = 0
+    expanding: bool = True
+
+
+@dataclass
+class PurgedWalkForwardResult:
+    window_results: list[dict]
+    avg_oos_sharpe: float
+    avg_oos_return: float
+    oos_sharpe_std: float
+    sharpe_drop: float
+    stability_score: float
+    best_params: dict[str, Any] | None = None
 
 
 def walk_forward_backtest(
@@ -163,5 +188,248 @@ def walk_forward_validation_report(result: WalkForwardResult) -> str:
             lines.append(f"- MaxDD: {osm['max_drawdown']:.2%}")
             lines.append(f"- Volatility: {osm['volatility']:.2%}")
             lines.append("")
+
+    return "\n".join(lines)
+
+
+def purged_walk_forward_backtest(
+    ohlcv: pd.DataFrame,
+    factor: pd.Series | pd.DataFrame,
+    config: PurgedWalkForwardConfig | None = None,
+    backtest_fn: Callable[..., BacktestResult] | None = None,
+    param_grid: dict[str, list] | None = None,
+    **kwargs,
+) -> PurgedWalkForwardResult:
+    """
+    Purged walk-forward backtest with embargo periods.
+
+    Train: [t, t+n_train-embargo]
+    Test:  [t+n_train+purge, t+n_train+purge+n_test]
+
+    The embargo prevents information leakage from train set into test set.
+    The purge gap prevents overlap between train labels and test features.
+
+    When param_grid is provided, the function performs grid search within
+    each training window to select the best parameters, then evaluates
+    on the test window.
+    """
+
+    if config is None:
+        config = PurgedWalkForwardConfig()
+    if backtest_fn is None:
+        from analysis_v2.backtesting.engine import single_factor_backtest
+
+        backtest_fn = single_factor_backtest
+
+    close = (
+        ohlcv["close"]
+        if isinstance(ohlcv, pd.DataFrame) and "close" in ohlcv.columns
+        else ohlcv
+    )
+    if isinstance(factor, pd.Series):
+        factor_wide = (
+            factor.unstack()
+            if isinstance(factor.index, pd.MultiIndex)
+            else factor.to_frame()
+        )
+    else:
+        factor_wide = factor
+
+    if isinstance(close, pd.DataFrame):
+        common_idx = close.index.intersection(factor_wide.index)
+    else:
+        common_idx = factor_wide.index
+
+    n_total = len(common_idx)
+    if n_total < config.n_train + config.n_test + config.embargo + config.purge:
+        return PurgedWalkForwardResult(
+            window_results=[],
+            avg_oos_sharpe=0.0,
+            avg_oos_return=0.0,
+            oos_sharpe_std=0.0,
+            sharpe_drop=0.0,
+            stability_score=0.0,
+        )
+
+    window_results = []
+    oos_sharpes = []
+    oos_returns = []
+    is_sharpes = []
+
+    for window in range(config.n_splits):
+        if config.expanding:
+            train_end = config.n_train + window * config.n_test
+            if train_end > n_total - config.n_test:
+                break
+            train_start = 0
+        else:
+            train_start = window * config.n_test
+            train_end = train_start + config.n_train
+            if train_end + config.n_test > n_total:
+                break
+
+        test_start = train_end + config.purge
+        test_end = min(test_start + config.n_test, n_total)
+
+        effective_train_end = train_end - config.embargo
+        if effective_train_end <= train_start:
+            continue
+
+        train_idx = common_idx[train_start:effective_train_end]
+        test_idx = common_idx[test_start:test_end]
+
+        if len(train_idx) < 10 or len(test_idx) < 5:
+            continue
+
+        if isinstance(close, pd.DataFrame):
+            train_close = close.loc[train_idx]
+            test_close = close.loc[test_idx]
+        else:
+            train_close = close
+            test_close = close
+
+        train_factor = factor_wide.loc[train_idx]
+        test_factor = factor_wide.loc[test_idx]
+
+        ohlcv_train = (
+            ohlcv.loc[train_idx]
+            if isinstance(ohlcv, pd.DataFrame) and ohlcv.index.name == close.index.name
+            else ohlcv
+        )
+        ohlcv_test = (
+            ohlcv.loc[test_idx]
+            if isinstance(ohlcv, pd.DataFrame) and ohlcv.index.name == close.index.name
+            else ohlcv
+        )
+
+        best_params: dict[str, Any] | None = None
+        if param_grid:
+            best_score = -float("inf")
+            from itertools import product
+
+            keys = list(param_grid.keys())
+            for values in product(*param_grid.values()):
+                params = dict(zip(keys, values))
+                try:
+                    tr = backtest_fn(
+                        ohlcv=ohlcv_train,
+                        factor=train_factor,
+                        factor_name=f"train_w{window}",
+                        **{**kwargs, **params},
+                    )
+                    if tr.sharpe_ratio > best_score:
+                        best_score = tr.sharpe_ratio
+                        best_params = params
+                except Exception as e:
+                    logger.debug("Param combo failed: %s", e)
+                    continue
+
+        try:
+            train_result = backtest_fn(
+                ohlcv=ohlcv_train,
+                factor=train_factor,
+                factor_name=f"train_w{window}",
+                **(best_params or kwargs),
+            )
+        except Exception as e:
+            logger.warning("Train backtest failed on window %d: %s", window, e)
+            continue
+
+        try:
+            test_result = backtest_fn(
+                ohlcv=ohlcv_test,
+                factor=test_factor,
+                factor_name=f"test_w{window}",
+                **(best_params or kwargs),
+            )
+        except Exception as e:
+            logger.warning("Test backtest failed on window %d: %s", window, e)
+            continue
+
+        is_sharpe = train_result.sharpe_ratio
+        oos_sharpe = test_result.sharpe_ratio
+        oos_return = test_result.annual_return
+
+        window_results.append(
+            {
+                "window": window,
+                "train_start": str(train_idx[0])[:10],
+                "train_end": str(train_idx[-1])[:10],
+                "test_start": str(test_idx[0])[:10],
+                "test_end": str(test_idx[-1])[:10],
+                "is_sharpe": is_sharpe,
+                "oos_sharpe": oos_sharpe,
+                "oos_return": oos_return,
+                "oos_volatility": test_result.volatility,
+                "oos_max_drawdown": test_result.max_drawdown,
+                "n_train": len(train_idx),
+                "n_test": len(test_idx),
+                "best_params": best_params,
+            }
+        )
+
+        oos_sharpes.append(oos_sharpe)
+        oos_returns.append(oos_return)
+        is_sharpes.append(is_sharpe)
+
+    if not window_results:
+        return PurgedWalkForwardResult(
+            window_results=[],
+            avg_oos_sharpe=0.0,
+            avg_oos_return=0.0,
+            oos_sharpe_std=0.0,
+            sharpe_drop=0.0,
+            stability_score=0.0,
+        )
+
+    avg_is_sharpe = np.mean(is_sharpes)
+    avg_oos_sharpe = np.mean(oos_sharpes)
+    avg_oos_return = np.mean(oos_returns)
+    oos_sharpe_std = np.std(oos_sharpes)
+    sharpe_drop = avg_is_sharpe - avg_oos_sharpe
+    stability_score = max(0.0, 1.0 - sharpe_drop / max(avg_is_sharpe, 0.01))
+
+    return PurgedWalkForwardResult(
+        window_results=window_results,
+        avg_oos_sharpe=float(avg_oos_sharpe),
+        avg_oos_return=float(avg_oos_return),
+        oos_sharpe_std=float(oos_sharpe_std),
+        sharpe_drop=float(sharpe_drop),
+        stability_score=float(stability_score),
+    )
+
+
+def purged_walk_forward_validation_report(
+    result: PurgedWalkForwardResult,
+) -> str:
+    """生成 purged walk-forward 文本报告."""
+
+    lines = ["# Purged Walk-Forward Validation Report\n"]
+    lines.append("## Aggregate OOS Performance")
+    lines.append(f"- Avg OOS Sharpe: {result.avg_oos_sharpe:.4f}")
+    lines.append(f"- Avg OOS Return: {result.avg_oos_return:.4f}")
+    lines.append(f"- OOS Sharpe Std: {result.oos_sharpe_std:.4f}")
+    lines.append(f"- Sharpe Drop (IS-OOS): {result.sharpe_drop:.4f}")
+    lines.append(f"- Stability Score: {result.stability_score:.4f}")
+    lines.append("")
+
+    lines.append(f"## Per-Window Results ({len(result.window_results)} windows)")
+    for wr in result.window_results:
+        lines.append(f"### Window {wr['window']}")
+        lines.append(
+            f"- Train: {wr['train_start']} \u2192 {wr['train_end']} ({wr['n_train']} days)"
+        )
+        lines.append(
+            f"- Test:  {wr['test_start']} \u2192 {wr['test_end']} ({wr['n_test']} days)"
+        )
+        lines.append(
+            f"- IS Sharpe: {wr['is_sharpe']:.4f} | OOS Sharpe: {wr['oos_sharpe']:.4f}"
+        )
+        lines.append(
+            f"- OOS Return: {wr['oos_return']:.4f} | OOS Vol: {wr.get('oos_volatility', 0):.4f}"
+        )
+        if wr.get("best_params"):
+            lines.append(f"- Best Params: {wr['best_params']}")
+        lines.append("")
 
     return "\n".join(lines)

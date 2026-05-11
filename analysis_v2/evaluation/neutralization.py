@@ -43,12 +43,13 @@ class NeutralizationResult:
     """中性化结果"""
 
     neutralized_factor: pd.DataFrame
-    r_squared: float
+    avg_r_squared: float
     residuals: pd.DataFrame
     coefficients: dict[str, float]
     intercept: float
     step_name: str
     exposure_check: dict[str, float]  # 暴露验证结果
+    date_count: int = 0
 
 
 class NeutralizationPipeline:
@@ -88,9 +89,10 @@ class NeutralizationPipeline:
             results.append(result)
 
             # 检查R²阈值
-            if result.r_squared > step.r_squared_threshold:
+            if result.avg_r_squared > step.r_squared_threshold:
                 logger.warning(
-                    f"步骤 {step.name} R²过高 ({result.r_squared:.3f}), 可能过度中性化"
+                    f"步骤 {step.name} R²过高 ({result.avg_r_squared:.3f}),"
+                    " 可能过度中性化"
                 )
 
             # 更新面板用于下一级中性化
@@ -110,13 +112,15 @@ class NeutralizationPipeline:
     ) -> NeutralizationResult:
         """执行单个中性化步骤"""
         # 准备设计矩阵
-        X = self._build_design_matrix(factor_panel, risk_factors, step.factors)
+        risk_factor_panels = self._build_design_matrix(
+            factor_panel, risk_factors, step.factors
+        )
 
-        if X.empty or len(X) < step.min_observations:
+        if not risk_factor_panels:
             logger.warning(f"步骤 {step.name} 数据不足")
             return NeutralizationResult(
                 neutralized_factor=factor_panel,
-                r_squared=0.0,
+                avg_r_squared=0.0,
                 residuals=factor_panel,
                 coefficients={},
                 intercept=0.0,
@@ -124,13 +128,9 @@ class NeutralizationPipeline:
                 exposure_check={},
             )
 
-        # 执行回归
-        if step.method == NeutralizationMethod.OLS:
-            result = self._ols_neutralization(factor_panel, X, step)
-        elif step.method == NeutralizationMethod.NEWEY_WEST:
-            result = self._newey_west_neutralization(factor_panel, X, step)
-        else:
-            raise ValueError(f"不支持的中性化方法: {step.method}")
+        result = self._cross_sectional_neutralize(
+            factor_panel, risk_factor_panels, step.factors, step
+        )
 
         # 暴露验证
         exposure_check = self._check_exposure(
@@ -147,123 +147,101 @@ class NeutralizationPipeline:
         factor_panel: pd.DataFrame,
         risk_factors: dict[str, pd.DataFrame],
         factor_names: list[str],
-    ) -> pd.DataFrame:
-        """构建设计矩阵"""
-        design_matrix = []
+    ) -> list[pd.DataFrame]:
+        """构建设计矩阵，返回风险因子面板列表"""
+        panels = []
 
         for factor_name in factor_names:
             if factor_name in risk_factors:
                 factor_data = risk_factors[factor_name]
-                # 对齐到factor_panel的索引
+                # 对齐到factor_panel的索引和列
                 aligned = factor_data.reindex(
                     index=factor_panel.index, columns=factor_panel.columns
                 )
-                design_matrix.append(aligned.stack())
+                panels.append(aligned)
             else:
                 logger.warning(f"风险因子 {factor_name} 不可用")
+
+        return panels
+
+    def _cross_sectional_neutralize(
+        self,
+        factor_panel: pd.DataFrame,
+        risk_factor_panels: list[pd.DataFrame],
+        factor_names: list[str],
+        step: NeutralizationStep,
+    ) -> NeutralizationResult:
+        """逐日截面回归中性化 (Fama-MacBeth风格)"""
+        factor_names_list = list(factor_names)
+
+        residuals_dict: dict[pd.Timestamp, pd.Series] = {}
+        coefs_list: list[pd.Series] = []
+        intercepts_list: list[float] = []
+        r2_list: list[float] = []
+
+        for date in factor_panel.index:
+            y_t = factor_panel.loc[date].dropna()
+
+            x_parts = {}
+            for i, name in enumerate(factor_names_list):
+                panel = risk_factor_panels[i]
+                if date in panel.index:
+                    x_parts[name] = panel.loc[date]
+
+            if not x_parts:
                 continue
 
-        if not design_matrix:
-            return pd.DataFrame()
+            x_t = pd.DataFrame(x_parts)
 
-        # 合并所有因子
-        X = pd.concat(design_matrix, axis=1, keys=factor_names)
-        X = X.dropna()
+            common_idx = y_t.index.intersection(x_t.dropna().index)
+            if len(common_idx) < step.min_observations:
+                continue
 
-        return X
+            y_t_aligned = y_t.loc[common_idx]
+            x_t_aligned = x_t.loc[common_idx]
 
-    def _ols_neutralization(
-        self, factor_panel: pd.DataFrame, X: pd.DataFrame, step: NeutralizationStep
-    ) -> NeutralizationResult:
-        """OLS中性化"""
-        # 展平因子面板
-        y = factor_panel.stack()
-        y = y.reindex(X.index).dropna()
+            x_with_const = sm.add_constant(x_t_aligned.astype(float))
+            model = sm.OLS(y_t_aligned, x_with_const)
+            results = model.fit()
 
-        if len(y) < step.min_observations:
+            residuals_t = y_t_aligned - results.fittedvalues
+            residuals_dict[date] = residuals_t
+
+            coefs_list.append(results.params[1:])
+            intercepts_list.append(float(results.params.iloc[0]))
+            r2_list.append(float(results.rsquared))
+
+        if not residuals_dict:
             return NeutralizationResult(
                 neutralized_factor=factor_panel,
-                r_squared=0.0,
+                avg_r_squared=0.0,
                 residuals=factor_panel,
                 coefficients={},
                 intercept=0.0,
                 step_name=step.name,
                 exposure_check={},
+                date_count=0,
             )
 
-        # 过滤X到y的索引
-        X_filtered = X.reindex(y.index)
-
-        # OLS回归
-        X_with_const = sm.add_constant(X_filtered)
-        model = sm.OLS(y, X_with_const)
-        results = model.fit()
-
-        # 计算残差
-        residuals = y - results.fittedvalues
-        r_squared = results.rsquared
-
-        # 重塑为面板格式
-        residuals_panel = residuals.unstack()
+        residuals_panel = pd.DataFrame(residuals_dict).T
         residuals_panel = residuals_panel.reindex(
             index=factor_panel.index, columns=factor_panel.columns
         )
 
-        return NeutralizationResult(
-            neutralized_factor=residuals_panel,
-            r_squared=r_squared,
-            residuals=residuals_panel,
-            coefficients=dict(results.params[1:]),  # 排除常数项
-            intercept=results.params.iloc[0],
-            step_name=step.name,
-            exposure_check={},
-        )
-
-    def _newey_west_neutralization(
-        self, factor_panel: pd.DataFrame, X: pd.DataFrame, step: NeutralizationStep
-    ) -> NeutralizationResult:
-        """Newey-West中性化"""
-        # 展平因子面板
-        y = factor_panel.stack()
-        y = y.reindex(X.index).dropna()
-
-        if len(y) < step.min_observations:
-            return NeutralizationResult(
-                neutralized_factor=factor_panel,
-                r_squared=0.0,
-                residuals=factor_panel,
-                coefficients={},
-                intercept=0.0,
-                step_name=step.name,
-                exposure_check={},
-            )
-
-        # 过滤X到y的索引
-        X_filtered = X.reindex(y.index)
-
-        # OLS回归 (Newey-West用于标准误，不是系数)
-        X_with_const = sm.add_constant(X_filtered)
-        model = sm.OLS(y, X_with_const)
-        results = model.fit(cov_type="HAC", cov_kwds={"maxlags": step.newey_west_lags})
-
-        # 计算残差
-        residuals = y - results.fittedvalues
-        r_squared = results.rsquared
-
-        # 重塑为面板格式
-        residuals_panel = residuals.unstack()
-        residuals_panel = residuals_panel.reindex(
-            index=factor_panel.index, columns=factor_panel.columns
-        )
+        avg_r_squared = float(np.mean(r2_list))
+        all_coefs = pd.concat(coefs_list, axis=1)
+        avg_coefficients = dict(all_coefs.mean(axis=1))
+        avg_intercept = float(np.mean(intercepts_list))
 
         return NeutralizationResult(
             neutralized_factor=residuals_panel,
-            r_squared=r_squared,
+            avg_r_squared=avg_r_squared,
             residuals=residuals_panel,
-            coefficients=dict(results.params[1:]),  # 排除常数项
-            intercept=results.params.iloc[0],
+            coefficients=avg_coefficients,
+            intercept=avg_intercept,
             step_name=step.name,
             exposure_check={},
+            date_count=len(residuals_dict),
         )
 
     def _check_exposure(
@@ -272,27 +250,28 @@ class NeutralizationPipeline:
         risk_factors: dict[str, pd.DataFrame],
         factor_names: list[str],
     ) -> dict[str, float]:
-        """检查中性化后的暴露"""
+        """检查中性化后的暴露（逐日计算相关系数再平均）"""
         exposure_check = {}
 
         for factor_name in factor_names:
             if factor_name in risk_factors:
                 risk_data = risk_factors[factor_name]
-                # 对齐数据
                 aligned_risk = risk_data.reindex(
                     index=neutralized_panel.index, columns=neutralized_panel.columns
                 )
 
-                # 计算相关系数
-                stacked_risk = aligned_risk.stack()
-                stacked_neutral = neutralized_panel.stack()
+                corr_list = []
+                for date in neutralized_panel.index:
+                    if date in aligned_risk.index:
+                        y = neutralized_panel.loc[date].dropna()
+                        x = aligned_risk.loc[date].reindex(y.index).dropna()
+                        if len(x) > 30:
+                            corr_list.append(x.corr(y))
 
-                common_index = stacked_risk.index.intersection(stacked_neutral.index)
-                if len(common_index) > 30:
-                    corr = stacked_risk.loc[common_index].corr(
-                        stacked_neutral.loc[common_index]
+                if corr_list:
+                    exposure_check[f"{factor_name}_correlation"] = float(
+                        np.mean(corr_list)
                     )
-                    exposure_check[f"{factor_name}_correlation"] = corr
                 else:
                     exposure_check[f"{factor_name}_correlation"] = np.nan
 
@@ -304,7 +283,7 @@ class NeutralizationPipeline:
 
         for result in results:
             report_lines.append(f"## 步骤: {result.step_name}")
-            report_lines.append(f"- R²: {result.r_squared:.4f}")
+            report_lines.append(f"- R²: {result.avg_r_squared:.4f}")
             report_lines.append(f"- 截距: {result.intercept:.6f}")
             report_lines.append("- 系数:")
             for factor, coef in result.coefficients.items():

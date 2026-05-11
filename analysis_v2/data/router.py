@@ -987,7 +987,6 @@ class AutoDataSource(AbstractDataSource):
                         continue
                     merged[col] = df[col]
                     source_map[col] = src
-            break
 
         if merged.empty:
             return MergeResult(df=pd.DataFrame())

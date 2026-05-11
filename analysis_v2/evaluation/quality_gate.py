@@ -675,6 +675,10 @@ class QualityGate:
                 ic_decay=ic.ic_decay,
                 ic_by_period=ic.ic_by_period,
                 ic_half_life=ic.ic_half_life,
+                ic_ci_lower=ic.ic_ci_lower,
+                ic_ci_upper=ic.ic_ci_upper,
+                ic_nw_t_stat=ic.ic_nw_t_stat,
+                ic_nw_p_value=ic.ic_nw_p_value,
                 monthly_ic=ic.monthly_ic,
             )
             new_status = result.status

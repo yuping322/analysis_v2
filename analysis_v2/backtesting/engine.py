@@ -70,6 +70,7 @@ def single_factor_backtest(
     strict_validation: bool = False,
     monitor: Any = None,
     signal_generator: SignalGenerator | None = None,
+    enforce_t_plus_1: bool = True,
 ) -> BacktestResult:
     if not VECTORBT_AVAILABLE:
         raise ImportError(
@@ -106,6 +107,11 @@ def single_factor_backtest(
         long_exits = sig[1] if len(sig) > 1 else None
         short_entries = sig[2] if len(sig) > 2 else None
         short_exits = sig[3] if len(sig) > 3 else None
+
+    if enforce_t_plus_1:
+        long_entries = long_entries.shift(1, fill_value=False)
+        if short_entries is not None:
+            short_entries = short_entries.shift(1, fill_value=False)
 
     if not long_entries.values.any():
         # Fallback: fill column-wise NaN with that column's median and retry.

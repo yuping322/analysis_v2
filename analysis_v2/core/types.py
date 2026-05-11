@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Protocol, TypedDict
+from typing import Any, Protocol, TypedDict, runtime_checkable
 
 import pandas as pd
 
@@ -380,6 +380,32 @@ class BacktestConfigData:
     risk_free_rate: float = 0.03
 
 
+@dataclass
+class FactorQualitySummary:
+    """因子质量摘要 — 从 evaluation 传递给 backtesting 的轻量摘要"""
+
+    factor_name: str
+    ic_ir: float
+    ic_mean: float
+    quality_status: str  # "PASSED" | "WARNING" | "FAILED"
+    overfitting_score: float = 0.0
+    turnover_ratio: float = 0.0
+    score: float = 0.0
+    grade: str = ""
+
+
+@dataclass
+class SharedAnalysisConfig:
+    """共享分析配置 — 防止 evaluation 和 backtesting 的 config 漂移"""
+
+    risk_free_rate: float = 0.03
+    rolling_window: int = 60
+    periods: list[int] = field(default_factory=lambda: [1, 5, 10, 20])
+    commission: float = 0.0003
+    stamp_tax: float = 0.001
+    slippage: float = 0.0
+
+
 # ── Result Dataclasses ─────────────────────────────────────────────────
 
 
@@ -404,7 +430,7 @@ class BacktestResult:
     stats: StatisticalMetrics = field(default_factory=StatisticalMetrics)
     config_data: BacktestConfigData = field(default_factory=BacktestConfigData)
 
-    # Monitoring alerts
+    # Monitoring alerts (typed as list[MonitoringAlert] when evaluation is available)
     monitoring_alerts: list[dict[str, Any]] = field(default_factory=list)
 
     # Metadata
@@ -412,6 +438,11 @@ class BacktestResult:
     timestamp: str = ""
     equity_dates: list[str] = field(default_factory=list)
     run_config: dict[str, Any] = field(default_factory=dict)
+
+    # Daily return series
+    daily_returns: list[float] = field(default_factory=list)
+    daily_return_dates: list[str] = field(default_factory=list)
+    factor_quality: FactorQualitySummary | None = None
 
     # ── Backward-compatible flat field accessors ──
 
@@ -622,6 +653,13 @@ class BacktestResult:
     @return_p_value.setter
     def return_p_value(self, value: float) -> None:
         self.stats.return_p_value = value
+
+    @property
+    def has_critical_alerts(self) -> bool:
+        """是否有严重监控告警"""
+        return any(
+            alert.get("severity", "") == "critical" for alert in self.monitoring_alerts
+        )
 
     # ── Serialization ──
 
@@ -853,3 +891,20 @@ class DataSourceProtocol(Protocol):
     def get_factor(
         self, factor_name: str, symbols: list[str], start: str, end: str
     ) -> pd.Series: ...
+
+
+@runtime_checkable
+class MonitorProtocol(Protocol):
+    """监控器协议 — 取代 duck-typing 的 hasattr 调用"""
+
+    def monitor_consecutive_losses(
+        self,
+        factor_id: str,
+        pnl_series: pd.Series,
+    ) -> list[dict]: ...
+
+    def monitor_turnover(
+        self,
+        factor_id: str,
+        turnover_series: pd.Series,
+    ) -> list[dict]: ...

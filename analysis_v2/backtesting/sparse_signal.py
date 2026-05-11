@@ -14,6 +14,13 @@ from analysis_v2.backtesting.data_prep import (
     prepare_factor_wide,
 )
 from analysis_v2.backtesting.engine import single_factor_backtest
+from analysis_v2.backtesting.execution import (
+    ExecutionConfig,
+    check_price_limit,
+    check_volume_feasibility,
+    identify_stock_type,
+)
+from analysis_v2.backtesting.market_impact import estimate_market_impact
 from analysis_v2.backtesting.risk_benchmark import calculate_benchmark_comparison
 from analysis_v2.backtesting.signal_loader import (
     SignalLoader,
@@ -446,9 +453,13 @@ class EqualWeightAllocator:
         effective_cash = cash_per_stock / (1 + self.commission_rate)
         return effective_cash / price
 
-    def calculate_sell_proceeds(self, shares: float, price: float) -> float:
+    def calculate_sell_proceeds(
+        self, shares: float, price: float, market_impact_rate: float = 0.0
+    ) -> float:
         gross = shares * price
-        return gross * (1 - self.commission_rate - self.stamp_tax_rate)
+        return gross * (
+            1 - self.commission_rate - self.stamp_tax_rate - market_impact_rate
+        )
 
     def allocate(
         self,
@@ -457,6 +468,8 @@ class EqualWeightAllocator:
         prices: pd.Series,
         entry_date: pd.Timestamp,
         exit_date: pd.Timestamp,
+        market_impact_vol: pd.Series | None = None,
+        adv: pd.Series | None = None,
     ) -> list[HoldingRecord]:
         with portfolio._lock:
             if not stocks or portfolio.cash < self.min_cash_per_trade:
@@ -481,6 +494,20 @@ class EqualWeightAllocator:
             for s in valid_stocks:
                 price = valid_prices[s]
                 shares = self.calculate_shares(cash_per_stock, price)
+                if market_impact_vol is not None and adv is not None:
+                    if s in market_impact_vol.index and s in adv.index:
+                        vol = market_impact_vol[s]
+                        adv_val = adv[s]
+                        if (
+                            pd.notna(vol)
+                            and pd.notna(adv_val)
+                            and adv_val > 0
+                            and vol > 0
+                        ):
+                            impact = estimate_market_impact(
+                                cash_per_stock, float(adv_val), float(vol)
+                            )
+                            shares *= 1 - impact
                 h = HoldingRecord(
                     entry_date=entry_date,
                     exit_date=exit_date,
@@ -505,6 +532,10 @@ def daily_hold_backtest(
     min_cash_per_trade: float = 1000,
     benchmark: pd.Series | None = None,
     risk_free_rate: float = 0.03,
+    enforce_t_plus_1: bool = True,
+    execution_config: ExecutionConfig | None = None,
+    adv_data: pd.DataFrame | None = None,
+    market_impact_vol: pd.Series | None = None,
 ) -> BacktestResult:
     """Daily holding-period backtest with equal-weight allocation.
 
@@ -557,19 +588,60 @@ def daily_hold_backtest(
 
     for dt in dates:
         # --- sell matured holdings ---
-        matured = [h for h in portfolio.holdings if h.exit_date <= dt]
+        matured = [
+            h for h in portfolio.holdings if h.exit_date <= dt and h.entry_date < dt
+        ]
+
+        # Price limit check: skip selling limit-down stocks
+        limit_down_matured = []
+        if execution_config and execution_config.price_limit_check:
+            prev_close_shifted = close.shift(1)
+            if dt in prev_close_shifted.index:
+                prev_close_today = prev_close_shifted.loc[dt]
+                limit_pcts = identify_stock_type(list(close.columns))
+                _, limit_down_today = check_price_limit(
+                    close.loc[dt], prev_close_today, limit_pcts
+                )
+                limit_down_stocks = set(limit_down_today[limit_down_today].index)
+                limit_down_matured = [
+                    h for h in matured if h.stock in limit_down_stocks
+                ]
+                matured = [h for h in matured if h.stock not in limit_down_stocks]
+
         for h in matured:
             try:
                 exit_price = close.loc[dt, h.stock]
                 if isinstance(exit_price, pd.Series):
                     exit_price = float(exit_price.iloc[0])
                 if pd.notna(exit_price) and exit_price > 0:
+                    impact_rate = 0.0
+                    if (
+                        execution_config
+                        and execution_config.volume_check
+                        and adv_data is not None
+                        and market_impact_vol is not None
+                    ):
+                        if (
+                            dt in adv_data.index
+                            and h.stock in adv_data.columns
+                            and h.stock in market_impact_vol.index
+                        ):
+                            trade_val = h.shares * float(exit_price)
+                            adv_val = adv_data.loc[dt, h.stock]
+                            if pd.notna(adv_val) and adv_val > 0:
+                                vol = float(market_impact_vol[h.stock])
+                                if pd.notna(vol) and vol > 0:
+                                    impact_rate = estimate_market_impact(
+                                        trade_val, float(adv_val), vol
+                                    )
                     portfolio.cash += allocator.calculate_sell_proceeds(
-                        h.shares, float(exit_price)
+                        h.shares, float(exit_price), market_impact_rate=impact_rate
                     )
             except (KeyError, IndexError):
                 pass
-        portfolio.holdings = [h for h in portfolio.holdings if h.exit_date > dt]
+        portfolio.holdings = [
+            h for h in portfolio.holdings if h.exit_date > dt
+        ] + limit_down_matured
 
         # --- check for new entries ---
         entries_today: list[list[str]] = []
@@ -603,10 +675,57 @@ def daily_hold_backtest(
             valid = prices.notna() & (prices > 0)
             valid_stocks = [s for s, v in zip(all_avail, valid) if v]
 
+            # Price limit check: filter out limit-up stocks from entries
+            if execution_config and execution_config.price_limit_check and valid_stocks:
+                prev_close_shifted = close.shift(1)
+                if dt in prev_close_shifted.index:
+                    prev_close_today = prev_close_shifted.loc[dt]
+                    limit_pcts = identify_stock_type(valid_stocks)
+                    limit_up_today, _ = check_price_limit(
+                        close.loc[dt], prev_close_today, limit_pcts
+                    )
+                    limit_up_stocks = set(limit_up_today[limit_up_today].index)
+                    valid_stocks = [s for s in valid_stocks if s not in limit_up_stocks]
+
+            # Volume check for entries
+            if (
+                execution_config
+                and execution_config.volume_check
+                and adv_data is not None
+                and valid_stocks
+            ):
+                n = len(valid_stocks)
+                if portfolio.cash >= allocator.min_cash_per_trade:
+                    cash_per_stock = portfolio.cash / n
+                    trade_values = pd.Series(cash_per_stock, index=valid_stocks)
+                    adv_vals = (
+                        adv_data.loc[dt, valid_stocks]
+                        if dt in adv_data.index
+                        and all(s in adv_data.columns for s in valid_stocks)
+                        else pd.Series(dtype=float)
+                    )
+                    if not adv_vals.empty:
+                        feasible = check_volume_feasibility(
+                            trade_values,
+                            adv_vals,
+                            execution_config.max_adv_participation,
+                        )
+                        valid_stocks = [
+                            s
+                            for s in valid_stocks
+                            if s in feasible.index and feasible[s]
+                        ]
+
             if valid_stocks and portfolio.cash >= allocator.min_cash_per_trade:
                 idx = dates.get_loc(dt)
-                exit_idx = min(idx + holding_days, len(dates) - 1)
+                exit_idx = min(max(idx + 1, idx + holding_days), len(dates) - 1)
                 exit_dt = dates[exit_idx]
+
+                adv_today = (
+                    adv_data.loc[dt]
+                    if adv_data is not None and dt in adv_data.index
+                    else None
+                )
 
                 new_positions = allocator.allocate(
                     portfolio=portfolio,
@@ -614,6 +733,8 @@ def daily_hold_backtest(
                     prices=prices,
                     entry_date=dt,
                     exit_date=exit_dt,
+                    market_impact_vol=market_impact_vol,
+                    adv=adv_today,
                 )
                 portfolio.holdings.extend(new_positions)
 

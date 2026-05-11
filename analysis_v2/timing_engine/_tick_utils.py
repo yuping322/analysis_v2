@@ -10,7 +10,8 @@ from datetime import datetime
 
 import pandas as pd
 
-from ..core.types import BarEvent, TickEvent
+from ..core.types import TickEvent
+from ..core.utils import bar_to_dataframe  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -108,31 +109,6 @@ def row_to_tick(row, symbol: str, date: str | None = None) -> TickEvent:
         amount=amount,
         timestamp=ts,
         direction=direction,
-    )
-
-
-def bar_to_dataframe(bar: BarEvent) -> pd.DataFrame:
-    """Convert a BarEvent to a 1-row DataFrame.
-
-    Args:
-        bar: Completed bar event.
-
-    Returns:
-        Single-row DataFrame with open/high/low/close/volume/amount columns
-        indexed by the bar timestamp.
-    """
-    return pd.DataFrame(
-        [
-            {
-                "open": bar.open,
-                "high": bar.high,
-                "low": bar.low,
-                "close": bar.close,
-                "volume": bar.volume,
-                "amount": bar.amount,
-            }
-        ],
-        index=pd.DatetimeIndex([bar.timestamp]),
     )
 
 

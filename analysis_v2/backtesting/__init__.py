@@ -36,13 +36,14 @@ from analysis_v2.backtesting.metrics import (
     calculate_rolling_metrics,
 )
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest
-from analysis_v2.backtesting.optimization import (
+from analysis_v2.backtesting.optimization import (  # noqa: F811 - re-exported below
     OptimizationConstraints,
     OptimizationResult,
     black_litterman_optimization,
     compute_efficient_frontier,
     mean_variance_optimization,
     risk_parity_optimization,
+    ledoit_wolf_shrinkage,
 )
 from analysis_v2.backtesting.position import (
     PositionAnalysisResult,
@@ -148,7 +149,43 @@ from analysis_v2.backtesting.weights import (
     inverse_volatility_weights,
     normalize_weight_scores,
 )
-from analysis_v2.core.types import BacktestResult
+from analysis_v2.backtesting.attribution import (
+    BrinsonAttribution,
+    FactorAttribution,
+    brinson_attribution,
+    compute_sector_weights_from_holdings,
+    factor_attribution,
+)
+from analysis_v2.backtesting.execution import (
+    ExecutionConfig,
+    check_price_limit,
+    check_volume_feasibility,
+    identify_stock_type,
+)
+from analysis_v2.backtesting.market_impact import (
+    estimate_market_impact,
+    estimate_market_impact_series,
+)
+from analysis_v2.backtesting.walk_forward import (
+    PurgedWalkForwardConfig,
+    PurgedWalkForwardResult,
+    WalkForwardConfig,
+    WalkForwardResult,
+    purged_walk_forward_backtest,
+    purged_walk_forward_validation_report,
+    walk_forward_backtest,
+    walk_forward_validation_report,
+)
+from analysis_v2.backtesting.optimization import (
+    OptimizationConstraints,
+    OptimizationResult,
+    black_litterman_optimization,
+    compute_efficient_frontier,
+    ledoit_wolf_shrinkage,
+    mean_variance_optimization,
+    risk_parity_optimization,
+)
+from analysis_v2.core.types import BacktestResult, FactorQualitySummary, SharedAnalysisConfig
 
 __all__ = [
     # Backtesting engine
@@ -203,6 +240,33 @@ __all__ = [
     "risk_parity_optimization",
     "black_litterman_optimization",
     "compute_efficient_frontier",
+    "ledoit_wolf_shrinkage",
+    # Attribution
+    "BrinsonAttribution",
+    "FactorAttribution",
+    "brinson_attribution",
+    "factor_attribution",
+    "compute_sector_weights_from_holdings",
+    # Execution
+    "ExecutionConfig",
+    "check_price_limit",
+    "check_volume_feasibility",
+    "identify_stock_type",
+    # Market impact
+    "estimate_market_impact",
+    "estimate_market_impact_series",
+    # Walk-forward
+    "WalkForwardConfig",
+    "WalkForwardResult",
+    "walk_forward_backtest",
+    "walk_forward_validation_report",
+    "PurgedWalkForwardConfig",
+    "PurgedWalkForwardResult",
+    "purged_walk_forward_backtest",
+    "purged_walk_forward_validation_report",
+    # Shared types
+    "FactorQualitySummary",
+    "SharedAnalysisConfig",
     "RebalancingConfig",
     "RebalancingTrade",
     "RebalancingResult",
