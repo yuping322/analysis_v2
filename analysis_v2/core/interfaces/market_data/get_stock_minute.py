@@ -1,13 +1,18 @@
 """get_stock_minute interface."""
 from __future__ import annotations
 
-import re
 from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.interfaces._quality import check_numeric_columns
-from analysis_v2.core.interfaces._shared import validate_date, validate_return_type
+from analysis_v2.core.interfaces._shared import (
+    validate_date,
+    validate_dataframe_values,
+    validate_enum,
+    validate_return_type,
+    validate_symbol,
+)
 from analysis_v2.core.interfaces.exceptions import (
     ColumnError,
     EmptyDataError,
@@ -16,20 +21,8 @@ from analysis_v2.core.interfaces.exceptions import (
     StockCodeError,
 )
 
-VALID_FREQUENCIES = ("1min", "5min", "15min", "30min", "60min")
-STOCK_CODE_PATTERN = re.compile(r"^\d{6}(\.XSHG|\.XSHE)?$")
+VALID_FREQUENCIES = frozenset({"1min", "5min", "15min", "30min", "60min"})
 REQUIRED_COLUMNS = ["open", "high", "low", "close", "volume", "amount"]
-
-
-def _validate_symbol(symbol: str) -> str:
-    if not isinstance(symbol, str):
-        raise ParameterTypeError(f"symbol must be a string, got {type(symbol).__name__}")
-    if not symbol:
-        raise StockCodeError("symbol cannot be empty")
-    if not STOCK_CODE_PATTERN.match(symbol):
-        if not re.match(r"^\d{6}$", symbol):
-            raise StockCodeError(f"Invalid stock code format: {symbol}. Expected 6-digit code like '000001' or '000001.XSHE'")
-    return symbol
 
 
 def _validate_freq(freq: str) -> str:
@@ -46,8 +39,8 @@ def validate_stock_minute_params(
     freq: str = "5min",
 ) -> dict[str, Any]:
     return {
-        "symbol": _validate_symbol(symbol),
-        "date": validate_date(date),
+        "symbol": validate_symbol(symbol),
+        "date": validate_date(date, "date"),
         "freq": _validate_freq(freq),
     }
 
@@ -62,6 +55,15 @@ def validate_stock_minute_result(df: pd.DataFrame) -> pd.DataFrame:
     if all(validated_df[col].isna().all() if col in validated_df.columns else True for col in REQUIRED_COLUMNS):
         raise EmptyDataError("DataFrame contains only NaN values in required columns")
     check_numeric_columns(validated_df, REQUIRED_COLUMNS)
+    # 验证非负列
+    validate_dataframe_values(validated_df, {
+        "open": (0, None),
+        "high": (0, None),
+        "low": (0, None),
+        "close": (0, None),
+        "volume": (0, None),
+        "amount": (0, None),
+    })
     return validated_df
 
 

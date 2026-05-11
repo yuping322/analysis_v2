@@ -37,6 +37,14 @@ class DateRangeError(Exception):
     """日期范围错误"""
 
 
+class ParameterConstraintError(Exception):
+    """参数约束冲突错误"""
+
+
+class ReturnValueError(Exception):
+    """返回值超出合理范围错误"""
+
+
 class ReturnTypeError(Exception):
     """返回类型错误"""
 
@@ -51,11 +59,45 @@ class EmptyDataError(Exception):
 
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
-STOCK_CODE_PATTERN = re.compile(r"^(\d{6})?(\.(XSHG|XSHE|SH|SZ))?$")
+STOCK_CODE_PATTERN = re.compile(r"^\d{6}(\.XSHG|\.XSHE)?$")
+
+# 交易所后缀映射
+_EXCHANGE_SUFFIX_MAP = {
+    ".sh": ".XSHG", ".sz": ".XSHE", ".bj": ".BJ",
+    ".xshg": ".XSHG", ".xshe": ".XSHE",
+    ".SH": ".XSHG", ".SZ": ".XSHE", ".BJ": ".BJ",
+    ".XSHG": ".XSHG", ".XSHE": ".XSHE",
+}
+
+# Sina 格式前缀映射
+_SINA_PREFIX_MAP = {"sh": ".XSHG", "sz": ".XSHE", "bj": ".BJ"}
+
+# 东方财富市场码映射
+_EM_MARKET_CODE_MAP = {"1": ".XSHG", "0": ".XSHE", "116": ".HK"}
+
+# 股票代码前缀与交易所对应关系
+_STOCK_CODE_PREFIX_MAP = {
+    "6": ".XSHG",  # 上海主板
+    "0": ".XSHE",  # 深圳主板
+    "3": ".XSHE",  # 创业板
+    "8": ".BJ",    # 北京
+    "4": ".BJ",    # 北交所
+}
+
+# 非法前缀
+_INVALID_PREFIXES = {"1", "2", "5", "7", "9"}
+
+MAX_COUNT = 10000
 
 
 def validate_symbol(symbol: Any) -> str:
     """验证并标准化股票代码
+
+    支持多种格式：
+    - 纯数字: "600519" / "000001"
+    - Sina格式: "sh600519", "sz000001", "bj8xxxxx"
+    - 带点后缀: "600519.SH", "600519.XSHG", "000001.SZ", "8xxxxx.BJ"
+    - 东方财富格式: "1.600519", "0.000001"
 
     Args:
         symbol: 股票代码
@@ -71,36 +113,57 @@ def validate_symbol(symbol: Any) -> str:
         '000001'
         >>> validate_symbol("600000.SH")
         '600000'
-        >>> validate_symbol("000001")
-        '000001'
+        >>> validate_symbol("sh600519")
+        '600519'
+        >>> validate_symbol("1.600519")
+        '600519'
     """
     if not isinstance(symbol, str):
         raise StockCodeFormatError(f"股票代码必须为字符串类型，实际：{type(symbol).__name__}")
 
-    symbol = symbol.strip()
+    original = symbol.strip()
 
-    if not symbol:
+    if not original:
         raise StockCodeFormatError("股票代码不能为空")
 
-    if "." in symbol:
-        code, suffix = symbol.split(".", 1)
-        suffix = suffix.upper()
-        if suffix not in ("XSHG", "XSHE", "SH", "SZ"):
-            raise StockCodeFormatError(f"不支持的交易所后缀：{suffix}，可选：XSHG/XSHE/SH/SZ")
+    # 东方财富格式: 1.600519, 0.000001, 116.00593
+    if "." in original and original.split(".", 1)[0].isdigit():
+        parts = original.split(".", 1)
+        market_code, code = parts[0], parts[1]
+        if len(code) == 6 and code.isdigit() and market_code in _EM_MARKET_CODE_MAP:
+            if code[0] in _INVALID_PREFIXES:
+                raise StockCodeFormatError(
+                    f"股票代码首位 '{code[0]}' 非法，应以 0/3/6/8 开头"
+                )
+            return code
+
+    # Sina格式: sh600519, sz000001, bj8xxxxx
+    sina_match = re.match(r"^(sh|sz|bj)(\d{6})$", original, re.IGNORECASE)
+    if sina_match:
+        return sina_match.group(2)
+
+    # 带点后缀: 600519.SH, 600519.XSHG, 000001.SZ, 8xxxxx.BJ
+    if "." in original:
+        code, suffix = original.split(".", 1)
+        suffix_normalized = _EXCHANGE_SUFFIX_MAP.get(f".{suffix.lower()}")
+        if suffix_normalized is None:
+            raise StockCodeFormatError(
+                f"不支持的交易所后缀：{suffix}，可选：XSHG/XSHE/SH/SZ/BJ"
+            )
         if not code.isdigit() or len(code) != 6:
             raise StockCodeFormatError(f"股票代码必须为6位数字，实际：{code}")
+        if code[0] in _INVALID_PREFIXES:
+            raise StockCodeFormatError(f"股票代码首位非法，应以 0/3/6/8 开头")
         return code
 
-    if not symbol.isdigit():
-        raise StockCodeFormatError(f"股票代码必须为6位数字，实际：{symbol}")
-
-    if len(symbol) != 6:
-        raise StockCodeFormatError(f"股票代码必须为6位数字，实际长度：{len(symbol)}")
-
-    if not symbol.startswith(("0", "3", "6", "8")):
-        raise StockCodeFormatError(f"股票代码必须以0/3/6/8开头，实际：{symbol}")
-
-    return symbol
+    # 纯数字: 600519, 000001
+    if not original.isdigit():
+        raise StockCodeFormatError(f"股票代码必须为6位数字，实际：{original}")
+    if len(original) != 6:
+        raise StockCodeFormatError(f"股票代码必须为6位数字，实际长度：{len(original)}")
+    if original[0] in _INVALID_PREFIXES:
+        raise StockCodeFormatError(f"股票代码首位非法，应以 0/3/6/8 开头")
+    return original
 
 
 def validate_index_code(code: Any) -> str:
@@ -317,6 +380,258 @@ def validate_index_is_datetime(df: pd.DataFrame) -> None:
         raise ReturnTypeError(
             f"DataFrame index 必须为 pd.DatetimeIndex，实际：{type(df.index).__name__}"
         )
+
+
+# =============================================================================
+# 数值范围与枚举校验
+# =============================================================================
+
+def validate_count(count: Any) -> int | None:
+    """验证 count 参数
+
+    Args:
+        count: 数据条数
+
+    Returns:
+        验证通过的 count 值或 None
+
+    Raises:
+        StockCodeFormatError: count 类型错误或超出范围
+
+    Examples:
+        >>> validate_count(100)
+        100
+        >>> validate_count(None) is None
+        True
+    """
+    if count is None:
+        return None
+
+    if not isinstance(count, int) or isinstance(count, bool):
+        raise StockCodeFormatError(
+            f"count 必须为整数类型，实际：{type(count).__name__}"
+        )
+    if count <= 0:
+        raise StockCodeFormatError(f"count 必须大于 0，实际：{count}")
+    if count > MAX_COUNT:
+        raise StockCodeFormatError(f"count 不能超过 {MAX_COUNT}，实际：{count}")
+
+    return count
+
+
+def validate_enum(
+    value: Any,
+    valid_values: frozenset[str],
+    param_name: str,
+    default_value: str | None = None,
+) -> str:
+    """验证枚举值
+
+    Args:
+        value: 待验证的值
+        valid_values: 合法值集合
+        param_name: 参数名称（用于错误信息）
+        default_value: 默认值（当 value 为 None 或空字符串时使用）
+
+    Returns:
+        验证通过的枚举值
+
+    Raises:
+        StockCodeFormatError: 值不在合法集合中
+
+    Examples:
+        >>> validate_enum("qfq", frozenset({"qfq", "hfq", "none"}), "adjust")
+        'qfq'
+        >>> validate_enum(None, frozenset({"qfq", "hfq", "none"}), "adjust", "qfq")
+        'qfq'
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if default_value is not None:
+            return default_value
+        raise StockCodeFormatError(
+            f"{param_name} 不能为空，可选值：{', '.join(sorted(valid_values))}"
+        )
+
+    if not isinstance(value, str):
+        raise StockCodeFormatError(
+            f"{param_name} 必须为字符串类型，实际：{type(value).__name__}"
+        )
+
+    value = value.strip().lower()
+    if value not in valid_values:
+        raise StockCodeFormatError(
+            f"{param_name} 值非法：'{value}'，可选值：{', '.join(sorted(valid_values))}"
+        )
+    return value
+
+
+def validate_range(
+    value: Any,
+    param_name: str,
+    min_value: float | None = None,
+    max_value: float | None = None,
+    allow_none: bool = True,
+) -> float | None:
+    """验证数值是否在指定范围内
+
+    Args:
+        value: 待验证的值
+        param_name: 参数名称
+        min_value: 最小值（下限）
+        max_value: 最大值（上限）
+        allow_none: 是否允许 None
+
+    Returns:
+        验证通过的值或 None
+
+    Raises:
+        StockCodeFormatError: 值超出范围
+    """
+    if value is None:
+        if allow_none:
+            return None
+        raise StockCodeFormatError(f"{param_name} 不能为空")
+
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise StockCodeFormatError(
+            f"{param_name} 必须为数值类型，实际：{type(value).__name__}"
+        )
+
+    if min_value is not None and value < min_value:
+        raise StockCodeFormatError(
+            f"{param_name} 值 {value} 超出范围 [{min_value}, {max_value}]"
+        )
+    if max_value is not None and value > max_value:
+        raise StockCodeFormatError(
+            f"{param_name} 值 {value} 超出范围 [{min_value}, {max_value}]"
+        )
+
+    return float(value)
+
+
+# =============================================================================
+# 互斥参数与列表校验
+# =============================================================================
+
+def validate_mutually_exclusive(
+    param1: Any,
+    param1_name: str,
+    param2: Any,
+    param2_name: str,
+) -> None:
+    """验证两个参数互斥（不能同时提供）
+
+    Raises:
+        ParameterConstraintError: 两个参数同时提供
+    """
+    if param1 is not None and param2 is not None:
+        raise ParameterConstraintError(
+            f"{param1_name} 和 {param2_name} 互斥，不能同时指定"
+        )
+
+
+def validate_symbols_list(
+    symbols: Any,
+    max_count: int = 500,
+) -> list[str]:
+    """验证股票代码列表
+
+    Args:
+        symbols: 股票代码列表
+        max_count: 最大数量限制
+
+    Returns:
+        标准化后的股票代码列表（去重）
+
+    Raises:
+        StockCodeFormatError: 列表为空、超出最大数量、有重复
+    """
+    if not isinstance(symbols, (list, tuple)):
+        raise StockCodeFormatError(
+            f"symbols 必须为 list 类型，实际：{type(symbols).__name__}"
+        )
+    if not symbols:
+        raise StockCodeFormatError("symbols 列表不能为空")
+
+    if len(symbols) > max_count:
+        raise StockCodeFormatError(
+            f"股票数量不能超过 {max_count}，实际：{len(symbols)}"
+        )
+
+    normalized: list[str] = []
+    seen: set[str] = set()
+
+    for i, symbol in enumerate(symbols):
+        try:
+            code = validate_symbol(symbol)
+        except Exception as e:
+            raise StockCodeFormatError(
+                f"symbols[{i}] '{symbol}' 解析失败：{e}"
+            )
+        if code in seen:
+            raise StockCodeFormatError(f"列表中存在重复股票代码：{code}")
+        normalized.append(code)
+        seen.add(code)
+
+    return normalized
+
+
+# =============================================================================
+# DataFrame 列值范围校验
+# =============================================================================
+
+def validate_dataframe_values(
+    df: pd.DataFrame,
+    column_ranges: dict[str, tuple[float | None, float | None]],
+    allow_nan: bool = True,
+) -> list[tuple[str, list[float]]]:
+    """验证 DataFrame 数值列是否在合理范围内
+
+    Args:
+        df: 待验证的 DataFrame
+        column_ranges: 列名到 (min, max) 范围的字典
+        allow_nan: 是否允许 NaN 值
+
+    Returns:
+        违规列及违规值列表
+
+    Raises:
+        ReturnValueError: 列值超出范围
+    """
+    if df.empty:
+        return []
+
+    violations: list[tuple[str, list[float]]] = []
+    for col, (min_val, max_val) in column_ranges.items():
+        if col not in df.columns:
+            continue
+
+        if not allow_nan:
+            nan_count = df[col].isna().sum()
+            if nan_count > 0:
+                raise ReturnValueError(
+                    f"列 '{col}' 包含 {nan_count} 个 NaN 值"
+                )
+
+        if min_val is not None or max_val is not None:
+            mask = pd.Series([True] * len(df), index=df.index)
+            if min_val is not None:
+                mask = mask & (df[col] >= min_val)
+            if max_val is not None:
+                mask = mask & (df[col] <= max_val)
+
+            invalid_values = df.loc[~mask, col].tolist()
+            if invalid_values:
+                violations.append((col, invalid_values[:5]))
+
+    if violations:
+        col, vals = violations[0]
+        min_v, max_v = column_ranges[col]
+        raise ReturnValueError(
+            f"列 '{col}' 包含超出范围 [{min_v}, {max_v}] 的值：{vals}"
+        )
+
+    return violations
 
 
 if __name__ == "__main__":

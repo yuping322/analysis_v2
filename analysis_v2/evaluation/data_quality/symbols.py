@@ -45,4 +45,4 @@ def get_random_symbols(n: int = 10, seed: int = 42) -> list[str]:
         return []
     rng = np.random.default_rng(seed)
     chosen = rng.choice(all_syms, size=min(n, len(all_syms)), replace=False)
-    return list(chosen)
+    return [str(s) for s in chosen]

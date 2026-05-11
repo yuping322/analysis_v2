@@ -317,7 +317,7 @@ def score_freshness() -> dict[str, Any]:
     }
 
 
-def score_consistency(n_symbols: int = 10) -> dict[str, Any]:
+def score_consistency(n_symbols: int = 30) -> dict[str, Any]:
     """Score 4: 一致性 — 检查连续交易日是否有异常跳变."""
     from analysis_v2.data import DataSourceContext
 
@@ -327,13 +327,18 @@ def score_consistency(n_symbols: int = 10) -> dict[str, Any]:
 
     total_checks = 0
     abnormal_count = 0
+    no_data_count = 0
+    checked_symbols = 0
 
     try:
         ds = DataSourceContext.get_data_source()
-        for sym in symbols[:n_symbols]:
-            df = ds.get_stock_daily(sym, end_date=datetime.now().strftime("%Y-%m-%d"), count=30)
+        end_date = datetime.now().strftime("%Y-%m-%d")
+        for sym in symbols:
+            df = ds.get_stock_daily(str(sym), end_date=end_date, count=30)
             if df is None or df.empty or len(df) < 2:
+                no_data_count += 1
                 continue
+            checked_symbols += 1
             closes = df["close"].values
             for i in range(1, len(closes)):
                 total_checks += 1
@@ -351,6 +356,8 @@ def score_consistency(n_symbols: int = 10) -> dict[str, Any]:
         "weight": 0.10,
         "total_checks": total_checks,
         "abnormal_jumps": abnormal_count,
+        "checked_symbols": checked_symbols,
+        "no_data_symbols": no_data_count,
     }
 
 
@@ -448,7 +455,7 @@ def generate_quality_report(
         ("completeness", score_completeness),
         ("accuracy", lambda: score_accuracy(samples)),
         ("freshness", score_freshness),
-        ("consistency", lambda: score_consistency(samples)),
+        ("consistency", lambda: score_consistency(max(samples, 30))),
         ("availability", score_availability),
     ]
 
@@ -560,6 +567,9 @@ def generate_quality_report(
         elif key == "consistency":
             lines.append(f"\n- 检查项: {r.get('total_checks', 0)}")
             lines.append(f"- 异常跳变 (>20%): {r.get('abnormal_jumps', 0)}")
+            lines.append(f"- 有数据股票: {r.get('checked_symbols', 0)}/{r.get('checked_symbols', 0) + r.get('no_data_symbols', 0)} 只")
+            if r.get('no_data_symbols', 0) > 0:
+                lines.append(f"\n⚠️  {r.get('no_data_symbols', 0)} 只股票无本地日线数据，请检查数据下载覆盖范围")
 
         elif key == "availability":
             lines.append(f"\n- 数据源: {r.get('success', 0)}/{r.get('total', 0)} 可用")
