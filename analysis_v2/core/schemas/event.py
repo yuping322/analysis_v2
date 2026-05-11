@@ -146,7 +146,7 @@ TABLES.register(INSTITUTIONAL_RESEARCH)
 TABLES.register(SHAREHOLDER_CHANGES)
 
 DIVIDEND_PLAN = CacheTable(
-    name="dividend_plan",
+    name="dividend_plan",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="announce_date",
     ttl_hours=24,
     schema={
@@ -228,7 +228,7 @@ DISCLOSURE_DATE = CacheTable(
 TABLES.register(DISCLOSURE_DATE)
 
 MANAGEMENT_HOLDINGS = CacheTable(
-    name="management_holdings",
+    name="management_holdings",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="change_date",
     ttl_hours=720,
     schema={
@@ -249,7 +249,7 @@ MANAGEMENT_HOLDINGS = CacheTable(
 TABLES.register(MANAGEMENT_HOLDINGS)
 
 SHARE_STRUCTURE = CacheTable(
-    name="share_structure",
+    name="share_structure",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="fetch_date",
     ttl_hours=720,
     schema={

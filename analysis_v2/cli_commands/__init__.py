@@ -2,7 +2,7 @@
 
 7 domains organized by 4-layer architecture:
 - data:     Layer 0 · 数据管理 (data_download)
-- factor:   Layer 1 · 因子计算与评估 (factors → evaluation)
+- factor:   Layer 1 · 因子计算与评估 (factors → evaluation)  [via factor_compute/cli/]
 - signal:   Layer 2 · 信号检测 (signals)
 - backtest: Layer 2 · 回测+组合+风控 (backtesting)
 - timing:   Layer 2 · 择时引擎 (timing_engine)
@@ -17,16 +17,28 @@ import logging
 logger = logging.getLogger(__name__)
 
 DOMAINS = []
-_domain_names = ("data", "factor", "signal", "backtest", "timing", "research", "viz", "audit")
+_domain_names = ("data", "signal", "backtest", "timing", "research", "viz", "audit")
 
 data = factor = signal = backtest = timing = research = viz = audit = None
+
+# Factor domain is now in factor_compute/cli/ (Layer 1 thin adapter)
+try:
+    from analysis_v2.factor_compute.cli import register as _factor_register
+
+    class _FactorModule:
+        def register(self, subparsers):
+            _factor_register(subparsers)
+
+    factor = _FactorModule()
+    DOMAINS.append(factor)
+except ImportError as e:
+    logger.warning("Failed to load factor domain: %s", e)
 
 for _name in _domain_names:
     try:
         mod = importlib.import_module(f".{_name}", __package__)
         DOMAINS.append(mod)
         if _name == "data": data = mod
-        elif _name == "factor": factor = mod
         elif _name == "signal": signal = mod
         elif _name == "backtest": backtest = mod
         elif _name == "timing": timing = mod

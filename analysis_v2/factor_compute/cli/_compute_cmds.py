@@ -1,0 +1,280 @@
+"""Factor CLI — compute commands: run, recompute, pool, composite, expr."""
+from __future__ import annotations
+
+import argparse
+import logging
+import re
+
+logger = logging.getLogger(__name__)
+
+
+# ═══ compute run ═════════════════════════════════════════════
+
+
+def _cmd_compute(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.core.config import CACHE_DIR
+        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.factor_compute.data import init_data_source
+        from analysis_v2.factor_compute.runner import (
+            _generate_date_range,
+            compute_batch_fast,
+            compute_factors,
+            compute_isolated,
+            get_commercial_symbols,
+            resolve_symbol_scope,
+        )
+
+        data_dir = str(args.data_dir or CACHE_DIR / "market_data")
+        init_data_source(data_dir)
+
+        if args.scope:
+            symbols = resolve_symbol_scope(args.scope)
+        elif args.symbols:
+            symbols = [s.strip() for s in args.symbols.split(",")]
+        else:
+            symbols = get_commercial_symbols()
+        if not symbols:
+            logger.error("No symbols resolved")
+            return 1
+
+        isolate = getattr(args, "isolate", False)
+        fast = getattr(args, "fast", False)
+
+        if args.date:
+            dates = [args.date]
+        elif args.start and args.end:
+            dates = _generate_date_range(args.start, args.end)
+        else:
+            ds = DataSourceContext.get_data_source()
+            cal = ds.get_trading_calendar(count=1)
+            if len(cal) == 0:
+                print("Error: 交易日历为空，无法确定最近交易日")
+                return 1
+            dates = [str(cal[-1].date())]
+            logger.info("自动检测到最近交易日: %s", dates[0])
+
+        if isolate:
+            result = compute_isolated(
+                dates, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update
+            )
+        elif fast:
+            result = compute_batch_fast(dates, symbols)
+        else:
+            success = 0
+            for date in dates:
+                res = compute_factors(
+                    date,
+                    symbols,
+                    force=args.force,
+                    data_dir=data_dir,
+                    hot_update=args.hot_update,
+                    retries=args.retries,
+                )
+                if res["status"] == "success":
+                    success += 1
+            logger.info("Done: success=%d/%d", success, len(dates))
+            return 0 if success > 0 else 1
+
+        logger.info("Result: %s", result)
+        return 0 if result.get("status") == "success" else 1
+    except ImportError as e:
+        print(f"Error: factor_compute module not available: {e}")
+        return 1
+    except Exception as e:
+        logger.error("Factor compute failed: %s", e)
+        print(f"Error: {e}")
+        return 1
+
+
+# ═══ recompute ══════════════════════════════════════════════
+
+
+def _cmd_recompute(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.factor_compute.recompute import run_recompute
+    except ImportError as e:
+        print(f"Error: factor_compute.recompute module not available: {e}")
+        return 1
+
+    result = run_recompute(
+        start_date=args.start_date,
+        end_date=args.end_date,
+        workers=args.workers,
+        force=args.force,
+        min_days=args.min_days,
+        symbols=args.symbols,
+        limit_dates=args.limit_dates,
+        skip_alpha=args.skip_alpha,
+        max_symbols=args.max_symbols,
+    )
+    print(f"Recompute done: {result.get('success', 0)} dates ok, {result.get('error', 0)} errors")
+    return 0
+
+
+# ═══ pool ════════════════════════════════════════════════════
+
+
+def _cmd_pool(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.factor_compute.pool import run_factor_pool
+    except ImportError as e:
+        print(f"Error: factor_compute.pool module not available: {e}")
+        return 1
+
+    result = run_factor_pool(
+        args.cache_dir, args.start, args.end, args.min_dates, args.min_stocks
+    )
+    print(f"\nFactor pool done: {len(result)} factors evaluated")
+    print(f"  Positive IC_IR: {(result.ic_ir > 0).sum()}")
+    print(f"  |IC_IR|>0.05:   {(result.ic_ir.abs() > 0.05).sum()}")
+    return 0
+
+
+# ═══ composite ═══════════════════════════════════════════════
+
+
+def _cmd_composite(args: argparse.Namespace) -> int:
+    try:
+        from analysis_v2.evaluation.composite import run_composite_research
+    except ImportError as e:
+        print(f"Error: evaluation.composite module not available: {e}")
+        return 1
+
+    run_composite_research(
+        args.cache_dir,
+        args.start,
+        args.end,
+        args.icir_threshold,
+        args.corr_threshold,
+        max_k=args.max_factors,
+    )
+    print("\nComposite research complete.")
+    return 0
+
+
+# ═══ expr ═══════════════════════════════════════════════════
+
+
+def _cmd_expr(args: argparse.Namespace) -> int:
+    from analysis_v2.cli_commands._utils import _to_human, _to_json
+    from analysis_v2.data import _ensure_initialized, get_stock_daily
+    from analysis_v2.factors.expression import (
+        compile_formula,
+        compute_formula,
+        get_available_functions,
+        validate_formula,
+    )
+
+    expr_action = getattr(args, "expr_action", None)
+    if expr_action == "compile":
+        if not args.formula:
+            print("Error: formula required")
+            return 1
+        valid, errors, _ = validate_formula(args.formula, strict=True)
+        if not valid:
+            for e in errors:
+                print(f"Error: {e}")
+            return 1
+        ast = compile_formula(args.formula)
+        print(f"OK: {ast}")
+        return 0
+    if expr_action == "compute":
+        if not args.formula or not args.symbol:
+            print("Error: --formula and --symbol required")
+            return 1
+        simple_match = re.match(r"^([a-z]+)_(\d+)$", args.formula.lower())
+        if simple_match:
+            func_name = simple_match.group(1).upper()
+            window = simple_match.group(2)
+            if func_name in {"MA", "SMA", "EMA", "STD"}:
+                print(f"Hint: '{args.formula}' is a factor name. To use it as an expression, try:")
+                print(f"  --formula '{func_name}(CLOSE, {window})'")
+                return 1
+        _ensure_initialized()
+        ohlcv = get_stock_daily(args.symbol, end_date=args.end, count=args.count)
+        if ohlcv is None or ohlcv.empty:
+            print(f"No OHLCV data for {args.symbol}")
+            return 1
+        result = compute_formula(args.formula, ohlcv)
+        if args.json:
+            print(_to_json(result))
+        else:
+            _to_human(result, f"Expr: {args.formula}")
+        return 0
+    if expr_action == "functions":
+        funcs = get_available_functions()
+        print(f"\nFunctions ({len(funcs)}):")
+        for name in sorted(funcs):
+            print(f"  {name}")
+        return 0
+    print("Use: compile, compute, functions")
+    return 1
+
+
+# ═══ Register subparsers ════════════════════════════════════
+
+
+def register(sub: argparse._SubParsersAction) -> None:
+    from analysis_v2.core.config import DEFAULT_COUNT
+
+    # ── run ──────────────────────────────────────────────────
+    pcr = sub.add_parser("run", help="离线批量计算")
+    pcr.add_argument("--date", type=str)
+    pcr.add_argument("--start", type=str)
+    pcr.add_argument("--end", type=str)
+    pcr.add_argument("--symbols", type=str)
+    pcr.add_argument(
+        "--scope",
+        choices=["900", "commercial", "all"],
+        help="股票范围快捷方式: 900只/商业列表/全部",
+    )
+    pcr.add_argument("--isolate", action="store_true", help="进程隔离：每日期启子进程，防内存泄漏")
+    pcr.add_argument("--fast", action="store_true", help="使用 FR.compute_factors_batch 备选路径")
+    pcr.add_argument("--data-dir", type=str)
+    pcr.add_argument("--min-days", type=int, default=60)
+    pcr.add_argument("--force", action="store_true")
+    pcr.add_argument("--hot-update", action="store_true")
+    pcr.add_argument("--retries", type=int, default=0, help="失败重试次数 (0=不重试)")
+    pcr.set_defaults(handler=_cmd_compute)
+
+    # ── recompute ────────────────────────────────────────────
+    pcrr = sub.add_parser("recompute", help="增量补算缺失因子列")
+    pcrr.add_argument("--start-date", default="2022-06-01")
+    pcrr.add_argument("--end-date", default="2026-05-04")
+    pcrr.add_argument("--workers", type=int, default=4)
+    pcrr.add_argument("--force", action="store_true")
+    pcrr.add_argument("--min-days", type=int, default=300)
+    pcrr.add_argument("--symbols", nargs="*")
+    pcrr.add_argument("--limit-dates", type=int, default=0)
+    pcrr.add_argument("--skip-alpha", action="store_true")
+    pcrr.add_argument("--max-symbols", type=int, default=0)
+    pcrr.set_defaults(handler=_cmd_recompute)
+
+    # ── pool ─────────────────────────────────────────────────
+    pcp = sub.add_parser("pool", help="因子池：向量化算90+因子+IC评估")
+    pcp.add_argument("--cache-dir", default="data_cache")
+    pcp.add_argument("--start", default="2025-05-01")
+    pcp.add_argument("--end", default="2026-04-30")
+    pcp.add_argument("--min-dates", type=int, default=20)
+    pcp.add_argument("--min-stocks", type=int, default=50)
+    pcp.set_defaults(handler=_cmd_pool)
+
+    # ── composite ────────────────────────────────────────────
+    pcc = sub.add_parser("composite", help="因子组合：聚类去重+枚举寻优")
+    pcc.add_argument("--cache-dir", default="data_cache")
+    pcc.add_argument("--start", default="2025-05-01")
+    pcc.add_argument("--end", default="2026-04-30")
+    pcc.add_argument("--icir-threshold", type=float, default=0.1)
+    pcc.add_argument("--corr-threshold", type=float, default=0.5)
+    pcc.add_argument("--max-factors", type=int, default=30)
+    pcc.set_defaults(handler=_cmd_composite)
+
+    # ── expr ─────────────────────────────────────────────────
+    pce = sub.add_parser("expr", help="表达式引擎 (compile/compute/functions)")
+    pce.add_argument("expr_action", choices=["compile", "compute", "functions"])
+    pce.add_argument("formula", type=str, nargs="?", default=None, help="公式表达式")
+    pce.add_argument("--symbol", type=str)
+    pce.add_argument("--end", type=str)
+    pce.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    pce.set_defaults(handler=_cmd_expr)

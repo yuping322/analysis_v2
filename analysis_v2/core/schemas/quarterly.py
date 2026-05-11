@@ -38,6 +38,8 @@ FINANCE_INDICATORS = CacheTable(
     session_cache_enabled=True,
     session_cache_flat_file=True,
     flatten_enabled=True,
+    merge_enabled=True,
+    merge_strategy="prefer_trust",
 )
 
 FINANCIAL_INCOME = CacheTable(
@@ -189,6 +191,8 @@ SHAREHOLDER = CacheTable(
     fetch_batch_size=500,
     session_cache_enabled=True,
     flatten_enabled=True,
+    merge_enabled=True,
+    merge_strategy="prefer_trust",
 )
 
 ANALYST_FORECAST = CacheTable(
@@ -213,6 +217,8 @@ ANALYST_FORECAST = CacheTable(
     flatten_enabled=True,
     flatten_max_lag=0,
     flatten_fields=["eps_mean", "num_analysts"],
+    merge_enabled=True,
+    merge_strategy="prefer_trust",
 )
 
 GOODWILL = CacheTable(

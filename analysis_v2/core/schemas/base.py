@@ -27,6 +27,13 @@ class CacheTable:
     flatten_max_lag: int = 0
     flatten_fields: list | None = None
     session_cache_flat_file: bool = False
+    # ---- field-level merge ----
+    merge_enabled: bool = False
+    """是否支持字段级合并（merge=\"field\"）。"""
+    merge_strategy: str | None = None
+    """合并策略：\"prefer_trust\" | \"cross_validate\"。"""
+    merge_storage: bool = False
+    """merge 结果是否持久化到 parquet（默认 False，不额外落盘）。"""
 
 
 class TableRegistry:

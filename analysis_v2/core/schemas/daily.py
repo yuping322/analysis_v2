@@ -28,6 +28,8 @@ STOCK_DAILY = CacheTable(
     flatten_enabled=True,
     flatten_max_lag=60,
     flatten_fields=["close", "open", "high", "low", "volume", "amount"],
+    merge_enabled=True,
+    merge_strategy="cross_validate",
 )
 
 STOCK_VALUATION = CacheTable(
@@ -64,6 +66,8 @@ STOCK_VALUATION = CacheTable(
         "market_cap",
         "circulating_market_cap",
     ],
+    merge_enabled=True,
+    merge_strategy="prefer_trust",
 )
 
 INDEX_DAILY = CacheTable(
@@ -135,6 +139,8 @@ NORTH_MONEY = CacheTable(
     provider_method="get_north_money",
     storage_entity_col=None,
     custom_storage=True,
+    merge_enabled=True,
+    merge_strategy="prefer_trust",
 )
 
 NORTH_HOLDINGS = CacheTable(
@@ -161,6 +167,8 @@ NORTH_HOLDINGS = CacheTable(
     flatten_enabled=True,
     flatten_max_lag=0,
     flatten_fields=["hold_shares", "hold_ratio", "hold_amount"],
+    merge_enabled=True,
+    merge_strategy="prefer_trust",
 )
 
 BOND_YIELD = CacheTable(
@@ -180,6 +188,8 @@ BOND_YIELD = CacheTable(
     provider_method="get_bond_yield",
     storage_entity_col=None,
     custom_storage=True,
+    merge_enabled=True,
+    merge_strategy="prefer_trust",
 )
 
 MACRO_INDICATOR = CacheTable(
@@ -410,7 +420,7 @@ TABLES.register(INDEX_VALUATION)
 # ==================== 新增补充表 ====================
 
 STOCK_HOT_RANK = CacheTable(
-    name="stock_hot_rank",
+    name="stock_hot_rank",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="date",
     ttl_hours=4,
     schema={
@@ -430,7 +440,7 @@ STOCK_HOT_RANK = CacheTable(
 TABLES.register(STOCK_HOT_RANK)
 
 STOCK_COMMENT = CacheTable(
-    name="stock_comment",
+    name="stock_comment",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="date",
     ttl_hours=6,
     schema={
@@ -451,7 +461,7 @@ STOCK_COMMENT = CacheTable(
 TABLES.register(STOCK_COMMENT)
 
 ESG_RATING = CacheTable(
-    name="esg_rating",
+    name="esg_rating",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="fetch_date",
     ttl_hours=24,
     schema={
@@ -474,7 +484,7 @@ ESG_RATING = CacheTable(
 TABLES.register(ESG_RATING)
 
 NEW_HIGH_LOW_STAT = CacheTable(
-    name="new_high_low_stat",
+    name="new_high_low_stat",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="date",
     ttl_hours=6,
     schema={
@@ -494,7 +504,7 @@ NEW_HIGH_LOW_STAT = CacheTable(
 TABLES.register(NEW_HIGH_LOW_STAT)
 
 BELOW_NET_ASSET_STAT = CacheTable(
-    name="below_net_asset_stat",
+    name="below_net_asset_stat",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="date",
     ttl_hours=6,
     schema={
@@ -537,7 +547,7 @@ STOCK_MINUTE = CacheTable(
 )
 
 CALL_AUCTION = CacheTable(
-    name="call_auction",
+    name="call_auction",  # DEPRECATED: no data source — all adapters return empty (集合竞价无源支持)
     partition_by="date",
     ttl_hours=0,
     schema={
@@ -931,7 +941,7 @@ BLOCK_DEAL_SUMMARY = CacheTable(
 )
 
 MARKET_ANOMALIES = CacheTable(
-    name="market_anomalies",
+    name="market_anomalies",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="date",
     ttl_hours=0,
     schema={
@@ -951,7 +961,7 @@ MARKET_ANOMALIES = CacheTable(
 )
 
 TECHNICAL_RANKING = CacheTable(
-    name="technical_ranking",
+    name="technical_ranking",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="date",
     ttl_hours=4,
     schema={
@@ -970,7 +980,7 @@ TECHNICAL_RANKING = CacheTable(
 )
 
 PEER_COMPARISON = CacheTable(
-    name="peer_comparison",
+    name="peer_comparison",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="date",
     ttl_hours=24,
     schema={

@@ -30,6 +30,8 @@ from .abstract_data_source import (
     AbstractDataSource,
     DataSourceContext,
 )
+from .field_merge import FieldMergeEngine, MergeCache, MergeResult
+from .merge_configs import TABLE_MERGE_CONFIGS, get_merge_config
 
 logger = logging.getLogger(__name__)
 
@@ -503,7 +505,11 @@ class AutoDataSource(AbstractDataSource):
             cls._shared_call_pool = None
 
     def __init__(
-        self, priority: dict[str, list[str]] | None = None, cache_ttl: int = 7200
+        self,
+        priority: dict[str, list[str]] | None = None,
+        cache_ttl: int = 7200,
+        merge_mode: bool = False,
+        merge_cache_ttl: int = 300,
     ):
         self._priority = priority or _DEFAULT_PRIORITY
         self._sources: dict[str, AbstractDataSource] = {}
@@ -513,6 +519,8 @@ class AutoDataSource(AbstractDataSource):
         self._first_working_source: dict[tuple, str] = {}
         self._in_flight_lock = threading.Lock()
         self._in_flight: dict[str, tuple] = {}
+        self._merge_mode = merge_mode
+        self._merge_cache = MergeCache(ttl_seconds=merge_cache_ttl)
         self._init_sources()
 
     def is_available(self) -> bool:
@@ -822,6 +830,187 @@ class AutoDataSource(AbstractDataSource):
         finally:
             self._unregister_inflight(cache_key)
 
+    def _try_sources_field_merge(
+        self,
+        data_type: str,
+        func_name: str,
+        *args,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """字段级合并模式：从多个源分别抓取不同字段，拼成完整记录。
+
+        触发条件：
+        - kwarg ``merge="field"`` 或 ``merge="strict"``
+        - 或 ``self._merge_mode`` 全局开启
+
+        ``merge="strict"`` 等价于 ``cross_validate=True``，会检测同名字段的
+        数值差异，超阈值则 log WARNING，但仍然返回 trust order 的值。
+
+        落盘行为：merge 结果调用 ``_maybe_save_to_store`` 写入 parquet，
+        后续 fallback 路径可直接命中缓存。
+        """
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        validate = kwargs.pop("cross_validate", False)
+        merge_arg = kwargs.pop("merge", None)  # None / "field" / "strict"
+
+        use_merge = merge_arg in ("field", "strict") or self._merge_mode
+        if merge_arg == "strict":
+            validate = True
+        if not use_merge:
+            return self._try_sources(data_type, func_name, *args, **kwargs)
+
+        cache_key = make_cache_key(func_name, *args, **kwargs)
+
+        # 并发从所有源抓取（最多 6 个并发）
+        sources = self._get_sources_for_method(func_name, data_type)
+        results: dict[str, pd.DataFrame] = {}
+        with ThreadPoolExecutor(max_workers=min(len(sources), 6)) as ex:
+            futures = {
+                ex.submit(
+                    self._try_single_source, src, func_name, 0, 0, 0, *args, **kwargs
+                ): src
+                for src in sources
+            }
+            for future in as_completed(futures):
+                src = futures[future]
+                try:
+                    r = future.result(timeout=_SOURCE_CALL_TIMEOUT)
+                    if self._is_valid_result(r):
+                        results[src] = r
+                except Exception as e:
+                    logger.debug("merge: %s failed: %s", src, e)
+
+        if not results:
+            return pd.DataFrame()
+
+        if len(results) == 1:
+            # 只有一个源返回数据，直接用，无需 merge
+            single = next(iter(results.values()))
+            self._cache.put(cache_key, single)
+            return single
+
+        # 查表级 merge 配置
+        table_name = self._method_to_table.get(func_name) or _METHOD_ALIAS_TABLE.get(func_name)
+        cfg = get_merge_config(table_name) if table_name else None
+
+        # 合并
+        if cfg:
+            engine = FieldMergeEngine(cfg)
+            merge_result = engine.merge(results, validate=validate)
+        else:
+            merge_result = self._generic_field_merge(results, validate)
+
+        # 构建最终 DataFrame
+        final_df = merge_result.df.copy()
+        if not final_df.empty:
+            final_df["_source"] = merge_result.primary_source
+            # 落盘（用 primary_source 作为 source_name）
+            self._maybe_save_to_store(
+                merge_result.primary_source, func_name, final_df, *args, **kwargs
+            )
+
+        self._cache.put(cache_key, final_df)
+
+        if merge_result.has_conflicts:
+            logger.info(
+                "%s: field merge complete, %d conflicts detected (validate=%s)",
+                func_name,
+                len(merge_result.conflict_report),
+                validate,
+            )
+
+        return final_df
+
+    def _generic_field_merge(
+        self,
+        dataframes: dict[str, pd.DataFrame],
+        validate: bool = False,
+    ) -> MergeResult:
+        """无显式配置时的通用合并：按数据字典 trust_order 拼接字段。
+
+        逻辑：base = trust_order 第一个返回数据的源；
+        其余源补充 base 中不存在的列。
+        """
+        if not dataframes:
+            return MergeResult(df=pd.DataFrame())
+
+        trust_order = ("akshare", "eastmoney", "tushare", "baostock", "joinquant", "efinance")
+        base_source = ""
+        base_df = pd.DataFrame()
+        merged = pd.DataFrame()
+        source_map: dict[str, str] = {}
+
+        for src in trust_order:
+            if src not in dataframes or dataframes[src].empty:
+                continue
+            df = dataframes[src]
+            if base_df.empty:
+                base_df = df.copy()
+                merged = df.copy()
+                base_source = src
+                for col in merged.columns:
+                    if col not in ("_source",):
+                        source_map[col] = src
+            else:
+                for col in df.columns:
+                    if col in ("_source",) or col in merged.columns:
+                        continue
+                    merged[col] = df[col]
+                    source_map[col] = src
+            break
+
+        if merged.empty:
+            return MergeResult(df=pd.DataFrame())
+
+        # 统计 primary_source
+        from collections import Counter
+        if source_map:
+            counts = Counter(source_map.values())
+            base_source = counts.most_common(1)[0][0]
+
+        conflict_report: list[dict] = []
+        if validate:
+            # 简单冲突检测：数值列在多源间偏差 > 1%
+            for col in merged.columns:
+                if col in ("_source",) or not pd.api.types.is_numeric_dtype(merged[col]):
+                    continue
+                src_vals = {}
+                for src, df in dataframes.items():
+                    if col not in df.columns:
+                        continue
+                    try:
+                        val = float(df[col].dropna().mean())
+                        src_vals[src] = val
+                    except (ValueError, TypeError):
+                        continue
+                if len(src_vals) < 2:
+                    continue
+                avg = sum(src_vals.values()) / len(src_vals)
+                if avg == 0:
+                    continue
+                max_div = max(abs(v - avg) / abs(avg) for v in src_vals.values())
+                if max_div > 0.01:
+                    conflict_report.append({
+                        "field": col,
+                        "values_by_source": src_vals,
+                        "divergence_pct": round(max_div * 100, 4),
+                    })
+                    logger.warning(
+                        "%s[_generic]: conflict field=%s divergence=%.2f%% values=%s",
+                        func_name,  # will be fixed below
+                        col,
+                        max_div * 100,
+                        src_vals,
+                    )
+
+        return MergeResult(
+            df=merged,
+            source_map=source_map,
+            conflict_report=conflict_report,
+            primary_source=base_source,
+        )
+
     def _register_inflight(self, cache_key: str):
         """Register key as in-flight. Returns Event if this thread should fetch, None if another is already fetching."""
         with self._in_flight_lock:
@@ -1093,6 +1282,8 @@ class AutoDataSource(AbstractDataSource):
 
         def _dispatch(*args, **kwargs):
             merged = {**extra, **kwargs}
+            if merged.get("merge") in ("field", "strict") or self._merge_mode:
+                return self._try_sources_field_merge(cat, name, *args, **merged)
             return self._try_sources(cat, name, *args, **merged)
 
         return _dispatch
@@ -1104,6 +1295,8 @@ def _auto_generate_router_methods():
         def _make_dispatch(name, category, extra_kwargs):
             def _dispatch(self, *args, **kwargs):
                 merged = {**extra_kwargs, **kwargs}
+                if merged.get("merge") in ("field", "strict") or self._merge_mode:
+                    return self._try_sources_field_merge(category, name, *args, **merged)
                 return self._try_sources(category, name, *args, **merged)
 
             return _dispatch

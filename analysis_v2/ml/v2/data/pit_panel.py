@@ -27,6 +27,189 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
+# 自建因子加载
+# ---------------------------------------------------------------------------
+
+def load_self_factor(
+    path: str | Path,
+    col_mapping: dict | None = None,
+    date_dir_format: bool = False,
+) -> pd.DataFrame:
+    """加载自建因子数据并进行列名映射。
+
+    支持两种目录结构：
+    1. 普通目录：目录下直接有 CSV/Parquet 文件
+    2. 日期分目录（date_dir_format=True）：按日期子目录组织（如 data_cache/factors/2026/2026-01-05/）
+
+    Parameters
+    ----------
+    path : str | Path
+        自建因子数据路径。
+    col_mapping : dict | None
+        列名映射字典，格式为 {自建列名: 标准列名}。
+        例如: {"stock_code": "stock_id", "trade_date": "date", "return": "pchg"}
+        若为 None，使用自动检测 + 默认映射。
+    date_dir_format : bool, 默认 False
+        True: 按日期分目录（每个子目录含 factors.parquet）
+        False: 普通目录，文件直接展开
+
+    Returns
+    -------
+    pd.DataFrame
+        标准化后的因子数据框。
+
+    Raises
+    ------
+    FileNotFoundError
+        当路径不存在时抛出。
+    ValueError
+        当缺少必要列（stock_id 或 date）且无法通过映射获取时抛出。
+    """
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"自建因子路径不存在：{path}")
+
+    logger.info("正在加载自建因子：%s", path)
+
+    # 判断是日期分目录还是普通目录
+    subdirs = [d for d in path.iterdir() if d.is_dir() and d.name.startswith("202")]
+    has_date_subdirs = len(subdirs) > 0
+
+    if date_dir_format or has_date_subdirs:
+        # 模式 1：按日期分目录（如 data_cache/factors/2026/2026-01-05/factors.parquet）
+        logger.info("检测到日期分目录格式：%d 个子目录", len(subdirs))
+        chunks = []
+        for subdir in sorted(subdirs):
+            parquet_file = subdir / "factors.parquet"
+            if parquet_file.exists():
+                df_part = pd.read_parquet(parquet_file)
+                chunks.append(df_part)
+            else:
+                logger.warning("跳过缺失文件：%s", parquet_file)
+        if not chunks:
+            raise FileNotFoundError(f"日期分目录中未找到任何 factors.parquet：{path}")
+        df = pd.concat(chunks, ignore_index=True)
+        logger.info("自建因子目录加载完成：%d 个子目录，%d 行", len(chunks), len(df))
+    else:
+        # 模式 2：普通目录（CSV/Parquet 直接展开）
+        csv_files = sorted(path.glob("*.csv"))
+        parquet_files = sorted(path.glob("*.parquet"))
+        all_files = csv_files + parquet_files
+        if not all_files:
+            raise FileNotFoundError(f"目录中未找到 CSV 或 Parquet 文件：{path}")
+        chunks = []
+        for f in all_files:
+            if f.suffix == ".csv":
+                chunks.append(pd.read_csv(f, low_memory=False))
+            else:
+                chunks.append(pd.read_parquet(f))
+        df = pd.concat(chunks, ignore_index=True)
+        logger.info("自建因子目录加载完成：%d 个文件，%d 行", len(all_files), len(df))
+
+    # 默认映射（可覆盖）
+    default_mapping: dict[str, str] = {}
+    if col_mapping is not None:
+        default_mapping.update(col_mapping)
+
+    # 自动检测常见列名变体
+    auto_mapping: dict[str, str] = {}
+    col_lower_to_orig = {c.lower(): c for c in df.columns}
+
+    # stock_id 候选
+    for candidate in ["stock_id", "stockcode", "stock_code", "code", "symbol"]:
+        if candidate in col_lower_to_orig:
+            auto_mapping[col_lower_to_orig[candidate]] = "stock_id"
+            break
+
+    # date 候选
+    for candidate in ["date", "tradedate", "trade_date", "timestamp"]:
+        if candidate in col_lower_to_orig:
+            auto_mapping[col_lower_to_orig[candidate]] = "date"
+            break
+
+    # pchg 候选
+    for candidate in ["pchg", "return", "ret", "pct_chg", "pct_change"]:
+        if candidate in col_lower_to_orig:
+            auto_mapping[col_lower_to_orig[candidate]] = "pchg"
+            break
+
+    # 合并映射（auto_mapping 低优先级，被 col_mapping 覆盖）
+    final_mapping = {**auto_mapping, **default_mapping}
+    # 移除无变化的映射
+    final_mapping = {k: v for k, v in final_mapping.items() if k != v}
+
+    if final_mapping:
+        logger.info("自建因子列名映射：%s", final_mapping)
+        df = df.rename(columns=final_mapping)
+
+    # 验证必要列
+    if "stock_id" not in df.columns:
+        raise ValueError(
+            f"自建因子数据缺少 'stock_id' 列，可用列：{list(df.columns)}。"
+            f"请提供 col_mapping 参数映射，例如：{{'your_stock_col': 'stock_id'}}"
+        )
+    if "date" not in df.columns:
+        raise ValueError(
+            f"自建因子数据缺少 'date' 列，可用列：{list(df.columns)}。"
+            f"请提供 col_mapping 参数映射，例如：{{'your_date_col': 'date'}}"
+        )
+
+    # 解析 date 为 datetime
+    if not pd.api.types.is_datetime64_any_dtype(df["date"]):
+        df["date"] = pd.to_datetime(df["date"])
+
+    # 清理 Unnamed: 0 如果存在
+    if "Unnamed: 0" in df.columns:
+        df = df.drop(columns=["Unnamed: 0"])
+
+    logger.info("自建因子加载完成：shape=%s，stock_id 列已映射，date 列已解析", df.shape)
+    return df
+
+
+def load_factor_data(
+    source: str,
+    self_path: str | Path,
+    commercial_path: str | Path,
+    self_col_mapping: dict | None = None,
+    self_date_dir_format: bool = False,
+) -> pd.DataFrame:
+    """统一数据加载入口，根据 source 参数选择加载方式。
+
+    Parameters
+    ----------
+    source : str
+        数据源类型："self" 或 "commercial"。
+    self_path : str | Path
+        自建因子路径。
+    commercial_path : str | Path
+        商业因子路径。
+    self_col_mapping : dict | None
+        自建因子的列名映射（仅对 source="self" 生效）。
+    self_date_dir_format : bool, 默认 False
+        True: 自建因子按日期子目录（data_cache/factors/2026/2026-01-05/）
+        False: 普通目录格式
+
+    Returns
+    -------
+    pd.DataFrame
+        加载的因子数据框。
+
+    Raises
+    ------
+    ValueError
+        当 source 不是 "self" 或 "commercial" 时抛出。
+    """
+    if source == "self":
+        return load_self_factor(self_path, self_col_mapping, self_date_dir_format)
+    elif source == "commercial":
+        return load_dataframe(commercial_path)
+    else:
+        raise ValueError(
+            f"不支持的 factor_source：'{source}'，支持：'self'（自建）| 'commercial'（商业）"
+        )
+
+
+# ---------------------------------------------------------------------------
 # FactorPanel 数据容器
 # ---------------------------------------------------------------------------
 

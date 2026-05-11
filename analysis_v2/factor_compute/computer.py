@@ -860,9 +860,9 @@ class FactorComputer:
                 _vol_base.groupby(daily["symbol"]).transform(lambda x, ww=w: x.rolling(ww, min_periods=1).mean())
             ) / vol_ma_120
 
-        # ── VSTD ── (uses raw volume to match FactorRegistry)
+        # ── VSTD ── (turnover_rate-based, matching FactorRegistry path)
         for w in [10, 20]:
-            result[f"vstd_{w}"] = daily.groupby("symbol")["volume"].transform(
+            result[f"vstd_{w}"] = _vol_base.groupby(daily["symbol"]).transform(
                 lambda x, ww=w: x.rolling(ww, min_periods=2).std()
             )
 
@@ -872,10 +872,9 @@ class FactorComputer:
             shifted = shifted.replace(0, np.nan)
             result[f"vroc_{w}"] = (_vol_base - shifted) / shifted * 100
 
-        # ── VEMA ── (volume-based, commercial standard uses raw volume)
-        _vol_raw = daily["volume"]
+        # ── VEMA ── (turnover_rate-based, matching FactorRegistry path)
         for w in [5, 10, 12, 26]:
-            result[f"vema_{w}"] = _vol_raw.groupby(daily["symbol"]).transform(
+            result[f"vema_{w}"] = _vol_base.groupby(daily["symbol"]).transform(
                 lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()
             )
 

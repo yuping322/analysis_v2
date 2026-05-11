@@ -88,11 +88,18 @@ def calculate_capture_ratios(
     strat, bench = common[0], common[1]
     up_mask = bench > 0
     down_mask = bench < 0
-    up_capture = float(strat[up_mask].sum() / bench[up_mask].sum()) if bench[up_mask].sum() != 0 else 0.0
-    # 标准下行捕获率 = 策略下跌日收益 / 基准下跌日收益
-    # 两者同号时比值 > 0；策略在下跌日上涨则比值 < 0（正确反映方向）
-    # 注意：故意不使用 abs()，确保负相关时比值为负
-    down_capture = float(strat[down_mask].sum() / bench[down_mask].sum()) if bench[down_mask].sum() != 0 else 0.0
+    up_sum = bench[up_mask].sum()
+    if up_sum != 0:
+        up_capture = float(strat[up_mask].sum() / up_sum)
+    else:
+        up_capture = 0.0
+    # down_capture: intentionally no abs() — negative ratio correctly reflects
+    # inverse correlation (strategy rises on benchmark down days)
+    bench_down_sum = bench[down_mask].sum()
+    if abs(bench_down_sum) > 1e-10:
+        down_capture = float(strat[down_mask].sum() / bench_down_sum)
+    else:
+        down_capture = 0.0
     return up_capture, down_capture
 
 

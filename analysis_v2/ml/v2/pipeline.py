@@ -13,7 +13,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from .data.pit_panel import FactorPanel, build_pit_panel
+from .data.pit_panel import (
+    FactorPanel,
+    build_pit_panel,
+    load_factor_data,
+)
 from .family.family_map import FAMILY_MAP
 from .portfolio.optimizer import TopNEqualWeightOptimizer
 from .preprocessing.factor_preprocessor import (
@@ -37,8 +41,12 @@ logger = logging.getLogger(__name__)
 class PipelineConfig:
     """Pipeline configuration parameters."""
 
-    # L0: Data governance
-    csv_path: str | Path = "data_cache/ml_data/factors_weekly"
+    # L0: Data source
+    factor_source: str = "commercial"  # "commercial" | "self"
+    self_factor_path: str = "data_cache/self_factors"
+    self_factor_col_mapping: dict | None = None  # e.g. {"symbol": "stock_id", "date": "date"}
+    self_factor_date_dir: bool = False  # True: 按日期子目录（data_cache/factors/2026/2026-01-05/）
+    commercial_factor_path: str = "data_cache/ml_data/factors_weekly"
     new_stock_cooldown_days: int = 60
 
     # L1: Preprocessing
@@ -113,8 +121,15 @@ class WeakFactorPipelineV2:
 
         # ---- L0: 数据治理 ----------------------------------------
         logger.info("[L0] 数据治理：加载点时一致因子面板")
+        df_raw = load_factor_data(
+            source=self.config.factor_source,
+            self_path=self.config.self_factor_path,
+            commercial_path=self.config.commercial_factor_path,
+            self_col_mapping=self.config.self_factor_col_mapping,
+            self_date_dir_format=self.config.self_factor_date_dir,
+        )
         self.panel = build_pit_panel(
-            self.config.csv_path,
+            df_raw,
             new_stock_cooldown_days=self.config.new_stock_cooldown_days,
         )
         logger.info(

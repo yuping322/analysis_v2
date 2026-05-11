@@ -268,7 +268,7 @@ CONVERT_BOND_HIST = CacheTable(
 )
 
 FUND_PORTFOLIO = CacheTable(
-    name="fund_portfolio",
+    name="fund_portfolio",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="report_date",
     ttl_hours=2160,
     schema={
@@ -288,7 +288,7 @@ FUND_PORTFOLIO = CacheTable(
 )
 
 LOF_LIST = CacheTable(
-    name="lof_list",
+    name="lof_list",  # DEPRECATED: no data source — all adapters return empty DataFrame
     partition_by="fetch_date",
     ttl_hours=720,
     schema={
@@ -308,7 +308,7 @@ LOF_LIST = CacheTable(
 )
 
 NEWS_SOURCES = CacheTable(
-    name="news_sources",
+    name="news_sources",  # DEPRECATED: no data source — no actual data fetching implemented
     partition_by="fetch_date",
     ttl_hours=24,
     schema={
@@ -332,7 +332,7 @@ NEWS_SOURCES = CacheTable(
 )
 
 NEWS_DATA = CacheTable(
-    name="news_data",
+    name="news_data",  # DEPRECATED: no data source — no actual data fetching implemented
     partition_by="pub_date",
     ttl_hours=24,
     schema={

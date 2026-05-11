@@ -114,11 +114,11 @@ def _precompute_batch_columns(
     logger.info("  VROC [%.1fs]", time.time() - t1); t1 = time.time()
 
     for w in [10, 20]:
-        C[f"VSTD{w}"] = g_vol_shares.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)).values
+        C[f"VSTD{w}"] = g_tr.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)).values
     logger.info("  VSTD [%.1fs]", time.time() - t1); t1 = time.time()
 
     for w in [5, 10, 12, 26]:
-        C[f"VEMA{w}"] = g_vol_shares.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()).values
+        C[f"VEMA{w}"] = g_tr.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()).values
     logger.info("  VEMA [%.1fs]", time.time() - t1); t1 = time.time()
 
     v12 = g_tr.transform(lambda x: x.ewm(span=12, adjust=False).mean())
@@ -163,8 +163,8 @@ def _precompute_batch_columns(
     C["single_day_VPT_12"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(12, min_periods=1).mean()).values
     logger.info("  VPT [%.1fs]", time.time() - t1); t1 = time.time()
 
-    vema12_s = g_vol_shares.transform(lambda x: x.ewm(span=12, adjust=False).mean())
-    vema26_s = g_vol_shares.transform(lambda x: x.ewm(span=26, adjust=False).mean())
+    vema12_s = g_tr.transform(lambda x: x.ewm(span=12, adjust=False).mean())
+    vema26_s = g_tr.transform(lambda x: x.ewm(span=26, adjust=False).mean())
     vdiff_s = vema12_s - vema26_s
     vdea_s = vdiff_s.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean())
     C["VDIFF"] = vdiff_s.values
@@ -218,10 +218,11 @@ def _precompute_batch_columns(
     C["bull_power"] = ((daily["high"] - ema13) / daily["close"]).values
     logger.info("  Bear/Bull [%.1fs]", time.time() - t1); t1 = time.time()
 
+    close_arr = daily["close"].values
     sma20 = g_close.transform(lambda x: x.rolling(20, min_periods=1).mean())
     std20 = g_close.transform(lambda x: x.rolling(20, min_periods=2).std())
-    C["boll_up"] = (sma20 + 2 * std20).values
-    C["boll_down"] = (sma20 - 2 * std20).values
+    C["boll_up"] = ((sma20 + 2 * std20) / close_arr).values
+    C["boll_down"] = ((sma20 - 2 * std20) / close_arr).values
     ma3_b = g_close.transform(lambda x: x.rolling(3, min_periods=3).mean())
     ma6_b = g_close.transform(lambda x: x.rolling(6, min_periods=6).mean())
     ma12_b = g_close.transform(lambda x: x.rolling(12, min_periods=12).mean())

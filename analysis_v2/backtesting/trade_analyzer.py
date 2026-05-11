@@ -83,7 +83,7 @@ def rebuild_round_trips(
     records.sort(key=lambda r: r.date if hasattr(r.date, "strftime") else str(r.date))
 
     buys: dict[str, deque[tuple[datetime, float, int]]] = defaultdict(deque)
-    shorts: dict[str, list[tuple[datetime, float, int]]] = defaultdict(list)
+    shorts: dict[str, deque[tuple[datetime, float, int]]] = defaultdict(deque)
     trips: list[RoundTrip] = []
     logger = logging.getLogger(__name__)
 
@@ -97,10 +97,12 @@ def rebuild_round_trips(
             remaining = t.size
             # 先匹配做空空单（平仓），计算真实盈亏
             while remaining > 0 and shorts[code]:
-                sell_date, sell_price, sell_size = shorts[code].pop(0)
+                sell_date, sell_price, sell_size = shorts[code].popleft()
                 matched = min(sell_size, remaining)
                 pnl = (sell_price - t.price) * matched  # 做空PnL = 卖出价 - 买入价
-                pnl_pct = (sell_price - t.price) / sell_price if sell_price != 0 else 0.0
+                pnl_pct = (
+                (sell_price - t.price) / sell_price if sell_price != 0 else 0.0
+            )
                 holding_days = (date - sell_date).days
                 trips.append(RoundTrip(
                     code=code, buy_date=sell_date, sell_date=date,
@@ -110,7 +112,7 @@ def rebuild_round_trips(
                 remaining -= matched
                 if sell_size > matched:
                     leftover = sell_size - matched
-                    shorts[code].insert(0, (sell_date, sell_price, leftover))
+                    shorts[code].appendleft((sell_date, sell_price, leftover))
             # 剩余部分作为普通买入
             if remaining > 0:
                 buys[code].append((date, t.price, remaining))
@@ -134,7 +136,10 @@ def rebuild_round_trips(
             if remaining > 0:
                 # 做空交易：先卖出，后续买入回补时计算真实盈亏
                 shorts[code].append((date, t.price, remaining))
-                logger.debug("Short sell %s: %d shares @ %.2f on %s", code, remaining, t.price, date)
+                logger.debug(
+                    "Short sell %s: %d shares @ %.2f on %s",
+                    code, remaining, t.price, date,
+                )
 
     # 未回补的做空头寸记录为开放交易
     for code, short_list in shorts.items():
