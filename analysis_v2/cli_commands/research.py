@@ -39,9 +39,9 @@ def _expr_is_safe(expr: str) -> bool:
         ast.USub, ast.UAdd, ast.Not, ast.Invert,
         ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
         ast.And, ast.Or,
-        ast.Name, ast.Constant, ast.Load,
+        ast.Name, ast.Constant, ast.Load, ast.keyword,
         ast.Call, ast.Subscript, ast.Slice,
-        ast.Tuple, ast.List,
+        ast.Attribute, ast.Tuple, ast.List,
     }
     if hasattr(ast, "Index"):
         _ALLOWED_NODES.add(ast.Index)
@@ -53,7 +53,11 @@ def _expr_is_safe(expr: str) -> bool:
         if type(node) not in _ALLOWED_NODES:
             return False
         if isinstance(node, ast.Call):
-            if not isinstance(node.func, ast.Name):
+            if isinstance(node.func, ast.Attribute):
+                # 仅允许 np.* 调用，如 np.log, np.exp
+                if not (isinstance(node.func.value, ast.Name) and node.func.value.id == "np"):
+                    return False
+            elif not isinstance(node.func, ast.Name):
                 return False
     return True
 

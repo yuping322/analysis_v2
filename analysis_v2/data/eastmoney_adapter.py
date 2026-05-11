@@ -260,7 +260,8 @@ class EastMoneyDataSource(AbstractDataSource):
             df = pd.DataFrame(rows, columns=["date", "open", "close", "high", "low", "volume"])
             for col in ["open", "close", "high", "low", "volume"]:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
-            df["amount"] = (df["close"] * df["volume"]).round(2)
+            # 腾讯 API 的成交量单位为手（1手=100股），×100 转换为股后计算成交额(元)
+            df["amount"] = (df["volume"] * 100 * df["close"]).round(2)
             df["date"] = pd.to_datetime(df["date"])
             df = df.set_index("date").sort_index()
             if start_date:

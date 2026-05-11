@@ -195,7 +195,7 @@ class ChampionRegistry:
             expression = factor.get("expression", "")
             fitness = factor.get("fitness", 0.0)
             rank = factor.get("rank", 0)
-            name = f"champion_gen_{rank}"
+            name = f"champion_gen{rank}_{datetime.now():%Y%m%d_%H%M%S}"
 
             metrics: dict[str, float] = {"fitness": fitness}
             extra = factor.get("metrics", {})

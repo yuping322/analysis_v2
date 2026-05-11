@@ -58,6 +58,7 @@ class ICResult:
     ic_significance: float
     rolling_ic: pd.Series
     ic_decay: float
+    t_stat: float = 0.0
     ic_by_period: dict[int, float] = field(default_factory=dict)
     ic_half_life: float = 0.0
     monthly_ic: pd.DataFrame | None = None

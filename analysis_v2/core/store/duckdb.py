@@ -189,10 +189,10 @@ class DuckDBEngine:
             return conn.execute(sql).fetchdf()
         except duckdb.IOException as e:
             logger.error("DuckDB I/O error (likely corrupted parquet file): %s", e)
-            return pd.DataFrame()
+            raise
         except duckdb.InvalidInputException as e:
             logger.error("DuckDB invalid input (likely corrupted parquet file): %s", e)
-            return pd.DataFrame()
+            raise
         except Exception as e:
             msg = str(e)
             if "No files found that match the pattern" in msg:

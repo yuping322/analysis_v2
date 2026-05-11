@@ -314,11 +314,21 @@ class GeneticMiner:
         if return_values is None:
             return None, None, None
         try:
-            factor_panel = factor_values.unstack()
+            # Deduplicate index before unstack — duplicates cause unstack to
+            # raise ValueError, which the except clause silently converts to 0.0
+            # fitness.  The panel builder should guarantee no duplicates, but
+            # this is a defense-in-depth measure.
+            fv = factor_values
+            if fv.index.duplicated().any():
+                fv = fv[~fv.index.duplicated(keep="last")]
+            factor_panel = fv.unstack()
             if self._returns_panel is not None:
                 returns_panel = self._returns_panel
             else:
-                returns_panel = return_values.unstack()
+                rv = return_values
+                if rv.index.duplicated().any():
+                    rv = rv[~rv.index.duplicated(keep="last")]
+                returns_panel = rv.unstack()
             ic_series = cross_sectional_ic(factor_panel, returns_panel)
         except Exception:
             return None, None, None
@@ -368,9 +378,19 @@ class GeneticMiner:
             if v in expr:
                 parts.add(v)
         for func in UNARY_OPS + ROLLING_OPS:
-            pattern = re.escape(func) + r"\([^()]+\)"
+            pattern = re.escape(func) + r"\("
             for m in re.finditer(pattern, expr):
-                parts.add(m.group())
+                start = m.end()
+                depth = 1
+                i = start
+                while i < len(expr) and depth > 0:
+                    if expr[i] == '(':
+                        depth += 1
+                    elif expr[i] == ')':
+                        depth -= 1
+                    i += 1
+                if depth == 0:
+                    parts.add(expr[m.start():i])
         return list(parts)
 
     def _crossover(self, ind1, ind2):

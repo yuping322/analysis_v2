@@ -120,6 +120,13 @@ class TimerTrigger(Trigger):
         if not self._is_trading_day(now):
             return None
 
+        today = now.date()
+        if hasattr(self, "_last_check_date") and self._last_check_date and today != self._last_check_date:
+            self._pre_market_done = False
+            self._after_hours_done = False
+            self._last_intraday = None
+        self._last_check_date = today
+
         cur = self._to_minutes(now.time())
         open_t = self._to_minutes(self._parse_time(self._config.market_open_time))
         close_t = self._to_minutes(self._parse_time(self._config.market_close_time))

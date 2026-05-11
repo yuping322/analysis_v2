@@ -201,7 +201,7 @@ class StorageDataSource(AbstractDataSource):
             return segs
 
         def _one(sym):
-            frames = []
+            frames: list[pd.DataFrame] = []
             for dt in date_parts:
                 part_dir = os.path.join(base, f"date={dt}")
                 frames.extend(_read_partition_frames(part_dir, dt, sym))

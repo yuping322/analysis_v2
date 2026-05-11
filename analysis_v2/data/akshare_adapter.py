@@ -127,7 +127,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     数据源字段说明：
     - 东方财富API返回: volume(手), amount(元) - 完整数据
-    - 腾讯API返回: 只有amount(万元)，volume通过 amount/close 推算
+    - 腾讯API返回: "amount"列实际是volume(手)，需重映射为volume，amount通过 volume×100×close 推算
 
     内部备用方法通过 _BACKUP_METHODS 定义，供 router 层自动发现和尝试。
     """
@@ -360,7 +360,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         return df
 
     def _daily_by_tencent(self, symbol: str, start_date: str, end_date: str, adjust: str) -> pd.DataFrame:
-        """腾讯 stock_zh_a_hist_tx"""
+        """腾讯 stock_zh_a_hist_tx
+
+        注意：腾讯 API 返回的 "amount" 列实际是成交量（手），不是成交额。
+        修复方法：将 "amount" 重映射为 "volume"，然后通过 volume×100×close 推算真实 amount。
+        """
         code = self._normalize_symbol(symbol)
         prefix = self._get_market_code(symbol)
         adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
@@ -372,12 +376,14 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         )
         if df is None or df.empty:
             return pd.DataFrame()
+        # Tencent API 的 "amount" 实际是成交量（手），映射为 volume
         df = df.rename(columns={"date": "date", "open": "open", "high": "high",
-                                "low": "low", "close": "close", "amount": "amount"})
+                                "low": "low", "close": "close", "amount": "volume"})
         df = self._set_datetime_index(df, "date")
-        df = self._to_numeric_cols(df, ["open", "high", "low", "close", "amount"])
-        if "volume" not in df.columns:
-            df["volume"] = (df["amount"] / df["close"].replace(0, float("nan"))).round(0)
+        df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume"])
+        if "volume" in df.columns:
+            # 成交量（手）× 100 股/手 × 收盘价 = 成交额（元）
+            df["amount"] = (df["volume"] * 100 * df["close"]).round(2)
         require_columns(df, "open", "high", "low", "close", "amount")
         return df
 
@@ -401,7 +407,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
         return df
 
-    _DAILY_FALLBACKS = [_daily_by_tencent, _daily_by_sina]
+    _DAILY_FALLBACKS = [_daily_by_em, _daily_by_tencent, _daily_by_sina]
 
     def get_stock_daily(
         self,
@@ -413,7 +419,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """获取日线行情
 
-        内部 fallback 链：东方财富 → 腾讯 → 新浪
+        内部 fallback 链：东方财富(_daily_by_em) → 腾讯 → 新浪
         返回: date, open, high, low, close, volume, amount
         """
         self._require_available()
@@ -2976,38 +2982,74 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_social_financing(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """社会融资规模增量
 
-        使用 macro_china_shrzgm() 获取详细结构数据。
-        Schema: total_amount (社融增量), total_yoy (计算的同比), new_rmb_loans (人民币贷款)
+        优先使用 macro_china_new_financial_credit()（数据更新至 2026-03），
+        回退到 macro_china_shrzgm()（仅到 2025-12，但有人民币贷款细分）。
 
-        月份列格式如 "201501" → 解析为 2015-01-01。
+        Schema: total_amount (当月社融增量), total_yoy (同比%), new_rmb_loans (人民币贷款)。
+
+        月份列格式如 "2026年03月份" → 解析为月份第一天。
         """
         self._require_available()
         try:
-            df = ak.macro_china_shrzgm()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            col_map = {
-                "月份": "date",
-                "社会融资规模增量": "total_amount",
-                "其中-人民币贷款": "new_rmb_loans",
-            }
-            df = self._normalize_df_columns(df, col_map)
-            keep = [c for c in col_map.values() if c in df.columns]
-            # 解析 "YYYYMM" 格式日期
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"], format="%Y%m", errors="coerce")
-                df = df.set_index("date")
-                df.index = pd.DatetimeIndex(df.index)
-            df = self._to_numeric_cols(df, ["total_amount", "new_rmb_loans"])
-            # 计算同比（滞后12期）
-            if "total_amount" in df.columns:
-                df["total_yoy"] = df["total_amount"].pct_change(periods=12) * 100
-            # 只保留 schema 标准列
-            schema_cols = ["total_amount", "total_yoy", "new_rmb_loans"]
-            for c in schema_cols:
-                if c not in df.columns:
-                    df[c] = pd.NA
-            df = df[[c for c in schema_cols if c in df.columns]]
+            # 先尝试新 API（数据更新）
+            df = ak.macro_china_new_financial_credit()
+            if df is not None and not df.empty:
+                col_map = {
+                    "月份": "date",
+                    "当月": "total_amount",
+                    "当月-同比增长": "total_yoy",
+                }
+                df = self._normalize_df_columns(df, col_map)
+                # 解析 "2026年03月份" → 2026-03-01
+                if "date" in df.columns:
+                    df["date"] = df["date"].astype(str).str.replace("年", "-").str.replace("月份", "").str.strip()
+                    df["date"] = pd.to_datetime(df["date"] + "-01", errors="coerce")
+                    df = df.set_index("date")
+                    df.index = pd.DatetimeIndex(df.index)
+                df = self._to_numeric_cols(df, ["total_amount", "total_yoy"])
+                df = df.sort_index()
+                # 尝试用旧 API 补充 new_rmb_loans
+                try:
+                    df_old = ak.macro_china_shrzgm()
+                    if df_old is not None and not df_old.empty:
+                        old_map = {"月份": "date", "其中-人民币贷款": "new_rmb_loans"}
+                        df_old = self._normalize_df_columns(df_old, old_map)
+                        df_old["date"] = pd.to_datetime(df_old["date"], format="%Y%m", errors="coerce")
+                        df_old = df_old.set_index("date")
+                        df_old.index = pd.DatetimeIndex(df_old.index)
+                        df_old = self._to_numeric_cols(df_old, ["new_rmb_loans"])
+                        df["new_rmb_loans"] = df_old["new_rmb_loans"].reindex(df.index)
+                except Exception:
+                    pass
+                schema_cols = ["total_amount", "total_yoy", "new_rmb_loans"]
+                for c in schema_cols:
+                    if c not in df.columns:
+                        df[c] = pd.NA
+                df = df[[c for c in schema_cols if c in df.columns]]
+            else:
+                # 回退到旧 API
+                df = ak.macro_china_shrzgm()
+                if df is None or df.empty:
+                    return pd.DataFrame()
+                col_map = {
+                    "月份": "date",
+                    "社会融资规模增量": "total_amount",
+                    "其中-人民币贷款": "new_rmb_loans",
+                }
+                df = self._normalize_df_columns(df, col_map)
+                if "date" in df.columns:
+                    df["date"] = pd.to_datetime(df["date"], format="%Y%m", errors="coerce")
+                    df = df.set_index("date")
+                    df.index = pd.DatetimeIndex(df.index)
+                df = self._to_numeric_cols(df, ["total_amount", "new_rmb_loans"])
+                if "total_amount" in df.columns:
+                    df["total_yoy"] = df["total_amount"].pct_change(periods=12) * 100
+                schema_cols = ["total_amount", "total_yoy", "new_rmb_loans"]
+                for c in schema_cols:
+                    if c not in df.columns:
+                        df[c] = pd.NA
+                df = df[[c for c in schema_cols if c in df.columns]]
+
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -4170,6 +4212,7 @@ def get_stock_daily_sina(
             _log_api_error(f"get_stock_daily_sina (falling back to tx) for {symbol}", e)
 
     # 2. 回退到腾讯 ak.stock_zh_a_hist_tx（在当前环境 East Money 常 ConnectionError）
+    # 注意：腾讯 API 返回的 "amount" 列实际是成交量（手），不是成交额
     try:
         prefix = "sh" if code.startswith("6") else "sz"
         sym = f"{prefix}{code}"
@@ -4182,7 +4225,8 @@ def get_stock_daily_sina(
         )
         if df is None or df.empty:
             return pd.DataFrame()
-        col_map = {"date": "date", "open": "open", "high": "high", "low": "low", "close": "close", "amount": "amount"}
+        # 将 "amount" 映射为 "volume"（腾讯API的 amount 实际是成交量：手）
+        col_map = {"date": "date", "open": "open", "high": "high", "low": "low", "close": "close", "amount": "volume"}
         df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
         if "date" not in df.columns:
             return pd.DataFrame()
@@ -4190,11 +4234,12 @@ def get_stock_daily_sina(
         df = df.dropna(subset=["date"])
         df = df.set_index("date")
         df.index = pd.DatetimeIndex(df.index)
-        for col in ["open", "high", "low", "close", "amount"]:
+        for col in ["open", "high", "low", "close", "volume"]:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
-        if "volume" not in df.columns:
-            df["volume"] = (df["amount"] / df["close"].replace(0, float("nan"))).round(0)
+        if "volume" in df.columns:
+            # 成交量（手）× 100 股/手 × 收盘价 = 成交额（元）
+            df["amount"] = (df["volume"] * 100 * df["close"]).round(2)
         if start_date:
             df = df[df.index >= pd.Timestamp(start_date)]
         if end_date:
@@ -4217,9 +4262,10 @@ def get_stock_daily_tx(
     """通过腾讯获取股票日线行情（get_stock_daily 备用）
 
     底层调用 ak.stock_zh_a_hist_tx（腾讯证券）。
+    注意：腾讯 API 返回的 "amount" 列实际是成交量（手），不是成交额。
     返回: date, open, high, low, close, volume, amount
-    - amount: 成交额(元)
-    - volume: 通过 amount / close 推算（腾讯不直接提供成交量）
+    - volume: 从腾讯 API 的 "amount" 字段获取（实际是成交量：手）
+    - amount: 通过 volume × 100 × close 推算（单位：元）
     """
     try:
         code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
@@ -4235,7 +4281,8 @@ def get_stock_daily_tx(
         )
         if df is None or df.empty:
             return pd.DataFrame()
-        col_map = {"date": "date", "open": "open", "high": "high", "low": "low", "close": "close", "amount": "amount"}
+        # 腾讯 API 的 "amount" 实际是成交量（手），映射为 volume
+        col_map = {"date": "date", "open": "open", "high": "high", "low": "low", "close": "close", "amount": "volume"}
         df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
         if "date" not in df.columns:
             return pd.DataFrame()
@@ -4243,11 +4290,12 @@ def get_stock_daily_tx(
         df = df.dropna(subset=["date"])
         df = df.set_index("date")
         df.index = pd.DatetimeIndex(df.index)
-        for col in ["open", "high", "low", "close", "amount"]:
+        for col in ["open", "high", "low", "close", "volume"]:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
-        if "volume" not in df.columns:
-            df["volume"] = (df["amount"] / df["close"].replace(0, float("nan"))).round(0)
+        if "volume" in df.columns:
+            # 成交量（手）× 100 股/手 × 收盘价 = 成交额（元）
+            df["amount"] = (df["volume"] * 100 * df["close"]).round(2)
         require_columns(df, "open", "high", "low", "close", "amount")
         if start_date:
             df = df[df.index >= pd.Timestamp(start_date)]

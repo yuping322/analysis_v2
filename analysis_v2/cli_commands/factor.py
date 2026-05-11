@@ -14,16 +14,9 @@ import time
 import pandas as pd
 
 from analysis_v2.core.config import (
-    DEFAULT_BATCH_BACKFILL_END,
-    DEFAULT_BATCH_BACKFILL_START,
     DEFAULT_COUNT,
-    DEFAULT_LOOKBACK_DATE,
-    DEFAULT_POOL_END,
-    DEFAULT_POOL_START,
-    DEFAULT_RECOMPUTE_END,
-    DEFAULT_RECOMPUTE_START,
-    DEFAULT_VERIFY_DATE,
 )
+from analysis_v2.data.abstract_data_source import DataSourceContext
 
 from ._utils import (
     _display_width,
@@ -233,7 +226,13 @@ def _cmd_compute(args: argparse.Namespace) -> int:
         elif args.start and args.end:
             dates = _generate_date_range(args.start, args.end)
         else:
-            print("Error: specify --date or --start + --end"); return 1
+            # auto: 不传 --date 时取最近交易日
+            ds = DataSourceContext.get_data_source()
+            cal = ds.get_trading_calendar(count=1)
+            if len(cal) == 0:
+                print("Error: 交易日历为空，无法确定最近交易日"); return 1
+            dates = [str(cal[-1].date())]
+            logger.info("自动检测到最近交易日: %s", dates[0])
 
         if isolate:
             result = compute_isolated(dates, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update)
@@ -399,19 +398,20 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 def _get_trading_days(start: str, end: str) -> list[str]:
     """从 DuckDB 获取交易日列表"""
     try:
-        import duckdb
         from pathlib import Path
+
+        import duckdb
         base = Path(__file__).resolve().parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
         if not base.exists():
             logger.warning("stock_daily cache not found, generating calendar range")
             return pd.bdate_range(start=start, end=end).strftime("%Y-%m-%d").tolist()
         with duckdb.connect() as con:
-            rows = con.execute(f"""
+            rows = con.execute("""
                 SELECT DISTINCT date::VARCHAR
-                FROM '{base}/**/*.parquet'
-                WHERE date >= '{start}' AND date <= '{end}'
+                FROM read_parquet(?)
+                WHERE date >= ? AND date <= ?
                 ORDER BY date
-            """).fetchall()
+            """, [str(base / "**" / "*.parquet"), start, end]).fetchall()
         return [r[0] for r in rows]
     except ImportError:
         logger.warning("duckdb not available, generating calendar range")
@@ -430,7 +430,7 @@ def _validate_one_date(date: str, random: int, timeout: int) -> dict:
     try:
         from pathlib import Path
         result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout,
+            cmd, check=False, capture_output=True, text=True, timeout=timeout,
             cwd=str(Path(__file__).resolve().parent.parent.parent),
         )
         elapsed = time.time() - t0
@@ -628,6 +628,7 @@ def _generate_dates_from_range(start: str | None, end: str | None) -> list[str] 
     if start is None and end is None:
         return None
     import duckdb
+
     from ..core.config import CACHE_DIR
     con = duckdb.connect()
     try:
@@ -850,10 +851,10 @@ DEFAULT_AGENT_FACTORS = [
 
 
 def _compute_batch_agent(stock_codes, agent_id, date_str, factors):
-    from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FutureTimeout
+    import time as time_module
+
     from analysis_v2.data import _ensure_initialized
     from analysis_v2.factor_compute.computer import FactorComputer
-    import time as time_module
 
     start_time = time_module.time()
     results = []
@@ -884,7 +885,7 @@ def _compute_batch_agent(stock_codes, agent_id, date_str, factors):
                     for factor in factors:
                         if factor in stock_row.columns:
                             val = stock_row[factor].iloc[0]
-                            if val is not None and not (hasattr(val, 'isna') and val.isna()):
+                            if val is not None and not (hasattr(val, "isna") and val.isna()):
                                 factor_values[factor] = float(val)
                             else:
                                 factor_values[factor] = None
@@ -930,12 +931,14 @@ def _compute_batch_agent(stock_codes, agent_id, date_str, factors):
 
 
 def _cmd_agents_run(args: argparse.Namespace) -> int:
-    import random
     import glob
     import os
+    import random
     import time
-    from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FutureTimeout
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from concurrent.futures import TimeoutError as FutureTimeout
     from datetime import date, timedelta
+
     from analysis_v2.core import config as factor_config
     from analysis_v2.core.config import CACHE_DIR
 
@@ -958,7 +961,7 @@ def _cmd_agents_run(args: argparse.Namespace) -> int:
 
     print("=" * 70)
     print(f"多子Agent并行计算因子 - 日期: {date_str}")
-    print(f"数据源: storage (本地Parquet文件)")
+    print("数据源: storage (本地Parquet文件)")
     print(f"股票数: {len(stocks)}只 ({num_agents} agents × {stocks_per_agent} 只/agent)")
     print(f"因子数: {len(factors)}个/股")
     print("=" * 70)
@@ -1025,14 +1028,14 @@ def _cmd_agents_run(args: argparse.Namespace) -> int:
     print(f"总耗时: {overall_elapsed:.1f}s")
     print(f"平均每只: {overall_elapsed/len(all_results):.1f}s")
 
-    na_by_factor = {f: 0 for f in factors}
+    na_by_factor = dict.fromkeys(factors, 0)
     for r in all_results:
         if r["status"] == "success" and "factors" in r:
             for f, v in r["factors"].items():
                 if v is None:
                     na_by_factor[f] += 1
 
-    print(f"\n各因子N/A统计:")
+    print("\n各因子N/A统计:")
     for f, na_count in sorted(na_by_factor.items(), key=lambda x: -x[1]):
         print(f"  {f}: {na_count}个N/A ({na_count/len(all_results)*100:.1f}%)")
 
@@ -1063,7 +1066,7 @@ def _cmd_agents_run(args: argparse.Namespace) -> int:
             if na_vals:
                 print(f"      N/A: {na_vals}")
             else:
-                print(f"      10因子全部有值")
+                print("      10因子全部有值")
 
     return 0 if success_count > 0 else 1
 
@@ -1072,21 +1075,22 @@ def _cmd_agents_run(args: argparse.Namespace) -> int:
 
 def _cmd_perf(args: argparse.Namespace) -> int:
     import time
+
     import pandas as pd
-    import numpy as np
+
     from analysis_v2.core.config import CACHE_DIR
 
     data_dir = str(CACHE_DIR / "market_data")
 
     try:
-        from analysis_v2.data.storage import StorageDataSource
-        from analysis_v2.data.session_cache import SessionDataSource
         from analysis_v2.data.abstract_data_source import DataSourceContext
-        from analysis_v2.factors.base import FactorRegistry
+        from analysis_v2.data.session_cache import SessionDataSource
+        from analysis_v2.data.storage import StorageDataSource
         from analysis_v2.factor_compute.computer import (
             _BATCH_COMPUTABLE_FACTORS,
             FactorComputer,
         )
+        from analysis_v2.factors.base import FactorRegistry
     except ImportError as e:
         print(f"Error: required module not available: {e}")
         return 1
@@ -1103,7 +1107,7 @@ def _cmd_perf(args: argparse.Namespace) -> int:
     print("=" * 60)
     print("Factor Compute Performance Benchmark")
     print("=" * 60)
-    print(f"\nParameters:")
+    print("\nParameters:")
     print(f"  Date: {TEST_DATE}")
     print(f"  Symbols: {len(symbols)}")
     batch_count = len(_BATCH_COMPUTABLE_FACTORS)
@@ -1189,14 +1193,14 @@ def _cmd_perf(args: argparse.Namespace) -> int:
         print(f"  Batch factors ({batch_count}): {batch_elapsed:.1f}s total, {batch_elapsed/batch_count*1000:.1f}ms avg")
     else:
         batch_est = 0
-        print(f"  Batch factors: FAILED")
+        print("  Batch factors: FAILED")
 
     if fr_elapsed > 0 and len(fr_sample) > 0:
         fr_est = (fr_elapsed / len(fr_sample)) * len(fr_only)
         print(f"  FR factors ({len(fr_only)} excl. batch): ~{fr_est:.1f}s estimated ({fr_elapsed/len(fr_sample)*1000:.1f}ms avg)")
     else:
         fr_est = 0
-        print(f"  FR factors: N/A")
+        print("  FR factors: N/A")
 
     if batch_est > 0 and fr_est > 0:
         ratio = fr_est / batch_est
@@ -1389,16 +1393,15 @@ def _cmd_backfill_dispatch(args: argparse.Namespace) -> int:
     mode = args.mode
     if mode == "sequential":
         return _cmd_sequential_backfill(args)
-    elif mode == "batch":
+    if mode == "batch":
         return _cmd_batch_backfill(args)
-    elif mode == "financial":
+    if mode == "financial":
         return _cmd_backfill_financial(args)
-    elif mode == "complete":
+    if mode == "complete":
         return _cmd_complete_financial(args)
-    elif mode == "vectorized":
+    if mode == "vectorized":
         return _cmd_vectorized_financial(args)
-    else:
-        return _cmd_backfill(args)
+    return _cmd_backfill(args)
 
 
 def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
@@ -1407,14 +1410,13 @@ def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
         return _cmd_concurrent_validate(args)
     if ct == "mapping":
         return _cmd_verify_mapping(args)
-    elif ct == "quality":
+    if ct == "quality":
         return _cmd_verify_data_quality(args)
-    elif ct == "cleaning":
+    if ct == "cleaning":
         return _cmd_verify_cleaning(args)
-    elif ct == "comprehensive":
+    if ct == "comprehensive":
         return _cmd_comprehensive_validation(args)
-    else:
-        return _cmd_validate(args)
+    return _cmd_validate(args)
 
 
 # ═══ Register ═══════════════════════════════════════════════

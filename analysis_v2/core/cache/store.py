@@ -678,8 +678,6 @@ class FactorStore:
             self._local.conn = duckdb.connect(database=":memory:")
             self._local.conn.execute(f"SET threads={self.duckdb_threads}")
             self._local.conn.execute(f"SET memory_limit='{self.duckdb_memory}'")
-            import atexit
-            atexit.register(self._close_connection)
         return self._local.conn
 
     def _close_connection(self):

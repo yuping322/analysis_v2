@@ -324,7 +324,7 @@ class FactorComputer:
 
         last_trade_date = str(cal[-1].date())
         if last_trade_date != date:
-            logger.warning("%s 非交易日，退避到最近交易日 %s", date, last_trade_date)
+            logger.info("%s 非交易日 → %s", date, last_trade_date)
             return last_trade_date
         return date
 

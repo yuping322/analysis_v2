@@ -42,15 +42,20 @@ class OutputBus:
 
     def __init__(self):
         self._handlers: list[OutputHandler] = []
+        self._lock = threading.Lock()
 
     def subscribe(self, handler: OutputHandler) -> None:
-        self._handlers.append(handler)
+        with self._lock:
+            self._handlers.append(handler)
 
     def unsubscribe(self, handler: OutputHandler) -> None:
-        self._handlers.remove(handler)
+        with self._lock:
+            self._handlers.remove(handler)
 
     def emit(self, event: OutputEvent) -> None:
-        for handler in self._handlers:
+        with self._lock:
+            handlers = list(self._handlers)
+        for handler in handlers:
             try:
                 handler(event)
             except Exception as e:

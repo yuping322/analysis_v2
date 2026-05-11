@@ -37,6 +37,9 @@ def load_data(data_path: str) -> tuple[pd.DataFrame, dict, list[str], pd.DataFra
     Returns:
         (df, weights, selected, rets, zscore_panels)
     """
+    # 安全：data_path 必须是项目内预计算文件，非用户输入
+    if "composite_data" not in data_path and not data_path.startswith("/"):
+        raise ValueError(f"Unsafe pickle path: {data_path}")
     data = pickle.load(open(data_path, "rb"))
     zscore_panels = data["zscore_panels"]
     weights = data["weights"]

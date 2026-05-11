@@ -578,7 +578,7 @@ class VolumeRatioSignal(SignalBase):
                 signals.append({
                     "date": date,
                     "type": "volume_surge",
-                    "direction": "buy",
+                    "direction": "sell",
                     "strength": min((ratio_val - self.upper) / self.upper, 1.0),
                     "metadata": {"ratio": ratio_val, "volume": volume.iloc[i], "vol_ma": vol_ma.iloc[i]},
                 })
@@ -586,7 +586,7 @@ class VolumeRatioSignal(SignalBase):
                 signals.append({
                     "date": date,
                     "type": "volume_shrink",
-                    "direction": "sell",
+                    "direction": "buy",
                     "strength": min((self.lower - ratio_val) / self.lower, 1.0),
                     "metadata": {"ratio": ratio_val, "volume": volume.iloc[i], "vol_ma": vol_ma.iloc[i]},
                 })

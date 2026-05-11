@@ -61,9 +61,15 @@ def quantize_factor(
     输入: factor_data DataFrame (date x symbol)
     输出: factor_quantile DataFrame (date x symbol -> quantile 1~N)
     """
-    return factor_data.apply(
-        _quantile_row, axis=1, quantiles=quantiles, zero_aware=zero_aware,
-    )
+    if zero_aware:
+        return factor_data.apply(
+            _quantile_row, axis=1, quantiles=quantiles, zero_aware=zero_aware,
+        )
+    # 向量化实现，避免逐行 Python 循环 O(n²)
+    ranks = factor_data.rank(axis=1, pct=True)
+    result = (ranks * quantiles).clip(0, quantiles - 1e-10).astype(int) + 1
+    result[factor_data.isna()] = pd.NA
+    return result
 
 
 def quantile_turnover(
@@ -240,7 +246,7 @@ class QualityGate:
         ic_std = valid_ic.std()
         ic_ir = ic_mean / ic_std if ic_std > 0 else 0
         ic_positive_ratio = (valid_ic > 0).mean()
-        ic_significance = stats.ttest_1samp(valid_ic, 0)[1]
+        t_stat, ic_significance = stats.ttest_1samp(valid_ic, 0)
 
         ic_decay_val = ic_decay(valid_ic)
         hl = ic_half_life(valid_ic)
@@ -274,6 +280,7 @@ class QualityGate:
             ic_significance=ic_significance,
             rolling_ic=valid_ic,
             ic_decay=ic_decay_val,
+            t_stat=t_stat,
             ic_by_period=ic_by_period,
             ic_half_life=hl,
             monthly_ic=monthly_ic,
@@ -520,8 +527,11 @@ class QualityGate:
             warnings.append(f"IC IR过低: {ic_result.ic_ir:.3f}")
             status = "WARNING"
 
-        if ic_result.ic_significance > 0.05:
-            warnings.append(f"IC不显著 (p={ic_result.ic_significance:.3f})")
+        if ic_result.ic_significance > 0.05 or ic_result.t_stat < 0:
+            if ic_result.t_stat < 0:
+                warnings.append(f"IC方向错误 (t={ic_result.t_stat:.2f}, p={ic_result.ic_significance:.3f})")
+            else:
+                warnings.append(f"IC不显著 (p={ic_result.ic_significance:.3f})")
             status = "FAILED"
 
         # 分组收益检查

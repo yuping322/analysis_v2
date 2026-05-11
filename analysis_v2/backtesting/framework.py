@@ -298,7 +298,7 @@ class BacktestFramework:
         cummax = np.maximum.accumulate(eq)
         dd = eq / cummax - 1
         max_dd = float(dd.min())
-        calmar = annual_return / abs(max_dd) if abs(max_dd) > 1e-6 else (999.99 if annual_return > 0 else 0.0)
+        calmar = annual_return / abs(max_dd) if abs(max_dd) > 1e-10 else (1000.0 if annual_return > 0 else 0.0)
         volatility = float(daily_rets.std() * np.sqrt(252))
 
         downside = daily_rets[daily_rets < 0]

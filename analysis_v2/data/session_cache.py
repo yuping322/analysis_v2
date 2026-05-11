@@ -345,7 +345,10 @@ class SessionDataSource:
         sym_str = str(symbol)
         cached = self._valuation.get(sym_str)
         if cached is not None:
-            if end_date:
+            if end_date and start_date:
+                mask = (cached.index >= pd.Timestamp(start_date)) & (cached.index <= pd.Timestamp(end_date))
+                df = cached[mask]
+            elif end_date:
                 df = cached[cached.index <= pd.Timestamp(end_date)]
             elif start_date:
                 df = cached[cached.index >= pd.Timestamp(start_date)]
@@ -358,7 +361,10 @@ class SessionDataSource:
         sym_str = str(symbol)
         cached = self._index_daily.get(sym_str)
         if cached is not None:
-            if end_date:
+            if end_date and start_date:
+                mask = (cached.index >= pd.Timestamp(start_date)) & (cached.index <= pd.Timestamp(end_date))
+                df = cached[mask]
+            elif end_date:
                 df = cached[cached.index <= pd.Timestamp(end_date)]
             elif start_date:
                 df = cached[cached.index >= pd.Timestamp(start_date)]

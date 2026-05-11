@@ -30,7 +30,7 @@ _SOURCE_RELIABILITY: dict[str, dict[str, dict]] = {
     "akshare": {
         "get_stock_daily": {
             "status": "reliable",
-            "reason": "volume recomputed from amount/close to undo spurious adj_factor scaling",
+            "reason": "Tencent API 'amount' col remapped to volume(lots); amount = volume × 100 × close",
         },
         "get_valuation": {
             "status": "unreliable",

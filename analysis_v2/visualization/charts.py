@@ -198,9 +198,12 @@ def plot_equity_curve(
             linestyle="--",
         )
 
-    total_return = (equity.iloc[-1] / equity.iloc[0]) - 1 if len(equity) > 1 else 0.0
+    init_val = equity.iloc[0]
+    total_return = (equity.iloc[-1] / init_val) - 1 if len(equity) > 1 and init_val != 0 else 0.0
     running_max = equity.expanding().max()
-    drawdown = (equity - running_max) / running_max
+    safe_max = running_max.replace(0, pd.NA)
+    drawdown = (equity - running_max) / safe_max
+    drawdown = drawdown.fillna(0)
     max_dd = drawdown.min()
 
     ax1.fill_between(equity.index, 0, equity.values, alpha=0.1, color="#2ecc71")

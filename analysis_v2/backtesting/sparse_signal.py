@@ -612,7 +612,7 @@ def daily_hold_backtest(
     cummax = np.maximum.accumulate(equity_arr)
     dd = equity_arr / cummax - 1
     max_dd = float(dd.min())
-    calmar = annual_return / abs(max_dd) if abs(max_dd) > 1e-6 else (999.99 if annual_return > 0 else 0.0)
+    calmar = annual_return / abs(max_dd) if abs(max_dd) > 1e-10 else (1000.0 if annual_return > 0 else 0.0)
     volatility = float(daily_rets.std() * np.sqrt(252))
 
     batch_arr = np.array(all_batch_returns) if all_batch_returns else np.zeros(1)

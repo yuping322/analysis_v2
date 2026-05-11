@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections import deque
+import logging
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -82,7 +83,9 @@ def rebuild_round_trips(
     records.sort(key=lambda r: r.date if hasattr(r.date, "strftime") else str(r.date))
 
     buys: dict[str, deque[tuple[datetime, float, int]]] = defaultdict(deque)
+    shorts: dict[str, list[tuple[datetime, float, int]]] = defaultdict(list)
     trips: list[RoundTrip] = []
+    logger = logging.getLogger(__name__)
 
     for t in records:
         code = t.code
@@ -91,7 +94,26 @@ def rebuild_round_trips(
             date = datetime.strptime(date[:10], "%Y-%m-%d")
 
         if t.action == "BUY":
-            buys[code].append((date, t.price, t.size))
+            remaining = t.size
+            # 先匹配做空空单（平仓），计算真实盈亏
+            while remaining > 0 and shorts[code]:
+                sell_date, sell_price, sell_size = shorts[code].pop(0)
+                matched = min(sell_size, remaining)
+                pnl = (sell_price - t.price) * matched  # 做空PnL = 卖出价 - 买入价
+                pnl_pct = (sell_price - t.price) / sell_price if sell_price != 0 else 0.0
+                holding_days = (date - sell_date).days
+                trips.append(RoundTrip(
+                    code=code, buy_date=sell_date, sell_date=date,
+                    buy_price=sell_price, sell_price=t.price, shares=matched,
+                    pnl=pnl, pnl_pct=pnl_pct, holding_days=holding_days,
+                ))
+                remaining -= matched
+                if sell_size > matched:
+                    leftover = sell_size - matched
+                    shorts[code].insert(0, (sell_date, sell_price, leftover))
+            # 剩余部分作为普通买入
+            if remaining > 0:
+                buys[code].append((date, t.price, remaining))
         elif t.action == "SELL":
             remaining = t.size
             while remaining > 0 and buys[code]:
@@ -110,12 +132,18 @@ def rebuild_round_trips(
                     leftover = buy_size - matched
                     buys[code].appendleft((buy_date, buy_price, leftover))
             if remaining > 0:
-                # Short sale or excess sell without corresponding buy
-                trips.append(RoundTrip(
-                    code=code, buy_date=date, sell_date=date,
-                    buy_price=t.price, sell_price=t.price, shares=remaining,
-                    pnl=0.0, pnl_pct=0.0, holding_days=0,
-                ))
+                # 做空交易：先卖出，后续买入回补时计算真实盈亏
+                shorts[code].append((date, t.price, remaining))
+                logger.debug("Short sell %s: %d shares @ %.2f on %s", code, remaining, t.price, date)
+
+    # 未回补的做空头寸记录为开放交易
+    for code, short_list in shorts.items():
+        for sell_date, sell_price, shares in short_list:
+            trips.append(RoundTrip(
+                code=code, buy_date=sell_date, sell_date=sell_date,
+                buy_price=sell_price, sell_price=sell_price, shares=shares,
+                pnl=0.0, pnl_pct=0.0, holding_days=0,
+            ))
     return trips
 
 

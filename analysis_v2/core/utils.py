@@ -488,7 +488,7 @@ def invert_direction(direction: str) -> str:
 
 
 def trading_days(start: str, end: str) -> list[str]:
-    """生成 YYYYMMDD 格式的交易日列表（简单跳过周末）。
+    """生成 YYYYMMDD 格式的交易日列表，优先从缓存数据中获取。
 
     Args:
         start: 起始日期 "YYYYMMDD"
@@ -497,6 +497,18 @@ def trading_days(start: str, end: str) -> list[str]:
     Returns:
         YYYYMMDD 格式日期列表
     """
+    try:
+        import duckdb
+        from pathlib import Path
+        base = Path(__file__).resolve().parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
+        if base.exists():
+            with duckdb.connect() as con:
+                rows = con.execute("SELECT DISTINCT date::VARCHAR FROM read_parquet(?) WHERE date >= ? AND date <= ? ORDER BY date",
+                                   [str(base / "**" / "*.parquet"), start, end]).fetchall()
+            if rows:
+                return [r[0] for r in rows]
+    except Exception:
+        pass
     days: list[str] = []
     cur = datetime.strptime(start, "%Y%m%d")
     deadline = datetime.strptime(end, "%Y%m%d")

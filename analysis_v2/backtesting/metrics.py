@@ -56,9 +56,9 @@ def calculate_metrics(
 
     equity = (1 + returns).cumprod()
     peak = equity.cummax()
-    drawdown = (peak - equity) / peak
-    max_dd = float(drawdown.max())
-    max_drawdown_signed = -max_dd
+    drawdown = (equity - peak) / peak  # 负值表示亏损
+    max_drawdown_signed = float(drawdown.min())  # 最负即最大回撤
+    max_dd = abs(max_drawdown_signed)
 
     calmar = float(annual_return / max_dd) if abs(max_dd) > 1e-10 else float("nan")
 
@@ -66,7 +66,7 @@ def calculate_metrics(
 
     downside = returns[returns < 0]
     downside_std = float(downside.std() * np.sqrt(annual_trading_days)) if len(downside) > 0 else 0.0
-    sortino = float((returns.mean() * annual_trading_days - risk_free_rate) / downside_std) if downside_std > 0 else 0.0
+    sortino = float((annual_return - risk_free_rate) / downside_std) if downside_std > 0 else 0.0
 
     var_95 = float(returns.quantile(0.05))
     cvar_95 = float(returns[returns <= var_95].mean()) if len(returns[returns <= var_95]) > 0 else 0.0

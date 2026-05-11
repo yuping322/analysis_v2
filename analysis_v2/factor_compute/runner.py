@@ -70,6 +70,23 @@ def _check_date_has_data(data_dir: str, date: str) -> bool:
         con.close()
 
 
+def _resolve_trading_day(date: str) -> str:
+    """如果 date 是非交易日，退避到上一个交易日。"""
+    ds = DataSourceContext.get_data_source()
+    if ds is None:
+        return date
+    try:
+        cal = ds.get_trading_calendar(end_date=date, count=1)
+        if cal is not None and len(cal) > 0:
+            last = str(cal[-1].date())
+            if last != date:
+                logger.info("%s 非交易日 → %s", date, last)
+            return last
+    except Exception:
+        pass
+    return date
+
+
 def _extract_compute_result_json(stdout: str) -> dict | None:
     """Parse isolate subprocess result; stdout may contain DuckDB progress noise."""
     if not stdout or not stdout.strip():
@@ -238,6 +255,7 @@ def compute_factors(date: str, symbols: list[str], force: bool = False,
                     retries: int = 0) -> dict:
     if data_dir is None:
         data_dir = str(CACHE_DIR / "market_data")
+    date = _resolve_trading_day(date)
     """计算指定日期的因子值。
 
     无 --force：计算并合并已有文件（只更新本次计算的列，保留其他列）。

@@ -11,6 +11,7 @@ from pathlib import Path
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
+DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
 logger = logging.getLogger(__name__)
 
@@ -639,7 +640,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     p_quality = pq_sub.add_parser("quality", help="五维数据质量评分卡")
     p_quality.add_argument("--samples", type=int, default=10, help="抽样数量")
-    p_quality.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
+    p_quality.add_argument("--output-dir", type=str, default=DEFAULT_QA_OUTPUT_DIR, dest="output_dir", help="输出目录")
     p_quality.add_argument("--no-cache", action="store_true", help="禁用缓存")
     p_quality.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_quality.set_defaults(handler=_cmd_quality)
@@ -660,7 +661,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_compare.add_argument("--end-date", type=str, default="", dest="end_date", help="截止日期")
     p_compare.add_argument("--count", type=int, help="数量限制")
     p_compare.add_argument("--adjust", type=str, default="qfq", help="复权方式")
-    p_compare.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
+    p_compare.add_argument("--output-dir", type=str, default=DEFAULT_QA_OUTPUT_DIR, dest="output_dir", help="输出目录")
     p_compare.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_compare.set_defaults(handler=_cmd_compare)
 
@@ -669,7 +670,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_spot.add_argument("--date", type=str, help="抽查日期")
     p_spot.add_argument("--samples", type=int, default=10, help="抽样数量")
     p_spot.add_argument("--sources", type=str, help="指定数据源")
-    p_spot.add_argument("--output-dir", type=str, default="output", dest="output_dir", help="输出目录")
+    p_spot.add_argument("--output-dir", type=str, default=DEFAULT_QA_OUTPUT_DIR, dest="output_dir", help="输出目录")
     p_spot.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_spot.set_defaults(handler=_cmd_spot_check)
 
